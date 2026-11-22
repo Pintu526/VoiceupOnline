@@ -1,0 +1,64 @@
+﻿$ErrorActionPreference = 'Stop'
+$container = 'voiceup-p0-disposable-3935df4cf41841ef8ac1ffdc59db43b3'
+$root = 'D:\VoiceupOnline-ReleaseCandidates\VOICEUP-UNIFIED-DEVELOPMENT'
+$log = Join-Path $root 'tests\gaupoints\p0-validation.log'
+
+$running = @(docker ps --filter "name=^/$container$" --format '{{.Names}}')
+if ($LASTEXITCODE -ne 0 -or $running -notcontains $container) {
+    throw 'STOP: Disposable PostgreSQL container unavailable.'
+}
+
+$image = docker inspect $container --format '{{.Config.Image}}'
+if ($LASTEXITCODE -ne 0 -or $image -ne 'postgres:17-alpine') {
+    throw 'STOP: Unexpected container image.'
+}
+
+$sql = @"
+\set ON_ERROR_STOP on
+SELECT 'PASS: Database connection' AS result;
+SELECT
+    CASE WHEN count(*) = 5
+    THEN 'PASS: Five GauPoints tables present'
+    ELSE 'FAIL: Expected five GauPoints tables; found ' || count(*)
+    END AS result
+FROM information_schema.tables
+WHERE table_schema = 'public'
+AND table_name IN (
+    'voiceup_gp_wallets',
+    'voiceup_gp_ledger',
+    'voiceup_gp_campaign_configuration',
+    'voiceup_gp_round_state',
+    'voiceup_gp_redemption_requests'
+);
+SELECT
+    CASE WHEN count(*) = 0
+    THEN 'PASS: Redemption remains disabled'
+    ELSE 'FAIL: Redemption enabled'
+    END AS result
+FROM public.voiceup_gp_campaign_configuration
+WHERE redeemable = true;
+"@
+
+$raw = $sql | docker exec -i -u postgres $container `
+    psql -X -At -v ON_ERROR_STOP=1 -U postgres -d postgres -f - 2>&1
+
+$exitCode = $LASTEXITCODE
+$lines = @($raw | ForEach-Object { "$_" })
+$failed = @($lines | Where-Object { $_ -match '^FAIL:' })
+
+$summary = @(
+    '=== GAUPOINTS P0 CONSOLIDATED VALIDATION ==='
+    $lines
+    "SQL exit code: $exitCode"
+    'Environment: Disposable PostgreSQL'
+    'Production modified: NO'
+    'Coverage: Initial smoke checks only'
+) -join "`r`n"
+
+$summary | Set-Content -LiteralPath $log -Encoding UTF8
+Write-Host $summary
+Set-Clipboard -Value $summary
+
+if ($exitCode -ne 0 -or $failed.Count -gt 0) {
+    throw 'STOP: GauPoints P0 smoke validation failed.'
+}

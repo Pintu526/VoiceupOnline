@@ -1,6 +1,5 @@
-import { createClient } from "@supabase/supabase-js";
+import { getVoiceupSupabaseClient } from "./voiceupSupabaseClient";
 import { getSaasAdminPasswordRecoveryRedirectTo } from "./adminPasswordRecoveryRedirect";
-import { VOICEUP_AUTH_STORAGE_KEY } from "./authSession";
 import {
   mergeWorkspaceStateForSave,
   nextWorkspaceUpdatedAt
@@ -222,7 +221,19 @@ export interface SupporterAccountClaimGrant {
   expiresAt: string;
 }
 
+export type ParticipationReceiptStatus =
+  | "sent"
+  | "queued"
+  | "failed"
+  | "not_requested"
+  | "unavailable";
+
+export interface ParticipationReceiptResult {
+  status: ParticipationReceiptStatus;
+}
+
 export interface PublicParticipationResult {
+  outcome?: "screen_submission_received";
   action: PublicParticipationAction;
   signer: Signer | null;
   profile: Signer | null;
@@ -231,6 +242,7 @@ export interface PublicParticipationResult {
   message: string;
   metrics: PublicCampaignPayload["metrics"];
   supporterAccountClaimGrant?: SupporterAccountClaimGrant;
+  participationReceipt?: ParticipationReceiptResult;
 }
 
 export interface OtpRequestResult {
@@ -326,14 +338,7 @@ const customerWorkspaceKey = "voiceup-customer-workspace-v1";
 export const isBackendConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 const supabase = isBackendConfigured
-  ? createClient(supabaseUrl!, supabaseAnonKey!, {
-      auth: {
-        storageKey: VOICEUP_AUTH_STORAGE_KEY,
-        persistSession: true,
-        autoRefreshToken: true,
-        flowType: "pkce"
-      }
-    })
+  ? getVoiceupSupabaseClient(supabaseUrl!, supabaseAnonKey!)
   : null;
 
 let passwordRecoveryUserId = "";
@@ -355,6 +360,11 @@ if (supabase) {
       setPasswordRecoverySession("");
     }
   });
+}
+
+/** Shared Supabase transport for opt-in GauPoints read-only RPCs. */
+export function getGauPointsClient() {
+  return supabase;
 }
 
 export const isSupabaseAuthAvailable = Boolean(supabase);
@@ -2106,11 +2116,13 @@ export async function submitPublicSignatureSecure(
   },
   communicationConsent = false,
   idempotencyKey = createPublicParticipationIdempotencyKey("support")
-): Promise<{
+): Promise<{ outcome: "screen_submission_received" } | {
+  outcome?: never;
   signer: Signer;
   message: string;
   metrics: PublicCampaignPayload["metrics"];
   supporterAccountClaimGrant?: SupporterAccountClaimGrant;
+  participationReceipt?: ParticipationReceiptResult;
 }> {
   const result = await mutatePublicParticipation({
     slug,
@@ -2120,12 +2132,16 @@ export async function submitPublicSignatureSecure(
     communicationConsent,
     idempotencyKey
   });
+  if (result.outcome === "screen_submission_received") {
+    return { outcome: "screen_submission_received" };
+  }
   if (!result.signer) throw new Error("Signature submission failed.");
   return {
     signer: result.signer,
     message: result.message,
     metrics: result.metrics,
-    supporterAccountClaimGrant: result.supporterAccountClaimGrant
+    supporterAccountClaimGrant: result.supporterAccountClaimGrant,
+    participationReceipt: result.participationReceipt
   };
 }
 

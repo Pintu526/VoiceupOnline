@@ -10,6 +10,10 @@ const claimMigration = readFileSync(
   new URL("../supabase/migrations/20261025010000_supporter_account_claim_grants.sql", import.meta.url),
   "utf8"
 );
+const claimClosure = readFileSync(
+  new URL("../supabase/migrations/20261119010000_close_unverified_historical_claims.sql", import.meta.url),
+  "utf8"
+);
 const edge = readFileSync(
   new URL("../supabase/functions/voiceup-supporter-routing/index.ts", import.meta.url),
   "utf8"
@@ -28,11 +32,24 @@ test("Journey A keeps the established on-screen OTP path", () => {
   assert.doesNotMatch(edge, /mutate_voiceup_public_participation_screen_safe/);
 });
 
-test("public mobile precheck is debounced and never blocks screen OTP", () => {
+test("public mobile precheck is debounced and must complete before screen OTP", () => {
   assert.match(page, /precheckPublicSupporterRouting\(campaign\.slug, publicForm\.phone\)/);
   assert.match(page, /setTimeout\(\(\) =>[\s\S]*450\)/);
-  assert.match(page, /Precheck failure never blocks the established screen-OTP journey/);
+  assert.match(page, /supporterRoutingChecking \|\| supporterRoutingError \|\| !phoneReady/);
+  assert.match(page, /setSupporterRoutingAttempt\(\(current\) => current \+ 1\)/);
   assert.match(page, /await onSendOtp\(\)/);
+});
+
+test("header always offers the existing privacy-safe Sign In path without changing phone OTP", () => {
+  const phoneStep = page.slice(
+    page.indexOf('{wizardStep === "phone"'),
+    page.indexOf('{wizardStep === "otp"')
+  );
+  assert.match(page, /aria-controls="gsaa-header-auth-popover"[\s\S]*?setAuthPopoverOpen/);
+  assert.match(page, /className="gsaa-auth-popover"[\s\S]*?<CampaignInlineAuthPanel/);
+  assert.match(page, /t\("account\.login\.campaignSignIn"\)/);
+  assert.doesNotMatch(phoneStep, /(?:supporterRoutingPrecheck|hasSignedCampaign)[\s\S]{0,200}setParticipationMode\("sign_in"\)/);
+  assert.match(phoneStep, /handleSendOtpWizard/);
 });
 
 test("anonymous response is route-neutral and exposes only an opaque token", () => {
@@ -66,15 +83,29 @@ test("authenticated resolution derives identity from auth and confirmed email", 
 test("existing participation is returned only to its mapped account owner", () => {
   assert.match(migration, /v_account\.auth_user_id = v_actor_id[\s\S]*existing_participation/);
   assert.match(migration, /else 'identity_not_linked'/);
-  assert.match(inlineAuth, /routing\.route === "existing_participation"|resolveManifest\(await loadVoiceupAccessManifest\(\)\)/);
+  assert.match(inlineAuth, /currentIdentity\.id !== principal\.id \|\| value\.user\.id !== principal\.id/);
+  assert.match(inlineAuth, /resolveManifest\(value\)/);
 });
 
-test("historical claim requires verified email equality and reuses claim grants", () => {
+test("legacy email-only grant issuance is not automatically redeemed by the campaign UI", () => {
   assert.match(migration, /v_signer_email_hash <> encode\(digest\(v_actor_email, 'sha256'\), 'hex'\)/);
   assert.match(migration, /voiceup_supporter_account_claim_grants/);
   assert.match(migration, /'historical:' \|\| p_workspace_id \|\| ':' \|\| p_campaign_id/);
-  assert.match(inlineAuth, /claimHistoricalSupporterRoutingGrant\(routing\.claimGrant\)/);
+  assert.doesNotMatch(inlineAuth, /claimHistoricalSupporterRoutingGrant\(routing\.claimGrant\)/);
+  assert.doesNotMatch(inlineAuth, /resolveAuthenticatedSupporterRouting\(/);
+  assert.match(inlineAuth, /resolveCampaignSupporterDestination\(value, context\)/);
   assert.match(migration, /voiceup_claim_historical_supporter_account/);
+});
+
+test("historical-kind grants are guarded pending independent review", () => {
+  assert.match(claimClosure, /before insert or update on public\.voiceup_supporter_account_claim_grants/);
+  assert.match(claimClosure, /new\.claim_kind = 'historical_verified_email'/);
+  assert.match(claimClosure, /old\.claim_kind = 'historical_verified_email'[\s\S]*to_jsonb\(new\)[\s\S]*is distinct from \(to_jsonb\(old\)/);
+  assert.match(claimClosure, /before insert or update of claim_grant_id on public\.voiceup_supporter_accounts/);
+  assert.match(claimClosure, /v_kind is distinct from 'fresh_signing'/);
+  assert.match(claimClosure, /voiceup_claim_historical_supporter_account\(p_claim_token text\)[\s\S]*voiceup:claim_grant_invalid/);
+  assert.match(claimClosure, /account\.auth_user_id = v_actor_id/);
+  assert.doesNotMatch(claimClosure, /insert into public\.voiceup_supporter_account_claim_grants/);
 });
 
 test("claim links the canonical supporter and never inserts a replacement signer", () => {
@@ -84,7 +115,7 @@ test("claim links the canonical supporter and never inserts a replacement signer
   assert.match(claimMigration, /unique \(workspace_id, campaign_id, supporter_id\)/);
 });
 
-test("verified paper signatures use the historical claim path without changing fresh claims", () => {
+test("the original historical claim path is superseded without changing fresh claims", () => {
   assert.match(migration, /claim_kind in \('fresh_signing', 'historical_verified_email'\)/);
   assert.match(migration, /v_grant\.claim_kind <> 'historical_verified_email'/);
   assert.match(migration, /coalesce\(v_signer ->> 'status', ''\) <> 'verified'/);
@@ -106,8 +137,11 @@ test("RLS and grants keep routing internals inaccessible to browser roles", () =
   assert.match(migration, /voiceup_resolve_authenticated_supporter_routing[\s\S]*to authenticated/);
 });
 
-test("registration and sign-in reuse VoiceUp Auth rather than a parallel identity", () => {
-  assert.match(inlineAuth, /registerSupporterWithEmailForContext/);
+test("pre-sign campaign access reuses VoiceUp Auth without offering account creation", () => {
+  assert.match(inlineAuth, /creatingAccount && !activationPending/);
+  assert.match(inlineAuth, /registerSupporterWithEmailForContext\(email, password, returnPath\)/);
+  assert.match(inlineAuth, /useState\(initialRoute === "historical_signature"\)/);
+  assert.doesNotMatch(inlineAuth, /method === "register"/);
   assert.match(inlineAuth, /loginSupporterWithEmail/);
   assert.match(inlineAuth, /requestSupporterEmailOtp/);
   assert.doesNotMatch(edge, /auth\.admin\.createUser|createUser\(/);

@@ -8,7 +8,10 @@ import {
   getCurrentSupporterIdentity,
   loginSupporterWithEmail,
   logoutSupporter,
-  registerSupporterWithEmail
+  registerSupporterWithEmail,
+  registerSupporterWithEmailForContext,
+  requestSupporterEmailOtp,
+  verifySupporterEmailOtp
 } from "../src/supporterAuth.ts";
 
 function fakeClient(overrides = {}) {
@@ -72,6 +75,15 @@ test("supporter registration requests email confirmation without creating an act
   assert.deepEqual(calls.signOut, []);
 });
 
+test("email OTP account creation is explicit and existing-account login remains the default", async () => {
+  const requests = [];
+  const client = { auth: { signInWithOtp: async (payload) => { requests.push(payload); return { error: null }; } } };
+  await requestSupporterEmailOtp("new@example.com", "/login", "https://voiceup.test", client);
+  await requestSupporterEmailOtp("new@example.com", "/login", "https://voiceup.test", client, true);
+  assert.equal(requests[0].options.shouldCreateUser, false);
+  assert.equal(requests[1].options.shouldCreateUser, true);
+});
+
 test("registration fails closed when Supabase email confirmation is disabled", async () => {
   const { client, calls } = fakeClient({
     signUp: {
@@ -89,6 +101,20 @@ test("registration fails closed when Supabase email confirmation is disabled", a
       && error.code === "supporter_email_confirmation_not_enforced"
   );
   assert.deepEqual(calls.signOut, [{ scope: "local" }]);
+});
+
+test("a signup response without a session does not clear an unrelated shared session", async () => {
+  for (const contextual of [false, true]) {
+    const { client, calls } = fakeClient({ signUp: {
+      data: { user: { id: "other-user", email_confirmed_at: "2026-10-26T09:00:00.000Z" }, session: null },
+      error: null
+    } });
+    const signup = contextual
+      ? registerSupporterWithEmailForContext("other@example.test", "password", "/login", "https://voiceup.test", client)
+      : registerSupporterWithEmail("other@example.test", "password", "https://voiceup.test", client);
+    await assert.rejects(signup, (error) => error instanceof SupporterAuthError && error.code === "supporter_email_confirmation_not_enforced");
+    assert.deepEqual(calls.signOut, []);
+  }
 });
 
 test("supporter login accepts only a confirmed email identity", async () => {
@@ -128,7 +154,8 @@ test("current supporter identity is accepted only from a confirmed isolated sess
   const { client } = fakeClient();
   assert.deepEqual(await getCurrentSupporterIdentity(client), {
     id: "supporter-user",
-    email: "supporter@example.com"
+    email: "supporter@example.com",
+    name: ""
   });
 
   const unconfirmed = fakeClient({
@@ -144,17 +171,40 @@ test("current supporter identity is accepted only from a confirmed isolated sess
     }
   });
   assert.equal(await getCurrentSupporterIdentity(unconfirmed.client), null);
-  assert.deepEqual(unconfirmed.calls.signOut, [{ scope: "local" }]);
+  assert.deepEqual(unconfirmed.calls.signOut, []);
 });
 
-test("supporter and Business OS entry points share one Supabase Auth session without mixing authorization logic", () => {
+test("a stale unconfirmed identity read cannot sign out a newer shared session", async () => {
+  let resolveUser;
+  let currentSession = "old";
+  const client = { auth: {
+    getUser: () => new Promise((resolve) => { resolveUser = resolve; }),
+    signOut: async () => { currentSession = null; return { error: null }; }
+  } };
+  const pending = getCurrentSupporterIdentity(client);
+  currentSession = "new";
+  resolveUser({ data: { user: { id: "old", email: "old@example.com", email_confirmed_at: null } }, error: null });
+  assert.equal(await pending, null);
+  assert.equal(currentSession, "new");
+});
+
+test("failed email OTP verification preserves an existing shared session", async () => {
+  let signOuts = 0;
+  const client = { auth: {
+    verifyOtp: async () => ({ data: { user: null, session: null }, error: { message: "invalid" } }),
+    signOut: async () => { signOuts += 1; return { error: null }; }
+  } };
+  await assert.rejects(verifySupporterEmailOtp("person@example.com", "123456", client),
+    (error) => error instanceof SupporterAuthError && error.code === "supporter_otp_verification_failed");
+  assert.equal(signOuts, 0);
+});
+
+test("supporter and Business OS entry points use the same Supabase client without mixing authorization logic", () => {
   const source = readFileSync(new URL("../src/supporterAuth.ts", import.meta.url), "utf8");
   const backendSource = readFileSync(new URL("../src/backend.ts", import.meta.url), "utf8");
 
   assert.equal(SUPPORTER_AUTH_STORAGE_KEY, "voiceup-auth-session-v2");
-  assert.match(source, /storageKey:\s*SUPPORTER_AUTH_STORAGE_KEY/);
-  assert.match(backendSource, /storageKey:\s*VOICEUP_AUTH_STORAGE_KEY/);
-  assert.match(source, /detectSessionInUrl:\s*false/);
-  assert.match(source, /flowType:\s*"pkce"/);
+  assert.match(source, /getVoiceupSupabaseClient\(supabaseUrl, supabaseAnonKey\)/);
+  assert.match(backendSource, /getVoiceupSupabaseClient\(supabaseUrl!, supabaseAnonKey!\)/);
   assert.doesNotMatch(source, /signInWithSupabase|voiceup_claim_supporter_account|submitPublicSignature/);
 });

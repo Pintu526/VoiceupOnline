@@ -1,0 +1,7 @@
+# VoiceUp Development Supabase configuration
+# Production deployment is prohibited from this workspace.
+
+project_id = "ravweavcfrpiykfgtmbf"
+
+[functions.voiceup-gaupoints-recovery]
+verify_jwt = false

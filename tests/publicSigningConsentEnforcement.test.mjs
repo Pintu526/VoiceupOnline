@@ -204,7 +204,7 @@ test("I. duplicate signing does not create a duplicate signer", () => {
     { email: "", phone: "9876543210" }
   );
 
-  assert.equal(duplicateByEmail?.id, "sig-1");
+  assert.equal(duplicateByEmail, null);
   assert.equal(duplicateByPhone?.id, "sig-1");
   assert.match(atomicMigrationSource, /voiceup_normalize_public_phone\(signer_item ->> 'phone'\)/);
   assert.match(atomicMigrationSource, /v_support_already_complete/);
@@ -244,7 +244,7 @@ test("K1. invalid public phones are rejected before browser invocation and every
   assert.ok(browserGuard < browserInvoke);
   assert.match(backendSource, /function isValidPublicPhone[\s\S]*\^\[0-9\]\{8,15\}\$/);
 
-  const edgeGuard = otpFunctionSource.indexOf("if (!isValidPublicPhone(phone))");
+  const edgeGuard = otpFunctionSource.indexOf('if (!phone || (purpose !== "public-signing" && !isValidPublicPhone(phone)))');
   assert.ok(edgeGuard >= 0);
   for (const sideEffect of [
     "const admin = createAdminClient()",
@@ -426,9 +426,16 @@ test("O1f. successful support preserves its accepted OTP proof for the coordinat
   const remoteSuccessStart = submitSource.indexOf("const result = await submitPublicSignatureSecure");
   const remoteSuccessEnd = submitSource.indexOf("if (result.signer.status", remoteSuccessStart);
   const remoteSuccessSource = submitSource.slice(remoteSuccessStart, remoteSuccessEnd);
+  const receiptStart = remoteSuccessSource.indexOf('if (result.outcome === "screen_submission_received")');
+  const acceptedProofStart = remoteSuccessSource.indexOf("setLastPublicOtpVerificationToken(signerPayload.otpVerificationToken)");
+  assert.ok(receiptStart >= 0 && acceptedProofStart > receiptStart);
+  const receiptBranch = remoteSuccessSource.slice(receiptStart, acceptedProofStart);
+  assert.match(receiptBranch, /setLastPublicOtpVerificationToken\(""\)/);
+  assert.match(receiptBranch, /return;/);
+  const signedSuccessSource = remoteSuccessSource.slice(acceptedProofStart);
 
-  assert.match(remoteSuccessSource, /setLastPublicOtpVerificationToken\(signerPayload\.otpVerificationToken\)/);
-  assert.doesNotMatch(remoteSuccessSource, /setLastPublicOtpVerificationToken\(""\)/);
+  assert.match(signedSuccessSource, /setLastPublicOtpVerificationToken\(signerPayload\.otpVerificationToken\)/);
+  assert.doesNotMatch(signedSuccessSource, /setLastPublicOtpVerificationToken\(""\)/);
   assert.match(coordinatorSource, /!lastSignedSigner \|\| !lastPublicOtpVerificationToken/);
   assert.match(coordinatorSource, /phone:\s*lastSignedSigner\.phone/);
   assert.match(coordinatorSource, /otpVerificationToken:\s*lastPublicOtpVerificationToken/);
@@ -444,10 +451,8 @@ test("O2a. participation steps expose one valid next action and keep Enter insid
   const submitEnd = publicPageSource.indexOf("\n  function handleStartNewJourney", submitStart);
   const submitSource = publicPageSource.slice(submitStart, submitEnd);
   assert.match(submitSource, /if \(wizardStep !== "review"\)/);
-  assert.match(submitSource, /wizardStep === "phone" && phoneReady/);
-  assert.match(submitSource, /wizardStep === "otp" && otpReady/);
-  assert.match(submitSource, /wizardStep === "profile" && profileReady/);
-  assert.match(submitSource, /wizardStep === "address" && detailsReady/);
+  assert.match(submitSource, /event\.preventDefault\(\);\s*return;/);
+  assert.doesNotMatch(submitSource, /handleSendOtpWizard|handleVerifyOtpWizard|setWizardStep\(/);
   assert.ok(submitSource.indexOf('if (wizardStep !== "review")') < submitSource.indexOf("await onSubmit(event)"));
 
   const progressStart = publicPageSource.indexOf('<ol className="wizard-steps"');
@@ -468,7 +473,7 @@ test("O2b. phone and OTP failures remain visible and inputs expose accessible va
   assert.match(phoneSource, /\{otpMessage && \(/);
   assert.match(phoneSource, /role=\{otpMessageIsError \? "alert" : "status"\}/);
   assert.match(phoneSource, /aria-invalid=\{showPhoneError\}/);
-  assert.match(phoneSource, /disabled=\{sendingOtp \|\| !phoneReady\}/);
+  assert.match(phoneSource, /disabled=\{sendingOtp \|\| supporterRoutingChecking \|\| supporterRoutingError \|\| !phoneReady\}/);
   assert.match(otpSource, /pattern="\[0-9\]\{6\}"/);
   assert.match(otpSource, /replace\(\/\\D\/g, ""\)\.slice\(0, 6\)/);
   assert.match(otpSource, /disabled=\{verifyingOtp \|\| !otpReady\}/);

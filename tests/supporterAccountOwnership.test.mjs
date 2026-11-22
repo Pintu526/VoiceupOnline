@@ -37,7 +37,7 @@ test("legacy signatures are ineligible and grant issuance is service-role-only",
   assert.doesNotMatch(migration, /insert into public\.voiceup_supporter_accounts[\s\S]*select[\s\S]*voiceup_workspaces/i);
 });
 
-test("grant is bound to an authoritative completed signing result, not client identity fields", () => {
+test("legacy issuer checks its stored signing result fields", () => {
   assert.match(issueFunction, /publicParticipationIdempotency/);
   assert.match(issueFunction, /history ->> 'action' = 'submit_support'/);
   assert.match(issueFunction, /history #>> '\{result,signer,id\}' = p_supporter_id/);
@@ -71,6 +71,8 @@ test("ownership is unique, single-use, and owner-readable only", () => {
 
 test("public signing issues the grant from server-derived mutation output and remains fail-open for signing", () => {
   assert.match(signingEdge, /action === "submit_support" && data\?\.signer\?\.id/);
+  assert.match(signingEdge, /voiceup_signing_claim_is_proven/);
+  assert.match(signingEdge, /if \(!proofError && claimProven === true\)/);
   assert.match(signingEdge, /p_supporter_id: data\.signer\.id/);
   assert.match(signingEdge, /p_signing_idempotency_key: idempotencyKey/);
   assert.match(signingEdge, /supporterAccountClaimGrant/);

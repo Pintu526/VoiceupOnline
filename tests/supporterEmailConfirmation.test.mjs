@@ -56,7 +56,7 @@ test("valid PKCE confirmation requires code exchange and a remotely verified con
   assert.deepEqual(calls.signOut, []);
 });
 
-test("expired or reused confirmation codes fail closed and clear the supporter session", async () => {
+test("expired or reused confirmation codes fail closed without signing out an existing session", async () => {
   const { client, calls } = fakeClient({
     exchange: { data: { user: null, session: null }, error: { message: "expired" } }
   });
@@ -67,7 +67,20 @@ test("expired or reused confirmation codes fail closed and clear the supporter s
 
   assert.equal(await confirmSupporterEmail(request, client), "invalid");
   assert.equal(calls.getUser, 0);
-  assert.deepEqual(calls.signOut, [{ scope: "local" }]);
+  assert.deepEqual(calls.signOut, []);
+});
+
+test("a rejected implicit confirmation does not sign out an existing shared session", async () => {
+  let signOuts = 0;
+  const client = { auth: {
+    setSession: async () => ({ data: { session: null }, error: { message: "expired" } }),
+    signOut: async () => { signOuts += 1; return { error: null }; }
+  } };
+  assert.equal(await confirmSupporterEmail({
+    code: null, invalid: false, returnPath: "/login",
+    implicitTokens: { accessToken: "expired-access-token", refreshToken: "expired-refresh-token" }
+  }, client), "invalid");
+  assert.equal(signOuts, 0);
 });
 
 test("Supabase errors and malformed or credential-bearing links are rejected without exchange", async () => {

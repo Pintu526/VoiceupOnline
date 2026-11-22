@@ -68,6 +68,7 @@ export function createSupporterRecoveryController(client: SupporterAuthClient) {
       if (request.invalid || !request.code) return "invalid";
 
       let eventRecoveryUserId = "";
+      let exchangeEstablishedSession = false;
       const { data: listenerData } = client.auth.onAuthStateChange((event, session) => {
         if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
           eventRecoveryUserId = session.user.id;
@@ -76,14 +77,14 @@ export function createSupporterRecoveryController(client: SupporterAuthClient) {
 
       try {
         const { data, error } = await client.auth.exchangeCodeForSession(request.code);
+        exchangeEstablishedSession = Boolean(data.session);
         if (
           error
-          || data.redirectType !== "recovery"
           || !data.session
           || !data.user?.id
           || eventRecoveryUserId !== data.user.id
         ) {
-          await clearLocalSession(client);
+          if (exchangeEstablishedSession) await clearLocalSession(client);
           return "invalid";
         }
 
@@ -96,7 +97,7 @@ export function createSupporterRecoveryController(client: SupporterAuthClient) {
         recoveryUserId = data.user.id;
         return "ready";
       } catch {
-        await clearLocalSession(client);
+        if (exchangeEstablishedSession) await clearLocalSession(client);
         return "invalid";
       } finally {
         listenerData.subscription.unsubscribe();

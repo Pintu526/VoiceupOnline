@@ -1,0 +1,15 @@
+﻿=== GAUPOINTS CONSOLIDATED P0 ===
+Backup: D:\VoiceupOnline-ReleaseCandidates\VOICEUP-UNIFIED-DEVELOPMENT\tests\gaupoints\run-p0-validation.ps1.backup-20261120-191430
+& : File D:\VoiceupOnline-ReleaseCandidates\VOICEUP-UNIFIED-DEVELOPMENT\tests\gaupoints\run-p0-validation.ps1 cannot be loaded. 
+The file D:\VoiceupOnline-ReleaseCandidates\VOICEUP-UNIFIED-DEVELOPMENT\tests\gaupoints\run-p0-validation.ps1 is not digitally 
+signed. You cannot run this script on the current system. For more information about running scripts and setting execution 
+policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170.
+At line:25 char:17
++     $result = & $target 2>&1 | Out-String
++                 ~~~~~~~
+    + CategoryInfo          : SecurityError: (:) [], PSSecurityException
+    + FullyQualifiedErrorId : UnauthorizedAccess
+
+Exit status: 1
+Environment: Disposable PostgreSQL
+Production modified: NO

@@ -10,6 +10,7 @@
     sha256Hex
   } from "../_shared/voiceup.ts";
   import { fetchCanonicalPublishedCampaignBySlug } from "../_shared/publicCampaignIndex.ts";
+  import { normalizePublicSigningPhone } from "../voiceup-public-signing/phone.ts";
 
   const OTP_EXPIRY_MINUTES = 10;
   const OTP_MAX_SENDS = 4;
@@ -56,11 +57,17 @@
       const body = await parseJson(req);
       const action = String(body?.action ?? "");
       const purpose = String(body?.purpose ?? "");
-      const phone = normalizePhone(String(body?.phone ?? ""));
+      // Public signing and its transactional RPC must hash precisely the same
+      // canonical string. Old explicit-international challenges intentionally
+      // require a fresh code: accepting the old stripped key would conflate
+      // international and local numbers.
+      const phone = purpose === "public-signing"
+        ? normalizePublicSigningPhone(String(body?.phone ?? ""))
+        : normalizePhone(String(body?.phone ?? ""));
       if (!purpose) {
         return jsonResponse({ error: "Phone and purpose are required.", code: "invalid_request" }, 400);
       }
-      if (!isValidPublicPhone(phone)) {
+      if (!phone || (purpose !== "public-signing" && !isValidPublicPhone(phone))) {
         return jsonResponse({ error: "Enter a valid phone number.", code: "invalid_phone" }, 400);
       }
 
@@ -69,6 +76,7 @@
       let metadata = body?.metadata ?? {};
       let canonicalPublicSlug = "";
       let canonicalCampaignId = "";
+      let canonicalCampaign: Record<string, unknown> | null = null;
       if (purpose === "coordinator-mobile") {
         const caller = await getUser(req);
         if (!caller) {
@@ -105,7 +113,12 @@
         workspaceId = resolved.row.workspace_id;
         canonicalPublicSlug = resolved.row.slug;
         canonicalCampaignId = resolved.row.campaign_id;
+        canonicalCampaign = resolved.row.campaign ?? null;
       }
+      // Read the setting from the server-resolved, published campaign snapshot.
+      // Never trust a browser-supplied metadata flag or workspace ID.
+      const smsOtpEnabled = purpose === "public-signing" &&
+        canonicalCampaign?.smsOtpEnabled === true;
       const phoneHash = await sha256Hex(`${workspaceId}:${phone}`);
       const isScreenOtp = purpose === "public-signing" &&
         SHOW_GSAA_OTP &&
@@ -116,8 +129,17 @@
           slug: canonicalPublicSlug,
           campaignId: canonicalCampaignId,
           verificationMethod: isScreenOtp ? "screen_otp" : "phone_otp",
-          phoneOwnershipVerified: !isScreenOtp
+          phoneOwnershipVerified: !isScreenOtp && !DEV_MODE
         };
+      }
+
+      // The existing screen-OTP flow is explicitly exempt. All other public
+      // SMS OTP issuance fails closed unless the Campaign Admin enabled it.
+      if (purpose === "public-signing" && !isScreenOtp && !smsOtpEnabled) {
+        return jsonResponse({
+          error: "SMS verification is not enabled for this campaign.",
+          code: "sms_otp_disabled"
+        }, 403);
       }
 
       if (action === "send") {
@@ -198,6 +220,17 @@
         if (!challenge) {
           return jsonResponse({ error: "OTP challenge not found.", code: "otp_challenge_not_found" }, 404);
         }
+        // An OTP challenge belongs to one canonical campaign, not merely its
+        // workspace. Never redeem a code issued for another campaign.
+        if (purpose === "public-signing" && (
+          challenge.metadata?.campaignId !== canonicalCampaignId ||
+          challenge.metadata?.slug !== canonicalPublicSlug
+        )) {
+          return jsonResponse({
+            error: "OTP challenge does not belong to this campaign. Request a new code.",
+            code: "otp_campaign_mismatch"
+          }, 403);
+        }
         if (challenge.verified_at) {
           return jsonResponse({
             error: "OTP already used. Request a new code.",
@@ -239,7 +272,8 @@
         const verificationMethod = challenge.metadata?.verificationMethod === "screen_otp"
           ? "screen_otp"
           : "phone_otp";
-        const phoneOwnershipVerified = verificationMethod === "phone_otp";
+        const phoneOwnershipVerified = verificationMethod === "phone_otp" &&
+          challenge.metadata?.phoneOwnershipVerified === true && !DEV_MODE;
         const verificationToken = createSecureToken("otpv");
         const verificationTokenHash = await sha256Hex(verificationToken);
         const metadata = {

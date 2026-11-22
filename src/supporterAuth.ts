@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { getVoiceupSupabaseClient } from "./voiceupSupabaseClient.ts";
 import { VOICEUP_AUTH_STORAGE_KEY } from "./authSession.ts";
 import { sanitizeVoiceupLoginReturnPath } from "./campaignAuthContext.ts";
 
@@ -14,7 +14,9 @@ export type SupporterAuthErrorCode =
   | "supporter_email_not_confirmed"
   | "supporter_otp_request_failed"
   | "supporter_otp_verification_failed"
-  | "supporter_recovery_request_failed";
+  | "supporter_recovery_request_failed"
+  | "supporter_recovery_verification_failed"
+  | "supporter_recovery_update_failed";
 
 export class SupporterAuthError extends Error {
   readonly code: SupporterAuthErrorCode;
@@ -30,6 +32,7 @@ export interface SupporterAuthUser {
   id: string;
   email?: string;
   email_confirmed_at?: string | null;
+  user_metadata?: Record<string, unknown>;
 }
 
 export interface SupporterAuthSession {
@@ -46,15 +49,16 @@ export interface SupporterAuthClient {
       data: { user: SupporterAuthUser | null; session: SupporterAuthSession | null };
       error: unknown | null;
     }>;
+    signInWithOAuth(input: { provider: "google"; options: { redirectTo: string } }): Promise<{ data: unknown; error: unknown | null }>;
     signInWithPassword(input: { email: string; password: string }): Promise<{
       data: { user: SupporterAuthUser | null; session: SupporterAuthSession | null };
       error: unknown | null;
     }>;
     signInWithOtp(input: {
       email: string;
-      options: { emailRedirectTo: string; shouldCreateUser: false };
+      options: { emailRedirectTo: string; shouldCreateUser: boolean };
     }): Promise<{ data: unknown | null; error: unknown | null }>;
-    verifyOtp(input: { email: string; token: string; type: "email" }): Promise<{
+    verifyOtp(input: { email: string; token: string; type: "email" | "recovery" | "signup" }): Promise<{
       data: { user: SupporterAuthUser | null; session: SupporterAuthSession | null };
       error: unknown | null;
     }>;
@@ -64,6 +68,10 @@ export interface SupporterAuthClient {
         session: SupporterAuthSession | null;
         redirectType?: string | null;
       };
+      error: unknown | null;
+    }>;
+    setSession(input: { access_token: string; refresh_token: string }): Promise<{
+      data: { session: SupporterAuthSession | null };
       error: unknown | null;
     }>;
     getSession(): Promise<{
@@ -95,6 +103,7 @@ export interface SupporterAuthClient {
 export interface SupporterIdentity {
   id: string;
   email: string;
+  name?: string;
 }
 
 export interface SupporterRegistrationResult {
@@ -108,15 +117,7 @@ export function createSupporterAuthClient(
   supabaseUrl: string,
   supabaseAnonKey: string
 ): SupporterAuthClient {
-  return createClient(supabaseUrl, supabaseAnonKey, {
-    auth: {
-      storageKey: SUPPORTER_AUTH_STORAGE_KEY,
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: false,
-      flowType: "pkce"
-    }
-  }) as unknown as SupporterAuthClient;
+  return getVoiceupSupabaseClient(supabaseUrl, supabaseAnonKey) as unknown as SupporterAuthClient;
 }
 
 export function getSupporterAuthClient(): SupporterAuthClient {
@@ -173,7 +174,9 @@ export async function registerSupporterWithEmail(
   // confirmed. Supabase returns a session here only when email confirmation is
   // disabled, which is a deployment configuration error for this flow.
   if (data.session || data.user?.email_confirmed_at) {
-    await clearLocalSupporterSession(client);
+    // A response with no session did not sign anyone in. Clearing shared
+    // auth here could sign out an unrelated account in another tab.
+    if (data.session) await clearLocalSupporterSession(client);
     throw new SupporterAuthError("supporter_email_confirmation_not_enforced");
   }
 
@@ -196,7 +199,7 @@ export async function registerSupporterWithEmailForContext(
 
   if (error) throw new SupporterAuthError("supporter_registration_failed");
   if (data.session || data.user?.email_confirmed_at) {
-    await clearLocalSupporterSession(client);
+    if (data.session) await clearLocalSupporterSession(client);
     throw new SupporterAuthError("supporter_email_confirmation_not_enforced");
   }
   return { status: "confirmation_required", email: normalizedEmail };
@@ -234,24 +237,33 @@ export async function getCurrentSupporterIdentity(
   const user = data.user;
   if (error || !user?.id || !user.email) return null;
   if (!user.email_confirmed_at) {
-    await clearLocalSupporterSession(client);
+    // This is a read of shared authentication state. An async response may
+    // describe a previous principal after another tab has signed in; it must
+    // never clear the current principal's session.
     return null;
   }
-  return { id: user.id, email: normalizeEmail(user.email) };
+  const metadata = user.user_metadata;
+  const name = typeof metadata?.full_name === "string"
+    ? metadata.full_name.trim()
+    : typeof metadata?.name === "string"
+      ? metadata.name.trim()
+      : "";
+  return { id: user.id, email: normalizeEmail(user.email), name };
 }
 
 export async function requestSupporterEmailOtp(
   email: string,
   returnPath = "/login",
   origin = window.location.origin,
-  client = getSupporterAuthClient()
+  client = getSupporterAuthClient(),
+  allowAccountCreation = false
 ): Promise<void> {
   const normalizedEmail = normalizeEmail(email);
   const { error } = await client.auth.signInWithOtp({
     email: normalizedEmail,
     options: {
       emailRedirectTo: confirmationRedirectUrl(origin, returnPath),
-      shouldCreateUser: false
+      shouldCreateUser: allowAccountCreation
     }
   });
   if (error) throw new SupporterAuthError("supporter_otp_request_failed");
@@ -272,7 +284,28 @@ export async function verifySupporterEmailOtp(
     type: "email"
   });
   if (error || !data.session || !data.user?.id || !data.user.email || !data.user.email_confirmed_at) {
-    await clearLocalSupporterSession(client);
+    // A failed verification did not establish a session and must not sign out
+    // an existing account in this or another tab.
+    if (data.session) await clearLocalSupporterSession(client);
+    throw new SupporterAuthError("supporter_otp_verification_failed");
+  }
+  return { id: data.user.id, email: normalizeEmail(data.user.email) };
+}
+
+/** Confirm an email/password signup with the code from the Confirm signup template. */
+export async function verifySupporterSignupOtp(
+  email: string,
+  token: string,
+  client = getSupporterAuthClient()
+): Promise<SupporterIdentity> {
+  const normalizedToken = token.trim();
+  if (!/^\d{6,10}$/.test(normalizedToken)) {
+    throw new SupporterAuthError("supporter_otp_verification_failed");
+  }
+  const { data, error } = await client.auth.verifyOtp({
+    email: normalizeEmail(email), token: normalizedToken, type: "signup"
+  });
+  if (error || !data.session || !data.user?.id || !data.user.email || !data.user.email_confirmed_at) {
     throw new SupporterAuthError("supporter_otp_verification_failed");
   }
   return { id: data.user.id, email: normalizeEmail(data.user.email) };
@@ -287,6 +320,38 @@ export async function requestSupporterPasswordRecovery(
     redirectTo: passwordResetRedirectUrl(origin)
   });
   if (error) throw new SupporterAuthError("supporter_recovery_request_failed");
+}
+
+export async function completeSupporterPasswordRecovery(
+  email: string,
+  token: string,
+  newPassword: string,
+  client = getSupporterAuthClient()
+): Promise<void> {
+  const normalizedEmail = normalizeEmail(email);
+  const normalizedToken = token.trim();
+  if (!/^\d{6,10}$/.test(normalizedToken) || newPassword.length < 12) {
+    throw new SupporterAuthError("supporter_recovery_verification_failed");
+  }
+  // Only a successful recovery-type OTP can authorize a password update.
+  const { data, error } = await client.auth.verifyOtp({
+    email: normalizedEmail, token: normalizedToken, type: "recovery"
+  });
+  if (error || !data.session || !data.user?.id ||
+      normalizeEmail(data.user.email ?? "") !== normalizedEmail) {
+    throw new SupporterAuthError("supporter_recovery_verification_failed");
+  }
+  try {
+    const { data: verified, error: verifyError } = await client.auth.getUser();
+    if (verifyError || verified.user?.id !== data.user.id ||
+        normalizeEmail(verified.user.email ?? "") !== normalizedEmail) {
+      throw new SupporterAuthError("supporter_recovery_verification_failed");
+    }
+    const { error: updateError } = await client.auth.updateUser({ password: newPassword });
+    if (updateError) throw new SupporterAuthError("supporter_recovery_update_failed");
+  } finally {
+    await clearLocalSupporterSession(client);
+  }
 }
 
 export async function logoutSupporter(client = getSupporterAuthClient()): Promise<void> {

@@ -1,6 +1,8 @@
 import { getSupporterAuthClient } from "./supporterAuth.ts";
 import type { SupporterAccountClaimGrant } from "./supporterAccountClaim.ts";
 
+export type PublicSupporterPrecheckRoute = "new_number" | "existing_account" | "historical_signature" | "ambiguous";
+
 export interface PublicSupporterRoutingPrecheck {
   routingToken: string;
   expiresAt: string;
@@ -32,6 +34,7 @@ type InvokeResponse = {
   routingToken?: string;
   expiresAt?: string;
   route?: AuthenticatedSupporterRoute;
+  supporterRoute?: PublicSupporterPrecheckRoute;
   accountId?: string;
   claimGrant?: SupporterAccountClaimGrant;
   error?: string;

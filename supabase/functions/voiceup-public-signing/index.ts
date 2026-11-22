@@ -2,18 +2,20 @@ import {
   corsHeaders,
   createAdminClient,
   jsonResponse,
-  normalizePhone,
   sha256Hex
 } from "../_shared/voiceup.ts";
 import {
   buildCanonicalSubmitSupportConsents,
   CONSENT_REQUIRED_CODE,
+  duplicateSubmissionError,
   hasBase64Image,
+  hasSubmittedSigner,
   hasUnsupportedSignerFields,
   isPublicParticipationAction,
   profileFromSigner,
   validateProfileFields
 } from "./logic.ts";
+import { normalizePublicSigningPhone } from "./phone.ts";
 import { fetchCanonicalPublishedCampaignBySlug } from "../_shared/publicCampaignIndex.ts";
 import { normalizePublicCampaignSlug } from "../_shared/publicCampaignSlug.ts";
 import {
@@ -41,9 +43,10 @@ function publicError(code: string) {
     invalid_phone: { status: 400, message: "Enter a valid phone number." },
     invalid_email: { status: 400, message: "Enter a valid email address." },
     invalid_idempotency_key: { status: 400, message: "Refresh the page and retry this action." },
+    invalid_referral: { status: 400, message: "Enter a valid existing supporter mobile number or referral code." },
+    self_referral: { status: 400, message: "You cannot refer yourself." },
     otp_verification_required: { status: 401, message: "Complete verification with a fresh code before continuing." },
     screen_verification_submit_required: { status: 401, message: "Complete a new campaign support submission before continuing." },
-    screen_verification_existing_supporter: { status: 409, message: "Support cannot be added again with this mobile number." },
     screen_verification_already_consumed: { status: 409, message: "This verification was already used. Start a new signing journey." },
     campaign_unavailable: { status: 404, message: "Campaign is not available for participation." },
     supporter_not_found: { status: 404, message: "No verified supporter profile was found." },
@@ -71,7 +74,7 @@ function publicError(code: string) {
     coordinator_application_not_found: { status: 404, message: "No coordinator application was found." },
     busy: { status: 503, message: "Participation is busy. Please retry safely." }
   };
-  return errors[code] ?? { status: 500, message: "Participation could not be completed. Please retry." };
+  return duplicateSubmissionError(code) ?? errors[code] ?? { status: 500, message: "Participation could not be completed. Please retry." };
 }
 
 async function preparePublicLocationReference(admin: any, candidate: unknown) {
@@ -225,7 +228,7 @@ async function invokeMutation(
     return { response: jsonResponse({ error: mapped.message, code }, mapped.status) };
   }
 
-  const phone = normalizePhone(String(overrides.phone ?? body.phone ?? signer.phone ?? ""));
+  const phone = normalizePublicSigningPhone(String(overrides.phone ?? body.phone ?? signer.phone ?? ""));
   const verificationToken = String(
     overrides.verificationToken
       ?? body.otpVerificationToken
@@ -309,41 +312,176 @@ async function invokeMutation(
     const mapped = publicError(code);
     return {
       response: jsonResponse(
-        { error: data?.message || mapped.message, code, retryable: Boolean(data?.retryable) },
+        {
+          error: code === "campaign_phone_duplicate" || code === "screen_verification_existing_supporter"
+            ? mapped.message
+            : data?.message || mapped.message,
+          code,
+          retryable: Boolean(data?.retryable)
+        },
         mapped.status
       )
     };
   }
+  if (action === "submit_support" && !hasSubmittedSigner(data)) {
+    // A receipt without a committed signer cannot be represented as success.
+    // In particular, an older neutral-receipt RPC is incompatible with the
+    // current explicit duplicate response contract and must fail closed.
+    const mapped = publicError("server_error");
+    return { response: jsonResponse({ error: mapped.message, code: "server_error" }, mapped.status) };
+  }
   let responseData = data;
   if (action === "submit_support" && data?.signer?.id) {
-    const { data: grant, error: grantError } = await admin.rpc(
-      "voiceup_issue_supporter_account_claim_grant",
+    // Issuance must fail closed across mixed Edge/database versions. A signer
+    // returned by a legacy RPC can be an existing draft; phone entry and a
+    // matching idempotency record alone do not prove a newly created signer.
+    const { data: claimProven, error: proofError } = await admin.rpc(
+      "voiceup_signing_claim_is_proven",
       {
         p_workspace_id: resolved.row.workspace_id,
         p_campaign_id: resolved.row.campaign_id,
         p_supporter_id: data.signer.id,
-        p_signing_idempotency_key: idempotencyKey
+        p_signing_idempotency_key: idempotencyKey,
+        p_verification_token: verificationToken
       }
     );
-    if (grantError) {
-      // Account creation is optional. A grant failure must never roll back or
-      // change the already-completed public signing transaction.
-      console.error("supporter account claim grant issuance failed", {
-        code: grantError.code
-      });
-    } else if (grant?.issued === true && grant?.token) {
-      responseData = {
-        ...responseData,
-        supporterAccountClaimGrant: {
-          token: grant.token,
-          expiresAt: grant.expiresAt
+    if (!proofError && claimProven === true) {
+      const { data: grant, error: grantError } = await admin.rpc(
+        "voiceup_issue_supporter_account_claim_grant",
+        {
+          p_workspace_id: resolved.row.workspace_id,
+          p_campaign_id: resolved.row.campaign_id,
+          p_supporter_id: data.signer.id,
+          p_signing_idempotency_key: idempotencyKey
         }
-      };
+      );
+      if (grantError) {
+        // Account creation is optional. A grant failure must never roll back or
+        // change the already-completed public signing transaction.
+        console.error("supporter account claim grant issuance failed", {
+          code: grantError.code
+        });
+      } else if (grant?.issued === true && grant?.token) {
+        responseData = {
+          ...responseData,
+          supporterAccountClaimGrant: {
+            token: grant.token,
+            expiresAt: grant.expiresAt
+          }
+        };
+      }
+    }
+  }
+  if (action === "submit_support" && data?.signer?.id) {
+    const participationReceipt = await queueParticipationReceipt(
+      admin,
+      resolved.row.workspace_id,
+      resolved.row.campaign_id,
+      data.signer.id,
+      idempotencyKey
+    );
+    responseData = { ...responseData, participationReceipt };
+
+    // GauPoints: durable award recovery.
+    // Rewards must never invalidate an otherwise successful signature.
+    try {
+      const enqueueResult = await admin.rpc(
+        "voiceup_gp_enqueue_awards",
+        {
+          p_workspace_id: resolved.row.workspace_id,
+          p_campaign_id: resolved.row.campaign_id,
+          p_supporter_id: data.signer.id,
+          p_signing_key: idempotencyKey
+        }
+      );
+
+      if (enqueueResult.error) {
+        console.error("gaupoints award enqueue failed", {
+          code: enqueueResult.error.code
+        });
+      } else {
+        // Attempt immediate processing. Pending awards remain queued
+        // for retry after supporter account claim or transient failure.
+        const processResult = await admin.rpc(
+          "voiceup_gp_process_award_queue",
+          { p_limit: 50 }
+        );
+
+        if (processResult.error) {
+          console.error("gaupoints award processing deferred", {
+            code: processResult.error.code
+          });
+        }
+      }
+    } catch (awardError) {
+      console.error("gaupoints award recovery integration failed", {
+        message: awardError instanceof Error ? awardError.message : "unknown"
+      });
     }
   }
   return { data: responseData };
 }
 
+async function queueParticipationReceipt(
+  admin: any,
+  workspaceId: string,
+  campaignId: string,
+  supporterId: string,
+  idempotencyKey: string
+): Promise<{ status: string; receiptId?: string }> {
+  try {
+    const { data, error } = await admin.rpc(
+      "voiceup_enqueue_participation_email_receipt",
+      {
+        p_workspace_id: workspaceId,
+        p_campaign_id: campaignId,
+        p_supporter_id: supporterId,
+        p_signing_idempotency_key: idempotencyKey
+      }
+    );
+
+    if (error || !data || typeof data.status !== "string") {
+      return { status: "queued" };
+    }
+
+    const status = data.status;
+    const receiptId = typeof data.receiptId === "string"
+      ? data.receiptId
+      : undefined;
+
+    if (status !== "queued" || !receiptId) {
+      return { status };
+    }
+
+    const secret = Deno.env.get("VOICEUP_RECEIPT_WORKER_SECRET") ?? "";
+    const projectUrl = (Deno.env.get("SUPABASE_URL") ?? "").trim().replace(/\/+$/, "");
+
+    if (
+      secret.length < 32
+      || projectUrl !== "https://ravweavcfrpiykfgtmbf.supabase.co"
+    ) {
+      return { status: "queued", receiptId };
+    }
+
+    try {
+      await fetch(`${projectUrl}/functions/v1/voiceup-participation-receipts`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${secret}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ receiptId, limit: 1 }),
+        signal: AbortSignal.timeout(1500)
+      });
+    } catch {
+      return { status: "queued" };
+    }
+
+    return { status: "queued", receiptId };
+  } catch {
+    return { status: "queued" };
+  }
+}
 async function authorizeParticipationRequest(
   admin: any,
   resolved: any,
@@ -368,7 +506,7 @@ async function invokeParticipationRequest(
   resolved: any,
   body: Record<string, any>
 ) {
-  const phone = normalizePhone(String(body.phone ?? ""));
+  const phone = normalizePublicSigningPhone(String(body.phone ?? ""));
   const verificationToken = String(body.otpVerificationToken ?? "").trim();
   const idempotencyKey = String(
     body.idempotencyKey ?? body.payload?.idempotencyKey ?? ""
@@ -488,7 +626,7 @@ async function invokeParticipationRequestRead(
   resolved: any,
   body: Record<string, any>
 ) {
-  const phone = normalizePhone(String(body.phone ?? ""));
+  const phone = normalizePublicSigningPhone(String(body.phone ?? ""));
   const verificationToken = String(body.otpVerificationToken ?? "").trim();
   if (!phone || !verificationToken) {
     const code = !phone ? "invalid_phone" : "otp_verification_required";
@@ -585,6 +723,20 @@ Deno.serve(async (req) => {
 
     if (rawAction === "attach_supporter_photo") {
       const supporterId = String(body.supporterId ?? "");
+      // Resolve the authorized supporter before consulting private storage.
+      // A verification token for a different supporter must not become a
+      // path-existence oracle. Use a separate key from the later update.
+      const resume = await invokeMutation(
+        admin,
+        resolved,
+        body,
+        "resume_verified_supporter",
+        { idempotencyKey: createId("photo-authorize") }
+      );
+      if (resume.response) return resume.response;
+      if (!resume.data?.signer || resume.data.signer.id !== supporterId) {
+        return jsonResponse({ error: "Verified supporter was not found." }, 404);
+      }
       const path = String(body.path ?? "").trim();
       const expectedPrefix = `${resolved.row.workspace_id}/supporters/${supporterId}/`;
       if (!path.startsWith(expectedPrefix) || path.includes("..")) {

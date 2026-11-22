@@ -1,6 +1,14 @@
+import { normalizePublicSigningPhone } from "./phone.ts";
+
 export const CONSENT_REQUIRED_CODE = "consent_required" as const;
 
 export type PublicSigningConsentSource = "public_web";
+
+/** Do not disclose a signer or account when reporting a phone collision. */
+export function duplicateSubmissionError(code: string): { status: number; message: string } | null {
+  if (code !== "campaign_phone_duplicate" && code !== "screen_verification_existing_supporter") return null;
+  return { status: 409, message: "Support cannot be added again with this mobile number." };
+}
 
 export const PUBLIC_PARTICIPATION_ACTIONS = [
   "save_draft",
@@ -15,6 +23,18 @@ export const PUBLIC_PARTICIPATION_ACTIONS = [
 ] as const;
 
 export type PublicParticipationAction = (typeof PUBLIC_PARTICIPATION_ACTIONS)[number];
+
+// This checks the response shape, not whether a transaction committed. The
+// database RPC must guarantee that its successful signer is authoritative.
+export function hasSubmittedSigner(rpcResult: unknown): boolean {
+  if (!rpcResult || typeof rpcResult !== "object" || Array.isArray(rpcResult)) return false;
+  const result = rpcResult as Record<string, unknown>;
+  if (result.ok !== true || result.outcome === "screen_submission_received") return false;
+  const signer = result.signer;
+  return !!signer && typeof signer === "object" && !Array.isArray(signer)
+    && typeof (signer as Record<string, unknown>).id === "string"
+    && Boolean(((signer as Record<string, unknown>).id as string).trim());
+}
 
 export const PUBLIC_PROFILE_FIELDS = new Set([
   "name", "email", "whatsappNumber", "telegramHandle",
@@ -77,19 +97,6 @@ export interface ValidatedPublicSigningConsent {
 
 function normalizeConsentText(value: string): string {
   return String(value || "").replace(/\s+/g, " ").trim();
-}
-
-function normalizePhone(value: string): string {
-  const digits = String(value || "").replace(/\D/g, "");
-  if (digits.length === 11 && digits.startsWith("0") && /^[6-9]/.test(digits.slice(1))) {
-    return digits.slice(1);
-  }
-  if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2);
-  return digits;
-}
-
-function normalizeEmail(value: string): string {
-  return String(value || "").trim().toLowerCase();
 }
 
 function isIsoTimestamp(value: string): boolean {
@@ -241,18 +248,13 @@ export function buildCanonicalSubmitSupportConsents(
 }
 
 export function findExistingDuplicateSigner(signers: any[], campaignId: string, signerInput: any): any | null {
-  const candidateEmail = normalizeEmail(signerInput?.email);
-  const candidatePhone = normalizePhone(signerInput?.phone);
+  const candidatePhone = normalizePublicSigningPhone(signerInput?.phone);
 
   return (
     signers.find((signer) => {
       if (signer?.campaignId !== campaignId) return false;
-      const signerEmail = normalizeEmail(signer?.email);
-      const signerPhone = normalizePhone(signer?.phone);
-      return Boolean(
-        (candidateEmail && signerEmail && candidateEmail === signerEmail) ||
-          (candidatePhone && signerPhone && candidatePhone === signerPhone)
-      );
+      const signerPhone = normalizePublicSigningPhone(signer?.phone);
+      return Boolean(candidatePhone && signerPhone && candidatePhone === signerPhone);
     }) ?? null
   );
 }

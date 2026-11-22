@@ -5,22 +5,20 @@ const PUBLIC_SIGNING_STORAGE_PREFIX = "voiceup-public-signing-progress";
 
 export type PublicSigningStepId = "phone" | "otp" | "profile" | "address" | "review" | "done";
 
+export type PublicSigningVerificationOutcome =
+  | "new_supporter"
+  | "returning_supporter"
+  | "secure_access_required"
+  | "lookup_unavailable"
+  | "stale";
+
 export function transitionPublicSigningStep(
   currentStep: PublicSigningStepId,
-  verificationComplete: boolean,
+  _verificationComplete: boolean,
   resumeStep: PublicSigningStepId
 ): { step: PublicSigningStepId; resumeStep: PublicSigningStepId } {
-  if (verificationComplete && (currentStep === "phone" || currentStep === "otp")) {
-    return { step: resumeStep, resumeStep: "profile" };
-  }
-  if (
-    !verificationComplete &&
-    currentStep !== "phone" &&
-    currentStep !== "otp" &&
-    currentStep !== "done"
-  ) {
-    return { step: "phone", resumeStep: currentStep };
-  }
+  // Step changes are user actions. Verification state may enable an action,
+  // but must never move or reset a partially completed signing journey.
   return { step: currentStep, resumeStep };
 }
 
@@ -79,6 +77,7 @@ export function clearPublicSigningJourney(
   storage: PublicSigningStorage,
   scope: PublicSigningCampaignScope
 ): void {
+  clearPublicSigningAttempt(storage, scope);
   storage.removeItem(getPublicSigningJourneyStorageKey(scope));
   storage.removeItem(getLegacyPublicSigningJourneyStorageKey(scope.campaignId));
 }
@@ -200,6 +199,60 @@ export function createPublicSigningSubmissionAttempt(
     idempotencyKey: createIdempotencyKey(),
     consentAcceptedAt: now()
   };
+}
+
+// Keep the same transaction key after a transient network failure or refresh.
+// The entry is scoped to the campaign and this browser tab (sessionStorage).
+const PUBLIC_SIGNING_ATTEMPT_PREFIX = "voiceup-public-signing-attempt-v1";
+
+export function getPublicSigningAttemptStorageKey(scope: PublicSigningCampaignScope): string {
+  const normalized = normalizedScope(scope);
+  return `${PUBLIC_SIGNING_ATTEMPT_PREFIX}:${encodeURIComponent(normalized.campaignId)}:${encodeURIComponent(normalized.slug)}`;
+}
+
+export function readPublicSigningAttempt(
+  storage: PublicSigningStorage,
+  scope: PublicSigningCampaignScope
+): PublicSigningSubmissionAttempt | null {
+  const key = getPublicSigningAttemptStorageKey(scope);
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") throw new Error("invalid attempt");
+    const value = parsed as Record<string, unknown>;
+    if (typeof value.fingerprint !== "string" || value.fingerprint.length > 20000 ||
+        typeof value.idempotencyKey !== "string" || value.idempotencyKey.length > 200 ||
+        typeof value.consentAcceptedAt !== "string" ||
+        !Number.isFinite(Date.parse(value.consentAcceptedAt)) ||
+        Date.now() - Date.parse(value.consentAcceptedAt) > 10 * 60 * 1000 ||
+        Date.parse(value.consentAcceptedAt) > Date.now() + 60 * 1000) {
+      throw new Error("expired attempt");
+    }
+    return {
+      fingerprint: value.fingerprint,
+      idempotencyKey: value.idempotencyKey,
+      consentAcceptedAt: value.consentAcceptedAt
+    };
+  } catch {
+    storage.removeItem(key);
+    return null;
+  }
+}
+
+export function writePublicSigningAttempt(
+  storage: PublicSigningStorage,
+  scope: PublicSigningCampaignScope,
+  attempt: PublicSigningSubmissionAttempt
+): void {
+  storage.setItem(getPublicSigningAttemptStorageKey(scope), JSON.stringify(attempt));
+}
+
+export function clearPublicSigningAttempt(
+  storage: PublicSigningStorage,
+  scope: PublicSigningCampaignScope
+): void {
+  storage.removeItem(getPublicSigningAttemptStorageKey(scope));
 }
 
 export function formatPublicSigningBackendError(error: {

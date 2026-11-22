@@ -4,6 +4,9 @@ import test from "node:test";
 import {
   PUBLIC_SIGNING_JOURNEY_VERSION,
   clearPublicSigningJourney,
+  clearPublicSigningAttempt,
+  readPublicSigningAttempt,
+  writePublicSigningAttempt,
   clearPublicSigningOtpState,
   createPublicSigningSubmissionAttempt,
   formatPublicSigningBackendError,
@@ -246,4 +249,35 @@ test("unknown backend, Postgres, Supabase, and Storage errors use supporter-safe
   assert.match(otpSource, /code:\s*"server_error"/);
   assert.doesNotMatch(photoSource, /setMessage\(error instanceof Error \? error\.message/);
   assert.match(photoSource, /catch \{[\s\S]*setMessage\(copy\.uploadFailed\)/);
+});
+
+
+test("a pending submission survives refresh with the same transaction key", () => {
+  const storage = new MemoryStorage();
+  const attempt = createPublicSigningSubmissionAttempt(null, submission(), () => "retry-key", () => new Date().toISOString());
+  writePublicSigningAttempt(storage, campaignA, attempt);
+  const restored = readPublicSigningAttempt(storage, campaignA);
+  assert.equal(createPublicSigningSubmissionAttempt(restored, submission(), () => "new-key").idempotencyKey, "retry-key");
+  assert.equal(readPublicSigningAttempt(storage, campaignB), null);
+  clearPublicSigningJourney(storage, campaignA);
+  assert.equal(readPublicSigningAttempt(storage, campaignA), null);
+});
+
+test("expired and malformed pending submissions cannot be reused", () => {
+  const storage = new MemoryStorage();
+  writePublicSigningAttempt(storage, campaignA, {
+    fingerprint: "old", idempotencyKey: "old-key", consentAcceptedAt: "2020-01-01T00:00:00Z"
+  });
+  assert.equal(readPublicSigningAttempt(storage, campaignA), null);
+  writePublicSigningAttempt(storage, campaignA, {
+    fingerprint: "ok", idempotencyKey: "new-key", consentAcceptedAt: new Date().toISOString()
+  });
+  clearPublicSigningAttempt(storage, campaignA);
+  assert.equal(readPublicSigningAttempt(storage, campaignA), null);
+});
+
+
+test("a change of authenticated principal clears persisted signing attempt", () => {
+  const source = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.match(source, /if \(!previousUserId \|\| previousUserId === nextUserId\) return;[\s\S]*?clearPublicSigningJourney\(window\.sessionStorage, publicSigningCampaignRef\.current\)/);
 });

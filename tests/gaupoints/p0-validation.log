@@ -1,0 +1,15 @@
+﻿=== GAUPOINTS CONSOLIDATED P0 STRUCTURAL VALIDATION ===
+PASS: Database connection
+psql:<stdin>:32: NOTICE:  PASS: Six GauPoints tables
+psql:<stdin>:32: NOTICE:  PASS: RLS enabled on six tables
+psql:<stdin>:32: NOTICE:  PASS: Campaigns disabled and redemption disabled
+psql:<stdin>:32: NOTICE:  PASS: Ledger immutability trigger enabled
+psql:<stdin>:32: NOTICE:  PASS: Activation guard enabled
+psql:<stdin>:32: NOTICE:  PASS: Redemption integrity guard enabled
+psql:<stdin>:32: NOTICE:  PASS: Restricted award, round and redemption RPC access
+DO
+SQL exit code: 0
+Coverage: Structural, RLS, triggers, privileges, fail-closed config
+Pending: Award/referral/round transactional integration and UI tests
+Environment: Disposable PostgreSQL only
+Production modified: NO

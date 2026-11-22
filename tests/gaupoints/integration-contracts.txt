@@ -1,0 +1,494 @@
+﻿CREATE OR REPLACE FUNCTION public.voiceup_gp_award_verified_referral(p_workspace_id text, p_campaign_id text, p_child_supporter_id text, p_signing_idempotency_key text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_data jsonb;
+  v_child jsonb;
+  v_parent jsonb;
+  v_history jsonb;
+  v_count bigint;
+  v_code text;
+  v_parent_id text;
+  v_edge public.voiceup_gp_referral_edges%rowtype;
+  v_edge_found boolean := false;
+  v_event_key text;
+  v_points bigint;
+  v_enabled boolean;
+  v_enabled_at timestamptz;
+  v_completed_at timestamptz;
+  v_balance bigint;
+  v_lifetime bigint;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception using errcode = '42501', message = 'gaupoints:service_role_required';
+  end if;
+  if nullif(btrim(p_workspace_id), '') is null
+     or nullif(btrim(p_campaign_id), '') is null
+     or nullif(btrim(p_child_supporter_id), '') is null
+     or nullif(btrim(p_signing_idempotency_key), '') is null then
+    raise exception using errcode = '22023', message = 'gaupoints:invalid_request';
+  end if;
+
+  select data into v_data from public.voiceup_workspaces
+  where id = p_workspace_id for update;
+  if not found then raise exception 'gaupoints:workspace_not_found'; end if;
+
+  select count(*), jsonb_agg(signer) -> 0 into v_count, v_child
+  from jsonb_array_elements(coalesce(v_data -> 'signers', '[]'::jsonb)) signer
+  where signer ->> 'campaignId' = p_campaign_id
+    and signer ->> 'id' = p_child_supporter_id;
+  if v_count <> 1 or not (
+    coalesce(v_child ->> 'supportSubmittedAt', '') <> ''
+    or (v_child ->> 'source' = 'online' and v_child ->> 'status' = 'verified'
+        and coalesce(v_child ->> 'signedAt', '') <> '')
+  ) then raise exception 'gaupoints:registration_not_verified'; end if;
+
+  v_code := upper(nullif(btrim(v_child ->> 'referredBy'), ''));
+  if v_code is null then
+    return jsonb_build_object('applied', false, 'code', 'no_referral');
+  end if;
+
+  select count(*), jsonb_agg(signer) -> 0 into v_count, v_parent
+  from jsonb_array_elements(coalesce(v_data -> 'signers', '[]'::jsonb)) signer
+  where signer ->> 'campaignId' = p_campaign_id
+    and upper(btrim(coalesce(signer ->> 'referralCode', ''))) = v_code
+    and (
+      coalesce(signer ->> 'supportSubmittedAt', '') <> ''
+      or (signer ->> 'source' = 'online' and signer ->> 'status' = 'verified'
+          and coalesce(signer ->> 'signedAt', '') <> '')
+    );
+  if v_count <> 1 then raise exception 'gaupoints:referrer_not_verified'; end if;
+  v_parent_id := v_parent ->> 'id';
+  if v_parent_id = p_child_supporter_id then raise exception 'gaupoints:self_referral'; end if;
+
+  select count(*), jsonb_agg(history) -> 0 into v_count, v_history
+  from jsonb_array_elements(coalesce(v_data -> 'publicParticipationIdempotency', '[]'::jsonb)) history
+  where history ->> 'key' = p_signing_idempotency_key
+    and history ->> 'campaignId' = p_campaign_id
+    and history ->> 'action' = 'submit_support'
+    and history #>> '{result,signer,id}' = p_child_supporter_id;
+  if v_count <> 1 then raise exception 'gaupoints:signing_evidence_missing'; end if;
+  begin
+    v_completed_at := (v_history ->> 'createdAt')::timestamptz;
+  exception when others then
+    raise exception 'gaupoints:invalid_signing_timestamp';
+  end;
+
+  if not exists (select 1 from public.voiceup_supporter_accounts
+    where workspace_id = p_workspace_id and campaign_id = p_campaign_id
+      and supporter_id = p_child_supporter_id)
+     or not exists (select 1 from public.voiceup_supporter_accounts
+    where workspace_id = p_workspace_id and campaign_id = p_campaign_id
+      and supporter_id = v_parent_id) then
+    raise exception 'gaupoints:supporter_accounts_required';
+  end if;
+
+  v_event_key := 'verified_referral:' || public.voiceup_gp_sha256_hex(
+    jsonb_build_array(p_workspace_id, p_campaign_id, p_child_supporter_id, p_signing_idempotency_key)::text
+  );
+  perform pg_advisory_xact_lock(hashtextextended(v_event_key, 0));
+
+  select * into v_edge from public.voiceup_gp_referral_edges
+  where workspace_id = p_workspace_id and campaign_id = p_campaign_id
+    and child_supporter_id = p_child_supporter_id for update;
+  v_edge_found := found;
+  if v_edge_found and v_edge.parent_supporter_id <> v_parent_id then
+    raise exception 'gaupoints:conflicting_referral_parent';
+  end if;
+  if exists (select 1 from public.voiceup_gp_ledger
+    where workspace_id = p_workspace_id and campaign_id = p_campaign_id
+      and event_key = v_event_key and event_kind = 'verified_referral'
+      and supporter_id = v_parent_id) then
+    return jsonb_build_object('applied', false, 'code', 'already_awarded');
+  end if;
+
+  select enabled, verified_registration_referral_points, awards_enabled_at
+    into v_enabled, v_points, v_enabled_at
+  from public.voiceup_gp_campaign_configuration
+  where workspace_id = p_workspace_id and campaign_id = p_campaign_id for share;
+  if not found or not v_enabled or v_enabled_at is null or v_points <= 0 then
+    raise exception 'gaupoints:awarding_disabled';
+  end if;
+  if v_completed_at < v_enabled_at then raise exception 'gaupoints:registration_before_reward_activation'; end if;
+
+  if not v_edge_found then
+    insert into public.voiceup_gp_referral_edges(
+      workspace_id, campaign_id, child_supporter_id, parent_supporter_id, evidence_key
+    ) values (p_workspace_id, p_campaign_id, p_child_supporter_id, v_parent_id, v_event_key);
+  end if;
+
+  insert into public.voiceup_gp_wallets(workspace_id, campaign_id, supporter_id)
+  values (p_workspace_id, p_campaign_id, v_parent_id) on conflict do nothing;
+  select balance, lifetime_valid into v_balance, v_lifetime
+  from public.voiceup_gp_wallets where workspace_id = p_workspace_id
+    and campaign_id = p_campaign_id and supporter_id = v_parent_id for update;
+  if v_balance > 9223372036854775807 - v_points
+     or v_lifetime > 9223372036854775807 - v_points then
+    raise exception 'gaupoints:balance_overflow';
+  end if;
+
+  insert into public.voiceup_gp_ledger(
+    workspace_id, campaign_id, supporter_id, event_key, event_kind, points, reference_key, metadata
+  ) values (
+    p_workspace_id, p_campaign_id, v_parent_id, v_event_key, 'verified_referral', v_points,
+    'registration:' || public.voiceup_gp_sha256_hex(p_signing_idempotency_key),
+    jsonb_build_object('childEvidence', public.voiceup_gp_sha256_hex(p_child_supporter_id))
+  );
+  update public.voiceup_gp_wallets set balance = balance + v_points,
+    lifetime_valid = lifetime_valid + v_points, updated_at = now()
+  where workspace_id = p_workspace_id and campaign_id = p_campaign_id and supporter_id = v_parent_id;
+  return jsonb_build_object('applied', true, 'points', v_points);
+end;
+$function$
+
+CREATE OR REPLACE FUNCTION public.voiceup_gp_award_verified_signing(p_workspace_id text, p_campaign_id text, p_supporter_id text, p_signing_idempotency_key text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_data jsonb;
+    v_signer jsonb;
+    v_signer_count bigint;
+    v_history jsonb;
+    v_history_count bigint;
+    v_event_key text;
+    v_existing public.voiceup_gp_ledger%rowtype;
+    v_balance bigint;
+    v_lifetime bigint;
+    v_signing_completed_at timestamptz;
+    v_points bigint;
+    v_awards_enabled boolean;
+    v_awards_enabled_at timestamptz;
+BEGIN
+    IF coalesce(auth.role(), '') <> 'service_role' THEN
+        RAISE EXCEPTION USING
+            errcode = '42501',
+            message = 'gaupoints:service_role_required';
+    END IF;
+
+    IF nullif(btrim(p_workspace_id), '') IS NULL
+       OR nullif(btrim(p_campaign_id), '') IS NULL
+       OR nullif(btrim(p_supporter_id), '') IS NULL
+       OR nullif(btrim(p_signing_idempotency_key), '') IS NULL
+       OR length(p_workspace_id) > 256
+       OR length(p_campaign_id) > 256
+       OR length(p_supporter_id) > 256
+       OR length(p_signing_idempotency_key) > 256
+    THEN
+        RAISE EXCEPTION 'gaupoints:invalid_request';
+    END IF;
+
+    -- Serialize awards against this workspace's signing evidence.
+    SELECT data INTO v_data
+    FROM public.voiceup_workspaces
+    WHERE id = p_workspace_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'gaupoints:workspace_not_found';
+    END IF;
+
+    SELECT count(*), jsonb_agg(signer)->0
+    INTO v_signer_count, v_signer
+    FROM jsonb_array_elements(
+        coalesce(v_data->'signers', '[]'::jsonb)
+    ) signer
+    WHERE signer->>'campaignId' = p_campaign_id
+      AND signer->>'id' = p_supporter_id;
+
+    IF v_signer_count <> 1
+       OR NOT (
+           coalesce(v_signer->>'supportSubmittedAt', '') <> ''
+           OR (
+               v_signer->>'source' = 'online'
+               AND v_signer->>'status' = 'verified'
+               AND coalesce(v_signer->>'signedAt', '') <> ''
+           )
+       )
+    THEN
+        RAISE EXCEPTION 'gaupoints:signing_not_verified';
+    END IF;
+
+    SELECT count(*), jsonb_agg(history)->0
+    INTO v_history_count, v_history
+    FROM jsonb_array_elements(
+        coalesce(v_data->'publicParticipationIdempotency', '[]'::jsonb)
+    ) history
+    WHERE history->>'key' = p_signing_idempotency_key
+      AND history->>'campaignId' = p_campaign_id
+      AND history->>'action' = 'submit_support'
+      AND history#>>'{result,signer,id}' = p_supporter_id;
+
+    IF v_history_count <> 1
+       OR nullif(v_history->>'createdAt', '') IS NULL
+    THEN
+        RAISE EXCEPTION 'gaupoints:signing_evidence_missing';
+    END IF;
+
+    BEGIN
+        v_signing_completed_at :=
+            (v_history->>'createdAt')::timestamptz;
+    EXCEPTION WHEN others THEN
+        RAISE EXCEPTION 'gaupoints:invalid_signing_timestamp';
+    END;
+
+    IF v_signing_completed_at IS NULL
+       OR v_signing_completed_at > now() THEN
+        RAISE EXCEPTION 'gaupoints:invalid_signing_timestamp';
+    END IF;
+
+    -- Stable event identity without storing the raw signing key.
+    v_event_key := 'verified_signing:' || public.voiceup_gp_sha256_hex(
+        jsonb_build_array(
+            p_workspace_id,
+            p_campaign_id,
+            p_signing_idempotency_key
+        )::text
+    );
+
+    -- Prevent two concurrent retries from both observing a missing event.
+    perform pg_advisory_xact_lock(hashtextextended(v_event_key, 0));
+
+    SELECT * INTO v_existing
+    FROM public.voiceup_gp_ledger
+    WHERE workspace_id = p_workspace_id
+      AND campaign_id = p_campaign_id
+      AND event_key = v_event_key;
+
+    IF FOUND THEN
+        -- A previous valid award remains valid if campaign
+        -- reward settings subsequently change.
+        IF v_existing.supporter_id <> p_supporter_id
+           OR v_existing.event_kind <> 'verified_signing'
+           OR v_existing.points <= 0
+        THEN
+            RAISE EXCEPTION 'gaupoints:conflicting_replay';
+        END IF;
+
+        RETURN jsonb_build_object(
+            'applied', false,
+            'code', 'already_awarded'
+        );
+    END IF;
+
+    -- Trusted campaign-scoped configuration, never client-supplied points.
+    SELECT enabled, verified_signing_points, awards_enabled_at
+    INTO v_awards_enabled, v_points, v_awards_enabled_at
+    FROM public.voiceup_gp_campaign_configuration
+    WHERE workspace_id = p_workspace_id
+      AND campaign_id = p_campaign_id
+    FOR SHARE;
+
+    IF NOT FOUND
+       OR v_awards_enabled IS DISTINCT FROM true
+       OR v_points IS NULL
+       OR v_points <= 0
+       OR v_awards_enabled_at IS NULL THEN
+        RAISE EXCEPTION 'gaupoints:awarding_disabled';
+    END IF;
+
+    IF v_signing_completed_at < v_awards_enabled_at THEN
+        RAISE EXCEPTION 'gaupoints:signing_before_reward_activation';
+    END IF;
+
+
+    -- Award only to an existing claimed supporter account.
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.voiceup_supporter_accounts
+        WHERE workspace_id = p_workspace_id
+          AND campaign_id = p_campaign_id
+          AND supporter_id = p_supporter_id
+    ) THEN
+        RAISE EXCEPTION 'gaupoints:supporter_account_required';
+    END IF;
+
+    INSERT INTO public.voiceup_gp_wallets (
+        workspace_id, campaign_id, supporter_id
+    )
+    VALUES (p_workspace_id, p_campaign_id, p_supporter_id)
+    ON CONFLICT (workspace_id, campaign_id, supporter_id)
+    DO NOTHING;
+
+    SELECT balance, lifetime_valid INTO v_balance, v_lifetime
+    FROM public.voiceup_gp_wallets
+    WHERE workspace_id = p_workspace_id
+      AND campaign_id = p_campaign_id
+      AND supporter_id = p_supporter_id
+    FOR UPDATE;
+
+    IF v_balance IS NULL OR v_lifetime IS NULL
+       OR v_points <= 0
+       OR v_balance > 9223372036854775807 - v_points
+       OR v_lifetime > 9223372036854775807 - v_points THEN
+        RAISE EXCEPTION 'gaupoints:balance_overflow';
+    END IF;
+
+    INSERT INTO public.voiceup_gp_ledger (
+        workspace_id, campaign_id, supporter_id,
+        event_key, event_kind, points, reference_key, metadata
+    )
+    VALUES (
+        p_workspace_id, p_campaign_id, p_supporter_id,
+        v_event_key, 'verified_signing', v_points,
+        'signing:' || public.voiceup_gp_sha256_hex(p_signing_idempotency_key),
+        jsonb_build_object('signingCompletedAt', v_signing_completed_at)
+    );
+
+    UPDATE public.voiceup_gp_wallets
+    SET balance = balance + v_points,
+        lifetime_valid = lifetime_valid + v_points,
+        updated_at = now()
+    WHERE workspace_id = p_workspace_id
+      AND campaign_id = p_campaign_id
+      AND supporter_id = p_supporter_id;
+
+    RETURN jsonb_build_object(
+        'applied', true,
+        'points', v_points
+    );
+END;
+$function$
+
+CREATE OR REPLACE FUNCTION public.voiceup_gp_settle_qualified_round(p_workspace_id text, p_campaign_id text, p_supporter_id text, p_round integer)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_config public.voiceup_gp_campaign_configuration%rowtype;
+  v_state public.voiceup_gp_round_state%rowtype;
+  v_balance bigint;
+  v_lifetime bigint;
+  v_required numeric;
+  v_verified bigint;
+  v_contribution bigint;
+  v_base bigint;
+  v_remainder bigint;
+  v_share bigint;
+  v_level integer;
+  v_current text;
+  v_parent text;
+  v_event_prefix text;
+  v_allocated bigint := 0;
+  v_pending bigint := 0;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception using errcode = '42501', message = 'gaupoints:service_role_required';
+  end if;
+  if p_round is null or p_round < 1 then raise exception 'gaupoints:invalid_round'; end if;
+
+  v_event_prefix := 'round:' || public.voiceup_gp_sha256_hex(
+    jsonb_build_array(p_workspace_id, p_campaign_id, p_supporter_id, p_round)::text
+  );
+  perform pg_advisory_xact_lock(hashtextextended(v_event_prefix, 0));
+
+  select * into v_config from public.voiceup_gp_campaign_configuration
+  where workspace_id = p_workspace_id and campaign_id = p_campaign_id for share;
+  if not found or not v_config.enabled or v_config.awards_enabled_at is null then
+    raise exception 'gaupoints:awarding_disabled';
+  end if;
+  if p_round > v_config.maximum_round then raise exception 'gaupoints:round_above_campaign_limit'; end if;
+
+  select balance, lifetime_valid into v_balance, v_lifetime
+  from public.voiceup_gp_wallets where workspace_id = p_workspace_id
+    and campaign_id = p_campaign_id and supporter_id = p_supporter_id for update;
+  if not found then raise exception 'gaupoints:wallet_not_found'; end if;
+
+  insert into public.voiceup_gp_round_state(workspace_id, campaign_id, supporter_id)
+  values (p_workspace_id, p_campaign_id, p_supporter_id) on conflict do nothing;
+  select * into v_state from public.voiceup_gp_round_state
+  where workspace_id = p_workspace_id and campaign_id = p_campaign_id
+    and supporter_id = p_supporter_id for update;
+  if v_state.completed_round >= p_round then
+    return jsonb_build_object('applied', false, 'code', 'round_already_completed');
+  end if;
+  if v_state.completed_round <> p_round - 1 then raise exception 'gaupoints:round_sequence_violation'; end if;
+
+  with recursive descendants(supporter_id, depth, path) as (
+    select edge.child_supporter_id, 1, array[p_supporter_id, edge.child_supporter_id]
+    from public.voiceup_gp_referral_edges edge
+    where edge.workspace_id = p_workspace_id and edge.campaign_id = p_campaign_id
+      and edge.parent_supporter_id = p_supporter_id
+    union all
+    select edge.child_supporter_id, descendants.depth + 1,
+           descendants.path || edge.child_supporter_id
+    from descendants
+    join public.voiceup_gp_referral_edges edge
+      on edge.workspace_id = p_workspace_id and edge.campaign_id = p_campaign_id
+     and edge.parent_supporter_id = descendants.supporter_id
+    where descendants.depth < p_round
+      and not edge.child_supporter_id = any(descendants.path)
+  )
+  select count(distinct supporter_id) into v_verified
+  from descendants where depth = p_round;
+  v_required := power(v_config.branch_factor::numeric, p_round);
+  if v_verified < v_required then raise exception 'gaupoints:round_not_qualified'; end if;
+
+  v_contribution := floor((v_balance::numeric * v_config.round_contribution_percentage) / 100)::bigint;
+  v_base := v_contribution / p_round;
+  v_remainder := v_contribution % p_round;
+
+  insert into public.voiceup_gp_ledger(
+    workspace_id, campaign_id, supporter_id, event_key, event_kind, points, reference_key, metadata
+  ) values (
+    p_workspace_id, p_campaign_id, p_supporter_id, v_event_prefix || ':debit',
+    case when v_contribution = 0 then 'round_completion' else 'round_contribution' end,
+    -v_contribution, v_event_prefix,
+    jsonb_build_object('round', p_round, 'openingBalance', v_balance,
+      'percentage', v_config.round_contribution_percentage)
+  );
+  if v_contribution > 0 then
+    update public.voiceup_gp_wallets set balance = balance - v_contribution, updated_at = now()
+    where workspace_id = p_workspace_id and campaign_id = p_campaign_id and supporter_id = p_supporter_id;
+  end if;
+
+  v_current := p_supporter_id;
+  for v_level in 1..p_round loop
+    v_share := v_base + case when v_level <= v_remainder then 1 else 0 end;
+    select edge.parent_supporter_id into v_parent
+    from public.voiceup_gp_referral_edges edge
+    where edge.workspace_id = p_workspace_id and edge.campaign_id = p_campaign_id
+      and edge.child_supporter_id = v_current;
+    if found then v_current := v_parent; else v_parent := null; end if;
+
+    if v_share > 0 and v_parent is not null then
+      insert into public.voiceup_gp_wallets(workspace_id, campaign_id, supporter_id)
+      values (p_workspace_id, p_campaign_id, v_parent) on conflict do nothing;
+      perform 1 from public.voiceup_gp_wallets where workspace_id = p_workspace_id
+        and campaign_id = p_campaign_id and supporter_id = v_parent for update;
+      insert into public.voiceup_gp_ledger(
+        workspace_id, campaign_id, supporter_id, event_key, event_kind, points, reference_key, metadata
+      ) values (
+        p_workspace_id, p_campaign_id, v_parent, v_event_prefix || ':share:' || v_level,
+        'upstream_receipt', v_share, v_event_prefix, jsonb_build_object('round', p_round, 'level', v_level)
+      );
+      update public.voiceup_gp_wallets set balance = balance + v_share,
+        lifetime_valid = lifetime_valid + v_share, updated_at = now()
+      where workspace_id = p_workspace_id and campaign_id = p_campaign_id and supporter_id = v_parent;
+      v_allocated := v_allocated + v_share;
+    elsif v_share > 0 then
+      insert into public.voiceup_gp_ledger(
+        workspace_id, campaign_id, supporter_id, event_key, event_kind, points, reference_key, metadata
+      ) values (
+        p_workspace_id, p_campaign_id, p_supporter_id, v_event_prefix || ':share:' || v_level,
+        'pending_contribution', v_share, v_event_prefix,
+        jsonb_build_object('round', p_round, 'level', v_level, 'custody', 'unallocated')
+      );
+      v_pending := v_pending + v_share;
+    end if;
+  end loop;
+
+  update public.voiceup_gp_round_state set completed_round = p_round, updated_at = now()
+  where workspace_id = p_workspace_id and campaign_id = p_campaign_id and supporter_id = p_supporter_id;
+  return jsonb_build_object('applied', true, 'round', p_round,
+    'contributedPoints', v_contribution, 'allocatedPoints', v_allocated, 'pendingPoints', v_pending);
+end;
+$function$
+

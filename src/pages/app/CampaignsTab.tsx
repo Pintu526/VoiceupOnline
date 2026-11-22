@@ -62,6 +62,7 @@ import { PasswordField } from "../../ui/PasswordField";
 import { ReferralQrPreview } from "../../components/ReferralQrPreview";
 import { QrCodeGraphic } from "../../components/QrCodeGraphic";
 import { GrowthConfigurationStudio } from "../../growth/components/GrowthConfigurationStudio";
+import { CampaignCertificateSettingsPanel } from "../../certificates/CampaignCertificateSettingsPanel";
 import { categories } from "../../constants";
 import { createId } from "../../lib";
 import {
@@ -96,6 +97,7 @@ import {
 } from "../../utils/campaignAdminProvisioning";
 import type { CampaignEntitlements } from "../../entitlements";
 import { useTranslation } from "../../i18n";
+import { SupporterMediaModerationPanel } from "../../components/SupporterMediaModerationPanel";
 
 interface CampaignsTabProps {
   campaignDraft: Campaign | null;
@@ -2109,6 +2111,21 @@ export function CampaignsTab({
                   ))}
                 </div>
 
+                <div className="wide">
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={campaignDraft.smsOtpEnabled === true}
+                      onChange={(e) => setCampaignDraft({
+                        ...campaignDraft,
+                        smsOtpEnabled: e.target.checked
+                      })}
+                    />
+                    Enable SMS OTP for this campaign (disabled by default)
+                  </label>
+                  <small>Requires a configured SMS provider. The existing on-screen verification remains unchanged while its development flag is enabled.</small>
+                </div>
+
                 <div className="wide donation-editor">
                   <label className="check-row">
                     <input
@@ -2283,6 +2300,19 @@ export function CampaignsTab({
                     />
                   </Field>
                 </div>
+                {isCampaignAdminRoute && campaignFormMode === "edit" && campaignDraft && (
+                  <>
+                    <CampaignCertificateSettingsPanel
+                    campaign={campaignDraft}
+                    workspaceId={getCurrentWorkspaceId()}
+                  />
+                    <SupporterMediaModerationPanel
+                      workspaceId={getCurrentWorkspaceId()}
+                      campaignId={campaignDraft.id}
+                      campaignSlug={campaignDraft.slug}
+                    />
+                  </>
+                )}
               </div>
             )}
 

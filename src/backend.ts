@@ -1362,8 +1362,36 @@ async function captureWorkspaceEditingIdentityResolution(
   const persistedWorkspaceId = readSelectedWorkspaceId();
   const customerSessionToken = readCustomerSessionToken();
   const customerSessionWorkspaceId = readCustomerSessionWorkspaceId();
+  let preferredWorkspaceId = persistedWorkspaceId;
+
+  // Bootstrap only an unselected authenticated workspace load.
+  // Never override an explicit workspace selection.
+  if (
+    authSession?.userId &&
+    synchronizeAuthenticatedSelection &&
+    !preferredWorkspaceId
+  ) {
+    const { data: memberships, error } = await requireSupabase()
+      .from("voiceup_workspace_members")
+      .select("workspace_id")
+      .eq("user_id", authSession.userId)
+      .eq("role", "platform_owner")
+      .eq("active", true);
+
+    if (error) {
+      throw new WorkspaceEditingContextError(
+        "Initial workspace authorization could not be verified.",
+        "invalid_identity"
+      );
+    }
+
+    if (memberships?.length === 1) {
+      preferredWorkspaceId = memberships[0].workspace_id;
+    }
+  }
+
   const workspaceId = authSession?.userId
-    ? (await resolveWorkspaceMembershipContext(authSession.userId, persistedWorkspaceId)).workspaceId
+    ? (await resolveWorkspaceMembershipContext(authSession.userId, preferredWorkspaceId)).workspaceId
     : customerSessionToken ? customerSessionWorkspaceId : "";
   if (!workspaceId || (expectedWorkspaceId && workspaceId !== expectedWorkspaceId)) {
     throw new WorkspaceEditingContextError(

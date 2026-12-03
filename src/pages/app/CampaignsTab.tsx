@@ -1,3 +1,4 @@
+import { CampaignNotificationSettingsPanel } from "../../components/CampaignNotificationSettingsPanel";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Archive,
@@ -283,6 +284,16 @@ export function CampaignsTab({
 }: CampaignsTabProps) {
   const { t } = useTranslation();
   const [activeStep, setActiveStep] = useState(0);
+  const [openAuthorityJurisdiction, setOpenAuthorityJurisdiction] = useState<string | null>(null);
+  const [authorityJurisdictionDraft, setAuthorityJurisdictionDraft] = useState<{
+    key: string;
+    apply: () => void;
+  } | null>(null);
+  const authorityWorkspaceId = getCurrentWorkspaceId();
+  const hasAuthorityPlaceholder = authorities.some((item) =>
+    item.name === "New Authority" && item.department === "Department name" &&
+    item.email === "authority@example.gov"
+  );
   // Ephemeral, local-only input for provisioning/re-provisioning a Campaign Admin password.
   // Deliberately NOT bound to campaignDraft -- never persisted into the workspace JSON blob.
   const [campaignAdminNewPassword, setCampaignAdminNewPassword] = useState("");
@@ -1545,7 +1556,7 @@ export function CampaignsTab({
                         Select an uploaded authority when available, or use a recommendation as a routing hint.
                       </p>
                     </div>
-                    <button className="secondary-button" type="button" onClick={onAddAuthorityRule}>
+                    <button className="secondary-button" type="button" disabled={hasAuthorityPlaceholder} onClick={onAddAuthorityRule}>
                       <Plus size={18} /> Add manually
                     </button>
                   </div>
@@ -2065,6 +2076,17 @@ export function CampaignsTab({
                     }
                   />
                 </Field>
+                {campaignFormMode === "edit" &&
+                  activeCampaign &&
+                  campaignDraft.id === activeCampaign.id && (
+                    <CampaignNotificationSettingsPanel
+                      key={`${getCurrentWorkspaceId()}:${activeCampaign.id}`}
+                      workspaceId={getCurrentWorkspaceId()}
+                      campaignId={activeCampaign.id}
+                      campaignTitle={activeCampaign.title}
+                    />
+                  )}
+
                 <Field label={t("campaignAdmin.fields.thankYouMessage")} wide>
                   <textarea
                     rows={3}
@@ -2622,9 +2644,10 @@ export function CampaignsTab({
       </Panel>
 
       <Panel title={t("campaignAdmin.authority.rules")} icon={<Landmark />}>
-        <button className="secondary-button" type="button" onClick={onAddAuthorityRule}>
+        <button className="secondary-button" type="button" disabled={hasAuthorityPlaceholder} onClick={onAddAuthorityRule}>
           <Plus size={18} /> {t("campaignAdmin.authority.addRule")}
         </button>
+        {hasAuthorityPlaceholder && <p className="helper-text">Complete or remove the existing New Authority entry before adding another.</p>}
         <div className="authority-list">
           {authorities.map((authority) => (
             <div className="authority-editor" key={authority.id}>
@@ -2658,27 +2681,82 @@ export function CampaignsTab({
                   )
                 }
               />
-              <WorkspaceCanonicalLocationPicker
-                workspaceId={getCurrentWorkspaceId()}
-                transport={invokeWorkspaceLocationCatalog}
-                id={`authority-jurisdiction-${authority.id}`}
-                label="Official authority jurisdiction"
-                onChange={(labels, jurisdictionLocationReference) =>
-                  setAuthorities((current) => current.map((item) => item.id === authority.id
-                    ? {
-                        ...item,
-                        state: labels.state,
-                        district: labels.district,
-                        block: labels.block,
-                        panchayat: labels.panchayat,
-                        jurisdictionLocationReference
-                      }
-                    : item))
-                }
-                onClear={() => setAuthorities((current) => current.map((item) => item.id === authority.id
-                  ? { ...item, jurisdictionLocationReference: null }
-                  : item))}
-              />
+              <div className="wide">
+                <p className="helper-text">{[authority.state, authority.district, authority.block, authority.panchayat].filter(Boolean).join(" / ") || "No jurisdiction selected"}</p>
+                <button type="button" className="secondary-button"
+                  aria-expanded={openAuthorityJurisdiction === `${authorityWorkspaceId}:${authority.id}`}
+                  onClick={() => {
+                    setAuthorityJurisdictionDraft(null);
+                    setOpenAuthorityJurisdiction((current) => current === `${authorityWorkspaceId}:${authority.id}` ? null : `${authorityWorkspaceId}:${authority.id}`);
+                  }}>
+                  {openAuthorityJurisdiction === `${authorityWorkspaceId}:${authority.id}` ? "Close jurisdiction picker" : "Select official jurisdiction"}
+                </button>
+                <button type="button" className="secondary-button" onClick={() => {
+                  if (!window.confirm(`Remove authority '${authority.name}' from the workspace authority list? This may affect routing for campaigns using this authority.`)) return;
+                  setAuthorities((current) => current.filter((item) => item.id !== authority.id));
+                  setOpenAuthorityJurisdiction(null);
+                }}>Remove authority</button>
+              </div>
+              {openAuthorityJurisdiction === `${authorityWorkspaceId}:${authority.id}` && (
+                <div key={`${authorityWorkspaceId}:${authority.id}`}>
+                  <WorkspaceCanonicalLocationPicker
+                    workspaceId={authorityWorkspaceId}
+                    transport={invokeWorkspaceLocationCatalog}
+                    id={`authority-jurisdiction-${authority.id}`}
+                    label="Official authority jurisdiction"
+                    onChange={(labels, jurisdictionLocationReference) =>
+                      setAuthorityJurisdictionDraft({
+                        key: `${authorityWorkspaceId}:${authority.id}`,
+                        apply: () => setAuthorities((current) => current.map((item) => item.id === authority.id
+                          ? {
+                              ...item,
+                              state: labels.state,
+                              district: labels.district,
+                              block: labels.block,
+                              panchayat: labels.panchayat,
+                              jurisdictionLocationReference
+                            }
+                          : item))
+                      })
+                    }
+                    onClear={() => setAuthorityJurisdictionDraft({
+                      key: `${authorityWorkspaceId}:${authority.id}`,
+                      apply: () => setAuthorities((current) => current.map((item) => item.id === authority.id
+                        ? { ...item, state: "", district: "", block: "", panchayat: "", jurisdictionLocationReference: null }
+                        : item))
+                    })}
+                  />
+                  <p className="helper-text">
+                    Changes are not applied until you select Apply jurisdiction.
+                  </p>
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      className="primary-button"
+                      disabled={authorityJurisdictionDraft?.key !== `${authorityWorkspaceId}:${authority.id}`}
+                      onClick={() => {
+                        if (getCurrentWorkspaceId() !== authorityWorkspaceId) return;
+                        if (authorityJurisdictionDraft?.key !== `${authorityWorkspaceId}:${authority.id}`) return;
+                        authorityJurisdictionDraft.apply();
+                        setAuthorityJurisdictionDraft(null);
+                        setOpenAuthorityJurisdiction(null);
+                      }}
+                    >
+                      Apply jurisdiction
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => {
+                        setAuthorityJurisdictionDraft(null);
+                        setOpenAuthorityJurisdiction(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

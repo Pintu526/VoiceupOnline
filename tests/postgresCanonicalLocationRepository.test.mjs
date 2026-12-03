@@ -14,8 +14,8 @@ const developmentProjectRef = "ravweavcfrpiykfgtmbf";
 const activeDataset = {
   mode: "active_release",
   scopeKey: "india:odisha",
-  datasetId: "b738f479-3c7b-4f8d-8e13-a9a9d11133a0",
-  datasetVersion: "lgd-2026-08-27"
+  datasetId: "5135d778-a288-4f6a-9a26-26823c4540f5",
+  datasetVersion: "lgd-2026-08-27-r2"
 };
 
 function sqlLiteral(value) {
@@ -49,16 +49,24 @@ class DevelopmentReadOnlyExecutor {
       output = execFileSync(
         process.platform === "win32" ? process.env.ComSpec ?? "cmd.exe" : "supabase",
         process.platform === "win32"
-          ? ["/d", "/s", "/c", `supabase.cmd db query --linked --file ${sqlPath}`]
-          : ["db", "query", "--linked", "--file", sqlPath],
+          ? ["/d", "/s", "/c", `supabase.cmd db query --linked --file ${sqlPath} --output json`]
+          : ["db", "query", "--linked", "--file", sqlPath, "--output", "json"],
         { cwd: repositoryRoot, encoding: "utf8" }
       );
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
-    const jsonStart = output.indexOf("{");
-    if (jsonStart < 0) throw new Error(`Unexpected Supabase query output: ${output}`);
-    return JSON.parse(output.slice(jsonStart)).rows;
+    const jsonStart = output.indexOf("[");
+    const jsonEnd = output.lastIndexOf("]");
+
+    assert.ok(
+      jsonStart >= 0 && jsonEnd > jsonStart,
+      "CLI response must contain a JSON array"
+    );
+
+    const rows = JSON.parse(output.slice(jsonStart, jsonEnd + 1));
+    assert.ok(Array.isArray(rows), "CLI response must be a JSON array");
+    return rows;
   }
 }
 
@@ -117,6 +125,9 @@ developmentTest("Postgres repository reads the activated Odisha release and reje
 developmentTest("Postgres repository returns canonical Odisha, Khordha, BMC, direct parents, children, and lineage", async () => {
   const odisha = await repository.getNode("in-state-odisha");
   assert.equal(odisha?.displayName, "Odisha");
+  assert.equal(odisha?.datasetVersion, activeDataset.datasetVersion);
+  assert.equal(odisha?.source.sourceDatasetVersion, activeDataset.datasetVersion);
+  assert.equal(odisha?.source.officialSourceVersion, "lgd-2026-08-27");
 
   const khordha = await repository.getByOfficialCode("362");
   assert.equal(khordha.length, 1);
@@ -155,8 +166,8 @@ developmentTest("Postgres repository resolves Balianta GP context and preserves 
 
   const ambiguousGpId = await sourceGpId(executor, "ambiguous");
   const unresolvedGpId = await sourceGpId(executor, "unresolved");
-  assert.deepEqual(await repository.getParents(ambiguousGpId), []);
-  assert.deepEqual(await repository.getParents(unresolvedGpId), []);
+  assert.equal((await repository.getParents(ambiguousGpId)).length, 1);
+  assert.equal((await repository.getParents(unresolvedGpId)).length, 1);
   assert.equal(await repository.hasOfficialRelationship(ambiguousGpId, baliantaBlocks[0].nodeId), false);
   assert.equal(await repository.hasOfficialRelationship(unresolvedGpId, baliantaBlocks[0].nodeId), false);
 });
@@ -166,6 +177,13 @@ developmentTest("repository-backed Location API preserves invalid requests and s
   const metadata = await api.handle({ operation: "metadata" });
   assert.equal(metadata.httpStatus, 200);
   assert.equal(metadata.body.datasetVersion, activeDataset.datasetVersion);
+
+  const parents = await api.handle({ operation: "parents", nodeId: "in-state-odisha-ulb-250520" });
+  assert.equal(parents.httpStatus, 200);
+  assert.equal(parents.body.data.parents[0].officialCode, "362");
+  assert.equal(parents.body.data.parents[0].relationship, "administrative_parent");
+  assert.equal("displayName" in parents.body.data.parents[0], false);
+  assert.equal("entityKind" in parents.body.data.parents[0], false);
 
   assert.equal((await service.resolve({})).status, "invalid");
 

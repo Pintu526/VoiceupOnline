@@ -314,7 +314,7 @@ export function CommandCenterTab({
           <FrameworkLinkCard icon={<Building2 />} title={t("framework.command.cards.organization")} description={t("framework.command.cards.organizationPurpose")} status={organization.name || "--"} viewLabel={t("framework.command.view")} onClick={onOpenSaas} />
           <FrameworkLinkCard icon={<BadgeCheck />} title={t("framework.command.cards.readiness")} description={t("framework.command.cards.readinessPurpose")} status={campaignProgressLabel} viewLabel={t("framework.command.view")} onClick={onOpenCampaigns} />
           <FrameworkLinkCard icon={<UsersRound />} title={t("framework.command.cards.supporters")} description={t("framework.command.cards.supportersPurpose")} status={metrics.total.toLocaleString()} viewLabel={t("framework.command.view")} onClick={onOpenEngagement} />
-          {showUnfinishedModules && <FrameworkLinkCard icon={<Sparkles />} title={t("framework.command.cards.fund")} description={t("framework.command.cards.fundPurpose")} status={t("framework.placeholder.comingSoon")} viewLabel={t("framework.command.view")} onClick={onOpenFund} />}
+          <FrameworkLinkCard icon={<Sparkles />} title={t("framework.command.cards.fund")} description={t("framework.command.cards.fundPurpose")} status={t("framework.placeholder.comingSoon")} viewLabel={t("framework.command.view")} onClick={onOpenFund} />
           <FrameworkLinkCard icon={<UsersRound />} title={t("framework.command.cards.team")} description={t("framework.command.cards.teamPurpose")} status={t("framework.command.status.connected")} viewLabel={t("framework.command.view")} onClick={onOpenMovement} />
           <FrameworkLinkCard icon={<Activity />} title={t("framework.command.cards.activity")} description={t("framework.command.cards.activityPurpose")} status={lastActivity} viewLabel={t("framework.command.view")} onClick={onOpenActivity} />
           <FrameworkLinkCard icon={<ClipboardList />} title={t("framework.command.cards.nextAction")} description={actionBoard[0]?.title ?? t("framework.command.cards.nextActionPurpose")} status={actionBoard[0]?.priority ?? t("framework.command.status.onTrack")} viewLabel={t("framework.command.view")} onClick={actionBoard[0]?.action ?? onOpenCampaigns} />
@@ -332,8 +332,8 @@ export function CommandCenterTab({
         </div>
         <div className="button-row vboss-command-actions">
           <button className="secondary-button" type="button" onClick={onOpenCampaigns}>{t("framework.command.quickActions.plan")}</button>
-          {showUnfinishedModules && <button className="secondary-button" type="button" onClick={onOpenProve}>{t("framework.command.quickActions.prove")}</button>}
-          {showUnfinishedModules && <button className="secondary-button" type="button" onClick={onOpenFund}>{t("framework.command.quickActions.fund")}</button>}
+          <button className="secondary-button" type="button" onClick={onOpenProve}>{t("framework.command.quickActions.prove")}</button>
+          <button className="secondary-button" type="button" onClick={onOpenFund}>{t("framework.command.quickActions.fund")}</button>
         </div>
         <section className="campaign-showcase" aria-labelledby="campaign-showcase-title">
           <div className="campaign-showcase-heading">

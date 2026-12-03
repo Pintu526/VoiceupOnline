@@ -8,6 +8,7 @@ import type {
 import type { CanonicalGeographyEngine } from "./CanonicalGeographyEngine.ts";
 import { CanonicalLocationResolver } from "./CanonicalLocationResolver.ts";
 import { CanonicalLocationValidator } from "./CanonicalLocationValidator.ts";
+import type { LocationApiParentList } from "./LocationApiV1Contract.ts";
 
 export const LOCATION_API_V1_NAMESPACE = "/v1";
 
@@ -100,9 +101,12 @@ export class LocationApiV1 {
       }
       case "parents": {
         const node = this.engine.getNode(request.nodeId);
-        return node
-          ? this.ok({ nodeId: node.nodeId, parents: this.engine.getImmediateParentReferences(node.nodeId) })
-          : this.notFound(`Canonical node '${request.nodeId}' was not found.`);
+        if (!node) return this.notFound(`Canonical node '${request.nodeId}' was not found.`);
+        const data: LocationApiParentList = {
+          nodeId: node.nodeId,
+          parents: this.engine.getImmediateParentReferences(node.nodeId)
+        };
+        return this.ok(data);
       }
       case "lineage": {
         const node = this.engine.getNode(request.nodeId);

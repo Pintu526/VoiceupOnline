@@ -4420,5 +4420,72 @@
     "step3": "AI",
     "step4": "ସେୟାର",
     "step5": "ସ୍ୱାଗତ"
+  },
+  "enterpriseUx": {
+    "common": {
+      "actual": "ପ୍ରକୃତ ରେକର୍ଡ", "unavailable": "ଉପଲବ୍ଧ ନାହିଁ", "dataUnavailable": "ତଥ୍ୟ ଉପଲବ୍ଧ ନାହିଁ",
+      "notApplicable": "ଲାଗୁ ନୁହେଁ", "setupRequired": "ସେଟଅପ୍ ଆବଶ୍ୟକ", "ready": "ପ୍ରସ୍ତୁତ",
+      "currentQueue": "ବର୍ତ୍ତମାନର ଧାଡ଼ି", "viewAll": "ସବୁ ଦେଖନ୍ତୁ", "view": "ଦେଖନ୍ତୁ", "search": "ଖୋଜନ୍ତୁ",
+      "close": "ବନ୍ଦ କରନ୍ତୁ", "verified": "ଯାଞ୍ଚିତ", "pending": "ବିଚାରାଧୀନ", "appointed": "ନିଯୁକ୍ତ",
+      "yes": "ହଁ", "no": "ନା", "unnamedSupporter": "ନାମହୀନ ସମର୍ଥକ", "unknownCampaign": "ଅଜଣା ଅଭିଯାନ",
+      "noContact": "ଯୋଗାଯୋଗ ଧରାଯାଇନି"
+    },
+    "metrics": {
+      "supporters": "ସମର୍ଥକ", "verified": "ଯାଞ୍ଚିତ ସମର୍ଥକ", "geographicReach": "ପ୍ରାମାଣିକ ଭୌଗୋଳିକ ପହଞ୍ଚ",
+      "canonicalLocations": "ପ୍ରାମାଣିକ ସ୍ଥାନ", "coordinators": "ନିଯୁକ୍ତ ସଂଯୋଜକ",
+      "authoritativeAssignments": "ପ୍ରାମାଣିକ ନିଯୁକ୍ତି", "assignedVolunteers": "ନିଯୁକ୍ତ ସ୍ୱେଚ୍ଛାସେବୀ",
+      "registeredVolunteers": "ପଞ୍ଜୀକୃତ ସ୍ୱେଚ୍ଛାସେବୀ", "potentialVolunteers": "ସମ୍ଭାବ୍ୟ ସ୍ୱେଚ୍ଛାସେବୀ",
+      "pendingActions": "ବିଚାରାଧୀନ କାର୍ଯ୍ୟ", "pendingApprovals": "ବିଚାରାଧୀନ ଅନୁମୋଦନ", "pendingScans": "ବିଚାରାଧୀନ ସ୍କାନ୍",
+      "fieldCollection": "କ୍ଷେତ୍ର ସଂଗ୍ରହ"
+    },
+    "command": {
+      "eyebrow": "ଅଭିଯାନ କମାଣ୍ଡ ସେଣ୍ଟର", "description": "ଚୟନିତ ଅଭିଯାନର କାର୍ଯ୍ୟକାରୀ ସ୍ଥିତି, ଭୌଗୋଳିକ ସୂଚନା ଏବଂ ପରବର୍ତ୍ତୀ କାର୍ଯ୍ୟ।",
+      "noCampaign": "କୌଣସି ଅଭିଯାନ ଚୟନ ହୋଇନାହିଁ", "manageCampaign": "ଅଭିଯାନ ପରିଚାଳନା", "kpiLabel": "ଅଭିଯାନ ପରିଚାଳନା ମାପକ",
+      "now": "ଏବେ କାର୍ଯ୍ୟ କରନ୍ତୁ", "operationalPriorities": "ପରିଚାଳନା ପ୍ରାଥମିକତା", "noImmediateActions": "ତୁରନ୍ତ କୌଣସି ବାଧା ନାହିଁ",
+      "noImmediateActionsHelp": "ବର୍ତ୍ତମାନର ଯାଞ୍ଚରେ ଜରୁରୀ କାର୍ଯ୍ୟ ମିଳିଲା ନାହିଁ।", "performance": "କାର୍ଯ୍ୟଦକ୍ଷତା",
+      "campaignPerformance": "ଅଭିଯାନ କାର୍ଯ୍ୟଦକ୍ଷତା", "goalProgress": "ଲକ୍ଷ୍ୟ ଅଗ୍ରଗତି", "readiness": "ପ୍ରସ୍ତୁତି",
+      "organizationReadiness": "ସଂଗଠନ ଏବଂ କର୍ତ୍ତୃପକ୍ଷ ପ୍ରସ୍ତୁତି", "organization": "ସଂଗଠନ", "authority": "କର୍ତ୍ତୃପକ୍ଷ ପଥ",
+      "communications": "ଯୋଗାଯୋଗ", "recentActivity": "ସାମ୍ପ୍ରତିକ କାର୍ଯ୍ୟକଳାପ", "quickActions": "ଦ୍ରୁତ କାର୍ଯ୍ୟ",
+      "capabilityDirectory": "ସମ୍ପୂର୍ଣ୍ଣ କ୍ଷମତା ନିର୍ଦ୍ଦେଶିକା ଖୋଲନ୍ତୁ", "capabilityDirectoryHelp": "ବିସ୍ତୃତ ମଡ୍ୟୁଲଗୁଡ଼ିକ ମୁଖ୍ୟ ଅବଲୋକନକୁ ଭାରୀ ନ କରି ଏଠାରେ ଉପଲବ୍ଧ।",
+      "priorities": {
+        "publish": "ଅଭିଯାନ ପ୍ରକାଶ କରନ୍ତୁ", "publishHelp": "ସାର୍ବଜନୀନ ଅଂଶଗ୍ରହଣ ପାଇଁ ପ୍ରକାଶିତ ଅଭିଯାନ ଆବଶ୍ୟକ।",
+        "authority": "କର୍ତ୍ତୃପକ୍ଷ ପଥ ସେଟ୍ କରନ୍ତୁ", "authorityHelp": "ବର୍ତ୍ତମାନ କୌଣସି ଅଭିଯାନ କର୍ତ୍ତୃପକ୍ଷ ଉପଲବ୍ଧ ନାହିଁ।",
+        "scans": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ସମୀକ୍ଷା", "coordinators": "ସଂଯୋଜକ ଆବେଦନ ସମୀକ୍ଷା",
+        "communication": "ଯୋଗାଯୋଗ ପ୍ରଦାନକାରୀ ସେଟ୍ କରନ୍ତୁ", "communicationHelp": "SMS, WhatsApp କିମ୍ବା ଇମେଲ୍ ପ୍ରଦାନକାରୀ ସେଟ୍ ହୋଇନାହିଁ।",
+        "pendingItems": "ଆଇଟମ୍‌ରେ ଧ୍ୟାନ ଆବଶ୍ୟକ"
+      },
+      "activity": { "eyebrow": "ସଜୀବ ରେକର୍ଡ", "supporter": "ସମର୍ଥକ ଯୋଗଦେଲେ", "scan": "କ୍ଷେତ୍ର ସ୍କାନ୍", "empty": "ସାମ୍ପ୍ରତିକ କାର୍ଯ୍ୟକଳାପ ନାହିଁ" },
+      "actions": { "campaign": "ଅଭିଯାନ", "movement": "ମୁଭମେଣ୍ଟ CRM", "field": "କ୍ଷେତ୍ର ସଂଗ୍ରହ", "engagement": "ଅଂଶଗ୍ରହଣ" }
+    },
+    "geo": {
+      "eyebrow": "ଭୌଗୋଳିକ ସୂଚନା", "title": "ପ୍ରାମାଣିକ ସ୍ଥାନ ଅନୁସାରେ ଅଭିଯାନ ପହଞ୍ଚ", "indiaScope": "ଭାରତ ଅଭିଯାନ କ୍ଷେତ୍ର",
+      "metric": "ମାପକ", "breadcrumbs": "ଭୌଗୋଳିକ ଡ୍ରିଲ୍-ଡାଉନ୍", "india": "ଭାରତ", "boundaryUnavailable": "ସୀମା ମାନଚିତ୍ର ସ୍ଥାପିତ ହୋଇନାହିଁ",
+      "boundaryUnavailableHelp": "ପ୍ରାମାଣିକ ଡ୍ରିଲ୍-ଡାଉନ୍ ଏବଂ ତାଲିକା ଉପଲବ୍ଧ। ସମୀକ୍ଷିତ ସୀମା ସମ୍ପତ୍ତି ମିଳିବା ପର୍ଯ୍ୟନ୍ତ ପଲିଗନ୍ ରୋକାଯାଇଛି।",
+      "boundarySource": "ଆବଶ୍ୟକ ସ୍ରୋତ: ସମୀକ୍ଷିତ Survey of India କିମ୍ବା ସୁସଙ୍ଗତ ଲାଇସେନ୍ସ ଥିବା ରିଲିଜ୍।", "dataView": "ଭୌଗୋଳିକ ମାପକ କ୍ରମ",
+      "empty": "ଏହି ସ୍ତରରେ ପ୍ରାମାଣିକ ଭୂଗୋଳ ନାହିଁ", "emptyHelp": "ଅଯାଞ୍ଚିତ କିମ୍ବା ଅନୁପସ୍ଥିତ ସ୍ଥାନକୁ କଭରେଜ୍ ଭାବେ ଗଣାଯାଏ ନାହିଁ।",
+      "canonicalRecords": "ପ୍ରାମାଣିକ ରେକର୍ଡ", "unresolvedRecords": "ଅସମାଧାନ ରେକର୍ଡ", "regions": "ଅଞ୍ଚଳ",
+      "region": "ଅଞ୍ଚଳ", "action": "କାର୍ଯ୍ୟ", "drillDown": "ଅଧିକ ଦେଖନ୍ତୁ", "back": "ପଛକୁ", "reset": "ରିସେଟ୍",
+      "metrics": { "supporters": "ସମର୍ଥକ", "verified": "ଯାଞ୍ଚିତ ସମର୍ଥକ", "coordinators": "ନିଯୁକ୍ତ ସଂଯୋଜକ", "fieldCollection": "କ୍ଷେତ୍ର ସଂଗ୍ରହ" },
+      "levels": { "state": "ରାଜ୍ୟ / କେନ୍ଦ୍ରଶାସିତ ଅଞ୍ଚଳ", "district": "ଜିଲ୍ଲା", "block": "ବ୍ଲକ୍ / ପୌରସଂସ୍ଥା", "panchayat": "ପଞ୍ଚାୟତ / ୱାର୍ଡ" }
+    },
+    "crm": {
+      "eyebrow": "ମୁଭମେଣ୍ଟ ପରିଚାଳନା", "title": "ମୁଭମେଣ୍ଟ CRM", "sectionNavigation": "ମୁଭମେଣ୍ଟ CRM ବିଭାଗ",
+      "operations": "ପରିଚାଳନା", "operationalSummary": "ପରିଚାଳନା ସାରାଂଶ",
+      "truthfulnessNote": "ସମର୍ଥକଙ୍କ ଉପସ୍ଥିତିକୁ ସ୍ୱେଚ୍ଛାସେବୀ ନିଯୁକ୍ତି କିମ୍ବା ସଂଯୋଜକ କଭରେଜ୍ ଭାବେ ଗଣାଯାଏ ନାହିଁ।",
+      "noSupporters": "ଏହି ଅଭିଯାନ ପାଇଁ କୌଣସି ସମର୍ଥକ ଉପଲବ୍ଧ ନାହିଁ।", "searchSupporters": "ନାମ, ଯୋଗାଯୋଗ କିମ୍ବା ସ୍ଥାନ ଖୋଜନ୍ତୁ",
+      "firstHundred": "ପ୍ରଥମ 100ଟି ମେଳ ରେକର୍ଡ ଦେଖାଯାଉଛି।", "coordinatorAssignments": "ପ୍ରାମାଣିକ ସଂଯୋଜକ ନିଯୁକ୍ତି",
+      "coordinatorTruth": "କେବଳ ପ୍ରାମାଣିକ ସଂଯୋଜକ ID ଥିବା ଅନୁମୋଦିତ ରେକର୍ଡକୁ ନିଯୁକ୍ତ ଭାବେ ଗଣାଯାଏ।",
+      "noCoordinators": "କୌଣସି ନିଯୁକ୍ତ ସଂଯୋଜକ ନାହାନ୍ତି", "noCoordinatorsHelp": "ସମର୍ଥକ ଭୂଗୋଳ ସଂଯୋଜକ କଭରେଜ୍ ପ୍ରମାଣ କରେ ନାହିଁ।",
+      "volunteerPipeline": "ସ୍ୱେଚ୍ଛାସେବୀ ପାଇପଲାଇନ୍", "interestOnly": "କେବଳ ଆଗ୍ରହ", "volunteerTruth": "ସ୍ୱେଚ୍ଛାସେବୀ ଆଗ୍ରହ ଅଲଗା ଦେଖାଯାଏ। ପଞ୍ଜୀକୃତ ଏବଂ ନିଯୁକ୍ତ ଗଣନା ପାଇଁ ପ୍ରାମାଣିକ ନିଯୁକ୍ତି ତଥ୍ୟ ଆବଶ୍ୟକ।",
+      "authorityRoutes": "କର୍ତ୍ତୃପକ୍ଷ ପଥ", "noAuthorities": "କୌଣସି କର୍ତ୍ତୃପକ୍ଷ ପଥ ସେଟ୍ ହୋଇନାହିଁ।", "supporterDetail": "ସମର୍ଥକ ବିବରଣୀ",
+      "sections": { "overview": "ଅବଲୋକନ", "supporters": "ସମର୍ଥକ", "coordinators": "ସଂଯୋଜକ", "volunteers": "ସ୍ୱେଚ୍ଛାସେବୀ", "geography": "ଭୌଗୋଳିକ ସୂଚନା", "authorities": "କର୍ତ୍ତୃପକ୍ଷ", "communications": "ଯୋଗାଯୋଗ", "referrals": "ରେଫରାଲ୍", "events": "କାର୍ଯ୍ୟକ୍ରମ", "documents": "ଦଲିଲ" },
+      "table": { "supporter": "ସମର୍ଥକ", "location": "ସ୍ଥାନ", "verification": "ଯାଞ୍ଚ", "source": "ସ୍ରୋତ", "signed": "ଯୋଗଦାନ", "level": "ସ୍ତର", "status": "ସ୍ଥିତି", "authority": "କର୍ତ୍ତୃପକ୍ଷ", "department": "ବିଭାଗ" },
+      "setup": {
+        "communications": "ଯୋଗାଯୋଗ କାର୍ଯ୍ୟକ୍ଷେତ୍ର", "communicationsHelp": "Engagement ରେ ପ୍ରାମାଣିକ ପ୍ରଦାନକାରୀ ଏବଂ ଦର୍ଶକ ପ୍ରକ୍ରିୟା ସେଟ୍ କରନ୍ତୁ।",
+        "referrals": "ରେଫରାଲ୍ ପରିଚାଳନା", "referralsHelp": "ଏହି ପ୍ରଶାସନିକ ତଥ୍ୟ ଫିଡ୍‌ରେ ରେଫରାଲ୍ ରେକର୍ଡ ଉପଲବ୍ଧ ନାହିଁ।",
+        "events": "କାର୍ଯ୍ୟକ୍ରମ ପରିଚାଳନା", "eventsHelp": "ଏହି କାର୍ଯ୍ୟକ୍ଷେତ୍ରରେ କାର୍ଯ୍ୟକ୍ରମ ସୂଚୀ ସେଟ୍ ହୋଇନାହିଁ।",
+        "documents": "ଦଲିଲ ପରିଚାଳନା", "documentsHelp": "ଦଲିଲ ପ୍ରକ୍ରିୟା ସେମାନଙ୍କର ପ୍ରାମାଣିକ ପରିଚାଳନା ମଡ୍ୟୁଲରେ ରହିଥାଏ।"
+      }
+    }
   }
 }

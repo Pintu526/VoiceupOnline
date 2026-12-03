@@ -31,7 +31,7 @@ jobs:
       - name: Check out exact release commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.release_branch }}
+          ref: ${{ inputs.release_commit }}
           fetch-depth: 0
 
       - name: Use Node.js 24

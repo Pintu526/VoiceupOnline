@@ -429,7 +429,7 @@ export interface Signer {
   whatsappNumber: string;
   telegramHandle: string;
   otpVerified: boolean;
-  verificationMethod?: "phone_otp" | "email_otp" | "screen_otp";
+  verificationMethod?: "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp";
   phoneOwnershipVerified?: boolean;
   emailOwnershipVerified?: boolean;
   selectedAuthorityId: string;

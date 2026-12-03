@@ -67,10 +67,12 @@ test("provisioning accepts whatever email is submitted -- no fixed/global email 
 });
 
 // ── 2. Stable campaign/workspace/resource IDs are sent ──────────────────────
-test("the provisioning call sends the campaign's own stable id/slug and the current workspace id", () => {
+test("the provisioning call sends stable campaign identity under the originating workspace context", () => {
   const appSource = readSource("../src/App.tsx");
   const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string, password: string\) \{/);
-  assert.match(body, /workspaceId:\s*getCurrentWorkspaceId\(\)/);
+  assert.match(body, /if \(!workspaceEditingContext\)/);
+  assert.match(body, /workspaceId:\s*refreshContext\.workspaceId/);
+  assert.match(body, /reloadRemoteState\(refreshContext\)/);
   assert.match(body, /resourceId:\s*campaignDraft\.id/);
   assert.match(body, /resourceSlug:\s*campaignDraft\.slug/);
 });

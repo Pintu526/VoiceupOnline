@@ -33,7 +33,7 @@ test("Campaign adapter shadow proof uses only the ACTIVE Development Location Pl
   const adapter = adapterForDevelopment();
   if (!adapter) return t.skip("Development-only server test credentials are unavailable.");
   const metadata = await adapter.metadata();
-  assert.equal(metadata.datasetVersion, "lgd-2026-08-27");
+  assert.equal(metadata.datasetVersion, "lgd-2026-08-27-r2");
   assert.equal(metadata.source.sourceDataset, "india-lgd");
 
   const odisha = await adapter.getNode("in-state-odisha");
@@ -55,8 +55,8 @@ test("Campaign adapter shadow proof uses only the ACTIVE Development Location Pl
   assert.equal((await adapter.isDescendant(bmc.reference.canonicalNodeId, khordha.reference.canonicalNodeId)).descendant, true);
   assert.equal((await adapter.hasOfficialRelationship(bmc.reference.canonicalNodeId, khordha.reference.canonicalNodeId)).represented, true);
 
-  assert.equal((await adapter.getParents("in-state-odisha-local-115727")).length, 0);
-  assert.equal((await adapter.getParents("in-state-odisha-local-116942")).length, 0);
+  assert.deepEqual((await adapter.getParents("in-state-odisha-local-115727")).map((node) => node.officialCode), ["3645"]);
+  assert.deepEqual((await adapter.getParents("in-state-odisha-local-116942")).map((node) => node.officialCode), ["3699"]);
   assert.equal(adapter.compareShadow({ legacy: { label: "Bhubaneswar", level: "local_body", kind: "legacy_official" }, canonical: bmc.reference }).classification, "MATCH");
   assert.equal(adapter.compareShadow({ legacy: { label: "Manual landmark", kind: "campaign_manual" } }).classification, "CUSTOM_UNVERIFIED");
   assert.equal(adapter.compareShadow({ legacy: { label: "Ambiguous GP", kind: "legacy_official" }, canonicalOutcome: "ambiguous" }).classification, "AMBIGUOUS");

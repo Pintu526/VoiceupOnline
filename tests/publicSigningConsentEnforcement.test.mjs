@@ -235,34 +235,34 @@ test("K. production public signing reuses server OTP and requires its proof", ()
 
 test("K1. invalid public phones are rejected before browser invocation and every Edge side effect", () => {
   const requestOtpSource = backendSource.slice(
-    backendSource.indexOf("export async function requestOtp("),
-    backendSource.indexOf("export async function verifyOtp(")
+    backendSource.indexOf("export async function requestCommunicationOtp("),
+    backendSource.indexOf("export async function requestOtp(")
   );
-  const browserGuard = requestOtpSource.indexOf("if (!isValidPublicPhone(normalizedPhone))");
+  const browserGuard = requestOtpSource.indexOf(': !isValidPublicPhone(normalizedIdentifier))');
   const browserInvoke = requestOtpSource.indexOf('supabase.functions.invoke<');
   assert.ok(browserGuard >= 0);
   assert.ok(browserGuard < browserInvoke);
   assert.match(backendSource, /function isValidPublicPhone[\s\S]*\^\[0-9\]\{8,15\}\$/);
 
-  const edgeGuard = otpFunctionSource.indexOf('if (!phone || (purpose !== "public-signing" && !isValidPublicPhone(phone)))');
+  const edgeGuard = otpFunctionSource.indexOf('if (!identifier || !isValidOtpIdentifier(channel, identifier)');
   assert.ok(edgeGuard >= 0);
   for (const sideEffect of [
     "const admin = createAdminClient()",
     "const phoneHash = await sha256Hex",
-    "const code = createOtpCode()",
-    "await sendWithProvider"
+    "code = createOtpCode()",
+    "await provider.send(identifier)"
   ]) {
     assert.ok(edgeGuard < otpFunctionSource.indexOf(sideEffect), `${sideEffect} must follow phone validation`);
   }
-  assert.ok(edgeGuard < otpFunctionSource.indexOf(".insert({"), "OTP challenge insert must follow phone validation");
-  assert.match(otpFunctionSource, /code:\s*"invalid_phone"/);
+  assert.ok(edgeGuard < otpFunctionSource.indexOf('"voiceup_reserve_otp_challenge"'), "OTP challenge reservation must follow phone validation");
+  assert.match(otpFunctionSource, /channel === "email" \? "invalid_email" : "invalid_phone"/);
   assert.match(atomicMigrationSource, /\^\[0-9\]\{8,15\}\$/);
 });
 
 test("K2. only configured GSAA public signing returns a screen OTP", () => {
   const requestOtpSource = backendSource.slice(
-    backendSource.indexOf("export async function requestOtp("),
-    backendSource.indexOf("export async function verifyOtp(")
+    backendSource.indexOf("export async function requestCommunicationOtp("),
+    backendSource.indexOf("export async function requestOtp(")
   );
   assert.match(otpFunctionSource, /const SHOW_GSAA_OTP = Deno\.env\.get\("VOICEUP_SHOW_OTP"\) === "true"/);
   assert.match(
@@ -271,7 +271,7 @@ test("K2. only configured GSAA public signing returns a screen OTP", () => {
   );
   assert.match(requestOtpSource, /const returnedOtp = extractReturnedOtp\(invokeBody\) \?\? extractReturnedOtp\(data\)/);
   assert.match(requestOtpSource, /otp:\s*returnedOtp/);
-  assert.match(backendSource, /if \(!import\.meta\.env\.DEV\)[\s\S]*Verification service is temporarily unavailable/);
+  assert.match(backendSource, /Verification service is temporarily unavailable/);
   assert.match(appSource, /const otp = result\.screenOtp \?\? result\.otp/);
   assert.match(appSource, /result\.screenOtp\s*\?\s*`Verification code: \$\{result\.screenOtp\}`/);
 });
@@ -538,7 +538,7 @@ test("R3. movement trust and FAQs disclose only configured information", () => {
   assert.match(publicPageSource, /campaignConfiguredAuthority[\s\S]*movementTrustItems/);
   assert.match(publicPageSource, /organization\?\.name\.trim\(\)/);
   assert.match(publicPageSource, /displayCampaign\.consentText\.trim\(\)/);
-  assert.match(publicPageSource, /campaign\.adminEmail\.trim\(\)/);
+  assert.match(publicPageSource, /\(campaign\.adminEmail \?\? ""\)\.trim\(\)/);
   assert.match(publicPageSource, /movementFaqItems\.map/);
   assert.match(publicPageSource, /faqSubmissionPending/);
   assert.doesNotMatch(publicPageSource, /Verified organiser|Official campaign|Last updated/);

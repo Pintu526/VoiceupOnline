@@ -340,20 +340,30 @@ async function authorizeAccess(
 }
 
 async function executeQuery(client: CatalogLocationClient, query: LocationBrowserCatalogQuery) {
-  const metadataResponse = await client.metadata();
+  const [metadataResponse, nodeResponse, childrenResponse] = await Promise.all([
+    client.metadata(),
+    query.operation === "node"
+      ? client.getNode(query.nodeId)
+      : Promise.resolve(null),
+    query.operation === "children"
+      ? client.getChildren(query.parentNodeId)
+      : Promise.resolve(null)
+  ]);
   const dataset = datasetFromMetadata(metadataResponse);
   if (!dataset) return null;
   if (query.operation === "metadata") {
     return { dataset, data: { namespace: "/v1", readOnly: true } };
   }
   if (query.operation === "node") {
-    const response = await client.getNode(query.nodeId);
+    const response = nodeResponse;
+    if (!response) return null;
     if (response.datasetVersion !== dataset.datasetVersion) return null;
     const node = sanitizeNode(response.data, dataset);
     return node ? { dataset, data: { node } } : null;
   }
   if (query.operation === "children") {
-    const response = await client.getChildren(query.parentNodeId);
+    const response = childrenResponse;
+    if (!response) return null;
     if (response.datasetVersion !== dataset.datasetVersion || response.data.nodeId !== query.parentNodeId) return null;
     const nodes = response.data.nodes.slice(0, query.resultLimit).map((node) => sanitizeNode(node, dataset));
     return nodes.every(Boolean)

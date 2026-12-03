@@ -16,7 +16,7 @@ test("OTP server derives SMS setting from canonical published campaign, not requ
   assert.match(otp, /!isScreenOtp && !smsOtpEnabled/);
   assert.match(otp, /code: "sms_otp_disabled"/);
 });
-test("screen OTP remains available and dev mode cannot verify phone ownership", () => {
+test("screen OTP remains available and never verifies phone ownership", () => {
   assert.match(otp, /SHOW_GSAA_OTP &&\s*SCREEN_OTP_SLUGS\.has/);
-  assert.match(otp, /challenge\.metadata\?\.phoneOwnershipVerified === true && !DEV_MODE/);
+  assert.match(otp, /phoneOwnershipVerified = verificationMethod === "phone_otp" &&\s*!isScreenOtp/);
 });

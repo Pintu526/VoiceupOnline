@@ -146,6 +146,8 @@ export class LocationBrowserCatalogClient {
   private readonly now: () => number;
   private activeDataset: LocationBrowserDatasetIdentity | null = null;
   private metadataLoadedAt = 0;
+  private readonly nodeCache = new Map<string, LocationBrowserCanonicalNode>();
+  private metadataInFlight: Promise<LocationBrowserDatasetIdentity> | null = null;
   private readonly childrenCache = new Map<string, readonly LocationBrowserCanonicalNode[]>();
 
   constructor(options: LocationBrowserCatalogClientOptions) {
@@ -158,24 +160,62 @@ export class LocationBrowserCatalogClient {
   }
 
   async metadata(): Promise<LocationBrowserDatasetIdentity> {
+    if (!this.metadataInFlight) {
+      this.metadataInFlight = this.fetchMetadata();
+    }
+    const pending = this.metadataInFlight;
+    try {
+      return { ...(await pending) };
+    } finally {
+      if (this.metadataInFlight === pending) {
+        this.metadataInFlight = null;
+      }
+    }
+  }
+
+  private async fetchMetadata(): Promise<LocationBrowserDatasetIdentity> {
     const response = await this.send<LocationBrowserMetadataData>({ operation: "metadata" }, false);
     if (!isRecord(response.data) || response.data.namespace !== "/v1" || response.data.readOnly !== true) {
       throw new LocationBrowserCatalogClientError("invalid_response");
     }
-    if (this.activeDataset && !sameDataset(this.activeDataset, response.dataset)) this.childrenCache.clear();
+    if (this.activeDataset && !sameDataset(this.activeDataset, response.dataset)) this.clearCatalogCaches();
     this.activeDataset = response.dataset;
     this.metadataLoadedAt = this.now();
     return { ...response.dataset };
   }
 
   async node(nodeId: string): Promise<LocationBrowserCanonicalNode> {
+    const normalizedId = requireText(nodeId);
     const dataset = await this.ensureMetadata();
-    const response = await this.send<LocationBrowserNodeData>({ operation: "node", nodeId: requireText(nodeId) });
+    const key = JSON.stringify([
+      dataset.authority,
+      dataset.sourceDataset,
+      dataset.datasetVersion,
+      normalizedId
+    ]);
+    const cached = this.nodeCache.get(key);
+    if (cached) return structuredClone(cached);
+
+    const response = await this.send<LocationBrowserNodeData>({
+      operation: "node",
+      nodeId: normalizedId
+    });
     this.assertResponseDataset(response.dataset, dataset);
     if (!isRecord(response.data) || !("node" in response.data)) {
       throw new LocationBrowserCatalogClientError("invalid_response");
     }
-    return validateNode(response.data.node, dataset);
+
+    const node = validateNode(response.data.node, dataset);
+    if (node.nodeId !== normalizedId) {
+      throw new LocationBrowserCatalogClientError("invalid_response");
+    }
+
+    if (this.nodeCache.size >= 512) {
+      const oldest = this.nodeCache.keys().next().value;
+      if (oldest !== undefined) this.nodeCache.delete(oldest);
+    }
+    this.nodeCache.set(key, structuredClone(node));
+    return node;
   }
 
   async children(parentNodeId: string, resultLimit?: number): Promise<readonly LocationBrowserCanonicalNode[]> {
@@ -211,8 +251,13 @@ export class LocationBrowserCatalogClient {
     return this.resolveOperation("search", query);
   }
 
-  clearCache(): void {
+  private clearCatalogCaches(): void {
     this.childrenCache.clear();
+    this.nodeCache.clear();
+  }
+
+  clearCache(): void {
+    this.clearCatalogCaches();
   }
 
   private async resolveOperation(
@@ -274,12 +319,40 @@ export class LocationBrowserCatalogClient {
     expectedDataset: LocationBrowserDatasetIdentity
   ): void {
     if (!sameDataset(responseDataset, expectedDataset)) {
-      this.childrenCache.clear();
+      this.clearCatalogCaches();
       throw new LocationBrowserCatalogClientError("mixed_dataset");
     }
   }
 
+  private readonly catalogRequestsInFlight = new Map<string, Promise<unknown>>();
+
   private async send<T>(
+    query: LocationBrowserCatalogQuery,
+    compareWithActiveDataset = true
+  ): Promise<LocationBrowserCatalogResponse<T>> {
+    const key = JSON.stringify([
+      this.activeDataset,
+      compareWithActiveDataset,
+      query
+    ]);
+
+    let pending = this.catalogRequestsInFlight.get(key);
+
+    if (!pending) {
+      pending = this.executeRequest<T>(query, compareWithActiveDataset);
+      this.catalogRequestsInFlight.set(key, pending);
+    }
+
+    try {
+      return structuredClone(await pending) as LocationBrowserCatalogResponse<T>;
+    } finally {
+      if (this.catalogRequestsInFlight.get(key) === pending) {
+        this.catalogRequestsInFlight.delete(key);
+      }
+    }
+  }
+
+  private async executeRequest<T>(
     query: LocationBrowserCatalogQuery,
     compareWithActiveDataset = true
   ): Promise<LocationBrowserCatalogResponse<T>> {
@@ -302,7 +375,7 @@ export class LocationBrowserCatalogClient {
     }
     const response = validateResponse<T>(payload);
     if (compareWithActiveDataset && this.activeDataset && !sameDataset(response.dataset, this.activeDataset)) {
-      this.childrenCache.clear();
+      this.clearCatalogCaches();
       throw new LocationBrowserCatalogClientError("mixed_dataset");
     }
     return response;

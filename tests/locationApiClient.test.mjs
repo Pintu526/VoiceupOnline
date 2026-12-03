@@ -69,6 +69,26 @@ test("LocationApiClient maps every v1 operation through a bounded authenticated 
   ]);
 });
 
+test("LocationApiClient preserves lightweight canonical parent references", async () => {
+  const parent = {
+    nodeId: "in-state-odisha-district-362",
+    officialCode: "362",
+    level: "district",
+    relationship: "administrative_parent",
+    source: {
+      authority: "LGD",
+      sourceDataset: "india-lgd",
+      sourceDatasetVersion: "lgd-2026-08-27"
+    }
+  };
+  const { client } = mockClient([response(success({ nodeId: "in-state-odisha-local-250520", parents: [parent] }))]);
+  const result = await client.getParents("in-state-odisha-local-250520");
+  assert.deepEqual(result.data.parents, [parent]);
+  assert.equal("displayName" in result.data.parents[0], false);
+  assert.equal("entityKind" in result.data.parents[0], false);
+  assert.equal("datasetVersion" in result.data.parents[0], false);
+});
+
 for (const [label, status, code] of [
   ["unauthorized", 401, "unauthorized"],
   ["not found", 404, "not_found"],

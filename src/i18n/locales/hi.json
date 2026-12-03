@@ -4420,5 +4420,72 @@
     "step3": "AI",
     "step4": "साझा करें",
     "step5": "स्वागत"
+  },
+  "enterpriseUx": {
+    "common": {
+      "actual": "वास्तविक रिकॉर्ड", "unavailable": "अनुपलब्ध", "dataUnavailable": "डेटा उपलब्ध नहीं",
+      "notApplicable": "लागू नहीं", "setupRequired": "सेटअप आवश्यक", "ready": "तैयार",
+      "currentQueue": "वर्तमान कतार", "viewAll": "सभी देखें", "view": "देखें", "search": "खोजें",
+      "close": "बंद करें", "verified": "सत्यापित", "pending": "लंबित", "appointed": "नियुक्त",
+      "yes": "हाँ", "no": "नहीं", "unnamedSupporter": "बेनाम समर्थक", "unknownCampaign": "अज्ञात अभियान",
+      "noContact": "संपर्क दर्ज नहीं"
+    },
+    "metrics": {
+      "supporters": "समर्थक", "verified": "सत्यापित समर्थक", "geographicReach": "प्रामाणिक भौगोलिक पहुँच",
+      "canonicalLocations": "प्रामाणिक स्थान", "coordinators": "नियुक्त समन्वयक",
+      "authoritativeAssignments": "प्रामाणिक नियुक्तियाँ", "assignedVolunteers": "नियुक्त स्वयंसेवक",
+      "registeredVolunteers": "पंजीकृत स्वयंसेवक", "potentialVolunteers": "संभावित स्वयंसेवक",
+      "pendingActions": "लंबित कार्य", "pendingApprovals": "लंबित अनुमोदन", "pendingScans": "लंबित स्कैन",
+      "fieldCollection": "मैदानी संग्रह"
+    },
+    "command": {
+      "eyebrow": "अभियान कमांड सेंटर", "description": "चयनित अभियान की कार्यकारी स्थिति, भौगोलिक जानकारी और अगले कार्य।",
+      "noCampaign": "कोई अभियान चयनित नहीं", "manageCampaign": "अभियान प्रबंधित करें", "kpiLabel": "अभियान संचालन मापदंड",
+      "now": "अभी कार्रवाई", "operationalPriorities": "संचालन प्राथमिकताएँ", "noImmediateActions": "कोई तत्काल अवरोध नहीं",
+      "noImmediateActionsHelp": "वर्तमान जाँच में कोई अत्यावश्यक कार्य नहीं मिला।", "performance": "प्रदर्शन",
+      "campaignPerformance": "अभियान प्रदर्शन", "goalProgress": "लक्ष्य प्रगति", "readiness": "तैयारी",
+      "organizationReadiness": "संगठन और प्राधिकरण की तैयारी", "organization": "संगठन", "authority": "प्राधिकरण मार्ग",
+      "communications": "संचार", "recentActivity": "हाल की गतिविधि", "quickActions": "त्वरित कार्य",
+      "capabilityDirectory": "पूरी क्षमता निर्देशिका खोलें", "capabilityDirectoryHelp": "विस्तृत मॉड्यूल यहाँ उपलब्ध हैं और मुख्य अवलोकन को भारी नहीं बनाते।",
+      "priorities": {
+        "publish": "अभियान प्रकाशित करें", "publishHelp": "सार्वजनिक भागीदारी के लिए प्रकाशित अभियान आवश्यक है।",
+        "authority": "प्राधिकरण मार्ग कॉन्फ़िगर करें", "authorityHelp": "अभी कोई अभियान प्राधिकरण उपलब्ध नहीं है।",
+        "scans": "मैदानी संग्रह की समीक्षा करें", "coordinators": "समन्वयक आवेदनों की समीक्षा करें",
+        "communication": "संचार प्रदाता कॉन्फ़िगर करें", "communicationHelp": "कोई SMS, WhatsApp या ईमेल प्रदाता कॉन्फ़िगर नहीं है।",
+        "pendingItems": "मदों पर ध्यान आवश्यक"
+      },
+      "activity": { "eyebrow": "लाइव रिकॉर्ड", "supporter": "समर्थक जुड़ा", "scan": "मैदानी स्कैन", "empty": "कोई हाल की गतिविधि नहीं" },
+      "actions": { "campaign": "अभियान", "movement": "मूवमेंट CRM", "field": "मैदानी संग्रह", "engagement": "सहभागिता" }
+    },
+    "geo": {
+      "eyebrow": "भौगोलिक जानकारी", "title": "प्रामाणिक स्थान के अनुसार अभियान पहुँच", "indiaScope": "भारत अभियान क्षेत्र",
+      "metric": "मापदंड", "breadcrumbs": "भौगोलिक ड्रिल-डाउन", "india": "भारत", "boundaryUnavailable": "सीमा मानचित्र स्थापित नहीं है",
+      "boundaryUnavailableHelp": "प्रामाणिक ड्रिल-डाउन और तालिकाएँ उपलब्ध हैं। समीक्षा की गई सीमा संपत्ति मिलने तक बहुभुज रोके गए हैं।",
+      "boundarySource": "आवश्यक स्रोत: समीक्षा किया हुआ Survey of India या संगत लाइसेंस वाला रिलीज़।", "dataView": "भौगोलिक मापदंड क्रम",
+      "empty": "इस स्तर पर प्रामाणिक भूगोल नहीं", "emptyHelp": "असत्यापित या अनुपस्थित स्थान को कवरेज नहीं माना जाता।",
+      "canonicalRecords": "प्रामाणिक रिकॉर्ड", "unresolvedRecords": "अनसुलझे रिकॉर्ड", "regions": "क्षेत्र",
+      "region": "क्षेत्र", "action": "कार्य", "drillDown": "और देखें", "back": "पीछे", "reset": "रीसेट",
+      "metrics": { "supporters": "समर्थक", "verified": "सत्यापित समर्थक", "coordinators": "नियुक्त समन्वयक", "fieldCollection": "मैदानी संग्रह" },
+      "levels": { "state": "राज्य / केंद्र शासित प्रदेश", "district": "जिला", "block": "ब्लॉक / नगरपालिका", "panchayat": "पंचायत / वार्ड" }
+    },
+    "crm": {
+      "eyebrow": "मूवमेंट संचालन", "title": "मूवमेंट CRM", "sectionNavigation": "मूवमेंट CRM अनुभाग",
+      "operations": "संचालन", "operationalSummary": "संचालन सारांश",
+      "truthfulnessNote": "समर्थक की मौजूदगी को स्वयंसेवक नियुक्ति या समन्वयक कवरेज नहीं माना जाता।",
+      "noSupporters": "इस अभियान के लिए कोई समर्थक उपलब्ध नहीं है।", "searchSupporters": "नाम, संपर्क या स्थान खोजें",
+      "firstHundred": "पहले 100 मेल खाते रिकॉर्ड दिखाए गए हैं।", "coordinatorAssignments": "प्रामाणिक समन्वयक नियुक्तियाँ",
+      "coordinatorTruth": "केवल प्रामाणिक समन्वयक ID वाले स्वीकृत रिकॉर्ड नियुक्त माने जाते हैं।",
+      "noCoordinators": "कोई नियुक्त समन्वयक नहीं", "noCoordinatorsHelp": "समर्थक भूगोल समन्वयक कवरेज सिद्ध नहीं करता।",
+      "volunteerPipeline": "स्वयंसेवक पाइपलाइन", "interestOnly": "केवल रुचि", "volunteerTruth": "स्वयंसेवक रुचि अलग दिखाई गई है। पंजीकृत और नियुक्त गणना के लिए प्रामाणिक नियुक्ति डेटा चाहिए।",
+      "authorityRoutes": "प्राधिकरण मार्ग", "noAuthorities": "कोई प्राधिकरण मार्ग कॉन्फ़िगर नहीं है।", "supporterDetail": "समर्थक विवरण",
+      "sections": { "overview": "अवलोकन", "supporters": "समर्थक", "coordinators": "समन्वयक", "volunteers": "स्वयंसेवक", "geography": "भौगोलिक जानकारी", "authorities": "प्राधिकरण", "communications": "संचार", "referrals": "रेफ़रल", "events": "कार्यक्रम", "documents": "दस्तावेज़" },
+      "table": { "supporter": "समर्थक", "location": "स्थान", "verification": "सत्यापन", "source": "स्रोत", "signed": "जुड़ने की तारीख", "level": "स्तर", "status": "स्थिति", "authority": "प्राधिकरण", "department": "विभाग" },
+      "setup": {
+        "communications": "संचार कार्यक्षेत्र", "communicationsHelp": "Engagement में प्रामाणिक प्रदाता और दर्शक प्रक्रिया कॉन्फ़िगर करें।",
+        "referrals": "रेफ़रल संचालन", "referralsHelp": "इस प्रशासनिक डेटा फ़ीड में रेफ़रल रिकॉर्ड उपलब्ध नहीं हैं।",
+        "events": "कार्यक्रम संचालन", "eventsHelp": "इस कार्यक्षेत्र में कार्यक्रम शेड्यूलिंग कॉन्फ़िगर नहीं है।",
+        "documents": "दस्तावेज़ संचालन", "documentsHelp": "दस्तावेज़ प्रक्रियाएँ उनके आधिकारिक संचालन मॉड्यूल में रहती हैं।"
+      }
+    }
   }
 }

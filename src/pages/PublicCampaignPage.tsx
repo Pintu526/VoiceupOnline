@@ -1538,12 +1538,12 @@ export function PublicCampaignPage({
           href: undefined
         }
       : null,
-    campaign.adminEmail.trim()
+    (campaign.adminEmail ?? "").trim()
       ? {
           icon: <Mail size={20} />,
           label: t("public.movement.campaignContact"),
-          value: campaign.adminEmail.trim(),
-          href: `mailto:${campaign.adminEmail.trim()}`
+          value: (campaign.adminEmail ?? "").trim(),
+          href: `mailto:${(campaign.adminEmail ?? "").trim()}`
         }
       : null
   ].filter((item): item is NonNullable<typeof item> => Boolean(item));

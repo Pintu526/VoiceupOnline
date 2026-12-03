@@ -1,0 +1,90 @@
+name: VoiceUp Source Certification
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voiceup-certification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  certify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      CI: "true"
+      VOICEUP_DEPLOYMENT_AUTHORIZED: "false"
+
+    steps:
+      - name: Checkout immutable source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain)"
+          mkdir -p "$RUNNER_TEMP/voiceup-evidence"
+          git rev-parse HEAD > "$RUNNER_TEMP/voiceup-evidence/commit.txt"
+
+      - name: TypeScript certification
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run typecheck 2>&1 | tee "$RUNNER_TEMP/voiceup-evidence/typecheck.log"
+
+      - name: Automated regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/voiceup-evidence/regression.log"
+
+      - name: Application build
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build 2>&1 | tee "$RUNNER_TEMP/voiceup-evidence/build.log"
+
+      - name: Production dependency security
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit --omit=dev --json > "$RUNNER_TEMP/voiceup-evidence/security-audit.json"
+
+      - name: Migration inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          find supabase/migrations -maxdepth 1 -type f -name '*.sql' -print0 |
+            sort -z |
+            xargs -0 -r sha256sum > "$RUNNER_TEMP/voiceup-evidence/migrations.sha256"
+          test -s "$RUNNER_TEMP/voiceup-evidence/migrations.sha256"
+
+      - name: Verify tracked source unchanged
+        run: git diff --exit-code HEAD --
+
+      - name: Upload certification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voiceup-certification-${{ github.sha }}
+          path: ${{ runner.temp }}/voiceup-evidence/
+          retention-days: 14
+          if-no-files-found: warn

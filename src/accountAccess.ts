@@ -1,3 +1,4 @@
+import { selectVerifiedVoiceupWorkspace } from "./workspaceSelectionLifecycle.ts";
 import { getSupporterAuthClient } from "./supporterAuth.ts";
 import {
   getCampaignWorkspacePath,
@@ -598,12 +599,10 @@ export function resolveCampaignSupporterDestination(
     .find((destination) => destination.kind === "supporter") ?? null;
 }
 
-const selectedWorkspaceKey = "voiceup-customer-workspace-v1";
 const unifiedLoginHandoffKey = "voiceup-unified-login-handoff-v1";
 
 export function selectVoiceupWorkspace(workspaceId: string): void {
-  if (typeof window === "undefined" || !workspaceId) return;
-  window.localStorage.setItem(selectedWorkspaceKey, workspaceId);
+  selectVerifiedVoiceupWorkspace(workspaceId);
 }
 
 export interface UnifiedLoginHandoff {

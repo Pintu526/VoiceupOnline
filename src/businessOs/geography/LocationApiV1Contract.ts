@@ -1,5 +1,6 @@
 import type {
   CanonicalLocationNode,
+  LocationParentReference,
   LocationResolutionRequest,
   LocationResolutionResult,
   LocationValidationRequest,
@@ -33,6 +34,12 @@ export type LocationApiV1Request =
 export interface LocationApiV1Success<T> {
   httpStatus: 200;
   body: { apiVersion: "v1"; datasetVersion: string; data: T };
+}
+
+/** Immediate canonical parents are references, not hydrated location nodes. */
+export interface LocationApiParentList {
+  nodeId: string;
+  parents: readonly LocationParentReference[];
 }
 
 export interface LocationApiV1Error {

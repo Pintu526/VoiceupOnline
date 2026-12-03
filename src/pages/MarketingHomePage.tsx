@@ -246,7 +246,7 @@ export function MarketingHomePage({
           onOpenActGateway={(applicationKey) => navigateLanding(`/applications/${applicationKey}/act`, "application-act", applicationKey)}
           onOpenTeamGateway={(applicationKey) => navigateLanding(`/applications/${applicationKey}/team`, "application-team", applicationKey)}
           onCampaignAdminLogin={openCampaignAdminLogin}
-          onStartFreeTrial={onOpenOnboarding}
+          onStartFreeTrial={() => window.location.assign("/start")}
           t={t}
           heroImageUrl={heroImage}
         />

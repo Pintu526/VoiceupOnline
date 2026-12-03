@@ -310,12 +310,35 @@ test("Goudhan presentation reuses the existing signing, referral, QR, profile an
   assert.match(publicCampaignSource, /displayCampaign\.consentText/);
 });
 
-test("unfinished modules are hidden only behind the Goudhan campaign gate", () => {
-  assert.match(appShellSource, /const showUnfinishedModules = !isGoudhanExperience/);
-  for (const tab of ["fund", "prove", "growth", "scans", "ideas"]) {
-    assert.match(appShellSource, new RegExp(`showUnfinishedModules[\\s\\S]{0,400}?tab=\\"${tab}\\"`));
-  }
-  assert.match(commandCenterSource, /showUnfinishedModules && <FrameworkLinkCard/);
+test("campaign modules follow uniform readiness and role policies", () => {
+  assert.match(appShellSource, /<NavButton icon=\{<HandCoins \/>\}[^>\n]*tab="fund"/);
+  assert.match(appShellSource, /<NavButton icon=\{<Landmark \/>\}[^>\n]*tab="prove"/);
+
+  assert.doesNotMatch(appShellSource, /showUnfinishedModules && <NavButton[^\n]*tab="(?:fund|prove)"/);
+
+  assert.match(appShellSource, /\{activeTab === "fund" && \(/);
+  assert.match(appShellSource, /\{activeTab === "prove" && \(/);
+
+  assert.match(appShellSource, /if \(tab === "ideas"\) return canAccessPlatformAdmin && !isCampaignAdminRoute/);
+  assert.match(appShellSource, /activeTab === "ideas" && canAccessPlatformAdmin && !isCampaignAdminRoute && <IdeasTab/);
+
+  assert.match(appShellSource, /const canOpenGrowthModule = isCampaignModuleAvailable\(\s*"growth"/);
+  assert.match(appShellSource, /const canUseFieldCollection = isCampaignModuleAvailable\(\s*"fieldCollection"/);
+  assert.match(appShellSource, /const canUseAiCopilot = isCampaignModuleAvailable\(\s*"aiCopilot"/);
+
+  assert.match(appShellSource, /if \(tab === "growth"\) return canOpenGrowthModule/);
+  assert.match(appShellSource, /if \(tab === "scans"\) return canUseFieldCollection/);
+
+  assert.match(appShellSource, /activeTab === "growth" && canOpenGrowthModule/);
+  assert.match(appShellSource, /activeTab === "scans" && canUseFieldCollection/);
+  assert.match(appShellSource, /canUseAiCopilot && aiCopilotOpen/);
+
+  assert.match(commandCenterSource, /<FrameworkLinkCard[^\n]*onClick=\{onOpenFund\}/);
+  assert.match(commandCenterSource, /onClick=\{onOpenProve\}/);
+  assert.doesNotMatch(commandCenterSource, /showUnfinishedModules && <FrameworkLinkCard[^\n]*onClick=\{onOpenFund\}/);
+  assert.doesNotMatch(commandCenterSource, /showUnfinishedModules && <button[^\n]*onClick=\{onOpen(?:Fund|Prove)\}/);
+
+  // Preserve the existing scan-summary regression fence.
   assert.match(commandCenterSource, /showUnfinishedModules && pendingScans/);
 });
 
@@ -324,14 +347,14 @@ test("GSAA screen OTP bypasses SMS while every non-screen OTP still fails closed
   const sendResponseEnd = otpSource.indexOf("\n        });", sendResponseStart);
   const sendResponseSource = otpSource.slice(sendResponseStart, sendResponseEnd);
 
-  assert.match(otpSource, /if \(!webhookUrl\) throw new Error\("OTP provider is not configured\."\)/);
-  assert.doesNotMatch(otpSource, /if \(!webhookUrl\) return/);
+  assert.match(otpSource, /Deno\.env\.get\("MSG91AUTHKEY"\)/);
+  assert.match(otpSource, /Deno\.env\.get\("MSG91WIDGETID"\)/);
   assert.match(otpSource, /const SHOW_GSAA_OTP = Deno\.env\.get\("VOICEUP_SHOW_OTP"\) === "true"/);
   assert.match(
     sendResponseSource,
     /\.\.\.\(isScreenOtp[\s\S]*\? \{ otp: code \}[\s\S]*: \{\}\)/
   );
-  assert.match(otpSource, /if \(isScreenOtp\)[\s\S]*else if \(DEV_MODE\)[\s\S]*await sendWithProvider/);
+  assert.match(otpSource, /if \(isScreenOtp\)[\s\S]*else \{[\s\S]*await provider\.send\(identifier\)/);
   assert.equal((otpSource.match(/\botp:\s*code\b/g) ?? []).length, 1);
   assert.match(otpSource, /error: "Verification service is temporarily unavailable\. Please retry\."/);
 });

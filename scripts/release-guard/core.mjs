@@ -149,28 +149,52 @@ export function evaluateReleaseState(input) {
           }));
   }
 
-  const migration = input.migrationEvidence;
-  const requiredMigration = policy.requiredMigrations[0];
-  const migrationMatches = migration
-    && migration.projectRef === development.supabaseProjectRef
-    && migration.path === requiredMigration.path
-    && migration.sha256 === requiredMigration.sha256;
-  checks.push(migrationMatches && migration.authoritativeRemoteHistoryVerified === true
+  const requiredMigrations = policy.requiredMigrations ?? [];
+  const suppliedEvidence = input.migrationEvidence;
+  const migrations = Array.isArray(suppliedEvidence)
+    ? suppliedEvidence
+    : Array.isArray(suppliedEvidence?.migrations)
+      ? suppliedEvidence.migrations
+      : suppliedEvidence ? [suppliedEvidence] : [];
+
+  const migrationFailures = [];
+
+  if (requiredMigrations.length === 0) {
+    migrationFailures.push("No required migrations configured.");
+  }
+
+  for (const required of requiredMigrations) {
+    const matches = migrations.filter((item) => item.path === required.path);
+    const localHash = input.localMigrationSha256s?.[required.path]
+      ?? (requiredMigrations.length === 1 ? input.localMigrationSha256 : undefined);
+
+    if (matches.length !== 1) {
+      migrationFailures.push(required.path + ": missing or ambiguous evidence");
+      continue;
+    }
+
+    const evidence = matches[0];
+
+    if (evidence.projectRef !== development.supabaseProjectRef)
+      migrationFailures.push(required.path + ": incorrect Development project");
+    if (evidence.sha256 !== required.sha256)
+      migrationFailures.push(required.path + ": evidence SHA-256 mismatch");
+    if (localHash !== required.sha256)
+      migrationFailures.push(required.path + ": local SHA-256 mismatch");
+    if (evidence.authoritativeRemoteHistoryVerified !== true)
+      migrationFailures.push(required.path + ": authoritative remote history missing");
+  }
+
+  checks.push(migrationFailures.length === 0
     ? check("migration_evidence", CHECK_STATUS.VERIFIED,
-        "Required migration has authoritative remote-history evidence.", {
-          path: migration.path,
-          sha256: migration.sha256,
-          method: migration.method
+        "All required migrations verified against local source and authoritative remote history.", {
+          verifiedPaths: requiredMigrations.map((item) => item.path)
         })
     : check("migration_evidence", CHECK_STATUS.BLOCKED,
-        "Required migration lacks authoritative remote-history evidence.", {
-          path: requiredMigration.path,
-          localSha256: input.localMigrationSha256 ?? "",
-          evidencePresent: Boolean(migration),
-          manualApplicationReported: migration?.manualApplicationReported === true,
-          authoritativeRemoteHistoryVerified: migration?.authoritativeRemoteHistoryVerified === true,
-          reason: migration?.reason ?? "evidence-missing"
+        "Required migration verification is incomplete.", {
+          failures: migrationFailures
         }));
+
 
   const edgeEvidence = input.edgeEvidence;
   const edgeFailures = [];

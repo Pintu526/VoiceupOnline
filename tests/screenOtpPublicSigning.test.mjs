@@ -13,11 +13,11 @@ const backend = read("../src/backend.ts");
 
 test("screen OTP is limited to flagged GSAA public signing and does not change other OTP purposes", () => {
   assert.match(otpEdge, /purpose === "public-signing" &&\s*SHOW_GSAA_OTP &&\s*SCREEN_OTP_SLUGS\.has\(canonicalPublicSlug\)/);
-  assert.match(otpEdge, /if \(isScreenOtp\)[\s\S]*else if \(DEV_MODE\)[\s\S]*await sendWithProvider/);
+  assert.match(otpEdge, /if \(isScreenOtp\)[\s\S]*else \{[\s\S]*await provider\.send\(identifier\)/);
   assert.match(otpEdge, /if \(purpose === "coordinator-mobile"\)[\s\S]*getUser\(req\)/);
   assert.match(blueprint, /verificationMethod:\s*"screen_otp"/);
   assert.doesNotMatch(`${otpEdge}\n${app}\n${page}`, /turnstile|captcha/i);
-  assert.match(backend, /if \(purpose === "public-signing"\)[\s\S]*Verification service is temporarily unavailable/);
+  assert.match(backend, /if \(purpose === "public-signing" \|\| channel === "email"\)[\s\S]*Verification service is temporarily unavailable/);
 });
 
 test("server retains six-digit generation, expiry, send limits, and attempt limits", () => {
@@ -25,7 +25,7 @@ test("server retains six-digit generation, expiry, send limits, and attempt limi
   assert.match(otpEdge, /OTP_EXPIRY_MINUTES = 10/);
   assert.match(otpEdge, /OTP_MAX_SENDS = 4/);
   assert.match(otpEdge, /OTP_MAX_ATTEMPTS = 5/);
-  assert.match(otpEdge, /codeHash = await sha256Hex\(`\$\{workspaceId\}:\$\{phone\}:\$\{code\}`\)/);
+  assert.match(otpEdge, /codeHash = await sha256Hex\(`\$\{workspaceId\}:\$\{identifier\}:\$\{code\}`\)/);
   assert.match(otpEdge, /verificationTokenHash = await sha256Hex\(verificationToken\)/);
   assert.match(otpEdge, /admin\.rpc\(\s*"voiceup_record_otp_failure"/);
   assert.match(migration, /set attempt_count = least\(attempt_count \+ 1, p_max_attempts\)/);

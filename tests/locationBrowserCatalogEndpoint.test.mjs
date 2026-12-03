@@ -361,3 +361,82 @@ test("gateway source is server-configured, read-only, and imports no generated o
   assert.doesNotMatch(endpointSource, /Access-Control-Allow-Origin[\s\S]{0,30}["']\*["']/u);
   assert.doesNotMatch(endpointSource, /\.from\(|\b(insert|update|delete|upsert)\b|add_resource_location|commit_resource_location_import|deactivate_resource_location/iu);
 });
+
+
+test("revised LGD release preserves canonical identity with original official provenance", async () => {
+  const revised = "lgd-2026-08-27-r2";
+  const revisedSource = {
+    ...source,
+    sourceDatasetVersion: revised,
+    officialSourceVersion: version
+  };
+  const revisedNode = canonicalNode({
+    datasetVersion: revised,
+    source: revisedSource,
+    parents: canonicalNode().parents.map(parent => ({
+      ...parent,
+      source: revisedSource
+    }))
+  });
+  const access = { type: "workspace", workspaceId: "workspace-1" };
+  const run = harness({
+    metadataVersion: revised,
+    operationVersion: revised,
+    children: [revisedNode]
+  });
+  const response = await run.handler(request(requestBody(access, {
+    operation: "children",
+    parentNodeId: "in-state-odisha",
+    resultLimit: 10
+  })));
+  assert.equal(response.status, 200);
+  const result = await payload(response);
+  assert.equal(result.dataset.datasetVersion, revised);
+  assert.equal(result.data.nodes[0].datasetVersion, revised);
+  assert.equal(result.data.nodes[0].parents[0].source.datasetVersion, revised);
+});
+
+test("revised LGD release rejects a stale canonical node source version", async () => {
+  const revised = "lgd-2026-08-27-r2";
+  const access = { type: "workspace", workspaceId: "workspace-1" };
+  const run = harness({
+    metadataVersion: revised,
+    operationVersion: revised,
+    children: [canonicalNode({ datasetVersion: revised })]
+  });
+  const response = await run.handler(request(requestBody(access, {
+    operation: "children",
+    parentNodeId: "in-state-odisha",
+    resultLimit: 10
+  })));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await payload(response), {
+    error: "mixed_or_invalid_canonical_response"
+  });
+});
+
+test("revised LGD release rejects stale parent identity", async () => {
+  const revised = "lgd-2026-08-27-r2";
+  const access = { type: "workspace", workspaceId: "workspace-1" };
+  const run = harness({
+    metadataVersion: revised,
+    operationVersion: revised,
+    children: [canonicalNode({
+      datasetVersion: revised,
+      source: {
+        ...source,
+        sourceDatasetVersion: revised,
+        officialSourceVersion: version
+      }
+    })]
+  });
+  const response = await run.handler(request(requestBody(access, {
+    operation: "children",
+    parentNodeId: "in-state-odisha",
+    resultLimit: 10
+  })));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await payload(response), {
+    error: "mixed_or_invalid_canonical_response"
+  });
+});

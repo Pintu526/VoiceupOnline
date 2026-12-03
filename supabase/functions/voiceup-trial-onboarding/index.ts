@@ -1,15 +1,17 @@
 import {
   corsHeaders,
+  commitWorkspaceStateAtomic,
   createAdminClient,
+  getUser,
   createSecureToken,
   jsonResponse,
   normalizePhone,
   parseJson,
   readWorkspace,
-  refreshPublicCampaignIndex,
-  sha256Hex,
-  writeWorkspace
+  sha256Hex
 } from "../_shared/voiceup.ts";
+import { isValidOtpIdentifier, normalizeOtpIdentifier } from "../_shared/otpProvider.ts";
+import { resolveOnboardingOtpPolicy } from "../_shared/otpPolicy.ts";
 
 function createId(prefix: string) {
   const bytes = new Uint8Array(6);
@@ -63,9 +65,9 @@ function buildPublicUrl(slug: string) {
   return `${origin.replace(/\/$/, "")}/c/${slug}`;
 }
 
-function buildState(payload: any, workspaceId: string, existingSlugs: string[]) {
+function buildState(payload: any, workspaceId: string, existingSlugs: string[], verifiedUserId: string) {
   const campaignId = createId("cmp");
-  const userId = createId("guest");
+  const userId = verifiedUserId;
   const tenantId = createId("tenant");
   const title = titleCase(payload.campaignName);
   const baseSlug = slugify(payload.campaignName || payload.campaignGoal);
@@ -253,36 +255,140 @@ Deno.serve(async (req) => {
   try {
     const body = await parseJson(req);
     const payload = body?.payload ?? {};
-    const seedWorkspaceId = String(body?.workspaceId ?? "default");
-    const phone = normalizePhone(String(payload?.mobileNumber ?? ""));
-    if (!phone) {
-      return jsonResponse({ error: "Mobile verification is required." }, 400);
+    const caller = await getUser(req);
+    if (!caller?.id) {
+      return jsonResponse({ error: "A valid onboarding session is required.", code: "onboarding_session_required" }, 401);
+    }
+    const admin = createAdminClient();
+    const bootstrapWorkspaceId = `workspace-onboarding-${(
+      await sha256Hex(`voiceup-onboarding:${caller.id}`)
+    ).slice(0, 32)}`;
+    const providerReadiness = {
+      email: true,
+      sms: Boolean((Deno.env.get("MSG91AUTHKEY") ?? "").trim() && (Deno.env.get("MSG91WIDGETID") ?? "").trim()),
+      whatsapp: false
+    };
+    const policy = await resolveOnboardingOtpPolicy(admin, providerReadiness);
+    const channel = payload?.otpChannel === "sms"
+      ? "sms"
+      : payload?.otpChannel === "whatsapp" ? "whatsapp" : "email";
+    if (!policy.enabledChannels.includes(channel) || !policy.operationalChannels.includes(channel)) {
+      return jsonResponse({ error: "This verification channel is not permitted.", code: "otp_channel_disabled" }, 403);
     }
 
-    const admin = createAdminClient();
-    const phoneHash = await sha256Hex(`${seedWorkspaceId}:${phone}`);
-    const { data: previousSessions, error: sessionError } = await admin
-      .from("voiceup_customer_sessions")
-      .select("workspace_id, campaign_id, created_at")
-      .eq("mobile_hash", phoneHash)
-      .order("created_at", { ascending: false })
-      .limit(5);
-    if (sessionError) throw sessionError;
+    let proofHash = "";
+    let identityHash = "";
+    if (channel === "email") {
+      const normalizedEmail = (caller.email ?? "").trim().toLowerCase();
+      if (!normalizedEmail || !caller.email_confirmed_at) {
+        return jsonResponse({ error: "Verified email sign-in is required.", code: "email_auth_required" }, 401);
+      }
+      if (String(payload?.email ?? "").trim().toLowerCase() !== normalizedEmail) {
+        return jsonResponse({ error: "Creator email does not match authenticated identity.", code: "email_mismatch" }, 403);
+      }
+      proofHash = await sha256Hex(`email:${normalizedEmail}`);
+    } else {
+      const verificationToken = String(payload?.otpVerificationToken ?? "").trim();
+      const identifier = normalizeOtpIdentifier(
+        channel,
+        String(payload?.mobileNumber ?? ""),
+        String(payload?.country ?? "")
+      );
+      if (!verificationToken || !isValidOtpIdentifier(channel, identifier)) {
+        return jsonResponse({ error: `Fresh ${channel} verification is required.`, code: `${channel}_verification_required` }, 403);
+      }
+      const onboardingWorkspaceId = `onboarding:${caller.id}`;
+      proofHash = await sha256Hex(`${onboardingWorkspaceId}:${identifier}`);
+      identityHash = await sha256Hex(`${channel}:${identifier}`);
+      const { data: consumedChallengeId, error: consumeError } = await admin.rpc(
+        "voiceup_consume_onboarding_otp_v2",
+        {
+          p_workspace_id: onboardingWorkspaceId,
+          p_identifier_hash: proofHash,
+          p_verification_token_hash: await sha256Hex(verificationToken),
+          p_user_id: caller.id,
+          p_channel: channel
+        }
+      );
+      if (consumeError) throw consumeError;
+      if (!consumedChallengeId) {
+        return jsonResponse({
+          error: `${channel === "sms" ? "SMS" : "WhatsApp"} verification is expired, mismatched, or already used. Request a new code.`,
+          code: `${channel}_verification_invalid`
+        }, 403);
+      }
+    }
 
-    for (const session of previousSessions ?? []) {
-      const state = await readWorkspace(admin, session.workspace_id);
-      const campaign = Array.isArray(state?.campaigns)
-        ? state.campaigns.find((item: any) => item.id === session.campaign_id) ?? state.campaigns[0]
-        : null;
-      if (!state?.organization || !campaign) continue;
-      const token = await issueCustomerSession(admin, session.workspace_id, phoneHash, campaign.id);
+    const restorationWorkspaceIds = new Set<string>();
+    // This deterministic, authenticated-user-derived ID makes a workspace
+    // created before a later membership/session failure discoverable on retry
+    // and serializes concurrent first-workspace attempts onto one row.
+    restorationWorkspaceIds.add(bootstrapWorkspaceId);
+    const { data: memberships, error: membershipError } = await admin
+      .from("voiceup_workspace_members")
+      .select("workspace_id")
+      .eq("user_id", caller.id)
+      .eq("role", "workspace_admin")
+      .eq("active", true)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (membershipError) throw membershipError;
+    for (const member of memberships ?? []) restorationWorkspaceIds.add(member.workspace_id);
+    if (identityHash) {
+      const { data: bindings, error: bindingReadError } = await admin
+        .from("voiceup_otp_identity_bindings")
+        .select("workspace_id")
+        .eq("channel", channel)
+        .eq("identifier_hash", identityHash)
+        .order("last_used_at", { ascending: false })
+        .limit(20);
+      if (bindingReadError) throw bindingReadError;
+      for (const binding of bindings ?? []) restorationWorkspaceIds.add(binding.workspace_id);
+    }
+    for (const restorationWorkspaceId of restorationWorkspaceIds) {
+      const state = await readWorkspace(admin, restorationWorkspaceId);
+      if (!state?.organization || !Array.isArray(state.campaigns) || !state.campaigns[0]) continue;
+      if (
+        restorationWorkspaceId === bootstrapWorkspaceId
+        && (!Array.isArray(state.users) || !state.users.some((user: any) => user?.id === caller.id))
+      ) continue;
+      const { data: currentMembership, error: currentMembershipError } = await admin
+        .from("voiceup_workspace_members")
+        .select("id")
+        .eq("workspace_id", restorationWorkspaceId)
+        .eq("user_id", caller.id)
+        .eq("active", true)
+        .maybeSingle();
+      if (currentMembershipError) throw currentMembershipError;
+      if (!currentMembership) {
+        const { error: restoreBindError } = await admin.from("voiceup_workspace_members").upsert({
+          workspace_id: restorationWorkspaceId,
+          user_id: caller.id,
+          role: "workspace_admin",
+          active: true
+        }, { onConflict: "workspace_id,user_id" });
+        if (restoreBindError) throw restoreBindError;
+      }
+      const campaign = state.campaigns[0];
+      if (identityHash) {
+        const { error: identityTouchError } = await admin.from("voiceup_otp_identity_bindings").upsert({
+          channel,
+          identifier_hash: identityHash,
+          user_id: caller.id,
+          workspace_id: restorationWorkspaceId,
+          verified_at: new Date().toISOString(),
+          last_used_at: new Date().toISOString()
+        }, { onConflict: "channel,identifier_hash,workspace_id" });
+        if (identityTouchError) throw identityTouchError;
+      }
+      const token = await issueCustomerSession(admin, restorationWorkspaceId, proofHash, campaign.id);
       return jsonResponse({
         result: {
           campaign,
           organization: state.organization,
-          userId: String(state.auditLogs?.[0]?.metadata?.userId ?? createId("guest")),
+          userId: caller.id,
           tenantId: state.organization.id,
-          workspaceId: session.workspace_id,
+          workspaceId: restorationWorkspaceId,
           shareUrl: campaign.shareUrl,
           shortUrl: campaign.shareUrl,
           qrValue: campaign.shareUrl,
@@ -293,22 +399,54 @@ Deno.serve(async (req) => {
         customerSessionToken: token
       });
     }
-
+    // An existing Auth identity without a membership can bootstrap its FIRST
+    // workspace; no client-supplied role or workspace ID is trusted.
     const existingSlugRows = await admin
-      .from("voiceup_public_campaign_index")
-      .select("slug");
+      .from("voiceup_campaign_identity_registry")
+      .select("normalized_slug");
     if (existingSlugRows.error) throw existingSlugRows.error;
-    const workspaceId = createId("workspace");
-    const built = buildState(payload, workspaceId, (existingSlugRows.data ?? []).map((item: any) => item.slug));
-    await writeWorkspace(admin, workspaceId, built.state);
-    await refreshPublicCampaignIndex(admin, workspaceId, built.state);
-    const token = await issueCustomerSession(admin, workspaceId, phoneHash, built.result.campaign.id);
+    const workspaceId = bootstrapWorkspaceId;
+    const built = buildState(
+      payload,
+      workspaceId,
+      (existingSlugRows.data ?? []).map((item: any) => item.normalized_slug),
+      caller.id
+    );
+    await commitWorkspaceStateAtomic(admin, {
+      workspaceId,
+      expectedUpdatedAt: null,
+      baseState: {},
+      nextState: built.state,
+      allowCreate: true,
+      actorUserId: caller.id,
+      changeSource: "trial_onboarding"
+    });
+    const { error: bindError } = await admin.from("voiceup_workspace_members").upsert({
+      workspace_id: workspaceId,
+      user_id: caller.id,
+      role: "workspace_admin",
+      active: true
+    }, { onConflict: "workspace_id,user_id" });
+    if (bindError) throw bindError;
+    if (identityHash) {
+      const { error: identityBindError } = await admin.from("voiceup_otp_identity_bindings").upsert({
+        channel,
+        identifier_hash: identityHash,
+        user_id: caller.id,
+        workspace_id: workspaceId,
+        verified_at: new Date().toISOString(),
+        last_used_at: new Date().toISOString()
+      }, { onConflict: "channel,identifier_hash,workspace_id" });
+      if (identityBindError) throw identityBindError;
+    }
+    const token = await issueCustomerSession(admin, workspaceId, proofHash, built.result.campaign.id);
 
     return jsonResponse({
       ...built,
       customerSessionToken: token
     });
   } catch (error) {
-    return jsonResponse({ error: error instanceof Error ? error.message : "Trial onboarding failed." }, 500);
+    console.error("voiceup-trial-onboarding unexpected failure", error);
+    return jsonResponse({ error: "Secure trial onboarding failed. Please retry.", code: "server_error" }, 500);
   }
 });

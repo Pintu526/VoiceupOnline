@@ -4420,5 +4420,73 @@
     "step3": "AI",
     "step4": "Share",
     "step5": "Welcome"
+  },
+  "enterpriseUx": {
+    "common": {
+      "actual": "Actual records", "unavailable": "Unavailable", "dataUnavailable": "Data unavailable",
+      "notApplicable": "Not applicable", "setupRequired": "Setup required", "ready": "Ready",
+      "currentQueue": "Current queue", "viewAll": "View all", "view": "View", "search": "Search",
+      "close": "Close", "verified": "Verified", "pending": "Pending", "appointed": "Appointed",
+      "yes": "Yes", "no": "No", "unnamedSupporter": "Unnamed supporter", "unknownCampaign": "Unknown campaign",
+      "noContact": "No contact captured"
+    },
+    "metrics": {
+      "supporters": "Supporters", "verified": "Verified supporters", "geographicReach": "Canonical reach",
+      "canonicalLocations": "Canonical locations", "coordinators": "Appointed coordinators",
+      "authoritativeAssignments": "Authoritative assignments", "assignedVolunteers": "Assigned volunteers",
+      "registeredVolunteers": "Registered volunteers", "potentialVolunteers": "Potential volunteers",
+      "pendingActions": "Pending actions", "pendingApprovals": "Pending approvals", "pendingScans": "Pending scans",
+      "fieldCollection": "Field collection"
+    },
+    "command": {
+      "eyebrow": "Campaign command center", "description": "Executive status, geographic intelligence and the next actions for the selected campaign.",
+      "noCampaign": "No campaign selected", "manageCampaign": "Manage campaign", "kpiLabel": "Campaign operational metrics",
+      "now": "Act now", "operationalPriorities": "Operational priorities", "noImmediateActions": "No immediate blockers",
+      "noImmediateActionsHelp": "Current campaign checks do not expose an urgent action.", "performance": "Performance",
+      "campaignPerformance": "Campaign performance", "goalProgress": "Goal progress", "readiness": "Readiness",
+      "organizationReadiness": "Organization and authority readiness", "organization": "Organization",
+      "authority": "Authority route", "communications": "Communications", "recentActivity": "Recent activity",
+      "quickActions": "Command center quick actions", "capabilityDirectory": "Open the full capability directory",
+      "capabilityDirectoryHelp": "Detailed modules remain available here without dominating the command overview.",
+      "priorities": {
+        "publish": "Publish the campaign", "publishHelp": "Public participation requires a published campaign.",
+        "authority": "Configure an authority route", "authorityHelp": "No campaign authority is currently available.",
+        "scans": "Review field collection", "coordinators": "Review coordinator applications",
+        "communication": "Configure a communication provider", "communicationHelp": "No operational SMS, WhatsApp or email provider is configured.",
+        "pendingItems": "items need attention"
+      },
+      "activity": { "eyebrow": "Live record", "supporter": "Supporter joined", "scan": "Field scan", "empty": "No recent activity" },
+      "actions": { "campaign": "Campaign", "movement": "Movement CRM", "field": "Field collection", "engagement": "Engagement" }
+    },
+    "geo": {
+      "eyebrow": "Geographic intelligence", "title": "Campaign reach by canonical location", "indiaScope": "India campaign scope",
+      "metric": "Metric", "breadcrumbs": "Geographic drill-down", "india": "India", "boundaryUnavailable": "Boundary map not installed",
+      "boundaryUnavailableHelp": "Canonical drill-down and synchronized tables remain available. Polygons are withheld until a reviewed boundary asset is packaged.",
+      "boundarySource": "Required source: reviewed Survey of India or compatible licensed boundary release.", "dataView": "Geographic metric ranking",
+      "empty": "No canonical geography at this level", "emptyHelp": "Unverified or missing location data is not converted into geographic coverage.",
+      "canonicalRecords": "Canonical records", "unresolvedRecords": "Unresolved records", "regions": "Regions",
+      "region": "Region", "action": "Action", "drillDown": "Drill down", "back": "Back", "reset": "Reset",
+      "metrics": { "supporters": "Supporters", "verified": "Verified supporters", "coordinators": "Appointed coordinators", "fieldCollection": "Field collection" },
+      "levels": { "state": "State / union territory", "district": "District", "block": "Block / municipality", "panchayat": "Panchayat / ward" }
+    },
+    "crm": {
+      "eyebrow": "Movement operations", "title": "Movement CRM", "sectionNavigation": "Movement CRM sections",
+      "operations": "Operations", "operationalSummary": "Operational summary",
+      "truthfulnessNote": "Supporter presence is not treated as volunteer assignment or coordinator coverage.",
+      "noSupporters": "No supporters are available for this campaign.", "searchSupporters": "Search name, contact or location",
+      "firstHundred": "Showing the first 100 matching records.", "coordinatorAssignments": "Authoritative coordinator assignments",
+      "coordinatorTruth": "Only approved records with an authoritative coordinator identifier are counted as appointed.",
+      "noCoordinators": "No appointed coordinators", "noCoordinatorsHelp": "Supporter geography does not establish coordinator coverage.",
+      "volunteerPipeline": "Volunteer pipeline", "interestOnly": "Interest only", "volunteerTruth": "Volunteer interest is shown separately. Registered and assigned counts require an authoritative assignment feed.",
+      "authorityRoutes": "Authority routes", "noAuthorities": "No authority route is configured.", "supporterDetail": "Supporter detail",
+      "sections": { "overview": "Overview", "supporters": "Supporters", "coordinators": "Coordinators", "volunteers": "Volunteers", "geography": "Geographic intelligence", "authorities": "Authorities", "communications": "Communications", "referrals": "Referrals", "events": "Events", "documents": "Documents" },
+      "table": { "supporter": "Supporter", "location": "Location", "verification": "Verification", "source": "Source", "signed": "Joined", "level": "Level", "status": "Status", "authority": "Authority", "department": "Department" },
+      "setup": {
+        "communications": "Communications workspace", "communicationsHelp": "Configure an authoritative provider and audience workflow in Engagement.",
+        "referrals": "Referral operations", "referralsHelp": "Referral records are not available in this administrative data feed.",
+        "events": "Event operations", "eventsHelp": "Event scheduling is not configured for this workspace.",
+        "documents": "Document operations", "documentsHelp": "Document workflows remain in their authoritative operational modules."
+      }
+    }
   }
 }

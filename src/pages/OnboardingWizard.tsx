@@ -26,6 +26,27 @@ import { downloadQrPosterSvg } from "../utils/referrals";
 import { downloadQrPng } from "../utils/qr";
 import { QrCodeGraphic } from "../components/QrCodeGraphic";
 import { getCampaignPublicUrl } from "../utils/campaign";
+import {
+  getOnboardingOtpPolicy,
+  requestCommunicationOtp,
+  verifyCommunicationOtp
+} from "../backend";
+import {
+  ensureSupporterOtpSession,
+  getCurrentSupporterIdentity,
+  requestSupporterEmailOtp,
+  verifySupporterEmailOtp
+} from "../supporterAuth";
+import {
+  DEFAULT_ONBOARDING_OTP_POLICY,
+  getOnboardingOtpInputPolicy,
+  isOnboardingOtpInputComplete,
+  isOnboardingOtpChannelAvailable,
+  selectOnboardingOtpChannel,
+  sanitizeOnboardingOtpInput,
+  type OnboardingOtpChannel,
+  type OnboardingOtpPolicy
+} from "../onboardingOtpPolicy";
 
 const DRAFT_KEY = "voiceup-onboarding-draft-v1";
 const SESSION_KEY = "voiceup-onboarding-session-v1";
@@ -85,6 +106,7 @@ export interface OnboardingSession {
 export interface OnboardingCompletionPayload extends OnboardingDraft {
   otpVerifiedAt: string;
   otpVerificationToken: string;
+  otpChannel: OnboardingOtpChannel;
   tracking: OnboardingTracking;
   analyticsEvents: OnboardingAnalyticsEvent[];
   returningSession?: OnboardingSession;
@@ -290,8 +312,8 @@ function validateDraft(draft: OnboardingDraft): Record<string, string> {
   if (normalizePhone(draft.mobileNumber).replace(/\D/g, "").length < 7) {
     errors.mobileNumber = "Enter a valid mobile number.";
   }
-  if (draft.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) {
-    errors.email = "Enter a valid email or leave it blank.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) {
+    errors.email = "A valid email is required for secure account creation.";
   }
   if (!draft.language) errors.language = "Choose a language.";
   if (!draft.country) errors.country = "Choose a country.";
@@ -388,11 +410,13 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [otpChallengeId, setOtpChallengeId] = useState("");
-  const [otpCode, setOtpCode] = useState("");
-  const [otpVerificationToken, setOtpVerificationToken] = useState("");
   const [otpInput, setOtpInput] = useState("");
   const [otpMessage, setOtpMessage] = useState("");
   const [otpAttempts, setOtpAttempts] = useState(0);
+  const [emailOtpRequested, setEmailOtpRequested] = useState(false);
+  const [otpPolicy, setOtpPolicy] = useState<OnboardingOtpPolicy>(DEFAULT_ONBOARDING_OTP_POLICY);
+  const [selectedOtpChannel, setSelectedOtpChannel] = useState<OnboardingOtpChannel>("email");
+  const [otpMessageStatus, setOtpMessageStatus] = useState<"info" | "success" | "error">("info");
   const [resendSeconds, setResendSeconds] = useState(0);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [isProvisioning, setIsProvisioning] = useState(false);
@@ -402,11 +426,28 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const tracking = useMemo(() => captureTracking(), []);
   const analyticsRef = useRef<OnboardingAnalyticsEvent[]>([]);
   const provisionStartedRef = useRef(false);
+  const otpInputPolicy = getOnboardingOtpInputPolicy(selectedOtpChannel);
+  const availableOtpChannels = otpPolicy.enabledChannels.filter((channel) =>
+    otpPolicy.operationalChannels.includes(channel)
+  );
 
   useEffect(() => {
     if (!open) return;
     setDraft(loadDraft());
     trackEvent("onboarding_opened", { path: tracking.landingPath });
+    let active = true;
+    void getOnboardingOtpPolicy()
+      .then((policy) => {
+        if (!active) return;
+        setOtpPolicy(policy);
+        setSelectedOtpChannel((current) => selectOnboardingOtpChannel(policy, current));
+      })
+      .catch((error) => {
+        if (!active) return;
+        setOtpMessageStatus("error");
+        setOtpMessage(error instanceof Error ? error.message : "Verification policy is unavailable.");
+      });
+    return () => { active = false; };
   }, [open]);
 
   useEffect(() => {
@@ -444,6 +485,14 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
   function updateDraft(values: Partial<OnboardingDraft>) {
     setDraft((current) => ({ ...current, ...values }));
+    if (values.email !== undefined) {
+      setEmailOtpRequested(false);
+      setOtpChallengeId("");
+      setOtpInput("");
+    } else if (values.mobileNumber !== undefined) {
+      setOtpChallengeId("");
+      setOtpInput("");
+    }
     setErrors((current) => {
       const next = { ...current };
       Object.keys(values).forEach((key) => delete next[key]);
@@ -463,78 +512,150 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     setStep(1);
   }
 
+  async function sendProviderOtp(channel: Exclude<OnboardingOtpChannel, "email">) {
+    await ensureSupporterOtpSession();
+    const result = await requestCommunicationOtp({
+      identifier: draft.mobileNumber,
+      channel,
+      purpose: "onboarding",
+      metadata: { country: draft.country }
+    });
+    setOtpChallengeId(result.challengeId);
+    setOtpInput("");
+    setOtpAttempts(0);
+    setResendSeconds(result.resendAfterSeconds || OTP_RESEND_SECONDS);
+    setOtpMessageStatus("info");
+    setOtpMessage(`${channel === "sms" ? "SMS" : "WhatsApp"} code sent to ${maskPhone(draft.mobileNumber)}.`);
+    trackEvent("otp_requested", { secureOtp: true, channel });
+  }
+
   async function sendOtp() {
     const nextErrors = validateDraft(draft);
-    if (nextErrors.mobileNumber) {
-      setErrors({ mobileNumber: nextErrors.mobileNumber });
+    if (nextErrors.email || nextErrors.mobileNumber) {
+      setErrors({
+        ...(nextErrors.email ? { email: nextErrors.email } : {}),
+        ...(nextErrors.mobileNumber ? { mobileNumber: nextErrors.mobileNumber } : {})
+      });
       setStep(0);
       return;
     }
     if (resendSeconds > 0) {
+      setOtpMessageStatus("error");
       setOtpMessage(`Please wait ${resendSeconds}s before requesting another OTP.`);
       return;
     }
+    if (!isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel)) {
+      setOtpMessageStatus("error");
+      setOtpMessage("The selected verification channel is not operational.");
+      return;
+    }
     setIsSendingOtp(true);
-    setOtpMessage("Generating verification code...");
     try {
-      const nextOtp = createOtp();
-      setOtpCode(nextOtp);
-      setOtpChallengeId(`local-${Date.now()}`);
-      setOtpVerificationToken("");
+      if (selectedOtpChannel !== "email") {
+        setOtpMessageStatus("info");
+        setOtpMessage(`Requesting ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"} verification code...`);
+        await sendProviderOtp(selectedOtpChannel);
+        return;
+      }
+
+      const currentIdentity = await getCurrentSupporterIdentity();
+      if (currentIdentity?.email === draft.email.trim().toLowerCase()) {
+        setEmailOtpRequested(false);
+        setOtpMessageStatus("success");
+        setOtpMessage("Verified email session found. Creating your workspace...");
+        await beginProvisioning("", "email");
+        return;
+      }
+
+      setOtpMessageStatus("info");
+      setOtpMessage("Requesting account verification code...");
+      // Supabase Auth remains the authority that creates/authenticates the
+      // administrator. An MSG91 email proof can never replace this session.
+      await requestSupporterEmailOtp(draft.email, window.location.pathname, window.location.origin, undefined, true);
+      setEmailOtpRequested(true);
       setOtpInput("");
       setOtpAttempts(0);
       setResendSeconds(OTP_RESEND_SECONDS);
-      setOtpMessage(
-        `OTP: ${nextOtp}`
-      );
-      trackEvent("otp_requested", { mobile: maskPhone(draft.mobileNumber), secureOtp: true });
+      setOtpMessageStatus("info");
+      setOtpMessage("Check your email for the VoiceUp account code.");
+      trackEvent("otp_requested", { secureOtp: true, channel: "email" });
     } catch (error) {
-      setOtpMessage(error instanceof Error ? error.message : "Unable to send OTP. Please retry.");
-      trackEvent("otp_request_failed", { mobile: maskPhone(draft.mobileNumber) });
+      setOtpMessageStatus("error");
+      setOtpMessage(error instanceof Error ? error.message : "Unable to send verification code.");
     } finally {
       setIsSendingOtp(false);
     }
   }
 
   async function verifyOtp() {
-    if (!otpChallengeId) {
-      setOtpMessage("Send OTP first.");
+    const challengeReady = selectedOtpChannel === "email" ? emailOtpRequested : Boolean(otpChallengeId);
+    if (!challengeReady) {
+      setOtpMessageStatus("error");
+      setOtpMessage(`Request a ${selectedOtpChannel === "email" ? "email" : selectedOtpChannel.toUpperCase()} code first.`);
       return;
     }
     if (otpAttempts >= OTP_MAX_VERIFY_ATTEMPTS) {
-      setOtpMessage("Too many incorrect attempts. Request a fresh OTP.");
+      setOtpMessageStatus("error");
+      setOtpMessage("Too many attempts. Request a fresh code.");
+      return;
+    }
+    if (!isOnboardingOtpInputComplete(otpInput, otpInputPolicy)) {
+      setOtpMessageStatus("error");
+      setOtpMessage(otpInputPolicy.incompleteMessage);
       return;
     }
     try {
-      if (!otpCode) {
-        setOtpMessage("Send OTP first.");
+      if (selectedOtpChannel === "email") {
+        const identity = await verifySupporterEmailOtp(draft.email, otpInput);
+        if (identity.email !== draft.email.trim().toLowerCase()) {
+          throw new Error("Verified email does not match creator email.");
+        }
+        setEmailOtpRequested(false);
+        setOtpInput("");
+        setOtpAttempts(0);
+        setResendSeconds(0);
+        setOtpMessageStatus("success");
+        setOtpMessage("Email verified. Creating your workspace...");
+        trackEvent("otp_verified", { channel: "email" });
+        await beginProvisioning("", "email");
         return;
       }
-      if (otpInput.trim() !== otpCode) {
-        throw new Error(`Incorrect OTP. ${OTP_MAX_VERIFY_ATTEMPTS - (otpAttempts + 1)} attempt(s) remaining.`);
+
+      const verification = await verifyCommunicationOtp({
+        challengeId: otpChallengeId,
+        identifier: draft.mobileNumber,
+        channel: selectedOtpChannel,
+        code: otpInput,
+        purpose: "onboarding",
+        metadata: { country: draft.country }
+      });
+      const ownershipVerified = selectedOtpChannel === "sms"
+        ? verification.verificationMethod === "phone_otp" && verification.phoneOwnershipVerified
+        : verification.verificationMethod === "whatsapp_otp" && verification.whatsappOwnershipVerified;
+      if (!ownershipVerified) {
+        throw new Error(`The ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"} provider did not verify ownership.`);
       }
-      const verificationToken = `otplocal-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      setOtpVerificationToken(verificationToken);
-      setOtpMessage("Mobile verified. Creating your campaign now...");
-      trackEvent("otp_verified", { mobile: maskPhone(draft.mobileNumber) });
-      await beginProvisioning(verificationToken);
+      setOtpMessageStatus("success");
+      setOtpMessage(`${selectedOtpChannel === "sms" ? "Mobile" : "WhatsApp number"} verified. Creating your workspace...`);
+      trackEvent("otp_verified", { channel: selectedOtpChannel });
+      await beginProvisioning(verification.verificationToken, selectedOtpChannel);
     } catch (error) {
-      const nextAttempts = otpAttempts + 1;
-      setOtpAttempts(nextAttempts);
-      setOtpMessage(error instanceof Error ? error.message : `Incorrect OTP. ${OTP_MAX_VERIFY_ATTEMPTS - nextAttempts} attempt(s) remaining.`);
-      trackEvent("otp_verify_failed", { attempts: nextAttempts });
+      setOtpAttempts((current) => current + 1);
+      setOtpMessageStatus("error");
+      setOtpMessage(error instanceof Error ? error.message : "Verification failed.");
     }
   }
 
-  async function beginProvisioning(verificationToken = otpVerificationToken) {
+  async function beginProvisioning(verificationToken: string, otpChannel: OnboardingOtpChannel) {
     if (provisionStartedRef.current) return;
     provisionStartedRef.current = true;
     setIsProvisioning(true);
     setStep(2);
-    const returningSession = findSessionForMobile(draft.mobileNumber);
+    // Restoration is resolved by verified Auth identity on the server.
+    const returningSession = undefined;
 
     try {
-      setCreationLog(["Creating passwordless guest account"]);
+      setCreationLog(["Verifying authenticated account"]);
       await wait(420);
       setCreationLog((current) => [
         ...current,
@@ -550,6 +671,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         ...draft,
         otpVerifiedAt: new Date().toISOString(),
         otpVerificationToken: verificationToken,
+        otpChannel,
         tracking,
         analyticsEvents: analyticsRef.current,
         returningSession
@@ -797,19 +919,53 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
             {step === 1 && (
               <section className="onboarding-verification">
+                {availableOtpChannels.length > 1 && (
+                  <label className="field">
+                    <span className="label">Choose one verification channel</span>
+                    <select
+                      value={selectedOtpChannel}
+                      onChange={(event) => {
+                        const channel = event.target.value as OnboardingOtpChannel;
+                        setSelectedOtpChannel(channel);
+                        setEmailOtpRequested(false);
+                        setOtpChallengeId("");
+                        setOtpInput("");
+                        setOtpAttempts(0);
+                        setResendSeconds(0);
+                        setOtpMessage("");
+                        setOtpMessageStatus("info");
+                      }}
+                    >
+                      {availableOtpChannels.map((channel) => (
+                        <option key={channel} value={channel}>
+                          {channel === "email" ? "Email" : channel === "sms" ? "SMS" : "WhatsApp"}
+                        </option>
+                      ))}
+                    </select>
+                    <small>Only one successful verification is required.</small>
+                  </label>
+                )}
                 <div className="verification-card">
-                  <Smartphone size={28} />
+                  {selectedOtpChannel === "email" ? <Mail size={28} /> : <Smartphone size={28} />}
                   <div>
                     <span className="eyebrow">{t("phase3.passwordless")}</span>
-                    <h3>{t("phase3.verify")} {maskPhone(draft.mobileNumber)}</h3>
-                    <p>{t("phase3.restoreHint")}</p>
+                    <h3>{selectedOtpChannel === "email"
+                      ? `Verify account email: ${draft.email}`
+                      : `Verify ${selectedOtpChannel === "sms" ? "mobile" : "WhatsApp"}: ${maskPhone(draft.mobileNumber)}`}</h3>
+                    <p>{selectedOtpChannel === "email"
+                      ? "Supabase email authentication identifies the administrator and restores the workspace."
+                      : `${selectedOtpChannel === "sms" ? "MSG91 SMS" : "WhatsApp"} verification securely binds this session to the verified number.`}</p>
                   </div>
                 </div>
 
                 <div className="otp-provider-card">
                   <div>
-                    <strong>{t("phase3.mobileVerify")}</strong>
-                    <span>{t("phase3.otpHint")}</span>
+                    <strong>{selectedOtpChannel === "email"
+                      ? "VoiceUp account verification"
+                      : selectedOtpChannel === "sms" ? "MSG91 SMS verification" : "WhatsApp verification"}</strong>
+                    <span>{selectedOtpChannel === "email"
+                      ? "We will send the Supabase account code to your email."
+                      : `We will send one code by ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"}.`}</span>
                   </div>
                   <button
                     className="secondary-button"
@@ -818,24 +974,32 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     disabled={isSendingOtp || resendSeconds > 0}
                   >
                     {isSendingOtp ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
-                    {resendSeconds > 0 ? `${t("phase3.resendIn")} ${resendSeconds}s` : otpChallengeId ? t("phase3.resendOtp") : t("phase3.sendOtp")}
+                    {resendSeconds > 0
+                      ? `${t("phase3.resendIn")} ${resendSeconds}s`
+                      : (selectedOtpChannel === "email" ? emailOtpRequested : otpChallengeId)
+                        ? t("phase3.resendOtp")
+                        : t("phase3.sendOtp")}
                   </button>
                 </div>
 
                 <label className="field">
-                  <span className="label">{t("phase3.enterOtp")}</span>
+                  <span className="label">{otpInputPolicy.label}</span>
                   <input
                     value={otpInput}
-                    onChange={(event) => setOtpInput(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                    placeholder={t("phase3.otpPlaceholder")}
+                    onChange={(event) => setOtpInput(sanitizeOnboardingOtpInput(event.target.value, otpInputPolicy))}
+                    placeholder={otpInputPolicy.placeholder}
                     inputMode="numeric"
-                    maxLength={6}
+                    autoComplete="one-time-code"
+                    pattern="[0-9]*"
+                    maxLength={otpInputPolicy.length}
                   />
                 </label>
 
                 {otpMessage && (
-                  <p className={otpMessage.includes("Incorrect") || otpMessage.includes("Too many") ? "error-message" : "info-message"}>
-                    {otpMessage.includes("Incorrect") || otpMessage.includes("Too many") ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
+                  <p className={otpMessageStatus === "error" ? "error-message" : "info-message"}>
+                    {otpMessageStatus === "error"
+                      ? <AlertCircle size={16} />
+                      : otpMessageStatus === "success" ? <CheckCircle2 size={16} /> : <ShieldCheck size={16} />}
                     {otpMessage}
                   </p>
                 )}
@@ -844,8 +1008,13 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   <button className="secondary-button" type="button" onClick={() => setStep(0)}>
                     <ArrowLeft size={16} /> {t("phase3.back")}
                   </button>
-                  <button className="primary-button" type="button" onClick={verifyOtp} disabled={!otpChallengeId || otpInput.length < 6}>
-                    {t("phase3.verifyPublish")} <Sparkles size={18} />
+                  <button
+                    className="primary-button"
+                    type="button"
+                    onClick={verifyOtp}
+                    disabled={!(selectedOtpChannel === "email" ? emailOtpRequested : otpChallengeId) || !isOnboardingOtpInputComplete(otpInput, otpInputPolicy)}
+                  >
+                    {selectedOtpChannel === "email" ? "Verify email & continue" : t("phase3.verifyPublish")} <Sparkles size={18} />
                   </button>
                 </div>
               </section>

@@ -95,11 +95,12 @@ function toPersistenceSnapshot(node: CanonicalLocationSelection) {
  */
 export function createCanonicalLocationReferenceClaim(
   selection: readonly CanonicalLocationSelection[],
-  now = new Date()
+  now = new Date(),
+  trustedAncestry: readonly CanonicalLocationSelection[] = []
 ): PersistedCanonicalLocationReference {
   const selected = selection[selection.length - 1];
   if (!selected) throw new Error("A canonical location selection is required.");
-  const selectionById = new Map(selection.map((node) => [node.canonicalNodeId, node]));
+  const selectionById = new Map([...trustedAncestry, ...selection].map((node) => [node.canonicalNodeId, node]));
   const parents = selected.parents.map((parent) =>
     toPersistenceSnapshot(requireSelectionNode(selectionById, parent.nodeId))
   );

@@ -104,7 +104,7 @@ export function transitionPublicSigningCampaign(
 
 export function clearPublicSigningOtpState<T extends {
   otpVerified: boolean;
-  verificationMethod?: "phone_otp" | "email_otp" | "screen_otp";
+  verificationMethod?: "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp";
   phoneOwnershipVerified?: boolean;
   emailOwnershipVerified?: boolean;
   otpChallengeId: string;

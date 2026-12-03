@@ -20,5 +20,5 @@ test("onboarding and supporter auth use shared translation provider without chan
  assert.match(auth, /verifySupporterSignupOtp/);
  assert.match(auth, /loadVoiceupAccessManifest/);
  assert.match(auth, /currentIdentity\.id !== principal\.id \|\| value\.user\.id !== principal\.id/);
- assert.match(onboarding, /otpInput\.length < 6/);
+ assert.match(onboarding, /!isOnboardingOtpInputComplete\(otpInput, otpInputPolicy\)/);
 });

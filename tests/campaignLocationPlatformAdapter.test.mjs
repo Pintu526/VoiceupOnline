@@ -8,6 +8,7 @@ import {
 } from "../src/businessOs/location/server/CampaignLocationPlatformAdapter.ts";
 
 const source = { authority: "LGD", sourceDataset: "india-lgd", sourceDatasetVersion: "lgd-2026-08-27", provenance: "derived_official" };
+const parentSource = { authority: source.authority, sourceDataset: source.sourceDataset, sourceDatasetVersion: source.sourceDatasetVersion };
 const response = (data) => ({ apiVersion: "v1", datasetVersion: "lgd-2026-08-27", data });
 
 function node(nodeId, officialCode, level, entityKind, displayName, options = {}) {
@@ -24,12 +25,22 @@ function node(nodeId, officialCode, level, entityKind, displayName, options = {}
   };
 }
 
+function parentReference(parent, relationship = "administrative_parent") {
+  return {
+    nodeId: parent.nodeId,
+    officialCode: parent.officialCode,
+    level: parent.level,
+    relationship,
+    source: parentSource
+  };
+}
+
 const india = node("in-country-india", "IN", "country", "country", "India");
 const odisha = node("in-state-odisha", "21", "state", "state", "Odisha", { lineage: [{ nodeId: india.nodeId, officialCode: "IN", level: "country" }] });
 const khordha = node("in-state-odisha-district-362", "362", "district", "district", "Khordha", { lineage: odisha.lineage.concat([{ nodeId: odisha.nodeId, officialCode: "21", level: "state" }]) });
 const balianta = node("in-state-odisha-district-362-block-3456", "3456", "block", "development_block", "Balianta");
 const bmc = node("in-state-odisha-local-250520", "250520", "local_body", "municipal_corporation", "Bhubaneswar Municipal Corporation", {
-  parents: [{ nodeId: khordha.nodeId, officialCode: "362", level: "district", relationship: "administrative_parent", source }],
+  parents: [parentReference(khordha)],
   lineage: [
     { nodeId: india.nodeId, officialCode: "IN", level: "country" },
     { nodeId: odisha.nodeId, officialCode: "21", level: "state" },
@@ -45,8 +56,8 @@ function clientStub() {
     getNode: async (nodeId) => response(allNodes.get(nodeId)),
     getByOfficialCode: async (officialCode) => response({ status: "resolved", node: [...allNodes.values()].find((item) => item.officialCode === officialCode) }),
     getChildren: async (nodeId) => response({ nodeId, nodes: nodeId === khordha.nodeId ? [balianta, bmc] : nodeId === bmc.nodeId ? Array.from({ length: 67 }, () => ward) : [] }),
-    getParents: async (nodeId) => response({ nodeId, parents: nodeId === bmc.nodeId ? [khordha] : [] }),
-    getLineage: async (nodeId) => response({ nodeId, lineage: nodeId === bmc.nodeId ? [india, odisha, khordha] : [] }),
+    getParents: async (nodeId) => response({ nodeId, parents: allNodes.get(nodeId)?.parents ?? [] }),
+    getLineage: async (nodeId) => response({ nodeId, lineage: (allNodes.get(nodeId)?.lineage ?? []).map((entry) => allNodes.get(entry.nodeId)) }),
     resolve: async (request) => response(request.nodeId === "ambiguous" ? { status: "ambiguous", candidates: [balianta, bmc], reason: "Multiple candidates" } : { status: "resolved", node: bmc }),
     validate: async () => response({ status: "valid", node: bmc, checks: { nodeExists: true, levelMatches: true, officialCodeMatches: true, parentageMatches: true, lineageMatches: true, datasetVersionMatches: true, sourceDatasetMatches: true } }),
     isDescendant: async (nodeId, ancestorNodeId) => response({ nodeId, ancestorNodeId, descendant: nodeId === bmc.nodeId && ancestorNodeId === khordha.nodeId }),
@@ -68,6 +79,64 @@ test("Campaign adapter maps canonical API operations without becoming a geograph
   assert.equal((await adapter.validate(toCampaignCanonicalReference(bmc), { requiredParentNodeIds: [khordha.nodeId] })).status, "valid");
   assert.equal((await adapter.isDescendant(bmc.nodeId, khordha.nodeId)).descendant, true);
   assert.equal((await adapter.hasOfficialRelationship(bmc.nodeId, khordha.nodeId)).represented, true);
+});
+
+test("campaign persistence hydrates lightweight parents, preserves lineage order, and supports missing parents", async () => {
+  const adapter = new CampaignLocationPlatformAdapter(clientStub());
+  const reference = await adapter.getPersistenceReference(bmc.nodeId);
+  assert.deepEqual(reference.parents, [{
+    canonicalNodeId: khordha.nodeId,
+    officialCode: khordha.officialCode,
+    labelSnapshot: khordha.displayName,
+    level: khordha.level,
+    entityKind: khordha.entityKind
+  }]);
+  assert.deepEqual(reference.lineageSnapshot.map((entry) => entry.canonicalNodeId), [
+    india.nodeId,
+    odisha.nodeId,
+    khordha.nodeId
+  ]);
+
+  const withoutParents = await adapter.getPersistenceReference(odisha.nodeId);
+  assert.deepEqual(withoutParents.parents, []);
+  assert.deepEqual(withoutParents.lineageSnapshot.map((entry) => entry.canonicalNodeId), [india.nodeId]);
+});
+
+test("campaign parent hydration rejects invalid references and mixed dataset responses", async () => {
+  const wrongCodeClient = clientStub();
+  wrongCodeClient.getParents = async (nodeId) => response({
+    nodeId,
+    parents: [{ ...parentReference(khordha), officialCode: "not-khordha" }]
+  });
+  await assert.rejects(
+    new CampaignLocationPlatformAdapter(wrongCodeClient).getParents(bmc.nodeId),
+    /invalid parent reference/u
+  );
+
+  const missingParentClient = clientStub();
+  missingParentClient.getParents = async (nodeId) => response({
+    nodeId,
+    parents: [{ ...parentReference(khordha), nodeId: "missing-parent" }]
+  });
+  missingParentClient.getNode = async (nodeId) => {
+    if (nodeId === "missing-parent") throw new LocationApiClientError("not_found", 404);
+    return response(allNodes.get(nodeId));
+  };
+  await assert.rejects(
+    new CampaignLocationPlatformAdapter(missingParentClient).getParents(bmc.nodeId),
+    { code: "not_found", status: 404 }
+  );
+
+  const mixedDatasetClient = clientStub();
+  mixedDatasetClient.getLineage = async (nodeId) => ({
+    apiVersion: "v1",
+    datasetVersion: "lgd-other-release",
+    data: { nodeId, lineage: [india, odisha, khordha] }
+  });
+  await assert.rejects(
+    new CampaignLocationPlatformAdapter(mixedDatasetClient).getPersistenceReference(bmc.nodeId),
+    /mixed dataset identity/u
+  );
 });
 
 test("campaign policy remains an identity-only subset and cannot change canonical geography", () => {

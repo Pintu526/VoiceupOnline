@@ -201,15 +201,17 @@ test("a concurrent RPC and admin change to the same participation field fails ex
   assert.equal(result.state.signers[0].reviewerNote, "Admin decision");
 });
 
-test("workspace persistence uses compare-and-swap and the legacy Edge writer fails closed without a baseline", () => {
-  assert.match(backendSource, /for \(let attempt = 0; attempt < 5; attempt \+= 1\)/);
-  assert.match(backendSource, /\.eq\("updated_at", snapshot\.updatedAt\)/);
-  assert.match(backendSource, /serverState:\s*merged\.state/);
+test("browser persistence uses the authorized Edge transport and the writer fails closed without a baseline", () => {
+  assert.match(backendSource, /action:\s*"load"/);
+  assert.match(backendSource, /workspaceSaveBaselines\.set\(context\.contextId/);
+  assert.match(backendSource, /workspaceEditingContexts\.requireCurrent\(context, completionIdentity\)/);
   assert.match(backendSource, /clientState:\s*state/);
+  assert.doesNotMatch(backendSource, /\.from\("voiceup_workspaces"\)/);
   assert.match(workspaceEdgeSource, /baseState:\s*snapshot\.state/);
   assert.match(workspaceEdgeSource, /updatedAt:\s*snapshot\.updatedAt/);
   assert.match(workspaceEdgeSource, /workspace_save_baseline_required/);
-  assert.match(workspaceEdgeSource, /\.eq\("updated_at", snapshot\.updatedAt\)/);
+  assert.match(workspaceEdgeSource, /commitWorkspaceStateAtomic/);
+  assert.doesNotMatch(workspaceEdgeSource, /refreshPublicCampaignIndex/);
   assert.doesNotMatch(workspaceEdgeSource, /writeWorkspace\(admin,\s*workspaceId,\s*nextState\)/);
 });
 

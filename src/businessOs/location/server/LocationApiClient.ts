@@ -5,7 +5,10 @@ import type {
   LocationValidationRequest,
   LocationValidationResult
 } from "../../geography/LocationApiTypes.ts";
-import type { LocationApiV1Request } from "../../geography/LocationApiV1Contract.ts";
+import type {
+  LocationApiParentList as SharedLocationApiParentList,
+  LocationApiV1Request
+} from "../../geography/LocationApiV1Contract.ts";
 
 /**
  * Server-side transport client for the read-only Business OS Location API.
@@ -71,10 +74,8 @@ export interface LocationApiNodeList {
   nodes: readonly CanonicalLocationNode[];
 }
 
-export interface LocationApiParentList {
-  nodeId: string;
-  parents: readonly CanonicalLocationNode[];
-}
+/** Re-exported for existing client consumers; the canonical definition is shared with the API. */
+export type LocationApiParentList = SharedLocationApiParentList;
 
 export interface LocationApiLineage {
   nodeId: string;

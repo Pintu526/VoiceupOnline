@@ -1,9 +1,6 @@
+import { createWorkspaceAuthEventGuard } from "./workspaceAuthEventGuard";
 import { getVoiceupSupabaseClient } from "./voiceupSupabaseClient";
 import { getSaasAdminPasswordRecoveryRedirectTo } from "./adminPasswordRecoveryRedirect";
-import {
-  mergeWorkspaceStateForSave,
-  nextWorkspaceUpdatedAt
-} from "../supabase/functions/_shared/workspaceStateMerge";
 import {
   normalizePublicCampaignSlug,
   publicCampaignSlugsMatch
@@ -44,8 +41,26 @@ import {
 } from "./authorization/workspaceAccess";
 import { readPublicSigningBackendError } from "./publicSigningJourney";
 import type { LocationBrowserCatalogRequest } from "./businessOs/location/browser/LocationBrowserCatalogContract.ts";
+import type { OnboardingOtpChannel, OnboardingOtpPolicy } from "./onboardingOtpPolicy";
 import { selectAuthorizedLocationCatalogWorkspace } from "./businessOs/location/browser/WorkspaceCatalogAuthorization.ts";
 import { createUnverifiedLocationReference } from "./businessOs/location/persistence/LocationReferenceGovernance.ts";
+import {
+  WorkspaceEditingContextCoordinator,
+  WorkspaceEditingContextError,
+  WorkspaceContextSaveQueue,
+  type WorkspaceContextInvalidationReason,
+  type WorkspaceEditingContext,
+  type WorkspaceEditingIdentity
+} from "./workspaceEditingContext";
+import {
+  finalizeVerifiedWorkspaceLoad,
+  resolveWorkspaceSelectionLifecycle,
+  selectVerifiedVoiceupWorkspace,
+  voiceupCustomerSessionWorkspaceStorageKey as customerSessionWorkspaceKey,
+  voiceupWorkspaceSelectionChangedEvent as workspaceSelectionChangedEvent,
+  voiceupWorkspaceSelectionStorageKey as customerWorkspaceKey,
+  type WorkspaceSelectionLifecycleResolution,
+} from "./workspaceSelectionLifecycle";
 
 export interface VoiceupRemoteState {
   campaigns: Campaign[];
@@ -251,15 +266,17 @@ export interface OtpRequestResult {
   message: string;
   otp?: string;
   screenOtp?: string;
-  verificationMethod?: "phone_otp" | "screen_otp";
+  verificationMethod?: "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp";
   developmentOtp?: string;
 }
 
 export interface OtpVerifyResult {
   verified: boolean;
   verificationToken: string;
-  verificationMethod?: "phone_otp" | "screen_otp";
+  verificationMethod?: "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp";
   phoneOwnershipVerified?: boolean;
+  emailOwnershipVerified?: boolean;
+  whatsappOwnershipVerified?: boolean;
   customerSessionToken?: string;
   workspaceId?: string;
   message: string;
@@ -333,13 +350,16 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 const fallbackWorkspaceId = (import.meta.env.VITE_VOICEUP_WORKSPACE_ID as string | undefined) || "default";
 const customerSessionKey = "voiceup-customer-session-v1";
-const customerWorkspaceKey = "voiceup-customer-workspace-v1";
 
 export const isBackendConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 const supabase = isBackendConfigured
   ? getVoiceupSupabaseClient(supabaseUrl!, supabaseAnonKey!)
   : null;
+
+const workspaceEditingContexts = new WorkspaceEditingContextCoordinator();
+const workspaceSaveQueue = new WorkspaceContextSaveQueue();
+const workspaceContextInvalidationListeners = new Set<(reason: WorkspaceContextInvalidationReason) => void>();
 
 let passwordRecoveryUserId = "";
 const passwordRecoveryWaiters = new Set<(ready: boolean) => void>();
@@ -352,6 +372,8 @@ function setPasswordRecoverySession(userId: string): void {
 
 // Capture the one event that proves the current browser session came from a genuine
 // Supabase recovery link. A normal SIGNED_IN or restored session never opens the reset gate.
+const shouldInvalidateWorkspaceAuth = createWorkspaceAuthEventGuard();
+
 if (supabase) {
   supabase.auth.onAuthStateChange((event, session) => {
     if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
@@ -359,12 +381,34 @@ if (supabase) {
     } else if (event === "SIGNED_OUT") {
       setPasswordRecoverySession("");
     }
+    if (shouldInvalidateWorkspaceAuth(event, session)) {
+      invalidateWorkspaceEditingContext("authentication_changed");
+    }
+  });
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.storageArea !== window.localStorage) return;
+    if (event.key === customerSessionKey || event.key === customerSessionWorkspaceKey) {
+      invalidateWorkspaceEditingContext("customer_session_changed");
+    } else if (event.key === customerWorkspaceKey) {
+      invalidateWorkspaceEditingContext("workspace_selection_changed");
+    }
+  });
+  window.addEventListener(workspaceSelectionChangedEvent, () => {
+    invalidateWorkspaceEditingContext("workspace_selection_changed");
   });
 }
 
 /** Shared Supabase transport for opt-in GauPoints read-only RPCs. */
 export function getGauPointsClient() {
   return supabase;
+}
+
+/** Reuses the one authenticated VoiceUp client for the platform catalog RPC. */
+export function getPlatformCampaignCatalogClient() {
+  return requireSupabase();
 }
 
 export const isSupabaseAuthAvailable = Boolean(supabase);
@@ -536,126 +580,61 @@ interface WorkspaceSaveBaseline {
 
 const workspaceSaveBaselines = new Map<string, WorkspaceSaveBaseline>();
 
-async function readWorkspaceSnapshotById(workspaceId: string): Promise<WorkspaceStateSnapshot> {
-  const client = requireSupabase();
-  const { data, error } = await client
-    .from("voiceup_workspaces")
-    .select("data,updated_at")
-    .eq("id", workspaceId)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return {
-    state: (data?.data as VoiceupRemoteState | null) ?? null,
-    updatedAt: data?.updated_at ? String(data.updated_at) : null
-  };
+export interface AuthorizedWorkspaceStateLoad {
+  context: WorkspaceEditingContext;
+  state: VoiceupRemoteState | null;
 }
 
-async function loadWorkspaceStateById(workspaceId: string): Promise<VoiceupRemoteState | null> {
-  const snapshot = await readWorkspaceSnapshotById(workspaceId);
-  const baselineState = snapshot.state ?? {};
-  workspaceSaveBaselines.set(workspaceId, {
-    serverState: baselineState,
-    clientState: baselineState,
-    updatedAt: snapshot.updatedAt
+export function subscribeWorkspaceEditingContextInvalidation(
+  listener: (reason: WorkspaceContextInvalidationReason) => void
+): () => void {
+  workspaceContextInvalidationListeners.add(listener);
+  return () => workspaceContextInvalidationListeners.delete(listener);
+}
+
+export function invalidateWorkspaceEditingContext(
+  reason: WorkspaceContextInvalidationReason = "manual",
+  notify = true
+): void {
+  workspaceEditingContexts.invalidate(reason);
+  workspaceSaveBaselines.clear();
+  if (notify) {
+    for (const listener of workspaceContextInvalidationListeners) listener(reason);
+  }
+}
+
+export function discardWorkspaceEditingContext(context: WorkspaceEditingContext): void {
+  if (workspaceEditingContexts.isCurrent(context)) {
+    invalidateWorkspaceEditingContext("load_replaced", false);
+  }
+}
+
+async function readWorkspaceSnapshotById(
+  workspaceId: string,
+  customerSessionToken: string
+): Promise<WorkspaceStateSnapshot> {
+  const client = requireSupabase();
+  const { data, error, response } = await client.functions.invoke<{
+    state?: VoiceupRemoteState | null;
+    updatedAt?: string | null;
+    error?: string;
+    code?: string;
+  }>("voiceup-workspace-state", {
+    body: { action: "load", workspaceId, customerSessionToken }
   });
-  return snapshot.state;
-}
-
-async function saveWorkspaceState(workspaceId: string, state: VoiceupRemoteState): Promise<void> {
-  const client = requireSupabase();
-  const baseline = workspaceSaveBaselines.get(workspaceId);
-
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const snapshot = await readWorkspaceSnapshotById(workspaceId);
-
-    if (!snapshot.state) {
-      if (baseline?.updatedAt) {
-        throw new Error("The workspace was removed after it was loaded. Refresh before saving.");
-      }
-      const nextUpdatedAt = nextWorkspaceUpdatedAt(null);
-      const { error } = await client
-        .from("voiceup_workspaces")
-        .insert({ id: workspaceId, data: state, updated_at: nextUpdatedAt });
-      if (error?.code === "23505") continue;
-      if (error) throw new Error(error.message);
-      workspaceSaveBaselines.set(workspaceId, {
-        serverState: state,
-        clientState: state,
-        updatedAt: nextUpdatedAt
-      });
-      return;
-    }
-
-    if (!baseline) {
-      throw new Error("Reload the workspace before saving so recent participation is preserved.");
-    }
-
-    const merged = mergeWorkspaceStateForSave(
-      snapshot.state,
-      state,
-      baseline.serverState,
-      baseline.clientState
+  if (error) {
+    const body = await readPublicSigningBackendError(response);
+    throw new WorkspaceSaveError(
+      body?.message ?? "Authorized workspace load failed.",
+      response?.status,
+      body?.code
     );
-    if (merged.conflicts.length > 0) {
-      throw new Error("Public participation changed while this workspace was being edited. Refresh and retry.");
-    }
-
-    const nextUpdatedAt = nextWorkspaceUpdatedAt(snapshot.updatedAt);
-    let update = client
-      .from("voiceup_workspaces")
-      .update({ data: merged.state, updated_at: nextUpdatedAt })
-      .eq("id", workspaceId);
-    update = snapshot.updatedAt
-      ? update.eq("updated_at", snapshot.updatedAt)
-      : update.is("updated_at", null);
-    const { data: updated, error } = await update
-      .select("updated_at")
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!updated) continue;
-
-    const savedUpdatedAt = updated.updated_at ? String(updated.updated_at) : nextUpdatedAt;
-    workspaceSaveBaselines.set(workspaceId, {
-      serverState: merged.state as unknown as VoiceupRemoteState,
-      clientState: state,
-      updatedAt: savedUpdatedAt
-    });
-    return;
   }
-
-  throw new Error("The workspace changed repeatedly while saving. Refresh and retry.");
-}
-
-async function listWorkspaceStates(): Promise<Array<{ id: string; data: VoiceupRemoteState | null }>> {
-  const client = requireSupabase();
-  const { data, error } = await client.from("voiceup_workspaces").select("id,data");
-  if (error) throw new Error(error.message);
-  return (data ?? []) as Array<{ id: string; data: VoiceupRemoteState | null }>;
-}
-
-async function findPublishedCampaignBySlug(
-  slug: string
-): Promise<{ workspaceId: string; state: VoiceupRemoteState; campaign: Campaign } | null> {
-  const normalizedSlug = normalizePublicCampaignSlug(slug);
-  if (!normalizedSlug) return null;
-
-  const rows = await listWorkspaceStates();
-  let resolved: { workspaceId: string; state: VoiceupRemoteState; campaign: Campaign } | null = null;
-  for (const row of rows) {
-    const state = row.data;
-    if (!state || !Array.isArray(state.campaigns)) continue;
-    for (const campaign of state.campaigns) {
-      if (
-        campaign.status !== "Published" ||
-        !publicCampaignSlugsMatch(campaign.slug, normalizedSlug)
-      ) {
-        continue;
-      }
-      if (resolved) return null;
-      resolved = { workspaceId: row.id, state, campaign };
-    }
-  }
-  return resolved;
+  if (data?.error) throw new WorkspaceSaveError(data.error, response?.status, data.code);
+  return {
+    state: data?.state ?? null,
+    updatedAt: data?.updatedAt ? String(data.updatedAt) : null
+  };
 }
 
 function readCustomerSessionToken(): string {
@@ -668,8 +647,109 @@ function readWorkspaceId(): string {
   return window.localStorage.getItem(customerWorkspaceKey) || fallbackWorkspaceId;
 }
 
+function readSelectedWorkspaceId(): string {
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem(customerWorkspaceKey)?.trim() ?? "";
+}
+
+function readBoundCustomerSessionWorkspaceId(): string {
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem(customerSessionWorkspaceKey)?.trim() ?? "";
+}
+
+function readCustomerSessionWorkspaceId(): string {
+  return readBoundCustomerSessionWorkspaceId() || readSelectedWorkspaceId();
+}
+
+function persistVerifiedWorkspaceSelection(input: {
+  workspaceIdToPersist: string;
+  customerSessionWorkspaceIdToPreserve: string;
+}): void {
+  if (typeof window === "undefined") return;
+  // Preserve the legacy customer token/workspace pairing before an authenticated
+  // load replaces the shared selection. Other tabs receive the native storage
+  // event; this tab has already begun a new editing generation.
+  if (input.customerSessionWorkspaceIdToPreserve) {
+    window.localStorage.setItem(
+      customerSessionWorkspaceKey,
+      input.customerSessionWorkspaceIdToPreserve
+    );
+  }
+  if (input.workspaceIdToPersist) {
+    window.localStorage.setItem(customerWorkspaceKey, input.workspaceIdToPersist);
+  }
+}
+
+function persistVerifiedCustomerWorkspaceSelection(identity: WorkspaceEditingIdentity): void {
+  if (
+    typeof window === "undefined"
+    || identity.principalId
+    || !identity.customerSessionToken
+    || readSelectedWorkspaceId() === identity.workspaceId
+  ) return;
+  window.localStorage.setItem(customerWorkspaceKey, identity.workspaceId);
+}
+
+export function getSelectedWorkspaceId(): string {
+  return readSelectedWorkspaceId();
+}
+
 export function getCurrentWorkspaceId(): string {
   return readWorkspaceId();
+}
+
+export async function selectAuthorizedPlatformCampaign(input: {
+  workspaceId: string;
+  campaignId: string;
+}): Promise<void> {
+  const workspaceId = input.workspaceId.trim();
+  const campaignId = input.campaignId.trim();
+  if (!workspaceId || !campaignId) {
+    throw new WorkspaceEditingContextError(
+      "An exact workspace and campaign identity is required.",
+      "invalid_identity"
+    );
+  }
+
+  const initialSession = await getCurrentAuthSession();
+  if (!initialSession?.userId) {
+    throw new WorkspaceEditingContextError(
+      "Authenticated platform authorization is required.",
+      "invalid_identity"
+    );
+  }
+
+  const client = requireSupabase();
+  const { data, error } = await client.functions.invoke<{
+    ok?: boolean;
+    role?: string;
+    workspaceId?: string;
+    campaignId?: string;
+  }>("voiceup-workspace-state", {
+    body: { action: "access_campaign", workspaceId, campaignId }
+  });
+  if (
+    error
+    || !data?.ok
+    || data.role !== "platform_owner"
+    || data.workspaceId !== workspaceId
+    || data.campaignId !== campaignId
+  ) {
+    throw new WorkspaceEditingContextError(
+      "Platform campaign access could not be verified.",
+      "invalid_identity"
+    );
+  }
+
+  const completionSession = await getCurrentAuthSession();
+  if (completionSession?.userId !== initialSession.userId) {
+    throw new WorkspaceEditingContextError(
+      "Authenticated identity changed during campaign selection.",
+      "stale_load"
+    );
+  }
+
+  selectVerifiedVoiceupWorkspace(workspaceId);
 }
 
 interface WorkspaceMembershipContext {
@@ -683,38 +763,52 @@ async function resolveWorkspaceMembershipContext(
   userId: string,
   preferredWorkspaceId = readWorkspaceId()
 ): Promise<WorkspaceMembershipContext> {
-  const { data: orgMembership } = await requireSupabase()
+  const { data: orgMembership, error: orgMembershipError } = await requireSupabase()
     .from("organization_members")
     .select("role")
     .eq("user_id", userId)
     .limit(1)
     .maybeSingle();
 
-  const { data: workspaceMemberships } = await requireSupabase()
+  const { data: workspaceMemberships, error: workspaceMembershipError } = await requireSupabase()
     .from("voiceup_workspace_members")
     .select("workspace_id,role,active")
     .eq("user_id", userId)
     .eq("active", true);
 
+  if (orgMembershipError || workspaceMembershipError) {
+    throw new WorkspaceEditingContextError(
+      "Workspace authorization could not be verified.",
+      "invalid_identity"
+    );
+  }
+
   const activeMemberships = workspaceMemberships ?? [];
-  const workspaceMembership = activeMemberships.find(
+  const exactWorkspaceMembership = activeMemberships.find(
     (membership) => membership.workspace_id === preferredWorkspaceId
-  ) ?? (activeMemberships.length === 1 ? activeMemberships[0] : undefined);
+  );
 
   const orgRole = orgMembership?.role ?? "";
+  const hasActiveWorkspacePlatformOwner = activeMemberships.some(
+    (membership) => membership.role === "platform_owner"
+  );
+  const platformAdmin = orgRole === "platform_owner" || hasActiveWorkspacePlatformOwner;
+  const workspaceMembership = exactWorkspaceMembership
+    ?? (!platformAdmin && activeMemberships.length === 1 ? activeMemberships[0] : undefined);
   const workspaceRole = workspaceMembership?.role ?? "";
-  const role = workspaceRole || orgRole;
+  const role = workspaceRole || (platformAdmin ? "platform_owner" : orgRole);
 
   return {
-    workspaceId: workspaceMembership?.workspace_id ?? "",
+    workspaceId: workspaceMembership?.workspace_id
+      ?? (platformAdmin ? preferredWorkspaceId : ""),
     workspaceMember: Boolean(workspaceMembership?.workspace_id && workspaceMembership.active === true),
-    platformAdmin: orgRole === "platform_owner" || workspaceRole === "platform_owner",
+    platformAdmin,
     role
   };
 }
 
 async function resolveWorkspaceId(): Promise<string | null> {
-  if (!supabase) return readWorkspaceId();
+  if (!supabase) return null;
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
   const user = userError ? null : userData.user;
@@ -723,7 +817,9 @@ async function resolveWorkspaceId(): Promise<string | null> {
     return membership.workspaceId || null;
   }
 
-  return readWorkspaceId();
+  const customerSessionToken = readCustomerSessionToken();
+  const selectedWorkspaceId = readCustomerSessionWorkspaceId();
+  return customerSessionToken && selectedWorkspaceId ? selectedWorkspaceId : null;
 }
 
 async function resolveLocationCatalogWorkspaceId(requestedWorkspaceId: string): Promise<string | null> {
@@ -752,10 +848,12 @@ export async function invokeWorkspaceLocationCatalog(
   const requestedWorkspaceId = request.access.type === "workspace"
     ? request.access.workspaceId
     : "";
-  const workspaceId = await resolveLocationCatalogWorkspaceId(requestedWorkspaceId);
+  const workspaceId = requestedWorkspaceId.trim();
   if (!workspaceId) {
-    throw new Error("Authenticated user is not authorized for this workspace.");
+    throw new Error("Authenticated workspace access is required.");
   }
+  // The catalog Edge function verifies the authenticated user and exact
+  // workspace authorization before executing every catalog request.
   const { data, error } = await client.functions.invoke(
     "voiceup-location-catalog-v1",
     {
@@ -797,15 +895,21 @@ export async function invokePublicCampaignLocationCatalog(
 }
 
 export function clearCustomerSessionToken(): void {
+  invalidateWorkspaceEditingContext("logout");
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(customerSessionKey);
+  window.localStorage.removeItem(customerSessionWorkspaceKey);
   window.localStorage.removeItem(customerWorkspaceKey);
 }
 
 function writeCustomerSessionToken(token: string, workspaceId?: string): void {
   if (typeof window === "undefined" || !token) return;
+  invalidateWorkspaceEditingContext("onboarding_transition");
   window.localStorage.setItem(customerSessionKey, token);
-  if (workspaceId) window.localStorage.setItem(customerWorkspaceKey, workspaceId);
+  if (workspaceId) {
+    window.localStorage.setItem(customerSessionWorkspaceKey, workspaceId);
+    window.localStorage.setItem(customerWorkspaceKey, workspaceId);
+  }
 }
 
 const otpChallengeStoreKey = "voiceup-otp-challenges-v1";
@@ -1131,6 +1235,26 @@ export async function getAuthContext(): Promise<VoiceupAccessContext> {
   const user = userError ? null : userData.user;
 
   if (!user) {
+    const workspaceId = readCustomerSessionWorkspaceId();
+    const customerSessionToken = readCustomerSessionToken();
+    if (workspaceId && customerSessionToken) {
+      const { data, error } = await supabase.functions.invoke<{
+        ok?: boolean;
+        role?: string;
+      }>("voiceup-workspace-state", {
+        body: { action: "access", workspaceId, customerSessionToken }
+      });
+      if (!error && data?.ok) {
+        return {
+          platformAdmin: false,
+          workspaceMember: false,
+          customerWorkspace: true,
+          role: data.role ?? "customer_admin",
+          email: "",
+          workspaceId
+        };
+      }
+    }
     return {
       platformAdmin: false,
       workspaceMember: false,
@@ -1220,31 +1344,147 @@ export async function updatePasswordFromRecovery(newPassword: string): Promise<v
 }
 
 export async function signOutSupabase() {
+  invalidateWorkspaceEditingContext("logout");
   if (!supabase) return;
   await supabase.auth.signOut();
 }
 
-export async function loadRemoteState() {
-  if (!supabase) return null;
-
-  const workspaceId = await resolveWorkspaceId();
-  if (!workspaceId) return null;
-
-  return loadWorkspaceStateById(workspaceId);
+interface CapturedWorkspaceEditingIdentity {
+  identity: WorkspaceEditingIdentity;
+  selection: WorkspaceSelectionLifecycleResolution;
 }
 
-export async function saveRemoteState(state: VoiceupRemoteState) {
-  if (!supabase) return;
-  const workspaceId = await resolveWorkspaceId();
-  if (!workspaceId) {
-    throw new Error("Authenticated user does not have a workspace membership.");
+async function captureWorkspaceEditingIdentityResolution(
+  expectedWorkspaceId?: string,
+  synchronizeAuthenticatedSelection = false
+): Promise<CapturedWorkspaceEditingIdentity> {
+  const authSession = await getCurrentAuthSession();
+  const persistedWorkspaceId = readSelectedWorkspaceId();
+  const customerSessionToken = readCustomerSessionToken();
+  const customerSessionWorkspaceId = readCustomerSessionWorkspaceId();
+  const workspaceId = authSession?.userId
+    ? (await resolveWorkspaceMembershipContext(authSession.userId, persistedWorkspaceId)).workspaceId
+    : customerSessionToken ? customerSessionWorkspaceId : "";
+  if (!workspaceId || (expectedWorkspaceId && workspaceId !== expectedWorkspaceId)) {
+    throw new WorkspaceEditingContextError(
+      "Workspace access changed while the operation was in progress.",
+      "workspace_mismatch"
+    );
+  }
+  const selection = resolveWorkspaceSelectionLifecycle({
+    authorizedWorkspaceId: workspaceId,
+    persistedWorkspaceId,
+    principalId: authSession?.userId ?? "",
+    customerSessionToken,
+    customerSessionWorkspaceId: readBoundCustomerSessionWorkspaceId(),
+    synchronizeAuthenticatedSelection
+  });
+  return {
+    selection,
+    identity: {
+      workspaceId,
+      selectedWorkspaceId: selection.selectedWorkspaceId,
+      principalId: authSession?.userId ?? "",
+      customerSessionToken: selection.customerSessionToken
+    }
+  };
+}
+
+async function captureWorkspaceEditingIdentity(
+  expectedWorkspaceId?: string
+): Promise<WorkspaceEditingIdentity> {
+  return (await captureWorkspaceEditingIdentityResolution(expectedWorkspaceId)).identity;
+}
+
+export async function loadRemoteState(): Promise<AuthorizedWorkspaceStateLoad | null> {
+  if (!supabase) return null;
+  const loadTicket = workspaceEditingContexts.beginLoad();
+  workspaceSaveBaselines.clear();
+
+  const initialCapture = await captureWorkspaceEditingIdentityResolution(undefined, true);
+  const initialIdentity = initialCapture.identity;
+  const snapshot = await readWorkspaceSnapshotById(
+    initialIdentity.workspaceId,
+    initialIdentity.customerSessionToken
+  );
+  const currentCapture = await captureWorkspaceEditingIdentityResolution(
+    initialIdentity.workspaceId,
+    true
+  );
+  const currentIdentity = currentCapture.identity;
+  if (
+    currentIdentity.selectedWorkspaceId !== initialIdentity.selectedWorkspaceId
+    || currentIdentity.principalId !== initialIdentity.principalId
+    || currentIdentity.customerSessionToken !== initialIdentity.customerSessionToken
+  ) {
+    throw new WorkspaceEditingContextError(
+      "Workspace context changed during loading.",
+      "stale_load"
+    );
   }
 
+  const context = finalizeVerifiedWorkspaceLoad({
+    activate: () => workspaceEditingContexts.activate(loadTicket, currentIdentity),
+    persistSelection: () => {
+      persistVerifiedWorkspaceSelection(currentCapture.selection);
+      // A customer-only selection is synchronized only after the Edge API has
+      // verified that token/workspace pair and this load is still current.
+      persistVerifiedCustomerWorkspaceSelection(currentIdentity);
+    }
+  });
+  const baselineState = snapshot.state ?? {};
+  workspaceSaveBaselines.set(context.contextId, {
+    serverState: baselineState,
+    clientState: baselineState,
+    updatedAt: snapshot.updatedAt
+  });
+  return { context, state: snapshot.state };
+}
+
+export async function reloadRemoteState(
+  originatingContext: WorkspaceEditingContext
+): Promise<AuthorizedWorkspaceStateLoad | null> {
+  const identity = await captureWorkspaceEditingIdentity(originatingContext.workspaceId);
+  workspaceEditingContexts.requireCurrent(originatingContext, identity);
+  return loadRemoteState();
+}
+
+export type WorkspaceSaveOutcome = "saved" | "unchanged";
+
+async function performRemoteStateSave(
+  context: WorkspaceEditingContext,
+  state: VoiceupRemoteState
+): Promise<WorkspaceSaveOutcome> {
   const client = requireSupabase();
-  const snapshot = await readWorkspaceSnapshotById(workspaceId);
-  const baseline = workspaceSaveBaselines.get(workspaceId);
-  const baseState = (baseline?.serverState as VoiceupRemoteState | undefined) ?? snapshot.state ?? {};
-  const expectedUpdatedAt = baseline?.updatedAt ?? snapshot.updatedAt;
+  const identity = await captureWorkspaceEditingIdentity(context.workspaceId);
+  const authorizedIdentity = workspaceEditingContexts.requireCurrent(context, identity);
+  const baseline = workspaceSaveBaselines.get(context.contextId);
+  if (!baseline) {
+    throw new Error("Workspace save blocked: reload the authorized workspace.");
+  }
+
+  const workspaceId = context.workspaceId;
+  const baseState = baseline.serverState as VoiceupRemoteState;
+  const expectedUpdatedAt = baseline.updatedAt;
+
+  if (
+    !baseState.organization?.id ||
+    !state.organization?.id ||
+    baseState.organization.id !== state.organization.id
+  ) {
+    throw new Error("Workspace save blocked: organization identity mismatch.");
+  }
+
+  // Ignore top-level JSON property ordering when detecting unchanged state.
+  const before = baseline.clientState as Record<string, unknown>;
+  const after = state as unknown as Record<string, unknown>;
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+
+  if (keys.every(
+    (key) => JSON.stringify(before[key]) === JSON.stringify(after[key])
+  )) {
+    return "unchanged";
+  }
 
   const { data, error, response } = await client.functions.invoke<{
     ok?: boolean;
@@ -1259,7 +1499,7 @@ export async function saveRemoteState(state: VoiceupRemoteState) {
       state,
       baseState,
       expectedUpdatedAt,
-      customerSessionToken: readCustomerSessionToken()
+      customerSessionToken: authorizedIdentity.customerSessionToken
     }
   });
 
@@ -1275,11 +1515,22 @@ export async function saveRemoteState(state: VoiceupRemoteState) {
     throw new Error("Workspace save response was incomplete.");
   }
 
-  workspaceSaveBaselines.set(workspaceId, {
+  const completionIdentity = await captureWorkspaceEditingIdentity(context.workspaceId);
+  workspaceEditingContexts.requireCurrent(context, completionIdentity);
+  workspaceSaveBaselines.set(context.contextId, {
     serverState: data.state,
     clientState: state,
     updatedAt: data.updatedAt ?? expectedUpdatedAt
   });
+  return "saved";
+}
+
+export function saveRemoteState(
+  context: WorkspaceEditingContext,
+  state: VoiceupRemoteState
+): Promise<WorkspaceSaveOutcome> {
+  if (!supabase) return Promise.reject(new Error("Shared database is unavailable."));
+  return workspaceSaveQueue.enqueue(context, () => performRemoteStateSave(context, state));
 }
 
 export async function approveScanReviewItem(
@@ -1519,14 +1770,18 @@ export async function openCoordinatorPhoto(path: string): Promise<string> {
 
 export async function loadPublicCampaign(slug: string): Promise<PublicCampaignPayload | null> {
   if (!supabase) return null;
+  const normalizedSlug = normalizePublicCampaignSlug(slug);
+  if (!normalizedSlug) return null;
   const { data, error } = await supabase.functions.invoke<{
     campaign?: PublicCampaignPayload | null;
   }>("voiceup-public-campaign", {
-    body: { slug }
+    body: { slug: normalizedSlug }
   });
   if (error) {
     throw new Error("Campaign could not be loaded.");
   }
+  const campaign = data?.campaign?.campaign;
+  if (!campaign || !publicCampaignSlugsMatch(campaign.slug, normalizedSlug)) return null;
   return data?.campaign ?? null;
 }
 
@@ -1745,14 +2000,29 @@ export async function readCampaignLocationImport(
   }) as CampaignLocationImport;
 }
 
-export async function requestOtp(
-  phone: string,
-  purpose: "public-signing" | "onboarding",
-  metadata: Record<string, unknown> = {}
-): Promise<OtpRequestResult> {
-  const normalizedPhone = normalizePhone(phone);
-  if (!isValidPublicPhone(normalizedPhone)) {
-    throw new PublicSignatureSubmissionError("Enter a valid phone number.", "invalid_phone");
+export interface CommunicationOtpRequest {
+  identifier: string;
+  channel: OnboardingOtpChannel;
+  purpose: "public-signing" | "onboarding";
+  metadata?: Record<string, unknown>;
+}
+
+export async function requestCommunicationOtp({
+  identifier,
+  channel,
+  purpose,
+  metadata = {}
+}: CommunicationOtpRequest): Promise<OtpRequestResult> {
+  const normalizedIdentifier = channel === "email"
+    ? identifier.trim().toLowerCase()
+    : normalizePhone(identifier);
+  if (channel === "email"
+    ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedIdentifier)
+    : !isValidPublicPhone(normalizedIdentifier)) {
+    throw new PublicSignatureSubmissionError(
+      channel === "email" ? "Enter a valid email address." : "Enter a valid phone number.",
+      channel === "email" ? "invalid_email" : "invalid_phone"
+    );
   }
   if (supabase) {
     const { data, error, response } = await supabase.functions.invoke<{
@@ -1760,13 +2030,15 @@ export async function requestOtp(
       resendAfterSeconds?: number;
       message?: string;
       otp?: string;
-      verificationMethod?: "phone_otp" | "screen_otp";
+      verificationMethod?: "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp";
       error?: string;
       code?: string;
     }>("voiceup-otp", {
       body: {
         action: "send",
-        phone: normalizedPhone,
+        identifier: normalizedIdentifier,
+        ...(channel !== "email" ? { phone: normalizedIdentifier } : {}),
+        channel,
         purpose,
         metadata
       }
@@ -1794,13 +2066,14 @@ export async function requestOtp(
       developmentOtp: data.verificationMethod === "screen_otp" ? undefined : returnedOtp
     };
   }
-  if (purpose === "public-signing") {
+  if (purpose === "public-signing" || channel === "email") {
     throw new PublicSignatureSubmissionError(
       "Verification service is temporarily unavailable. Please retry.",
       "server_error"
     );
   }
-  if (!import.meta.env.DEV) {
+  // Onboarding must never issue browser-generated OTPs or claim phone ownership.
+  if (purpose === "onboarding" || !import.meta.env.DEV) {
     throw new PublicSignatureSubmissionError(
       "Verification service is temporarily unavailable. Please retry.",
       "server_error"
@@ -1811,7 +2084,7 @@ export async function requestOtp(
   const code = String(Math.floor(100000 + Math.random() * 900000));
   challenges.push({
     challengeId,
-    phone: normalizedPhone,
+    phone: normalizedIdentifier,
     purpose,
     code,
     expiresAt: Date.now() + 10 * 60 * 1000,
@@ -1826,23 +2099,46 @@ export async function requestOtp(
   };
 }
 
-export async function verifyOtp(
-  challengeId: string,
+export async function requestOtp(
   phone: string,
-  code: string,
   purpose: "public-signing" | "onboarding",
   metadata: Record<string, unknown> = {}
-): Promise<OtpVerifyResult> {
-  const normalizedPhone = normalizePhone(phone);
-  if (!isValidPublicPhone(normalizedPhone)) {
-    throw new PublicSignatureSubmissionError("Enter a valid phone number.", "invalid_phone");
+): Promise<OtpRequestResult> {
+  return await requestCommunicationOtp({ identifier: phone, channel: "sms", purpose, metadata });
+}
+
+export interface CommunicationOtpVerification extends CommunicationOtpRequest {
+  challengeId: string;
+  code: string;
+}
+
+export async function verifyCommunicationOtp({
+  challengeId,
+  identifier,
+  channel,
+  code,
+  purpose,
+  metadata = {}
+}: CommunicationOtpVerification): Promise<OtpVerifyResult> {
+  const normalizedIdentifier = channel === "email"
+    ? identifier.trim().toLowerCase()
+    : normalizePhone(identifier);
+  if (channel === "email"
+    ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedIdentifier)
+    : !isValidPublicPhone(normalizedIdentifier)) {
+    throw new PublicSignatureSubmissionError(
+      channel === "email" ? "Enter a valid email address." : "Enter a valid phone number.",
+      channel === "email" ? "invalid_email" : "invalid_phone"
+    );
   }
   if (supabase) {
     const { data, error, response } = await supabase.functions.invoke<{
       verified?: boolean;
       verificationToken?: string;
-      verificationMethod?: "phone_otp" | "screen_otp";
+      verificationMethod?: "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp";
       phoneOwnershipVerified?: boolean;
+      emailOwnershipVerified?: boolean;
+      whatsappOwnershipVerified?: boolean;
       message?: string;
       error?: string;
       code?: string;
@@ -1850,7 +2146,9 @@ export async function verifyOtp(
       body: {
         action: "verify",
         challengeId,
-        phone: normalizedPhone,
+        identifier: normalizedIdentifier,
+        ...(channel !== "email" ? { phone: normalizedIdentifier } : {}),
+        channel,
         code,
         purpose,
         metadata
@@ -1872,10 +2170,19 @@ export async function verifyOtp(
       verificationToken: data.verificationToken,
       verificationMethod: data.verificationMethod,
       phoneOwnershipVerified: data.phoneOwnershipVerified,
+      emailOwnershipVerified: data.emailOwnershipVerified,
+      whatsappOwnershipVerified: data.whatsappOwnershipVerified,
       message: data.message ?? "Verification complete."
     };
   }
-  if (purpose === "public-signing") {
+  if (purpose === "public-signing" || channel === "email") {
+    throw new PublicSignatureSubmissionError(
+      "Verification service is temporarily unavailable. Please retry.",
+      "server_error"
+    );
+  }
+  // Only the server may verify ownership for creator onboarding.
+  if (purpose === "onboarding") {
     throw new PublicSignatureSubmissionError(
       "Verification service is temporarily unavailable. Please retry.",
       "server_error"
@@ -1883,7 +2190,7 @@ export async function verifyOtp(
   }
   const challenges = readLocalOtpChallenges().filter((item) => item.expiresAt > Date.now());
   const challenge = challenges.find(
-    (item) => item.challengeId === challengeId && item.phone === normalizedPhone && item.purpose === purpose
+    (item) => item.challengeId === challengeId && item.phone === normalizedIdentifier && item.purpose === purpose
   );
 
   if (!challenge) {
@@ -1909,6 +2216,49 @@ export async function verifyOtp(
   return result;
 }
 
+export async function verifyOtp(
+  challengeId: string,
+  phone: string,
+  code: string,
+  purpose: "public-signing" | "onboarding",
+  metadata: Record<string, unknown> = {}
+): Promise<OtpVerifyResult> {
+  return await verifyCommunicationOtp({
+    challengeId,
+    identifier: phone,
+    channel: "sms",
+    code,
+    purpose,
+    metadata
+  });
+}
+
+export async function getOnboardingOtpPolicy(): Promise<OnboardingOtpPolicy> {
+  const client = requireSupabase();
+  const { data, error } = await client.functions.invoke<OnboardingOtpPolicy & { error?: string }>("voiceup-otp", {
+    body: { action: "get_policy", purpose: "onboarding" }
+  });
+  if (error || data?.error || !Array.isArray(data?.enabledChannels) || !Array.isArray(data?.operationalChannels)) {
+    throw new Error("Verification policy is unavailable.");
+  }
+  return data;
+}
+
+export async function updateOnboardingOtpPolicy(input: {
+  scope: "platform" | "application";
+  verificationRequired: boolean;
+  enabledChannels: OnboardingOtpChannel[];
+}): Promise<OnboardingOtpPolicy> {
+  const client = requireSupabase();
+  const { data, error } = await client.functions.invoke<OnboardingOtpPolicy & { error?: string }>("voiceup-otp", {
+    body: { action: "update_policy", purpose: "onboarding", ...input }
+  });
+  if (error || data?.error || !Array.isArray(data?.enabledChannels)) {
+    throw new Error("Verification policy could not be saved.");
+  }
+  return data;
+}
+
 export async function createTrialWorkspace(payload: unknown): Promise<{
   result: {
     campaign: Campaign;
@@ -1925,182 +2275,49 @@ export async function createTrialWorkspace(payload: unknown): Promise<{
   state: VoiceupRemoteState;
   customerSessionToken: string;
 }> {
-  const body = (payload ?? {}) as Record<string, unknown>;
-  const workspaceId = createId("workspace");
-  const userId = createId("guest");
-  const tenantId = createId("tenant");
-  const campaignId = createId("cmp");
-  const campaignName = String(body.campaignName ?? "");
-  const campaignGoal = String(body.campaignGoal ?? "");
-  const businessName = String(body.businessName ?? "Voiceup campaign").trim() || "Voiceup campaign";
-  const country = String(body.country ?? "India").trim() || "India";
-  const email = String(body.email ?? "").trim();
-  const title = toTitleCase(campaignName || campaignGoal || "New Voiceup Campaign");
-  const slug = slugifyValue(campaignName || campaignGoal || `voice-campaign-${Date.now()}`);
-  const goal = inferGoal(campaignGoal);
-  const trialEndsAt = addDaysIso(1);
-
-  const organization: Organization = {
-    id: tenantId,
-    name: businessName,
-    plan: "Free Trial",
-    subscriptionStatus: "Trial",
-    trialEndsAt,
-    monthlySignatureLimit: 100,
-    monthlyScanLimit: 10,
-    monthlyMessageLimit: 0,
-    bonusSignatureCredits: 0,
-    bonusScanCredits: 0,
-    bonusMessageCredits: 0,
-    customBranding: false,
-    customDomain: "",
-    ownerEmail: email,
-    billingEmail: email,
-    seats: 1,
-    paymentReference: "",
-    billingCadence: "monthly",
-    campaignDurationDays: 30,
-    supporterCountEstimate: Math.min(goal, 100),
-    enabledFeatureKeys: ["public_signing", "basic_reports"],
-    prepaidWalletEnabled: false,
-    prepaidWalletMode: "online_payment",
-    signaturePriceInr: 0,
-    signatureWalletBalanceInr: 0,
-    signaturePinPrefix: "VUP"
-  };
-
-  const campaign: Campaign = {
-    id: campaignId,
-    title,
-    slug,
-    category: inferCategory(`${campaignName} ${campaignGoal}`),
-    description: `${businessName} is launching a public campaign in ${country} to ${campaignGoal} Add your voice and help build visible support.`,
-    appealContent: `I support "${title}" and request the relevant authority, community leaders, and stakeholders to take timely action. ${campaignGoal}`,
-    authorityTargetLevel: "country",
-    authoritySelectionMode: "admin_enforced",
-    selectedAuthorityId: "",
-    geographyMode: "global",
-    campaignScope: country === "Other" ? "global" : "national",
-    country,
-    donationEnabled: false,
-    donationLockedBySaas: false,
-    donationCaption: "Support this campaign with a voluntary contribution.",
-    donationUpiId: "",
-    donationQrImage: "",
-    donationPaymentDetails: "",
-    donationAllowOneTime: true,
-    donationAllowRecurring: false,
-    state: "",
-    district: "",
-    block: "",
-    panchayat: "",
-    location: country,
-    postalCode: "",
-    locationReference: createUnverifiedLocationReference(
-      { country },
-      "onboarding_country"
-    ),
-    startDate: new Date().toISOString().slice(0, 10),
-    endDate: addDaysIso(30),
-    goal,
-    status: "Published",
-    consentText: "I consent to this organization storing my details and using them only for this campaign.",
-    requiredFields: ["name", "phone"],
-    requiredFieldsLockedBySaas: false,
-    authorityLockedBySaas: false,
-    publishingLockedBySaas: false,
-    goalLockedBySaas: false,
-    datesLockedBySaas: false,
-    maxSignersAllowed: Math.min(goal, 100),
-    maxScansAllowed: 10,
-    shareUrl: `${window.location.origin.replace(/\/$/, "")}/c/${slug}`,
-    adminUrl: `${window.location.origin.replace(/\/$/, "")}/admin/${slug}`,
-    adminEmail: email,
-    adminPasscode: createSecureToken("camp").slice(0, 18),
-    qrLabel: "VOICEUP-GLOBAL-TRIAL",
-    heroImage: "",
-    heroImagePosition: "center center",
-    heroImageZoom: 120,
-    campaignVideoUrl: "",
-    socialShareText: `Add your voice to ${title}.`,
-    thankYouMessage: `Thank you for signing ${title}. Share this campaign: {{url}}`,
-    participantUpdateMessage: `{{campaign}} update: {{verified}} verified supporters have joined. Share this campaign: {{url}}`,
-    signerLocationRestrictionLevel: "none"
-  };
-
-  const state: VoiceupRemoteState = {
-    campaigns: [campaign],
-    activeCampaignId: campaignId,
-    signers: [],
-    authorities: [],
-    organization,
-    scanItems: [],
-    locationOverrides: {},
-    locationOverrideReferences: {},
-    locationDeletions: { districts: [], blocks: [], panchayats: [] },
-    auditLogs: [
-      {
-        id: createId("audit"),
-        action: "campaign.created",
-        actor: email || String(body.mobileNumber ?? ""),
-        campaignId,
-        description: `Created public onboarding campaign "${title}"`,
-        createdAt: new Date().toISOString(),
-        metadata: {
-          userId,
-          tenantId,
-          workspaceId,
-          source: String((body.tracking as Record<string, unknown> | undefined)?.utmSource ?? "direct"),
-          deviceId: String((body.tracking as Record<string, unknown> | undefined)?.deviceId ?? "")
-        }
-      },
-      {
-        id: createId("audit"),
-        action: "campaign.published",
-        actor: email || String(body.mobileNumber ?? ""),
-        campaignId,
-        description: "Published campaign from 60-second onboarding",
-        createdAt: new Date().toISOString(),
-        metadata: { shareUrl: campaign.shareUrl, trialEndsAt }
-      }
-    ],
-    integrations: {
-      razorpayKeyId: "",
-      razorpayPlanReference: "",
-      whatsappProvider: "Not configured",
-      whatsappSenderId: "",
-      smsProvider: "Not configured",
-      smsSenderId: "",
-      emailProvider: "Not configured",
-      emailSender: "",
-      storageProvider: "Supabase Storage",
-      storageBucket: "voiceup-campaign-media",
-      analyticsProvider: "Vercel Analytics",
-      analyticsKey: ""
-    },
-    commercialPackages: []
-  };
-
-  await saveWorkspaceState(workspaceId, state);
-
-  const customerSessionToken = createSecureToken("cust");
-  writeCustomerSessionToken(customerSessionToken, workspaceId);
-
-  return {
+  // ORGANIZE bootstrap is server-authorized. Never create an admin workspace
+  // with a browser-generated guest ID or browser-written database row.
+  const client = requireSupabase();
+  const { data: auth, error: authError } = await client.auth.getUser();
+  if (authError || !auth.user?.id) {
+    throw new Error("A verified onboarding session is required before creating a workspace.");
+  }
+  const request = (payload ?? {}) as Record<string, unknown>;
+  const otpChannel = String(request.otpChannel ?? "email");
+  if (otpChannel === "email" && (
+    !auth.user.email_confirmed_at ||
+    String(request.email ?? "").trim().toLowerCase() !== (auth.user.email ?? "").trim().toLowerCase()
+  )) {
+    throw new Error("The verified email must match the creator email.");
+  }
+  const { data, error } = await client.functions.invoke<{
     result: {
-      campaign,
-      organization,
-      userId,
-      tenantId,
-      workspaceId,
-      shareUrl: campaign.shareUrl,
-      shortUrl: campaign.shareUrl,
-      qrValue: campaign.shareUrl,
-      trialEndsAt,
-      restored: false
-    },
-    state,
-    customerSessionToken
+      campaign: Campaign;
+      organization: Organization;
+      userId: string;
+      tenantId: string;
+      workspaceId: string;
+      shareUrl: string;
+      shortUrl: string;
+      qrValue: string;
+      trialEndsAt: string;
+      restored: boolean;
+    };
+    state: VoiceupRemoteState;
+    customerSessionToken: string;
+    error?: string;
+  }>("voiceup-trial-onboarding", { body: { payload: request } });
+  if (error || !data?.result || !data?.state || !data.customerSessionToken) {
+    throw new Error(data?.error || error?.message || "Secure onboarding failed.");
+  }
+  if (data.result.userId !== auth.user.id) {
+    throw new Error("Onboarding returned an unexpected administrator identity.");
+  }
+  writeCustomerSessionToken(data.customerSessionToken, data.result.workspaceId);
+  return {
+    result: data.result,
+    state: data.state,
+    customerSessionToken: data.customerSessionToken
   };
 }
 
@@ -2474,4 +2691,40 @@ export async function createSignedStorageUrl(bucket: string, path: string, expir
     .createSignedUrl(path, Math.max(60, Math.min(expiresInSeconds, 600)));
   if (error || !data?.signedUrl) throw new Error(error?.message || "Unable to create signed file URL.");
   return data.signedUrl;
+}
+
+
+export async function invokeCampaignNotificationPolicies(
+  request: {
+    action: "list" | "save";
+    workspaceId: string;
+    campaignId: string;
+    policy?: {
+      eventType: string;
+      channel: "email";
+      enabled: boolean;
+      expectedRevision: number;
+    };
+  }
+): Promise<unknown> {
+  const client = requireSupabase();
+
+  if (getCurrentWorkspaceId() !== request.workspaceId) {
+    throw new Error("notification_scope_changed");
+  }
+
+  const { data, error } = await client.functions.invoke(
+    "voiceup-notification-policies",
+    { body: request }
+  );
+
+  if (error) {
+    const context = (error as { context?: Response }).context;
+    if (context?.status === 409) {
+      throw new Error("notification_revision_conflict");
+    }
+    throw new Error("notification_request_failed");
+  }
+
+  return data;
 }

@@ -116,14 +116,18 @@ export class CampaignLocationPlatformAdapter {
    * not accept labels as lookup keys and it preserves the API's lineage order.
    */
   async getPersistenceReference(nodeId: string): Promise<CampaignPersistenceCanonicalLocationReference> {
-    const [nodeResponse, parentsResponse, lineageResponse] = await Promise.all([
+    const [nodeResponse, parentResult, lineageResponse] = await Promise.all([
       this.client.getNode(nodeId),
-      this.client.getParents(nodeId),
+      this.loadParentNodes(nodeId),
       this.client.getLineage(nodeId)
     ]);
     const node = nodeResponse.data;
-    const parents = parentsResponse.data.parents;
+    const parents = parentResult.nodes;
     const lineage = lineageResponse.data.lineage;
+    if (parentResult.datasetVersion !== nodeResponse.datasetVersion
+      || lineageResponse.datasetVersion !== nodeResponse.datasetVersion) {
+      throw new Error("Canonical Location API returned mixed dataset identity.");
+    }
     this.assertSameCanonicalDataset(nodeResponse.datasetVersion, node, [...parents, ...lineage]);
     return {
       ...toCampaignCanonicalReference(node),
@@ -148,8 +152,8 @@ export class CampaignLocationPlatformAdapter {
   }
 
   async getParents(nodeId: string): Promise<readonly CampaignCanonicalLocationReference[]> {
-    const parents = (await this.client.getParents(nodeId)).data.parents;
-    return Promise.all(parents.map(async (parent) => this.getNode(parent.nodeId)));
+    const parents = await this.loadParentNodes(nodeId);
+    return parents.nodes.map(toCampaignCanonicalReference);
   }
 
   async getLineage(nodeId: string): Promise<readonly CampaignCanonicalLocationReference[]> {
@@ -259,6 +263,36 @@ export class CampaignLocationPlatformAdapter {
     if (responseDatasetVersion !== selected.datasetVersion || !related.every(sameDataset)) {
       throw new Error("Canonical Location API returned mixed dataset identity.");
     }
+  }
+
+  private async loadParentNodes(nodeId: string): Promise<{
+    datasetVersion: string;
+    nodes: readonly CanonicalLocationNode[];
+  }> {
+    const response = await this.client.getParents(nodeId);
+    if (response.data.nodeId !== nodeId) {
+      throw new Error("Canonical Location API returned an invalid parent reference.");
+    }
+    const nodes = await Promise.all(response.data.parents.map(async (parent) => {
+      const parentResponse = await this.client.getNode(parent.nodeId);
+      const parentNode = parentResponse.data;
+      const referenceMatchesNode = parentNode.nodeId === parent.nodeId
+        && parentNode.officialCode === parent.officialCode
+        && parentNode.level === parent.level
+        && parentNode.source.authority === parent.source.authority
+        && parentNode.source.sourceDataset === parent.source.sourceDataset;
+      if (!referenceMatchesNode) {
+        throw new Error("Canonical Location API returned an invalid parent reference.");
+      }
+      const sameDatasetVersion = parentResponse.datasetVersion === response.datasetVersion
+        && parentNode.datasetVersion === response.datasetVersion
+        && parentNode.source.sourceDatasetVersion === parent.source.sourceDatasetVersion;
+      if (!sameDatasetVersion) {
+        throw new Error("Canonical Location API returned mixed dataset identity.");
+      }
+      return parentNode;
+    }));
+    return { datasetVersion: response.datasetVersion, nodes };
   }
 }
 

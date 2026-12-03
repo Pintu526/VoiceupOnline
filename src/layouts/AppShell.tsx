@@ -1,3 +1,4 @@
+import { isCampaignModuleAvailable } from "../entitlements/campaignModuleReadiness";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { motion } from "framer-motion";
@@ -37,7 +38,9 @@ import { CommandPalette } from "../components/CommandPalette";
 import { AppToast } from "../components/AppToast";
 import { DashboardTab } from "../pages/app/DashboardTab";
 import { VbossModulePlaceholder } from "../pages/app/VbossModulePlaceholder";
-import { CampaignsTab } from "../pages/app/CampaignsTab";
+const CampaignsTab = lazy(() =>
+  import("../pages/app/CampaignsTab").then((module) => ({ default: module.CampaignsTab }))
+);
 import { ActivityTab } from "../pages/app/ActivityTab";
 import { SaasTab } from "../pages/app/SaasTab";
 import { IdeasTab } from "../pages/app/IdeasTab";
@@ -55,13 +58,17 @@ import type { AiCampaignCopilotResult } from "../ai/types";
 import { createId } from "../lib";
 import { getCampaignAdminUrl, getCampaignPublicUrl } from "../utils/campaign";
 import { formatAuthorityDisplay, getAppealAuthority } from "../utils/authority";
-import { getCreateCampaignBlockReason } from "../utils/subscription";
+import { getCreateCampaignBlockReason, getSubscriptionBlockReason } from "../utils/subscription";
 import { getCampaignEntitlements, type AddOnPurchaseRequest, type CampaignEntitlements, type FeatureKey } from "../entitlements";
 import { GROWTH_FEATURE_FLAGS } from "../growth/constants";
 import type { GrowthRuntimeState, GrowthShareContext, GrowthSupporterSnapshot } from "../growth/lifecycle";
 import type { SupporterGrowthPortalModel } from "../growth/tree";
 import { useTranslation } from "../i18n";
 import { isGoudhanProductionCampaign } from "../config/goudhanProduction";
+import {
+  PlatformCampaignCatalogPanel,
+  type PlatformCampaignCatalogPanelProps
+} from "../components/PlatformCampaignCatalogPanel";
 
 const MovementCrmTab = lazy(() =>
   import("../pages/app/MovementCrmTab").then((module) => ({ default: module.MovementCrmTab }))
@@ -190,6 +197,10 @@ interface AppShellProps {
   campaignAdminCampaignId: string;
   isAppRoute: boolean;
   canAccessPlatformAdmin: boolean;
+  showPlatformCampaignCatalog: boolean;
+  platformCatalogClient: PlatformCampaignCatalogPanelProps["client"] | null;
+  platformCatalogRefreshRevision: number;
+  onManagePlatformCampaign: PlatformCampaignCatalogPanelProps["onManageCampaign"];
 
   // Core state
   signers: Signer[];
@@ -222,9 +233,9 @@ interface AppShellProps {
   campaignSigners: Signer[];
 
   // SaaS section
-  saasSection: "organization" | "usage" | "packages" | "integrations" | "plans" | "entitlements";
+  saasSection: "organization" | "usage" | "packages" | "integrations" | "otp" | "plans" | "entitlements";
   setSaasSection: React.Dispatch<
-    React.SetStateAction<"organization" | "usage" | "packages" | "integrations" | "plans" | "entitlements">
+    React.SetStateAction<"organization" | "usage" | "packages" | "integrations" | "otp" | "plans" | "entitlements">
   >;
 
   // Public signing (preview tab)
@@ -345,6 +356,10 @@ export function AppShell({
   campaignAdminCampaignId,
   isAppRoute,
   canAccessPlatformAdmin,
+  showPlatformCampaignCatalog,
+  platformCatalogClient,
+  platformCatalogRefreshRevision,
+  onManagePlatformCampaign,
   signers,
   growthRuntime,
   setGrowthRuntime,
@@ -461,6 +476,19 @@ export function AppShell({
   } | null>(null);
   const pinnedCampaignStorageKey = `voiceup-campaign-selector-pinned-${organization.id}`;
   const recentCampaignStorageKey = `voiceup-campaign-selector-recent-${organization.id}`;
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileNavOpen(false);
+        document.getElementById("campaign-mobile-menu")?.focus();
+      }
+    };
+    document.querySelector<HTMLButtonElement>(".mobile-nav-close")?.focus();
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [mobileNavOpen]);
   const [campaignSelectorOpen, setCampaignSelectorOpen] = useState(false);
   const [campaignSelectorQuery, setCampaignSelectorQuery] = useState("");
   const [pinnedCampaignIds, setPinnedCampaignIds] = useState<string[]>(() =>
@@ -494,18 +522,42 @@ export function AppShell({
   const isGoudhanExperience = isGoudhanProductionCampaign(activeCampaign, organization);
   const showUnfinishedModules = !isGoudhanExperience;
   const canUseReports = hasWorkspaceFeature("basic_reports") || hasWorkspaceFeature("advanced_reports");
-  const canUseAiCopilot = showUnfinishedModules && hasWorkspaceFeature("ai_copilot");
+  const canUseAiCopilot = isCampaignModuleAvailable(
+    "aiCopilot", campaignEntitlements.features.ai_copilot === true
+  );
+  const canUseFieldCollection = isCampaignModuleAvailable(
+    "fieldCollection", campaignEntitlements.features.field_collection === true
+  );
+  const canOpenGrowthModule = isCampaignModuleAvailable(
+    "growth",
+    campaignEntitlements.features[GROWTH_FEATURE_FLAGS.growthEngine as FeatureKey] === true
+  );
   const gauPointsReadOnlyEnabled =
     import.meta.env.DEV && import.meta.env.VITE_GAUPOINTS_READ_ONLY === "true";
 
   useEffect(() => {
-    if (!showUnfinishedModules) {
+    if (!canUseAiCopilot) {
       setAiCopilotOpen(false);
-      if (["fund", "prove", "growth", "scans", "ideas"].includes(activeTab)) {
-        setActiveTab("dashboard");
-      }
     }
-  }, [activeTab, setActiveTab, showUnfinishedModules]);
+
+    const restrictedTab =
+      (activeTab === "growth" && !canOpenGrowthModule) ||
+      (activeTab === "scans" && !canUseFieldCollection) ||
+      (activeTab === "ideas" &&
+        (!canAccessPlatformAdmin || isCampaignAdminRoute));
+
+    if (restrictedTab) {
+      setActiveTab("dashboard");
+    }
+  }, [
+    activeTab,
+    setActiveTab,
+    canUseAiCopilot,
+    canOpenGrowthModule,
+    canUseFieldCollection,
+    canAccessPlatformAdmin,
+    isCampaignAdminRoute
+  ]);
 
   useEffect(() => {
     if (activeTab === "gaupoints" && (!gauPointsReadOnlyEnabled || !activeCampaign?.id)) {
@@ -534,7 +586,61 @@ export function AppShell({
     );
   }, [campaigns, recentCampaignIds, recentCampaignStorageKey]);
 
+  const platformSelectorEnabled = Boolean(
+    showPlatformCampaignCatalog &&
+    canAccessPlatformAdmin &&
+    platformCatalogClient &&
+    !isCampaignAdminRoute
+  );
+
+  const [platformSelectorEntries, setPlatformSelectorEntries] =
+    useState<Parameters<PlatformCampaignCatalogPanelProps["onManageCampaign"]>[0][]>([]);
+  const [platformSelectorLoading, setPlatformSelectorLoading] = useState(true);
+  const [platformSelectorError, setPlatformSelectorError] = useState("");
+  const [platformSelectorBusy, setPlatformSelectorBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setPlatformSelectorEntries([]);
+    setPlatformSelectorError("");
+    setPlatformSelectorLoading(true);
+
+    if (platformSelectorEnabled && campaignSelectorOpen && platformCatalogClient) {
+      const client = platformCatalogClient;
+
+      import("../platformCampaignCatalog")
+        .then(({ loadPlatformCampaignCatalog }) =>
+          loadPlatformCampaignCatalog(client)
+        )
+        .then((catalog) => {
+          if (active) setPlatformSelectorEntries(catalog.campaigns);
+        })
+        .catch(() => {
+          if (active) setPlatformSelectorError("Unable to load campaigns. Reopen the selector to retry.");
+        })
+        .finally(() => {
+          if (active) setPlatformSelectorLoading(false);
+        });
+    }
+
+    return () => { active = false; };
+  }, [
+    platformSelectorEnabled,
+    campaignSelectorOpen,
+    platformCatalogClient,
+    platformCatalogRefreshRevision
+  ]);
+
   const campaignSelectorSearchTerm = campaignSelectorQuery.trim().toLowerCase();
+
+  const visiblePlatformCampaigns = platformSelectorEntries.filter((entry) =>
+    [
+      entry.campaignTitle,
+      entry.workspaceName,
+      entry.campaignSlug,
+      entry.campaignStatus
+    ].join(" ").toLowerCase().includes(campaignSelectorSearchTerm)
+  );
   const visibleCampaigns = useMemo(() => {
     if (!campaignSelectorSearchTerm) return campaigns;
     return campaigns.filter((campaign) =>
@@ -601,7 +707,9 @@ export function AppShell({
   }
 
   function canAccessWorkspaceTab(tab: Tab): boolean {
-    if (!showUnfinishedModules && ["fund", "prove", "growth", "scans", "ideas"].includes(tab)) return false;
+    if (tab === "ideas") return canAccessPlatformAdmin && !isCampaignAdminRoute;
+    if (tab === "growth") return canOpenGrowthModule;
+    if (tab === "scans") return canUseFieldCollection;
     if (tab === "gaupoints") return gauPointsReadOnlyEnabled && Boolean(activeCampaign?.id);
     if (canAccessPlatformAdmin) return true;
     if (tab === "dashboard" || tab === "command" || tab === "fund" || tab === "prove" || tab === "campaigns") return true;
@@ -609,8 +717,6 @@ export function AppShell({
     if (tab === "reports") return canUseReports;
     if (tab === "movement") return hasWorkspaceFeature("movement_crm");
     if (tab === "coordinators") return hasWorkspaceFeature("movement_crm");
-    if (tab === "growth") return canUseGrowthEngine;
-    if (tab === "scans") return hasWorkspaceFeature("field_collection");
     if (tab === "engagement") return hasWorkspaceFeature("communication_hub");
     if (tab === "activity") return hasWorkspaceFeature("roles");
     if (tab === "saas" || tab === "ideas") return false;
@@ -673,6 +779,7 @@ export function AppShell({
     }
     setOperationNotice(null);
     setActiveTab(tab);
+    setMobileNavOpen(false);
   }
 
   useEffect(() => {
@@ -770,6 +877,19 @@ export function AppShell({
     ].slice(0, 6));
     setCampaignSelectorOpen(false);
     setCampaignSelectorQuery("");
+  }
+
+  async function requestManagePlatformCampaign(
+    entry: Parameters<PlatformCampaignCatalogPanelProps["onManageCampaign"]>[0]
+  ) {
+    if (!canAccessPlatformAdmin || !platformCatalogClient) return;
+    if (
+      hasUnsavedCampaignChanges
+      && !window.confirm(t("campaignAdmin.confirm.switchUnsaved"))
+    ) return;
+    setCampaignSelectorOpen(false);
+    setOperationNotice(null);
+    await onManagePlatformCampaign(entry);
   }
 
   function requestOpenCampaignDashboard() {
@@ -1095,7 +1215,58 @@ export function AppShell({
               </div>
             )}
             <div className="campaign-switcher-list">
-              {campaigns.length === 0 ? (
+              {platformSelectorEnabled ? (
+                <section className="campaign-switcher-group" aria-label="All campaigns">
+                  <div className="campaign-switcher-group-header">
+                    <span>All campaigns</span>
+                    <small>{visiblePlatformCampaigns.length}</small>
+                  </div>
+
+                  {platformSelectorLoading ? (
+                    <div className="command-empty" role="status">Loading campaigns...</div>
+                  ) : platformSelectorError ? (
+                    <div className="command-empty" role="alert">{platformSelectorError}</div>
+                  ) : visiblePlatformCampaigns.length === 0 ? (
+                    <div className="command-empty">{t("campaignAdmin.selector.noMatch")}</div>
+                  ) : (
+                    visiblePlatformCampaigns.map((entry) => (
+                      <div
+                        className="campaign-switcher-item"
+                        key={JSON.stringify([entry.workspaceId, entry.campaignId])}
+                      >
+                        <button
+                          type="button"
+                          disabled={platformSelectorBusy}
+                          style={{ width: "100%", minWidth: 0 }}
+                          onClick={async () => {
+                            setPlatformSelectorBusy(true);
+                            try {
+                              await requestManagePlatformCampaign(entry);
+                              setCampaignSelectorQuery("");
+                            } catch (error) {
+                              setOperationNotice({
+                                title: "Campaign access unavailable",
+                                description: getErrorDescription(error)
+                              });
+                            } finally {
+                              setPlatformSelectorBusy(false);
+                            }
+                          }}
+                        >
+                          <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                            <strong>{entry.campaignTitle}</strong>
+                            <small>{entry.workspaceName}</small>
+                            <small>/{entry.campaignSlug}</small>
+                          </span>
+                          <span className="status-pill" data-status={entry.campaignStatus}>
+                            {entry.campaignStatus}
+                          </span>
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </section>
+              ) : campaigns.length === 0 ? (
                 <div className="command-empty">{t("campaignAdmin.selector.empty")}</div>
               ) : visibleCampaigns.length === 0 ? (
                 <div className="command-empty">{t("campaignAdmin.selector.noMatch")}</div>
@@ -1115,7 +1286,8 @@ export function AppShell({
         </Dialog.Portal>
       </Dialog.Root>
       <div className="app-shell">
-        <aside className="sidebar">
+        <aside id="campaign-shell-navigation" className={`sidebar${mobileNavOpen ? " mobile-nav-open" : ""}`}>
+          <button type="button" className="mobile-nav-close" onClick={() => { setMobileNavOpen(false); document.getElementById("campaign-mobile-menu")?.focus(); }} aria-label="Close navigation">×</button>
           <div className="brand">
   <div className="brand-mark">
     <Megaphone size={24} />
@@ -1133,9 +1305,9 @@ export function AppShell({
             {hasWorkspaceFeature("public_signing") && (
               <NavButton icon={<Globe2 />} label={t("framework.nav.act")} tab="public" activeTab={activeTab} onClick={requestTabChange} />
             )}
-            {showUnfinishedModules && <NavButton icon={<HandCoins />} label={t("framework.nav.fund")} tab="fund" activeTab={activeTab} onClick={requestTabChange} />}
-            {showUnfinishedModules && <NavButton icon={<Landmark />} label={t("framework.nav.prove")} tab="prove" activeTab={activeTab} onClick={requestTabChange} />}
-            {showUnfinishedModules && canUseGrowthEngine && (
+            <NavButton icon={<HandCoins />} label={t("framework.nav.fund")} tab="fund" activeTab={activeTab} onClick={requestTabChange} />
+            <NavButton icon={<Landmark />} label={t("framework.nav.prove")} tab="prove" activeTab={activeTab} onClick={requestTabChange} />
+            {canOpenGrowthModule && (
               <NavButton icon={<TrendingUp />} label={t("framework.nav.grow")} tab="growth" activeTab={activeTab} onClick={requestTabChange} />
             )}
             {!isCampaignAdminRoute && canAccessPlatformAdmin && (
@@ -1167,7 +1339,7 @@ export function AppShell({
                 onClick={requestTabChange}
               />
             )}
-            {showUnfinishedModules && hasWorkspaceFeature("field_collection") && (
+            {canUseFieldCollection && (
               <NavButton
                 icon={<FileScan />}
                 label={t("campaignAdmin.nav.fieldCollection")}
@@ -1203,7 +1375,7 @@ export function AppShell({
                 onClick={requestTabChange}
               />
             )}
-            {showUnfinishedModules && !isCampaignAdminRoute && canAccessPlatformAdmin && (
+            {!isCampaignAdminRoute && canAccessPlatformAdmin && (
               <>
                 <NavButton
                   icon={<Sparkles />}
@@ -1229,7 +1401,10 @@ export function AppShell({
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
         >
+
+
           <header className="topbar">
+            <button id="campaign-mobile-menu" type="button" className="mobile-nav-toggle" aria-label="Campaign navigation" aria-controls="campaign-shell-navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>☰</button>
             <div className="topbar-context">
               <span className="eyebrow">
                 {isCampaignAdminRoute
@@ -1354,27 +1529,70 @@ export function AppShell({
               </div>
             )}
           </header>
+          {getSubscriptionBlockReason(organization) && (
+            <section
+              className="operation-safety-banner"
+              role="alert"
+              aria-label="Subscription status"
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "12px 16px",
+                marginBottom: "12px"
+              }}
+            >
+              <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+                <strong>
+                  {organization.name} - {organization.plan}
+                </strong>
+                <div>
+                  {getSubscriptionBlockReason(organization)}
+                </div>
+                {organization.subscriptionStatus === "Trial" &&
+                  organization.trialEndsAt && (
+                    <small>
+                      Trial end date: {organization.trialEndsAt}
+                    </small>
+                  )}
+              </div>
+              {canAccessPlatformAdmin && !isCampaignAdminRoute && (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  onClick={requestUpgradePlan}
+                >
+                  <WalletCards size={18} />
+                  {t("settings.shell.upgradePlan")}
+                </button>
+              )}
+            </section>
+          )}
+
 
           {activeTab === "dashboard" && (
-            <DashboardTab
-              activeCampaign={activeCampaign}
-              campaigns={campaigns}
-              metrics={metrics}
-              authorityMatch={authorityMatch}
-              dailyTotals={dailyTotals}
-              organization={organization}
-              onCreateCampaign={requestCreateCampaign}
-              onOpenSubscription={requestUpgradePlan}
-              onOpenAiCopilot={requestAiCampaignCreation}
-              onOpenCampaignAdmin={() => requestTabChange("campaigns")}
-              onOpenPublicCampaign={() => requestTabChange("public")}
-              onOpenReports={() => requestTabChange("reports")}
-              onOpenOrganise={() => requestTabChange("coordinators")}
-              createCampaignBlockReason={campaignCreationBlockReason}
-              canUseAiCopilot={canUseAiCopilot}
-              onUpgradePlan={requestUpgradePlan}
-              isCampaignAdminRoute={isCampaignAdminRoute}
-            />
+            <>
+              <DashboardTab
+                activeCampaign={activeCampaign}
+                campaigns={campaigns}
+                metrics={metrics}
+                authorityMatch={authorityMatch}
+                dailyTotals={dailyTotals}
+                organization={organization}
+                onCreateCampaign={requestCreateCampaign}
+                onOpenSubscription={requestUpgradePlan}
+                onOpenAiCopilot={requestAiCampaignCreation}
+                onOpenCampaignAdmin={() => requestTabChange("campaigns")}
+                onOpenPublicCampaign={() => requestTabChange("public")}
+                onOpenReports={() => requestTabChange("reports")}
+                onOpenOrganise={() => requestTabChange("coordinators")}
+                createCampaignBlockReason={campaignCreationBlockReason}
+                canUseAiCopilot={canUseAiCopilot}
+                onUpgradePlan={requestUpgradePlan}
+                isCampaignAdminRoute={isCampaignAdminRoute}
+              />
+            </>
           )}
 
           {activeTab === "gaupoints" && gauPointsReadOnlyEnabled && activeCampaign?.id && (
@@ -1447,7 +1665,8 @@ export function AppShell({
           )}
 
           {activeTab === "campaigns" && (
-            <CampaignsTab
+            <Suspense fallback={<ModuleSkeleton label="Loading Campaigns" />}>
+              <CampaignsTab
               campaignDraft={campaignDraft}
               activeCampaign={activeCampaign}
               setCampaignDraft={setCampaignDraft}
@@ -1485,6 +1704,7 @@ export function AppShell({
               campaignEntitlements={campaignEntitlements}
               onNavigateToUpgrade={() => setActiveTab("saas")}
             />
+            </Suspense>
           )}
 
           {activeTab === "public" &&
@@ -1562,7 +1782,7 @@ export function AppShell({
             </>
           )}
 
-          {showUnfinishedModules && activeTab === "fund" && (
+          {activeTab === "fund" && (
             <VbossModulePlaceholder
               moduleName={t("framework.fund.title")}
               purpose={t("framework.fund.purpose")}
@@ -1574,7 +1794,7 @@ export function AppShell({
             />
           )}
 
-          {showUnfinishedModules && activeTab === "prove" && (
+          {activeTab === "prove" && (
             <VbossModulePlaceholder
               moduleName={t("framework.prove.title")}
               purpose={t("framework.prove.purpose")}
@@ -1586,7 +1806,7 @@ export function AppShell({
             />
           )}
 
-          {showUnfinishedModules && activeTab === "growth" && canUseGrowthEngine && (
+          {activeTab === "growth" && canOpenGrowthModule && (
             <Suspense fallback={<ModuleSkeleton label="Loading Growth Engine" />}>
               <GrowthDashboardTab
                 campaigns={campaigns}
@@ -1600,7 +1820,7 @@ export function AppShell({
             </Suspense>
           )}
 
-          {showUnfinishedModules && activeTab === "scans" && hasWorkspaceFeature("field_collection") && (
+          {activeTab === "scans" && canUseFieldCollection && (
             <Suspense fallback={<ModuleSkeleton label="Loading Field Collection" />}>
               <ScansTab
                 activeCampaign={activeCampaign}
@@ -1699,10 +1919,10 @@ export function AppShell({
             />
           )}
 
-          {showUnfinishedModules && activeTab === "ideas" && canAccessPlatformAdmin && <IdeasTab />}
+          {activeTab === "ideas" && canAccessPlatformAdmin && !isCampaignAdminRoute && <IdeasTab />}
         </motion.main>
       </div>
-      {aiCopilotOpen && (
+      {canUseAiCopilot && aiCopilotOpen && (
         <Suspense fallback={<div className="empty-state compact-empty">{t("campaignAdmin.common.loadingAi")}</div>}>
           <AiCampaignCopilot
             campaignDraft={campaignDraft}

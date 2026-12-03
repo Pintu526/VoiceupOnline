@@ -74,9 +74,10 @@ function nodeSource(row: NodeRow, dataset: CanonicalLocationDatasetMetadata): Lo
   return {
     authority: typeof metadata.authority === "string" ? metadata.authority : dataset.authority,
     sourceDataset: typeof metadata.sourceDataset === "string" ? metadata.sourceDataset : dataset.sourceDataset,
-    sourceDatasetVersion: typeof metadata.sourceDatasetVersion === "string"
+    sourceDatasetVersion: dataset.datasetVersion,
+    officialSourceVersion: typeof metadata.sourceDatasetVersion === "string"
       ? metadata.sourceDatasetVersion
-      : dataset.datasetVersion,
+      : undefined,
     provenance: "derived_official",
     sourceRecordId: typeof metadata.sourceId === "string" ? metadata.sourceId : undefined
   };

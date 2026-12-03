@@ -1,0 +1,2122 @@
+﻿S.No.,Local Body Code,Local Body Name,Ward Code,Ward Number,Ward Name
+1,250520,Bhubaneswar,3117,45,Bhubaneswar (M Corp.) -Ward No.45
+2,263006,Tusura,1232644,8,Tusura (Nac) - Ward No. 8
+3,250474,Kendujhar,64736,11,Kendujhar (M) - Ward No.11
+4,250573,Sunabeda,33329,16,Sunabeda (M) - Ward No.16
+5,250486,Baleshwar,6468,44,"Baleshwar Industrial Estate (OG) E. Block No. 220-224, 227,229,230 and 234 - Ward No.44"
+6,250481,Baripada,24619,24,Baripada (M) - Ward No.24
+7,250552,Kantabanji,33157,11,Kantabanji (Nac) - Ward No.11
+8,250502,Vyasanagar,7380,9,Byasanagar (M) - Ward No.9
+9,250524,Puri,9191,12,Puri (M) - Ward No.12
+10,250448,Bargarh,1232590,18,Bargarh (M) - Ward No. 18
+11,250501,Cuttack,6684,16,Cuttack (M Corp.) - Ward No.16
+12,250486,Baleshwar,6554,29,Baleshwar (M) - Ward No.29
+13,250459,Rajagangapur,64678,13,Rajagangapur (M) - Ward No.13
+14,250537,Chhatrapur,1233303,14,Chhatrapur (Nac) - Ward No. 14
+15,250534,Kodala,67857,6,Kodala (Nac) - Ward No.6
+16,250485,Soro,67394,2,Soro (M) - Ward No.2
+17,262994,Ranapur,1232736,21,Ranapur (Nac) - Ward No.21
+18,276631,Chandabali,1299614,13,Chandbali (Nac) - Ward No. 13
+19,250500,Banki,6659,8,Banki (Nac) - Ward No.8
+20,250522,Nimapada,8819,7,Nimapada (Nac) - Ward No.7
+21,250476,Anandapur,24565,15,Anandapur (M) - Ward No.15
+22,250520,Bhubaneswar,1227783,64,Bhubaneswar (M Corp.) -Ward No.64
+23,250501,Cuttack,6700,32,Cuttack (M Corp.) - Ward No.32
+24,250501,Cuttack,1708,48,"Cuttack (M Corp.) - Ward No, 48"
+25,250539,Gopalpur,9451,9,Gopalpur (Nac) - Ward No.9
+26,248058,Kamakhyanagar,1232607,15,Kamakshyanagar (Nac) - Ward No. 15
+27,276631,Chandabali,1299609,8,Chandbali (Nac) - Ward No. 8
+28,250565,Rayagada,33250,1,Rayagada (M) - Ward No.1
+29,250526,Bhanjanagar,9221,1,Bhanjanagar (Nac) - Ward No.1
+30,250520,Bhubaneswar,8808,27,Bhubaneswar (M Corp.) - Ward No.27
+31,250555,Balangir,953,18,Balangir (M) - Ward No.18
+32,276631,Chandabali,1299611,10,Chandbali (Nac) - Ward No. 10
+33,250486,Baleshwar,6528,3,Baleshwar (M) - Ward No.3
+34,250486,Baleshwar,6509,39,Baleshwar Industrial Estate (OG) E. Block No. 197-210 and 231 - Ward No.39
+35,250519,Banapur,8770,4,Banapur (Nac) - Ward No.4
+36,276632,Dhamanagar,1299619,3,Dhamnagar (Nac) - Ward No. 3
+37,250520,Bhubaneswar,8800,19,Bhubaneswar (M Corp.) - Ward No.19
+38,250520,Bhubaneswar,1227756,50,Bhubaneswar (M Corp.) -Ward No.50
+39,250512,Nayagarh,8688,3,Nayagarh (M) - Ward No.3
+40,250531,Purusottampur,9272,13,Purusottampur (Nac) - Ward No.13
+41,250524,Puri,8825,2,Puri (M) - Ward No.2
+42,248060,Dhenkanal,7455,16,Dhenkanal (M) - Ward No.16
+43,250539,Gopalpur,9450,8,Gopalpur (Nac) - Ward No.8
+44,250481,Baripada,24610,15,Baripada (M) - Ward No.15
+45,250549,Tarbha,33025,3,Tarbha (Nac) - Ward No.3
+46,250446,Padmapur,22575,4,Padmapur (Nac) - Ward No.4
+47,250571,Koraput,33303,8,Koraput (M) - Ward No.8
+48,250555,Balangir,33203,15,Balangir (M) - Ward No.15
+49,250543,Berhampur,9671,13,Brahmapur (M Corp.) - Ward No.13
+50,250553,Titlagarh,33162,4,Titlagarh (Nac) - Ward No.4
+51,250476,Anandapur,24563,13,Anandapur (M) - Ward No.13
+52,250538,Ganjam,9433,3,Ganjam (Nac) - Ward No.3
+53,250462,Biramitrapur,24378,1,Biramitrapur (M) - Ward No.1
+54,250556,Khariar Road,66820,13,Khariar Road (Nac) - Ward No.13
+55,250501,Cuttack,6683,15,Cuttack (M Corp.) - Ward No.15
+56,250510,Khandapada,67802,10,Khandapada (Nac) - Ward No.10
+57,250491,Kendrapara,67439,8,Kendrapara (M) - Ward No.8
+58,259201,Nuapada,1232545,9,Nuapada(Nac) - Ward No. 9
+59,259680,Hindol,890347,3,Hindol (Nac) - Ward No-3
+60,250576,Balimela,33384,7,Balimela (Nac) - Ward No.7
+61,250501,Cuttack,1701,41,"Cuttack (M Corp.) - Ward No, 41"
+62,263005,Baliguda,1232767,3,Baliguda (Nac) - Ward No. 3
+63,250534,Kodala,67858,7,Kodala (Nac) - Ward No.7
+64,250487,Bhadrak,6580,24,Bhadrak (M) - Ward No.24
+65,250521,Pipili,67815,10,Pipili (Nac) - Ward No.10
+66,250547,G. Udayagiri,66793,13,G. Udayagiri (Nac) - Ward No.13
+67,276632,Dhamanagar,1299623,7,Dhamnagar (Nac) - Ward No. 7
+68,250471,Joda,24543,10,Joda (M) - Ward No.10
+69,263005,Baliguda,1232770,6,Baliguda (Nac) - Ward No. 6
+70,262994,Ranapur,933243,4,Ranapur (Nac) - Ward No.4
+71,250448,Bargarh,70618,2,Bargarh (M) - Ward No.2
+72,259680,Hindol,890361,8,Hindol (Nac) - Ward No-8
+73,250536,Rambha,9412,7,Rambha (Nac) - Ward No.7
+74,250548,Boudhgarh,1218698,16,Boudhgarh (Nac) - Ward No.16
+75,250486,Baleshwar,6469,45,"Baleshwar Industrial Estate (OG) E. Block No. 220-224, 227,229,230 and 234 - Ward No.45"
+76,250450,Belpahar,22610,16,Belpahar (M) - Ward No.16
+77,250523,Konark,67831,10,Konark (Nac) - Ward No.10
+78,276632,Dhamanagar,1299618,2,Dhamnagar (Nac) - Ward No. 2
+79,250564,Gunupur,33246,14,Gunupur (M) - Ward No.14
+80,250471,Joda,24544,11,Joda (M) - Ward No.11
+81,250491,Kendrapara,67441,10,Kendrapara (M) - Ward No.10
+82,250453,Kochinda,23133,5,Kochinda (Nac) - Ward No.5
+83,250512,Nayagarh,8695,10,Nayagarh (M) - Ward No.10
+84,248058,Kamakhyanagar,7438,11,Kamakshyanagar (Nac) - Ward No.11
+85,250494,Choudwar,6639,14,Choudwar (M) - Ward No.14
+86,250563,Gudari,66856,5,Gudari (Nac) - Ward No.5
+87,250520,Bhubaneswar,8811,30,Bhubaneswar (M Corp.) - Ward No.30
+88,250539,Gopalpur,9446,4,Gopalpur (Nac) - Ward No.4
+89,250476,Anandapur,24558,8,Anandapur (M) - Ward No.8
+90,250516,Jatani,8745,15,Jatani (M) - Ward No.15
+91,250486,Baleshwar,6464,36,"Baleshwar Industrial Estate (OG) E. Block No. 188-196, 211-216 - Ward No.36"
+92,250532,Kavisurjyanagar,9367,3,Kavisurjyanagar (Nac) - Ward No.3
+93,250481,Baripada,24604,9,Baripada (M) - Ward No.9
+94,250558,Bhawanipatna,66831,7,Bhawanipatna (M) - Ward No.7
+95,250502,Vyasanagar,7388,17,Byasanagar (M) - Ward No.17
+96,250537,Chhatrapur,9427,9,Chhatrapur (Nac) - Ward No.9
+97,250548,Boudhgarh,33022,14,Boudhgarh (Nac) - Ward No.14
+98,250486,Baleshwar,6465,37,"Baleshwar Industrial Estate (OG) E. Block No. 188-196, 211-216 - Ward No.37"
+99,250494,Choudwar,6648,28,"Industrial Area (OG) E.Block No. 74,76 and 83-95 - Ward No.26"
+100,250462,Biramitrapur,24384,7,Biramitrapur (M) - Ward No.7
+101,250563,Gudari,66857,6,Gudari (Nac) - Ward No.6
+102,250520,Bhubaneswar,1227741,49,Bhubaneswar (M Corp.) -Ward No.49
+103,250512,Nayagarh,8687,2,Nayagarh (M) - Ward No.2
+104,250569,Nabarangapur,66864,2,Nabarangapur (M) - Ward No.2
+105,250501,Cuttack,6701,33,Cuttack (M Corp.) - Ward No.33
+106,276631,Chandabali,1299613,12,Chandbali (Nac) - Ward No. 12
+107,250520,Bhubaneswar,8789,8,Bhubaneswar (M Corp.) - Ward No.8
+108,253100,Sambalpur,930765,32,Sambalpur (M.Corp) - Ward No. 32
+109,248140,Anugul,67783,10,Anugul (M) - Ward No.10
+110,250545,Kasinagar,32984,2,Kashinagara (Nac) - Ward No.2
+111,250526,Bhanjanagar,9227,7,Bhanjanagar (Nac) - Ward No.7
+112,263006,Tusura,1232642,6,Tusura (Nac) - Ward No. 6
+113,263336,Jagatsinghpur,977622,15,Jagatsinghpur (M) - Ward No. 15
+114,250522,Nimapada,8821,9,Nimapada (Nac) - Ward No.9
+115,250524,Puri,8827,4,Puri (M) - Ward No.4
+116,300314,Remuna,3258158,5,Remuna (Nac) - Ward No.5
+117,250452,Jharsuguda,23106,2,Jharsuguda (M) - Ward No.2
+118,250571,Koraput,33305,10,Koraput (M) - Ward No.10
+119,250534,Kodala,67861,10,Kodala (Nac) - Ward No.10
+120,248059,Bhuban,7426,14,Bhuban (Nac) - Ward No.14
+121,250486,Baleshwar,6467,43,"Baleshwar Industrial Estate (OG) E. Block No. 220-224, 227,229,230 and 234 - Ward No.43"
+122,250481,Baripada,24607,12,Baripada (M) - Ward No.12
+123,250542,Hinjilicut,67891,15,Hinjilicut (M) - Ward No.15
+124,250563,Gudari,66859,8,Gudari (Nac) - Ward No.8
+125,250458,Sundargarh,24365,7,Sundargarh (M) - Ward No.7
+126,250571,Koraput,1232716,21,Koraput (M) - Ward No.21
+127,250462,Biramitrapur,24385,8,Biramitrapur (M) - Ward No.8
+128,250485,Soro,67407,15,Soro (M) - Ward No.15
+129,250533,Polasara,9390,10,Polasara (Nac) - Ward No.10
+130,250467,Raurkela,64690,38,"Kulunga Industrial Estate and other Colony Area (OG) E.Block No. 438-474, 477-478, 490 and 496 - Ward No.38"
+131,248060,Dhenkanal,962,22,Dhenkanal(M)-Ward No. 22
+132,250459,Rajagangapur,64680,15,Rajagangapur (M) - Ward No.15
+133,250565,Rayagada,33263,14,Rayagada (M) - Ward No.14
+134,250522,Nimapada,8820,8,Nimapada (Nac) - Ward No.8
+135,250514,Khordha,8720,21,Khordha (M) - Ward No.21
+136,250487,Bhadrak,6570,14,Bhadrak (M) - Ward No.14
+137,250528,Surada,9252,5,Surada (Nac) - Ward No.5
+138,250524,Puri,9186,7,Puri (M) - Ward No.7
+139,250485,Soro,67408,16,Soro (M) - Ward No.16
+140,259705,Attabira,1232657,10,Attabira (Nac) - Ward No. 10
+141,263345,Malkangiri,978790,9,Malkangiri (M) - Ward No.9
+142,276434,Odogaon,1299641,14,Odagaon (Nac) - Ward No. 14
+143,250484,Nilagiri,6520,8,Nilagiri (Nac) - Ward No.8
+144,250494,Choudwar,6628,3,Choudwar (M) - Ward No.3
+145,253100,Sambalpur,930790,35,Sambalpur (M.Corp) - Ward No. 35
+146,250551,Binika,33035,1,Binika (Nac) - Ward No.1
+147,250547,G. Udayagiri,66790,10,G. Udayagiri (Nac) - Ward No.10
+148,250480,Karanjia,64754,11,Karanjia (Nac) - Ward No.11
+149,250564,Gunupur,33238,6,Gunupur (M) - Ward No.6
+150,250454,Redhakhol,23144,5,Redhakhol (Nac) - Ward No.5
+151,250484,Nilagiri,6515,3,Nilagiri (Nac) - Ward No.3
+152,250474,Kendujhar,1232691,18,Kendujhar (M) - Ward No.18
+153,250537,Chhatrapur,9425,7,Chhatrapur (Nac) - Ward No.7
+154,250574,Jeypur,33341,4,Jeypur (M) - Ward No.4
+155,250542,Hinjilicut,67882,6,Hinjilicut (M) - Ward No.6
+156,250567,Umarkote,33270,2,Umarkote (M) - Ward No.2
+157,250502,Vyasanagar,7379,8,Byasanagar (M) - Ward No.8
+158,250539,Gopalpur,9445,3,Gopalpur (Nac) - Ward No.3
+159,250448,Bargarh,70631,15,Bargarh (M) - Ward No.15
+160,250554,Patnagarh,1232635,14,Patnagarh (Nac) - Ward No. 14
+161,250555,Balangir,33190,2,Balangir (M) - Ward No.2
+162,250519,Banapur,8771,5,Banapur (Nac) - Ward No.5
+163,250553,Titlagarh,33167,9,Titlagarh (Nac) - Ward No.9
+164,250559,Kesinga,66842,3,Kesinga (Nac) - Ward No.3
+165,250452,Jharsuguda,23119,15,Jharsuguda (M) - Ward No.15
+166,250454,Redhakhol,23148,9,Redhakhol (Nac) - Ward No.9
+167,250554,Patnagarh,33177,2,Patnagarh (Nac) - Ward No.2
+168,253100,Sambalpur,24342,12,Sambalpur (M.Corp) - Ward No.12
+169,262987,Dasapalla,933224,16,Dasapalla (Nac) - Ward No.16
+170,250514,Khordha,8715,16,Khordha (M) - Ward No.16
+171,250541,Digapahandi,9656,9,Digapahandi (Nac) - Ward No.9
+172,250510,Khandapada,67803,11,Khandapada (Nac) - Ward No.11
+173,250501,Cuttack,6707,39,Cuttack (M Corp.) - Ward No.39
+174,263345,Malkangiri,978784,3,Malkangiri (M) - Ward No.3
+175,250573,Sunabeda,33315,2,Sunabeda (M) - Ward No.2
+176,250450,Belpahar,22601,7,Belpahar (M) - Ward No.7
+177,250543,Berhampur,9663,5,Brahmapur (M Corp.) - Ward No.5
+178,250467,Raurkela,64697,4,Raurkela (M Corp.) - Ward No.4
+179,250552,Kantabanji,1232633,15,Kantabanji (Nac) - Ward No. 15
+180,250543,Berhampur,9669,11,Brahmapur (M Corp.) - Ward No.11
+181,250491,Kendrapara,67437,6,Kendrapara (M) - Ward No.6
+182,250556,Khariar Road,1232763,18,Khariar Road (Nac) - Ward No.18
+183,250454,Redhakhol,23153,14,Redhakhol (Nac) - Ward No.14
+184,250520,Bhubaneswar,8812,31,Bhubaneswar (M Corp.) - Ward No.31
+185,250524,Puri,9197,18,Puri (M) - Ward No.18
+186,250542,Hinjilicut,67889,13,Hinjilicut (M) - Ward No.13
+187,250467,Raurkela,64687,35,"Kulunga Industrial Estate and other Colony Area (OG) E.Block No. 438-474, 477-478, 490 and 496 - Ward No.35"
+188,250520,Bhubaneswar,8790,9,Bhubaneswar (M Corp.) - Ward No.9
+189,250451,Brajarajnagar,22626,16,Brajarajnagar (M) - Ward No.16
+190,250541,Digapahandi,9657,10,Digapahandi (Nac) - Ward No.10
+191,276434,Odogaon,1299632,5,Odagaon (Nac) - Ward No. 5
+192,250448,Bargarh,70622,6,Bargarh (M) - Ward No.6
+193,263006,Tusura,1232646,10,Tusura (Nac) - Ward No. 10
+194,250543,Berhampur,9676,18,Brahmapur (M Corp.) - Ward No.18
+195,248142,Athamallik,8684,11,Athmallik (Nac) - Ward No.11
+196,250501,Cuttack,6693,25,Cuttack (M Corp.) - Ward No.25
+197,250557,Khariar,33216,11,Khariar (Nac) - Ward No.11
+198,250537,Chhatrapur,9428,10,Chhatrapur (Nac) - Ward No.10
+199,250503,Jajapur,1232667,16,Jajapur (M) - Ward No.16
+200,250448,Bargarh,70624,8,Bargarh (M) - Ward No.8
+201,250528,Surada,9255,8,Surada (Nac) - Ward No.8
+202,250557,Khariar,33217,12,Khariar (Nac) - Ward No.12
+203,250543,Berhampur,9673,15,Brahmapur (M Corp.) - Ward No.15
+204,250467,Raurkela,64700,7,Raurkela (M Corp.) - Ward No.7
+205,250467,Raurkela,64692,40,"Kulunga Industrial Estate and other Colony Area (OG) E.Block No. 438-474, 477-478, 490 and 496 - Ward No.40"
+206,250490,Pattamundai,67417,6,Pattamundai (M) - Ward No.6
+207,250570,Kotpad,33290,8,Kotpad (Nac) - Ward No.8
+208,250501,Cuttack,1232532,55,Cuttack (M Corp.) - Ward No. 55
+209,248058,Kamakhyanagar,7433,6,Kamakshyanagar (Nac) - Ward No.6
+210,250471,Joda,1232690,14,Joda (M) - Ward No.14
+211,250542,Hinjilicut,67879,3,Hinjilicut (M) - Ward No.3
+212,250563,Gudari,66860,9,Gudari (Nac) - Ward No.9
+213,250533,Polasara,9393,13,Polasara (Nac) - Ward No.13
+214,250529,Asika,67845,11,Asika (Nac) - Ward No.11
+215,263324,Paradeep,977642,14,Paradeep (M) - Ward No. 14
+216,250573,Sunabeda,33331,18,Sunabeda (M) - Ward No.18
+217,250467,Raurkela,64705,12,Raurkela (M Corp.) - Ward No.12
+218,250554,Patnagarh,33179,4,Patnagarh (Nac) - Ward No.4
+219,250502,Vyasanagar,7383,12,Byasanagar (M) - Ward No.12
+220,253100,Sambalpur,23192,30,Sambalpur (M.Corp) - Ward No. 30
+221,253100,Sambalpur,930782,34,Sambalpur (M.Corp) - Ward No. 34
+222,263336,Jagatsinghpur,977607,4,Jagatsinghpur (M) - Ward No. 4
+223,250527,Bellaguntha,9239,4,Bellaguntha (Nac) - Ward No.4
+224,248060,Dhenkanal,7451,12,Dhenkanal (M) - Ward No.12
+225,250501,Cuttack,1700,40,"Cuttack (M Corp.) - Ward No, 40"
+226,250536,Rambha,9416,11,Rambha (Nac) - Ward No.11
+227,250491,Kendrapara,67452,21,Kendrapara (M) - Ward No.21
+228,250543,Berhampur,9667,9,Brahmapur (M Corp.) - Ward No.9
+229,250478,Rairangpur,24567,1,Rairangpur (M) - Ward No.1
+230,250501,Cuttack,1706,46,"Cuttack (M Corp.) - Ward No, 46"
+231,250486,Baleshwar,6547,22,Baleshwar (M) - Ward No.22
+232,250563,Gudari,66855,4,Gudari (Nac) - Ward No.4
+233,250467,Raurkela,64718,25,Raurkela (M Corp.) - Ward No.25
+234,250520,Bhubaneswar,1227764,58,Bhubaneswar (M Corp.) -Ward No.58
+235,250451,Brajarajnagar,22624,14,Brajarajnagar (M) - Ward No.14
+236,250523,Konark,67832,11,Konark (Nac) - Ward No.11
+237,250467,Raurkela,64703,10,Raurkela (M Corp.) - Ward No.10
+238,250454,Redhakhol,23142,3,Redhakhol (Nac) - Ward No.3
+239,250543,Berhampur,529,37,Brahmapur (M Corp.) - Ward No.37
+240,250486,Baleshwar,6550,25,Baleshwar (M) - Ward No.25
+241,250553,Titlagarh,33170,12,Titlagarh (Nac) - Ward No.12
+242,259705,Attabira,1232648,1,Attabira (Nac) - Ward No. 1
+243,250462,Biramitrapur,24387,10,Biramitrapur (M) - Ward No.10
+244,250537,Chhatrapur,9430,12,Chhatrapur (Nac) - Ward No.12
+245,263324,Paradeep,977638,10,Paradeep (M) - Ward No. 10
+246,276628,Bijepur,3258174,8,Bijepur (Nac) - Ward No.8
+247,250448,Bargarh,70628,12,Bargarh (M) - Ward No.12
+248,250516,Jatani,8744,14,Jatani (M) - Ward No.14
+249,250458,Sundargarh,24370,12,Sundargarh (M) - Ward No.12
+250,250527,Bellaguntha,9237,2,Bellaguntha (Nac) - Ward No.2
+251,250555,Balangir,33196,8,Balangir (M) - Ward No.8
+252,250532,Kavisurjyanagar,1232666,18,Kavisurjyanagar (Nac) - Ward No.18
+253,250534,Kodala,67853,2,Kodala (Nac) - Ward No.2
+254,250479,Udala,24584,1,Udala (Nac) - Ward No.1
+255,250551,Binika,33043,9,Binika (Nac) - Ward No.9
+256,250548,Boudhgarh,33013,5,Boudhgarh (Nac) - Ward No.5
+257,250538,Ganjam,9434,4,Ganjam (Nac) - Ward No.4
+258,250494,Choudwar,6627,2,Choudwar (M) - Ward No.2
+259,250487,Bhadrak,6573,17,Bhadrak (M) - Ward No.17
+260,250476,Anandapur,24552,2,Anandapur (M) - Ward No.2
+261,250543,Berhampur,9664,6,Brahmapur (M Corp.) - Ward No.6
+262,248059,Bhuban,7416,4,Bhuban (Nac) - Ward No.4
+263,253100,Sambalpur,24355,25,Sambalpur (M.Corp) - Ward No.25
+264,250520,Bhubaneswar,8809,28,Bhubaneswar (M Corp.) - Ward No.28
+265,248058,Kamakhyanagar,1232606,14,Kamakshyanagar (Nac) - Ward No. 14
+266,263336,Jagatsinghpur,977627,20,Jagatsinghpur (M) - Ward No. 20
+267,250482,Jaleswar,67389,14,Jaleswar (M) - Ward No.14
+268,250487,Bhadrak,6568,12,Bhadrak (M) - Ward No.12
+269,250448,Bargarh,71112,17,Bargarh (M) - Ward No.17
+270,250571,Koraput,1232713,18,Koraput (M) - Ward No.18
+271,250570,Kotpad,33289,7,Kotpad (Nac) - Ward No.7
+272,250567,Umarkote,33277,9,Umarkote (M) - Ward No.9
+273,250521,Pipili,67821,16,Pipili (Nac) - Ward No.16
+274,250479,Udala,24587,4,Udala (Nac) - Ward No.4
+275,250536,Rambha,9413,8,Rambha (Nac) - Ward No.8
+276,250454,Redhakhol,23146,7,Redhakhol (Nac) - Ward No.7
+277,250517,Balugaon,8755,1,Balugaon (Nac) - Ward No.1
+278,276631,Chandabali,1299616,15,Chandbali (Nac) - Ward No. 15
+279,250576,Balimela,33380,3,Balimela (Nac) - Ward No.3
+280,250480,Karanjia,64749,6,Karanjia (Nac) - Ward No.6
+281,262994,Ranapur,1232756,41,Ranapur (Nac) - Ward No.41
+282,250467,Raurkela,64688,36,"Kulunga Industrial Estate and other Colony Area (OG) E.Block No. 438-474, 477-478, 490 and 496 - Ward No.36"
+283,250498,Athagad,67478,6,Athagarh (Nac) - Ward No.6
+284,250489,Basudebpur,6600,12,Basudebpur (M) - Ward No.12
+285,250574,Jeypur,33348,11,Jeypur (M) - Ward No.11
+286,250539,Gopalpur,9453,11,Gopalpur (Nac) - Ward No.11
+287,250487,Bhadrak,6562,6,Bhadrak (M) - Ward No.6
+288,250521,Pipili,67810,5,Pipili (Nac) - Ward No.5
+289,250491,Kendrapara,67433,2,Kendrapara (M) - Ward No.2
+290,250486,Baleshwar,6510,40,Baleshwar Industrial Estate (OG) E. Block No. 197-210 and 231 - Ward No.40
+291,250558,Bhawanipatna,1232670,16,Bhawanipatna (M) - Ward No.16
+292,250502,Vyasanagar,7374,3,Byasanagar (M) - Ward No.3
+293,259705,Attabira,1232658,11,Attabira (Nac) - Ward No. 11
+294,262987,Dasapalla,933212,10,Dasapalla (Nac) - Ward No.10
+295,250534,Kodala,67862,11,Kodala (Nac) - Ward No.11
+296,250491,Kendrapara,67435,4,Kendrapara (M) - Ward No.4
+297,250520,Bhubaneswar,8788,7,Bhubaneswar (M Corp.) - Ward No.7
+298,250489,Basudebpur,6595,7,Basudebpur (M) - Ward No.7
+299,250571,Koraput,33307,12,Koraput (M) - Ward No.12
+300,250557,Khariar,33206,1,Khariar (Nac) - Ward No.1
+301,250489,Basudebpur,1232491,23,Basudebpur (M) - Ward No. 23
+302,250533,Polasara,1232516,18,Polasara (Nac) - Ward No. 18
+303,250453,Kochinda,23139,11,Kochinda (Nac) - Ward No.11
+304,276631,Chandabali,1299607,6,Chandbali (Nac) - Ward No. 6
+305,250457,Debagarh,71123,11,Debagarh (M) - Ward No.11
+306,250469,Barbil,24524,6,Barbil (M) - Ward No.6
+307,262994,Ranapur,1232754,39,Ranapur (Nac) - Ward No.39
+308,262994,Ranapur,1232758,43,Ranapur (Nac) - Ward No.43
+309,259680,Hindol,890349,4,Hindol (Nac) - Ward No-4
+310,300314,Remuna,3258155,2,Remuna (Nac) - Ward No.2
+311,250556,Khariar Road,66819,12,Khariar Road (Nac) - Ward No.12
+312,250519,Banapur,8775,9,Banapur (Nac) - Ward No.9
+313,248141,Talcher,8658,11,Talcher (M) - Ward No.11
+314,250498,Athagad,67477,5,Athagarh (Nac) - Ward No.5
+315,253100,Sambalpur,23193,1,Sambalpur (M.Corp) - Ward No.1
+316,253100,Sambalpur,23191,29,Sambalpur (M.Corp) - Ward No. 29
+317,250487,Bhadrak,6577,21,Bhadrak (M) - Ward No.21
+318,250467,Raurkela,64696,3,Raurkela (M Corp.) - Ward No.3
+319,250537,Chhatrapur,9423,5,Chhatrapur (Nac) - Ward No.5
+320,276434,Odogaon,1299631,4,Odagaon (Nac) - Ward No. 4
+321,248060,Dhenkanal,7443,4,Dhenkanal (M) - Ward No.4
+322,263336,Jagatsinghpur,977619,12,Jagatsinghpur (M) - Ward No. 12
+323,253100,Sambalpur,24352,22,Sambalpur (M.Corp) - Ward No.22
+324,250553,Titlagarh,33172,14,Titlagarh (Nac) - Ward No.14
+325,248059,Bhuban,7419,7,Bhuban (Nac) - Ward No.7
+326,250516,Jatani,8733,3,Jatani (M) - Ward No.3
+327,250481,Baripada,24599,4,Baripada (M) - Ward No.4
+328,250552,Kantabanji,33158,12,Kantabanji (Nac) - Ward No.12
+329,250520,Bhubaneswar,3116,44,Bhubaneswar (M Corp.) -Ward No.44
+330,263345,Malkangiri,978787,6,Malkangiri (M) - Ward No.6
+331,250523,Konark,67826,5,Konark (Nac) - Ward No.5
+332,250512,Nayagarh,8697,12,Nayagarh (M) - Ward No.12
+333,250503,Jajapur,7408,11,Jajapur (M) - Ward No.11
+334,250514,Khordha,8703,4,Khordha (M) - Ward No.4
+335,250565,Rayagada,33262,13,Rayagada (M) - Ward No.13
+336,250486,Baleshwar,6473,47,"Baleshwar Industrial Estate (OG) E. Block No. 217-219, 225,226 - Ward No.47"
+337,250571,Koraput,1232711,16,Koraput (M) - Ward No.16
+338,263005,Baliguda,1232771,7,Baliguda (Nac) - Ward No. 7
+339,250459,Rajagangapur,71125,2,Rajagangapur (M) - Ward No.2
+340,250520,Bhubaneswar,1227758,52,Bhubaneswar (M Corp.) -Ward No.52
+341,250529,Asika,67844,10,Asika (Nac) - Ward No.10
+342,263000,Champua,1232705,11,Champua (Nac) - Ward No. 11
+343,250549,Tarbha,33024,2,Tarbha (Nac) - Ward No.2
+344,250543,Berhampur,525,33,Brahmapur (M Corp.) - Ward No.33
+345,250557,Khariar,33212,7,Khariar (Nac) - Ward No.7
+346,250533,Polasara,1232517,19,Polasara (Nac) - Ward No. 19
+347,250573,Sunabeda,33321,8,Sunabeda (M) - Ward No.8
+348,250520,Bhubaneswar,8792,11,Bhubaneswar (M Corp.) - Ward No.11
+349,250451,Brajarajnagar,22620,10,Brajarajnagar (M) - Ward No.10
+350,263009,Dharmagarh,1232679,5,Dharamgarh (Nac) - Ward No. 5
+351,250525,Buguda,9214,5,Buguda (Nac) - Ward No.5
+352,250520,Bhubaneswar,3089,42,Bhubaneswar (M Corp.) -Ward No.42
+353,250558,Bhawanipatna,66839,15,Bhawanipatna (M) - Ward No.15
+354,248060,Dhenkanal,7457,18,Dhenkanal (M) - Ward No.18
+355,250527,Bellaguntha,9241,6,Bellaguntha (Nac) - Ward No.6
+356,250528,Surada,9248,1,Surada (Nac) - Ward No.1
+357,250459,Rajagangapur,64683,18,Rajagangapur (M) - Ward No.18
+358,250550,Sonapur,66806,13,Sonapur (M) - Ward No.13
+359,248060,Dhenkanal,7458,19,Dhenkanal (M) - Ward No.19
+360,250527,Bellaguntha,1232661,13,Bellaguntha (Nac) - Ward No. 13
+361,259680,Hindol,890353,5,Hindol (Nac) - Ward No-5
+362,250536,Rambha,9406,1,Rambha (Nac) - Ward No.1
+363,248059,Bhuban,7425,13,Bhuban (Nac) - Ward No.13
+364,250548,Boudhgarh,33017,9,Boudhgarh (Nac) - Ward No.9
+365,250543,Berhampur,695613,40,Brahmapur (M Corp.) - Ward No.40
+366,250542,Hinjilicut,67890,14,Hinjilicut (M) - Ward No.14
+367,250558,Bhawanipatna,66832,8,Bhawanipatna (M) - Ward No.8
+368,259680,Hindol,889980,1,Hindol (Nac) - Ward No -1
+369,250487,Bhadrak,6566,10,Bhadrak (M) - Ward No.10
+370,250543,Berhampur,9666,8,Brahmapur (M Corp.) - Ward No.8
+371,250567,Umarkote,33278,10,Umarkote (M) - Ward No.10
+372,250571,Koraput,33300,5,Koraput (M) - Ward No.5
+373,250487,Bhadrak,6563,7,Bhadrak (M) - Ward No.7
+374,250498,Athagad,67485,13,Athagarh (Nac) - Ward No.13
+375,248140,Anugul,67789,16,Anugul (M) - Ward No.16
+376,250556,Khariar Road,66821,14,Khariar Road (Nac) - Ward No.14
+377,250525,Buguda,9217,8,Buguda (Nac) - Ward No.8
+378,250531,Purusottampur,9267,8,Purusottampur (Nac) - Ward No.8
+379,250457,Debagarh,71120,8,Debagarh (M) - Ward No.8
+380,250563,Gudari,66854,3,Gudari (Nac) - Ward No.3
+381,250500,Banki,6655,4,Banki (Nac) - Ward No.4
+382,250564,Gunupur,33240,8,Gunupur (M) - Ward No.8
+383,250549,Tarbha,33034,12,Tarbha (Nac) - Ward No.12
+384,250524,Puri,9185,6,Puri (M) - Ward No.6
+385,250520,Bhubaneswar,8810,29,Bhubaneswar (M Corp.) - Ward No.29
+386,250458,Sundargarh,24374,16,Sundargarh (M) - Ward No.16
+387,250485,Soro,67395,3,Soro (M) - Ward No.3
+388,262994,Ranapur,1232747,32,Ranapur (Nac) - Ward No.32
+389,250467,Raurkela,69699,41,Raurkela (M Corp.) - Ward No.33
+390,250576,Balimela,33385,8,Balimela (Nac) - Ward No.8
+391,250514,Khordha,8705,6,Khordha (M) - Ward No.6
+392,250451,Brajarajnagar,22622,12,Brajarajnagar (M) - Ward No.12
+393,250490,Pattamundai,67415,4,Pattamundai (M) - Ward No.4
+394,262987,Dasapalla,933207,5,Dasapalla (Nac) - Ward No.5
+395,250555,Balangir,33193,5,Balangir (M) - Ward No.5
+396,250556,Khariar Road,66817,10,Khariar Road (Nac) - Ward No.10
+397,276434,Odogaon,1299640,13,Odagaon (Nac) - Ward No. 13
+398,250479,Udala,24595,12,Udala (Nac) - Ward No.12
+399,250501,Cuttack,1232536,59,Cuttack (M Corp.) - Ward No. 59
+400,250478,Rairangpur,24571,5,Rairangpur (M) - Ward No.5
+401,250491,Kendrapara,67440,9,Kendrapara (M) - Ward No.9
+402,250489,Basudebpur,6590,2,Basudebpur (M) - Ward No.2
+403,248059,Bhuban,7415,3,Bhuban (Nac) - Ward No.3
+404,276628,Bijepur,3258168,2,Bijepur (Nac) - Ward No.2
+405,250462,Biramitrapur,24382,5,Biramitrapur (M) - Ward No.5
+406,250453,Kochinda,23130,2,Kochinda (Nac) - Ward No.2
+407,250451,Brajarajnagar,9605,20,Brajarajnagar (M) - Ward No.20
+408,250553,Titlagarh,33165,7,Titlagarh (Nac) - Ward No.7
+409,250531,Purusottampur,9269,10,Purusottampur (Nac) - Ward No.10
+410,253100,Sambalpur,930764,31,Sambalpur (M.Corp) - Ward No. 31
+411,250570,Kotpad,33293,11,Kotpad (Nac) - Ward No.11
+412,250553,Titlagarh,33159,1,Titlagarh (Nac) - Ward No.1
+413,250451,Brajarajnagar,22612,2,Brajarajnagar (M) - Ward No.2
+414,250527,Bellaguntha,9242,7,Bellaguntha (Nac) - Ward No.7
+415,250503,Jajapur,7399,2,Jajapur (M) - Ward No.2
+416,250478,Rairangpur,24576,10,Rairangpur (M) - Ward No.10
+417,259201,Nuapada,1232540,4,Nuapada(Nac) - Ward No. 4
+418,250448,Bargarh,70620,4,Bargarh (M) - Ward No.4
+419,250524,Puri,9204,25,Puri (M) - Ward No.25
+420,259705,Attabira,1232654,7,Attabira (Nac) - Ward No. 7
+421,250502,Vyasanagar,7385,14,Byasanagar (M) - Ward No.14
+422,250490,Pattamundai,67416,5,Pattamundai (M) - Ward No.5
+423,250451,Brajarajnagar,9606,21,Brajarajnagar (M) - Ward No.21
+424,248142,Athamallik,8682,9,Athmallik (Nac) - Ward No.9
+425,248140,Anugul,67792,19,Anugul (M) - Ward No.19
+426,250480,Karanjia,64744,1,Karanjia (Nac) - Ward No.1
+427,250536,Rambha,9417,12,Rambha (Nac) - Ward No.12
+428,263336,Jagatsinghpur,977609,5,Jagatsinghpur (M) - Ward No. 5
+429,250520,Bhubaneswar,1227784,65,Bhubaneswar (M Corp.) -Ward No.65
+430,250448,Bargarh,70630,14,Bargarh (M) - Ward No.14
+431,250546,Phulabani,33000,5,Phulabani (M) - Ward No.5
+432,250467,Raurkela,64715,22,Raurkela (M Corp.) - Ward No.22
+433,250531,Purusottampur,9270,11,Purusottampur (Nac) - Ward No.11
+434,250501,Cuttack,6704,36,Cuttack (M Corp.) - Ward No.36
+435,250476,Anandapur,24555,5,Anandapur (M) - Ward No.5
+436,250486,Baleshwar,6532,7,Baleshwar (M) - Ward No.7
+437,250490,Pattamundai,67426,15,Pattamundai (M) - Ward No.15
+438,250471,Joda,24537,4,Joda (M) - Ward No.4
+439,250494,Choudwar,7131,29,"Industrial Area (OG) E.Block No. 74,76 and 83-95 - Ward No.27"
+440,250574,Jeypur,33358,21,Jeypur (M) - Ward No.21
+441,262994,Ranapur,1232739,24,Ranapur (Nac) - Ward No.24
+442,263005,Baliguda,1232772,8,Baliguda (Nac) - Ward No. 8
+443,250524,Puri,1232778,31,Puri (M) - Ward No.31
+444,250486,Baleshwar,6542,17,Baleshwar (M) - Ward No.17
+445,248059,Bhuban,7413,1,Bhuban (Nac) - Ward No.1
+446,250542,Hinjilicut,67877,1,Hinjilicut (M) - Ward No.1
+447,250489,Basudebpur,6598,10,Basudebpur (M) - Ward No.10
+448,250450,Belpahar,22607,13,Belpahar (M) - Ward No.13
+449,263006,Tusura,1232647,11,Tusura (Nac) - Ward No. 11
+450,250452,Jharsuguda,23107,3,Jharsuguda (M) - Ward No.3
+451,250453,Kochinda,23135,7,Kochinda (Nac) - Ward No.7
+452,262987,Dasapalla,933209,7,Dasapalla (Nac) - Ward No.7
+453,250467,Raurkela,64720,27,Raurkela (M Corp.) - Ward No.27
+454,253100,Sambalpur,24350,20,Sambalpur (M.Corp) - Ward No.20
+455,250524,Puri,9188,9,Puri (M) - Ward No.9
+456,250565,Rayagada,428,21,Rayagada(M)- Ward No. 21
+457,250458,Sundargarh,24361,3,Sundargarh (M) - Ward No.3
+458,263006,Tusura,1232641,5,Tusura (Nac) - Ward No. 5
+459,250556,Khariar Road,66824,17,Khariar Road (Nac) - Ward No.17
+460,250489,Basudebpur,6591,3,Basudebpur (M) - Ward No.3
+461,250512,Nayagarh,8693,8,Nayagarh (M) - Ward No.8
+462,250454,Redhakhol,23145,6,Redhakhol (Nac) - Ward No.6
+463,250538,Ganjam,9437,7,Ganjam (Nac) - Ward No.7
+464,250533,Polasara,9388,8,Polasara (Nac) - Ward No.8
+465,253100,Sambalpur,24344,14,Sambalpur (M.Corp) - Ward No.14
+466,250476,Anandapur,24562,12,Anandapur (M) - Ward No.12
+467,250451,Brajarajnagar,22625,15,Brajarajnagar (M) - Ward No.15
+468,250565,Rayagada,3902,23,Rayagada(M)-Ward No 23
+469,250494,Choudwar,6647,27,"Industrial Area (OG) E.Block No. 74,76 and 83-95 - Ward No.25"
+470,250529,Asika,67836,2,Asika (Nac) - Ward No.2
+471,250481,Baripada,24616,21,Baripada (M) - Ward No.21
+472,250544,Paralakhemundi,32971,5,Parlakhemundi (M) - Ward No.5
+473,248140,Anugul,67782,9,Anugul (M) - Ward No.9
+474,250559,Kesinga,66843,4,Kesinga (Nac) - Ward No.4
+475,250526,Bhanjanagar,9224,4,Bhanjanagar (Nac) - Ward No.4
+476,250531,Purusottampur,9266,7,Purusottampur (Nac) - Ward No.7
+477,250547,G. Udayagiri,66785,5,G. Udayagiri (Nac) - Ward No.5
+478,263324,Paradeep,977634,8,Paradeep (M) - Ward No. 8
+479,250544,Paralakhemundi,32968,2,Parlakhemundi (M) - Ward No.2
+480,253100,Sambalpur,24347,17,Sambalpur (M.Corp) - Ward No.17
+481,262994,Ranapur,933241,12,Ranapur (Nac) - Ward No.12
+482,250501,Cuttack,6680,12,Cuttack (M Corp.) - Ward No.12
+483,250516,Jatani,8746,16,Jatani (M) - Ward No.16
+484,250482,Jaleswar,64759,1,Jaleswar (M) - Ward No.1
+485,250498,Athagad,69673,17,Athagarh (Nac) - Ward No. 17
+486,250501,Cuttack,6672,4,Cuttack (M Corp.) - Ward No.4
+487,250490,Pattamundai,67422,11,Pattamundai (M) - Ward No.11
+488,250486,Baleshwar,6538,13,Baleshwar (M) - Ward No.13
+489,250501,Cuttack,7162,52,"Cuttack (M Corp.) - Ward No, 52"
+490,262994,Ranapur,933245,15,Ranapur (Nac) - Ward No.15
+491,263336,Jagatsinghpur,977615,8,Jagatsinghpur (M) - Ward No. 8
+492,259680,Hindol,890370,13,Hindol (Nac) - Ward No-13
+493,263000,Champua,1232696,2,Champua (Nac) - Ward No. 2
+494,250573,Sunabeda,33322,9,Sunabeda (M) - Ward No.9
+495,276632,Dhamanagar,1299620,4,Dhamnagar (Nac) - Ward No. 4
+496,250556,Khariar Road,66814,7,Khariar Road (Nac) - Ward No.7
+497,250555,Balangir,33204,16,Balangir (M) - Ward No.16
+498,250545,Kasinagar,32987,5,Kashinagara (Nac) - Ward No.5
+499,250554,Patnagarh,33182,7,Patnagarh (Nac) - Ward No.7
+500,250516,Jatani,8750,20,Jatani (M) - Ward No.20
+501,248141,Talcher,8653,6,Talcher (M) - Ward No.6
+502,262994,Ranapur,1232732,17,Ranapur (Nac) - Ward No.17
+503,250558,Bhawanipatna,66829,5,Bhawanipatna (M) - Ward No.5
+504,250512,Nayagarh,8691,6,Nayagarh (M) - Ward No.6
+505,250520,Bhubaneswar,1227765,59,Bhubaneswar (M Corp.) -Ward No.59
+506,253100,Sambalpur,930792,36,Sambalpur (M.Corp) - Ward No. 36
+507,259705,Attabira,1232651,4,Attabira (Nac) - Ward No. 4
+508,250531,Purusottampur,9265,6,Purusottampur (Nac) - Ward No.6
+509,259680,Hindol,890371,14,Hindol (Nac) - Ward No-14
+510,250552,Kantabanji,33049,3,Kantabanji (Nac) - Ward No.3
+511,250547,G. Udayagiri,66784,4,G. Udayagiri (Nac) - Ward No.4
+512,250520,Bhubaneswar,8795,14,Bhubaneswar (M Corp.) - Ward No.14
+513,250494,Choudwar,6640,15,Choudwar (M) - Ward No.15
+514,250489,Basudebpur,6589,1,Basudebpur (M) - Ward No.1
+515,250541,Digapahandi,9658,11,Digapahandi (Nac) - Ward No.11
+516,250451,Brajarajnagar,9607,22,Brajarajnagar (M) - Ward No.22
+517,250576,Balimela,33386,9,Balimela (Nac) - Ward No.9
+518,250543,Berhampur,526,34,Brahmapur (M Corp.) - Ward No.34
+519,259705,Attabira,1232650,3,Attabira (Nac) - Ward No. 3
+520,262994,Ranapur,1232751,36,Ranapur (Nac) - Ward No.36
+521,250452,Jharsuguda,23117,13,Jharsuguda (M) - Ward No.13
+522,250549,Tarbha,33033,11,Tarbha (Nac) - Ward No.11
+523,250537,Chhatrapur,9420,2,Chhatrapur (Nac) - Ward No.2
+524,250491,Kendrapara,67448,17,Kendrapara (M) - Ward No.17
+525,250489,Basudebpur,1232488,20,Basudebpur (M) - Ward No. 20
+526,250516,Jatani,8751,21,Jatani (M) - Ward No.21
+527,250552,Kantabanji,33056,10,Kantabanji (Nac) - Ward No.10
+528,250549,Tarbha,33023,1,Tarbha (Nac) - Ward No.1
+529,250469,Barbil,24528,10,Barbil (M) - Ward No.10
+530,250514,Khordha,8712,13,Khordha (M) - Ward No.13
+531,250500,Banki,6664,13,Banki (Nac) - Ward No.13
+532,248142,Athamallik,8680,7,Athmallik (Nac) - Ward No.7
+533,250489,Basudebpur,1232490,22,Basudebpur (M) - Ward No. 22
+534,250520,Bhubaneswar,8801,20,Bhubaneswar (M Corp.) - Ward No.20
+535,250540,Chikiti,67875,11,Chikiti (Nac) - Ward No.11
+536,250482,Jaleswar,64760,2,Jaleswar (M) - Ward No.2
+537,250454,Redhakhol,23157,18,Redhakhol (Nac) - Ward No.18
+538,250482,Jaleswar,67386,11,Jaleswar (M) - Ward No.11
+539,250448,Bargarh,70617,1,Bargarh (M) - Ward No.1
+540,250539,Gopalpur,9452,10,Gopalpur (Nac) - Ward No.10
+541,248060,Dhenkanal,7444,5,Dhenkanal (M) - Ward No.5
+542,250446,Padmapur,22572,1,Padmapur (Nac) - Ward No.1
+543,250516,Jatani,8734,4,Jatani (M) - Ward No.4
+544,250474,Kendujhar,64727,2,Kendujhar (M) - Ward No.2
+545,250538,Ganjam,9441,11,Ganjam (Nac) - Ward No.11
+546,248060,Dhenkanal,7460,21,Dhenkanal (M) - Ward No.21
+547,250467,Raurkela,64691,39,"Kulunga Industrial Estate and other Colony Area (OG) E.Block No. 438-474, 477-478, 490 and 496 - Ward No.39"
+548,250486,Baleshwar,6551,26,Baleshwar (M) - Ward No.26
+549,250454,Redhakhol,23143,4,Redhakhol (Nac) - Ward No.4
+550,250482,Jaleswar,67384,9,Jaleswar (M) - Ward No.9
+551,250543,Berhampur,9681,23,Brahmapur (M Corp.) - Ward No.23
+552,250550,Sonapur,66802,9,Sonapur (M) - Ward No.9
+553,250446,Padmapur,22579,8,Padmapur (Nac) - Ward No.8
+554,250520,Bhubaneswar,8784,3,Bhubaneswar (M Corp.) - Ward No.3
+555,250498,Athagad,67474,2,Athagarh (Nac) - Ward No.2
+556,250519,Banapur,8769,3,Banapur (Nac) - Ward No.3
+557,250501,Cuttack,6690,22,Cuttack (M Corp.) - Ward No.22
+558,250454,Redhakhol,23152,13,Redhakhol (Nac) - Ward No.13
+559,262994,Ranapur,1232733,18,Ranapur (Nac) - Ward No.18
+560,276434,Odogaon,1299634,7,Odagaon (Nac) - Ward No. 7
+561,253100,Sambalpur,24343,13,Sambalpur (M.Corp) - Ward No.13
+562,250491,Kendrapara,67432,1,Kendrapara (M) - Ward No.1
+563,250532,Kavisurjyanagar,9369,5,Kavisurjyanagar (Nac) - Ward No.5
+564,276632,Dhamanagar,1299622,6,Dhamnagar (Nac) - Ward No. 6
+565,250571,Koraput,33304,9,Koraput (M) - Ward No.9
+566,250501,Cuttack,6697,29,Cuttack (M Corp.) - Ward No.29
+567,250502,Vyasanagar,7373,2,Byasanagar (M) - Ward No.2
+568,250521,Pipili,67818,13,Pipili (Nac) - Ward No.13
+569,250574,Jeypur,33350,13,Jeypur (M) - Ward No.13
+570,263336,Jagatsinghpur,977624,17,Jagatsinghpur (M) - Ward No. 17
+571,250452,Jharsuguda,23115,11,Jharsuguda (M) - Ward No.11
+572,250502,Vyasanagar,7377,6,Byasanagar (M) - Ward No.6
+573,250576,Balimela,33382,5,Balimela (Nac) - Ward No.5
+574,248058,Kamakhyanagar,7431,4,Kamakshyanagar (Nac) - Ward No.4
+575,250526,Bhanjanagar,9232,12,Bhanjanagar (Nac) - Ward No.12
+576,250565,Rayagada,33255,6,Rayagada (M) - Ward No.6
+577,250452,Jharsuguda,23120,16,Jharsuguda (M) - Ward No.16
+578,259680,Hindol,890314,2,Hindol (Nac) - Ward No -2
+579,250529,Asika,67841,7,Asika (Nac) - Ward No.7
+580,250516,Jatani,8737,7,Jatani (M) - Ward No.7
+581,248140,Anugul,1232630,23,Anugul (M) - Ward No.23
+582,250480,Karanjia,64752,9,Karanjia (Nac) - Ward No.9
+583,250490,Pattamundai,67423,12,Pattamundai (M) - Ward No.12
+584,253100,Sambalpur,24348,18,Sambalpur (M.Corp) - Ward No.18
+585,250487,Bhadrak,6561,5,Bhadrak (M) - Ward No.5
+586,259705,Attabira,1232652,5,Attabira (Nac) - Ward No. 5
+587,250565,Rayagada,33260,11,Rayagada (M) - Ward No.11
+588,250498,Athagad,67473,1,Athagarh (Nac) - Ward No.1
+589,250502,Vyasanagar,7376,5,Byasanagar (M) - Ward No.5
+590,276631,Chandabali,1299608,7,Chandbali (Nac) - Ward No. 7
+591,250574,Jeypur,33340,3,Jeypur (M) - Ward No.3
+592,250501,Cuttack,6699,31,Cuttack (M Corp.) - Ward No.31
+593,250503,Jajapur,1232668,17,Jajapur (M) - Ward No.17
+594,250487,Bhadrak,6569,13,Bhadrak (M) - Ward No.13
+595,250538,Ganjam,9442,12,Ganjam (Nac) - Ward No.12
+596,250487,Bhadrak,6565,9,Bhadrak (M) - Ward No.9
+597,250503,Jajapur,7407,10,Jajapur (M) - Ward No.10
+598,253100,Sambalpur,24351,21,Sambalpur (M.Corp) - Ward No.21
+599,250532,Kavisurjyanagar,9375,11,Kavisurjyanagar (Nac) - Ward No.11
+600,250500,Banki,6652,1,Banki (Nac) - Ward No.1
+601,250545,Kasinagar,32983,1,Kashinagara (Nac) - Ward No.1
+602,250525,Buguda,9213,4,Buguda (Nac) - Ward No.4
+603,250452,Jharsuguda,23124,20,Jharsuguda (M) - Ward No.20
+604,248142,Athamallik,8679,6,Athmallik (Nac) - Ward No.6
+605,250471,Joda,24545,12,Joda (M) - Ward No.12
+606,263324,Paradeep,977646,18,Paradeep (M) - Ward No. 18
+607,248058,Kamakhyanagar,7428,1,Kamakshyanagar (Nac) - Ward No.1
+608,250520,Bhubaneswar,8796,15,Bhubaneswar (M Corp.) - Ward No.15
+609,250458,Sundargarh,24363,5,Sundargarh (M) - Ward No.5
+610,250534,Kodala,67863,12,Kodala (Nac) - Ward No.12
+611,250480,Karanjia,64758,15,Karanjia (Nac) - Ward No.15
+612,250544,Paralakhemundi,32982,16,Parlakhemundi (M) - Ward No.16
+613,253100,Sambalpur,24353,23,Sambalpur (M.Corp) - Ward No.23
+614,250517,Balugaon,8761,7,Balugaon (Nac) - Ward No.7
+615,250510,Khandapada,67793,1,Khandapada (Nac) - Ward No.1
+616,250487,Bhadrak,6567,11,Bhadrak (M) - Ward No.11
+617,250571,Koraput,33297,2,Koraput (M) - Ward No.2
+618,248060,Dhenkanal,7459,20,Dhenkanal (M) - Ward No.20
+619,250467,Raurkela,64714,21,Raurkela (M Corp.) - Ward No.21
+620,250486,Baleshwar,6540,15,Baleshwar (M) - Ward No.15
+621,250467,Raurkela,64725,32,Raurkela (M Corp.) - Ward No.32
+622,250484,Nilagiri,6521,9,Nilagiri (Nac) - Ward No.9
+623,250526,Bhanjanagar,9222,2,Bhanjanagar (Nac) - Ward No.2
+624,250519,Banapur,8779,13,Banapur (Nac) - Ward No.13
+625,250573,Sunabeda,33323,10,Sunabeda (M) - Ward No.10
+626,250485,Soro,67393,1,Soro (M) - Ward No.1
+627,250498,Athagad,67480,8,Athagarh (Nac) - Ward No.8
+628,250523,Konark,67833,12,Konark (Nac) - Ward No.12
+629,250512,Nayagarh,3258151,14,Nayagarh (M) - Ward No.14
+630,250519,Banapur,8773,7,Banapur (Nac) - Ward No.7
+631,250560,Junagarh,33220,2,Junagarh (Nac) - Ward No.2
+632,276632,Dhamanagar,1299621,5,Dhamnagar (Nac) - Ward No. 5
+633,250548,Boudhgarh,33021,13,Boudhgarh (Nac) - Ward No.13
+634,250503,Jajapur,7406,9,Jajapur (M) - Ward No.9
+635,250548,Boudhgarh,33010,2,Boudhgarh (Nac) - Ward No.2
+636,250537,Chhatrapur,1232664,13,Chhatrapur (Nac) - Ward No. 13
+637,250571,Koraput,33306,11,Koraput (M) - Ward No.11
+638,250486,Baleshwar,6531,6,Baleshwar (M) - Ward No.6
+639,248141,Talcher,8662,15,Talcher (M) - Ward No.15
+640,253100,Sambalpur,24346,16,Sambalpur (M.Corp) - Ward No.16
+641,253100,Sambalpur,930781,33,Sambalpur (M.Corp) - Ward No. 33
+642,263345,Malkangiri,978798,17,Malkangiri (M) - Ward No.17
+643,250558,Bhawanipatna,1232674,20,Bhawanipatna (M) - Ward No.20
+644,250529,Asika,67847,13,Asika (Nac) - Ward No.13
+645,250552,Kantabanji,1232631,13,Kantabanji (Nac) - Ward No. 13
+646,250551,Binika,33046,12,Binika (Nac) - Ward No.12
+647,250545,Kasinagar,32986,4,Kashinagara (Nac) - Ward No.4
+648,253100,Sambalpur,930768,37,Sambalpur (M.Corp) - Ward No. 37
+649,276434,Odogaon,1299638,11,Odagaon (Nac) - Ward No. 11
+650,250469,Barbil,24529,11,Barbil (M) - Ward No.11
+651,250522,Nimapada,8817,5,Nimapada (Nac) - Ward No.5
+652,250458,Sundargarh,24372,14,Sundargarh (M) - Ward No.14
+653,250452,Jharsuguda,23116,12,Jharsuguda (M) - Ward No.12
+654,263006,Tusura,1232643,7,Tusura (Nac) - Ward No. 7
+655,250474,Kendujhar,64741,16,Kendujhar (M) - Ward No.16
+656,250452,Jharsuguda,23109,5,Jharsuguda (M) - Ward No.5
+657,263009,Dharmagarh,1232688,14,Dharamgarh (Nac) - Ward No. 14
+658,250459,Rajagangapur,71129,6,Rajagangapur (M) - Ward No.6
+659,250450,Belpahar,22596,2,Belpahar (M) - Ward No.2
+660,250486,Baleshwar,6470,46,"Baleshwar Industrial Estate (OG) E. Block No. 220-224, 227,229,230 and 234 - Ward No.46"
+661,250569,Nabarangapur,66865,3,Nabarangapur (M) - Ward No.3
+662,250491,Kendrapara,67447,16,Kendrapara (M) - Ward No.16
+663,248141,Talcher,8667,20,Talcher (M) - Ward No.20
+664,250536,Rambha,9408,3,Rambha (Nac) - Ward No.3
+665,250543,Berhampur,9661,3,Brahmapur (M Corp.) - Ward No.3
+666,250523,Konark,67829,8,Konark (Nac) - Ward No.8
+667,250554,Patnagarh,33181,6,Patnagarh (Nac) - Ward No.6
+668,250564,Gunupur,33248,16,Industrial & Educational Area (OG) E.Block No. 33-37 - Ward No.16
+669,248140,Anugul,67774,1,Anugul (M) - Ward No.1
+670,250453,Kochinda,23138,10,Kochinda (Nac) - Ward No.10
+671,250559,Kesinga,66850,11,Kesinga (Nac) - Ward No.11
+672,250469,Barbil,24530,12,Barbil (M) - Ward No.12
+673,250474,Kendujhar,64737,12,Kendujhar (M) - Ward No.12
+674,250520,Bhubaneswar,8798,17,Bhubaneswar (M Corp.) - Ward No.17
+675,250538,Ganjam,9432,2,Ganjam (Nac) - Ward No.2
+676,250494,Choudwar,6626,1,Choudwar (M) - Ward No.1
+677,250501,Cuttack,6675,7,Cuttack (M Corp.) - Ward No.7
+678,250486,Baleshwar,6541,16,Baleshwar (M) - Ward No.16
+679,250559,Kesinga,66846,7,Kesinga (Nac) - Ward No.7
+680,250489,Basudebpur,6599,11,Basudebpur (M) - Ward No.11
+681,250574,Jeypur,33349,12,Jeypur (M) - Ward No.12
+682,250514,Khordha,8706,7,Khordha (M) - Ward No.7
+683,253100,Sambalpur,23195,3,Sambalpur (M.Corp) - Ward No.3
+684,250457,Debagarh,71121,9,Debagarh (M) - Ward No.9
+685,248059,Bhuban,7422,10,Bhuban (Nac) - Ward No.10
+686,262994,Ranapur,1232734,19,Ranapur (Nac) - Ward No.19
+687,250458,Sundargarh,24367,9,Sundargarh (M) - Ward No.9
+688,250498,Athagad,67483,11,Athagarh (Nac) - Ward No.11
+689,250545,Kasinagar,32989,7,Kashinagara (Nac) - Ward No.7
+690,250474,Kendujhar,64740,15,Kendujhar (M) - Ward No.15
+691,250547,G. Udayagiri,66792,12,G. Udayagiri (Nac) - Ward No.12
+692,250446,Padmapur,22577,6,Padmapur (Nac) - Ward No.6
+693,250482,Jaleswar,67385,10,Jaleswar (M) - Ward No.10
+694,250550,Sonapur,66796,3,Sonapur (M) - Ward No.3
+695,250498,Athagad,69674,18,Athagarh (Nac) - Ward No. 18
+696,250534,Kodala,67855,4,Kodala (Nac) - Ward No.4
+697,250467,Raurkela,64702,9,Raurkela (M Corp.) - Ward No.9
+698,250525,Buguda,9216,7,Buguda (Nac) - Ward No.7
+699,250502,Vyasanagar,7393,22,Byasanagar (M) - Ward No.22
+700,262994,Ranapur,933234,2,Ranapur (Nac) - Ward No.2
+701,262994,Ranapur,1232737,22,Ranapur (Nac) - Ward No.22
+702,250545,Kasinagar,32994,12,Kashinagara (Nac) - Ward No.12
+703,250494,Choudwar,6623,22,"Industrial Area (OG) E.Block No. 74,76 and 83-95 - Ward No.20"
+704,250448,Bargarh,70632,16,Bargarh (M) - Ward No.16
+705,250514,Khordha,8702,3,Khordha (M) - Ward No.3
+706,276628,Bijepur,3258170,4,Bijepur (Nac) - Ward No.4
+707,250559,Kesinga,66848,9,Kesinga (Nac) - Ward No.9
+708,250501,Cuttack,6678,10,Cuttack (M Corp.) - Ward No.10
+709,263005,Baliguda,1232765,1,Baliguda (Nac) - Ward No. 1
+710,250551,Binika,33039,5,Binika (Nac) - Ward No.5
+711,250540,Chikiti,67871,7,Chikiti (Nac) - Ward No.7
+712,250526,Bhanjanagar,9230,10,Bhanjanagar (Nac) - Ward No.10
+713,250553,Titlagarh,33164,6,Titlagarh (Nac) - Ward No.6
+714,250523,Konark,67830,9,Konark (Nac) - Ward No.9
+715,250516,Jatani,8731,1,Jatani (M) - Ward No.1
+716,250552,Kantabanji,33053,7,Kantabanji (Nac) - Ward No.7
+717,250520,Bhubaneswar,8804,23,Bhubaneswar (M Corp.) - Ward No.23
+718,250558,Bhawanipatna,66834,10,Bhawanipatna (M) - Ward No.10
+719,250544,Paralakhemundi,32977,11,Parlakhemundi (M) - Ward No.11
+720,250548,Boudhgarh,33014,6,Boudhgarh (Nac) - Ward No.6
+721,263324,Paradeep,977643,15,Paradeep (M) - Ward No. 15
+722,250517,Balugaon,8756,2,Balugaon (Nac) - Ward No.2
+723,250558,Bhawanipatna,1232673,19,Bhawanipatna (M) - Ward No.19
+724,250533,Polasara,1232515,17,Polasara (Nac) - Ward No. 17
+725,250563,Gudari,66853,2,Gudari (Nac) - Ward No.2
+726,259201,Nuapada,1232539,3,Nuapada(Nac) - Ward No. 3
+727,250501,Cuttack,7491,53,"Cuttack (M Corp.) - Ward No, 53"
+728,250567,Umarkote,33280,12,Umarkote (M) - Ward No.12
+729,262994,Ranapur,1232741,26,Ranapur (Nac) - Ward No.26
+730,262994,Ranapur,933255,14,Ranapur (Nac) - Ward No.14
+731,250494,Choudwar,6634,9,Choudwar (M) - Ward No.9
+732,276632,Dhamanagar,1299624,8,Dhamnagar (Nac) - Ward No. 8
+733,250550,Sonapur,66795,2,Sonapur (M) - Ward No.2
+734,250520,Bhubaneswar,8726,34,Industrial and Colony Area (OG) E.Block No. 1089-1102 - Ward No.34
+735,300314,Remuna,3258163,10,Remuna (Nac) - Ward No.10
+736,250576,Balimela,33383,6,Balimela (Nac) - Ward No.6
+737,250554,Patnagarh,33183,8,Patnagarh (Nac) - Ward No.8
+738,250553,Titlagarh,33163,5,Titlagarh (Nac) - Ward No.5
+739,250512,Nayagarh,8686,1,Nayagarh (M) - Ward No.1
+740,248142,Athamallik,8683,10,Athmallik (Nac) - Ward No.10
+741,250487,Bhadrak,6578,22,Bhadrak (M) - Ward No.22
+742,253100,Sambalpur,24336,6,Sambalpur (M.Corp) - Ward No.6
+743,250454,Redhakhol,23149,10,Redhakhol (Nac) - Ward No.10
+744,262994,Ranapur,933240,11,Ranapur (Nac) - Ward No.11
+745,250447,Barapali,22588,6,Barapali (Nac) - Ward No.6
+746,250486,Baleshwar,6462,34,"Baleshwar Industrial Estate (OG) E. Block No. 188-196, 211-216 - Ward No.34"
+747,250501,Cuttack,1709,49,"Cuttack (M Corp.) - Ward No, 49"
+748,250457,Debagarh,71119,7,Debagarh (M) - Ward No.7
+749,250450,Belpahar,22608,14,Belpahar (M) - Ward No.14
+750,262994,Ranapur,1232757,42,Ranapur (Nac) - Ward No.42
+751,250521,Pipili,67808,3,Pipili (Nac) - Ward No.3
+752,250485,Soro,67405,13,Soro (M) - Ward No.13
+753,250558,Bhawanipatna,66838,14,Bhawanipatna (M) - Ward No.14
+754,250474,Kendujhar,64728,3,Kendujhar (M) - Ward No.3
+755,250481,Baripada,24602,7,Baripada (M) - Ward No.7
+756,248141,Talcher,8660,13,Talcher (M) - Ward No.13
+757,250564,Gunupur,33244,12,Gunupur (M) - Ward No.12
+758,250462,Biramitrapur,24381,4,Biramitrapur (M) - Ward No.4
+759,250469,Barbil,24526,8,Barbil (M) - Ward No.8
+760,250526,Bhanjanagar,9234,14,Bhanjanagar (Nac) - Ward No.14
+761,250469,Barbil,24520,2,Barbil (M) - Ward No.2
+762,250478,Rairangpur,24570,4,Rairangpur (M) - Ward No.4
+763,250574,Jeypur,33360,23,Jeypur (M) - Ward No.23
+764,250532,Kavisurjyanagar,1232665,17,Kavisurjyanagar (Nac) - Ward No.17
+765,250510,Khandapada,67799,7,Khandapada (Nac) - Ward No.7
+766,250481,Baripada,24613,18,Baripada (M) - Ward No.18
+767,276631,Chandabali,1299605,4,Chandbali (Nac) - Ward No. 4
+768,250540,Chikiti,67874,10,Chikiti (Nac) - Ward No.10
+769,250573,Sunabeda,33337,24,Sunabeda (M) - Ward No.24
+770,250569,Nabarangapur,66873,11,Nabarangapur (M) - Ward No.11
+771,250571,Koraput,33302,7,Koraput (M) - Ward No.7
+772,250474,Kendujhar,64731,6,Kendujhar (M) - Ward No.6
+773,250545,Kasinagar,32995,13,Kashinagara (Nac) - Ward No.13
+774,250529,Asika,67851,17,Asika (Nac) - Ward No.17
+775,250491,Kendrapara,67434,3,Kendrapara (M) - Ward No.3
+776,263009,Dharmagarh,1232685,11,Dharamgarh (Nac) - Ward No. 11
+777,250474,Kendujhar,64730,5,Kendujhar (M) - Ward No.5
+778,250570,Kotpad,33288,6,Kotpad (Nac) - Ward No.6
+779,250567,Umarkote,33271,3,Umarkote (M) - Ward No.3
+780,250501,Cuttack,6694,26,Cuttack (M Corp.) - Ward No.26
+781,250474,Kendujhar,1232693,20,Kendujhar (M) - Ward No.20
+782,250520,Bhubaneswar,8805,24,Bhubaneswar (M Corp.) - Ward No.24
+783,250490,Pattamundai,67430,19,Pattamundai (M) - Ward No.19
+784,250452,Jharsuguda,23128,24,Jharsuguda (M) - Ward No.24
+785,250560,Junagarh,33219,1,Junagarh (Nac) - Ward No.1
+786,250552,Kantabanji,33052,6,Kantabanji (Nac) - Ward No.6
+787,250474,Kendujhar,64733,8,Kendujhar (M) - Ward No.8
+788,250556,Khariar Road,66808,1,Khariar Road (Nac) - Ward No.1
+789,250462,Biramitrapur,24383,6,Biramitrapur (M) - Ward No.6
+790,250570,Kotpad,33287,5,Kotpad (Nac) - Ward No.5
+791,263336,Jagatsinghpur,977617,10,Jagatsinghpur (M) - Ward No. 10
+792,250534,Kodala,67856,5,Kodala (Nac) - Ward No.5
+793,250489,Basudebpur,6594,6,Basudebpur (M) - Ward No.6
+794,250521,Pipili,67813,8,Pipili (Nac) - Ward No.8
+795,250467,Raurkela,64722,29,Raurkela (M Corp.) - Ward No.29
+796,263345,Malkangiri,978800,19,Malkangiri (M) - Ward No.19
+797,250543,Berhampur,521,29,Brahmapur (M Corp.) - Ward No.29
+798,250528,Surada,9258,11,Surada (Nac) - Ward No.11
+799,250502,Vyasanagar,7391,20,Byasanagar (M) - Ward No.20
+800,250529,Asika,67848,14,Asika (Nac) - Ward No.14
+801,250522,Nimapada,8823,11,Nimapada (Nac) - Ward No.11
+802,250563,Gudari,66852,1,Gudari (Nac) - Ward No.1
+803,250467,Raurkela,64695,2,Raurkela (M Corp.) - Ward No.2
+804,276434,Odogaon,1299636,9,Odagaon (Nac) - Ward No. 9
+805,250571,Koraput,33310,15,Koraput (M) - Ward No.15
+806,250567,Umarkote,33279,11,Umarkote (M) - Ward No.11
+807,250528,Surada,9250,3,Surada (Nac) - Ward No.3
+808,248140,Anugul,67781,8,Anugul (M) - Ward No.8
+809,248140,Anugul,1232629,22,Anugul (M) - Ward No.22
+810,250543,Berhampur,9660,2,Brahmapur (M Corp.) - Ward No.2
+811,250479,Udala,24592,9,Udala (Nac) - Ward No.9
+812,250547,G. Udayagiri,66787,7,G. Udayagiri (Nac) - Ward No.7
+813,250524,Puri,9187,8,Puri (M) - Ward No.8
+814,250502,Vyasanagar,7386,15,Byasanagar (M) - Ward No.15
+815,250503,Jajapur,7401,4,Jajapur (M) - Ward No.4
+816,250571,Koraput,33296,1,Koraput (M) - Ward No.1
+817,250540,Chikiti,67868,4,Chikiti (Nac) - Ward No.4
+818,263005,Baliguda,1232775,11,Baliguda (Nac) - Ward No. 11
+819,250539,Gopalpur,9449,7,Gopalpur (Nac) - Ward No.7
+820,250524,Puri,9200,21,Puri (M) - Ward No.21
+821,250520,Bhubaneswar,8783,2,Bhubaneswar (M Corp.) - Ward No.2
+822,250467,Raurkela,64709,16,Raurkela (M Corp.) - Ward No.16
+823,250451,Brajarajnagar,22623,13,Brajarajnagar (M) - Ward No.13
+824,263336,Jagatsinghpur,977620,13,Jagatsinghpur (M) - Ward No. 13
+825,250544,Paralakhemundi,32978,12,Parlakhemundi (M) - Ward No.12
+826,250542,Hinjilicut,67880,4,Hinjilicut (M) - Ward No.4
+827,250500,Banki,6660,9,Banki (Nac) - Ward No.9
+828,250520,Bhubaneswar,3090,43,Bhubaneswar (M Corp.) -Ward No.43
+829,250478,Rairangpur,24578,12,Rairangpur (M) - Ward No.12
+830,250487,Bhadrak,6581,25,Bhadrak (M) - Ward No.25
+831,250446,Padmapur,22581,10,Padmapur (Nac) - Ward No.10
+832,250532,Kavisurjyanagar,9377,13,Kavisurjyanagar (Nac) - Ward No.13
+833,250543,Berhampur,9674,16,Brahmapur (M Corp.) - Ward No.16
+834,248140,Anugul,67776,3,Anugul (M) - Ward No.3
+835,250574,Jeypur,33338,1,Jeypur (M) - Ward No.1
+836,250510,Khandapada,67800,8,Khandapada (Nac) - Ward No.8
+837,250490,Pattamundai,67429,18,Pattamundai (M) - Ward No.18
+838,248141,Talcher,8663,16,Talcher (M) - Ward No.16
+839,250546,Phulabani,32998,3,Phulabani (M) - Ward No.3
+840,262994,Ranapur,933246,9,Ranapur (Nac) - Ward No.9
+841,250474,Kendujhar,64726,1,Kendujhar (M) - Ward No.1
+842,263336,Jagatsinghpur,977616,9,Jagatsinghpur (M) - Ward No. 9
+843,250535,Khalikote,9404,11,Khalikote (Nac) - Ward No.11
+844,250564,Gunupur,33236,4,Gunupur (M) - Ward No.4
+845,250491,Kendrapara,67450,19,Kendrapara (M) - Ward No.19
+846,250480,Karanjia,64747,4,Karanjia (Nac) - Ward No.4
+847,250560,Junagarh,33230,12,Junagarh (Nac) - Ward No.12
+848,250517,Balugaon,8765,11,Balugaon (Nac) - Ward No.11
+849,250450,Belpahar,22600,6,Belpahar (M) - Ward No.6
+850,262987,Dasapalla,933206,4,Dasapalla (Nac) - Ward No.4
+851,250540,Chikiti,67869,5,Chikiti (Nac) - Ward No.5
+852,250525,Buguda,9212,3,Buguda (Nac) - Ward No.3
+853,276632,Dhamanagar,1299626,10,Dhamnagar (Nac) - Ward No. 10
+854,250474,Kendujhar,1232692,19,Kendujhar (M) - Ward No.19
+855,250471,Joda,24542,9,Joda (M) - Ward No.9
+856,248140,Anugul,67779,6,Anugul (M) - Ward No.6
+857,250485,Soro,67403,11,Soro (M) - Ward No.11
+858,263000,Champua,1232703,9,Champua (Nac) - Ward No. 9
+859,300314,Remuna,3258160,7,Remuna (Nac) - Ward No.7
+860,263345,Malkangiri,978797,16,Malkangiri (M) - Ward No.16
+861,250512,Nayagarh,8690,5,Nayagarh (M) - Ward No.5
+862,250459,Rajagangapur,64676,11,Rajagangapur (M) - Ward No.11
+863,250452,Jharsuguda,23108,4,Jharsuguda (M) - Ward No.4
+864,250544,Paralakhemundi,32975,9,Parlakhemundi (M) - Ward No.9
+865,250542,Hinjilicut,67884,8,Hinjilicut (M) - Ward No.8
+866,250484,Nilagiri,6519,7,Nilagiri (Nac) - Ward No.7
+867,250527,Bellaguntha,9238,3,Bellaguntha (Nac) - Ward No.3
+868,250550,Sonapur,66799,6,Sonapur (M) - Ward No.6
+869,250567,Umarkote,33269,1,Umarkote M) - Ward No.1
+870,250486,Baleshwar,6539,14,Baleshwar (M) - Ward No.14
+871,248141,Talcher,8652,5,Talcher (M) - Ward No.5
+872,250516,Jatani,8748,18,Jatani (M) - Ward No.18
+873,250487,Bhadrak,1232530,29,Bhadrak(M) - Ward No. 29
+874,250543,Berhampur,695408,39,Brahmapur (M Corp.) - Ward No.39
+875,250447,Barapali,22586,4,Barapali (Nac) - Ward No.4
+876,250486,Baleshwar,6555,30,Baleshwar (M) - Ward No.30
+877,250555,Balangir,33199,11,Balangir (M) - Ward No.11
+878,263324,Paradeep,977645,17,Paradeep (M) - Ward No. 17
+879,250454,Redhakhol,23141,2,Redhakhol (Nac) - Ward No.2
+880,250510,Khandapada,67794,2,Khandapada (Nac) - Ward No.2
+881,250469,Barbil,1232689,15,Barbil (M) - Ward No.15
+882,250491,Kendrapara,67442,11,Kendrapara (M) - Ward No.11
+883,300314,Remuna,3258165,12,Remuna (Nac) - Ward No.12
+884,250569,Nabarangapur,66868,6,Nabarangapur (M) - Ward No.6
+885,250564,Gunupur,33237,5,Gunupur (M) - Ward No.5
+886,250489,Basudebpur,6604,16,Basudebpur (M) - Ward No.16
+887,248141,Talcher,8661,14,Talcher (M) - Ward No.14
+888,250494,Choudwar,6646,26,Industrial Area (OG) E.Block No. 75 and 77-82 - Ward No.24
+889,250574,Jeypur,33352,15,Jeypur (M) - Ward No.15
+890,248140,Anugul,67775,2,Anugul (M) - Ward No.2
+891,250560,Junagarh,33225,7,Junagarh (Nac) - Ward No.7
+892,250481,Baripada,24603,8,Baripada (M) - Ward No.8
+893,250469,Barbil,24531,13,Barbil (M) - Ward No.13
+894,250549,Tarbha,33029,7,Tarbha (Nac) - Ward No.7
+895,250549,Tarbha,33032,10,Tarbha (Nac) - Ward No.10
+896,276631,Chandabali,1299604,3,Chandbali (Nac) - Ward No. 3
+897,250560,Junagarh,33228,10,Junagarh (Nac) - Ward No.10
+898,250573,Sunabeda,33332,19,Sunabeda (M) - Ward No.19
+899,250501,Cuttack,6686,18,Cuttack (M Corp.) - Ward No.18
+900,250528,Surada,9256,9,Surada (Nac) - Ward No.9
+901,250453,Kochinda,23136,8,Kochinda (Nac) - Ward No.8
+902,263006,Tusura,1232639,3,Tusura (Nac) - Ward No. 3
+903,250471,Joda,24534,1,Joda (M) - Ward No.1
+904,250544,Paralakhemundi,32979,13,Parlakhemundi (M) - Ward No.13
+905,250526,Bhanjanagar,9231,11,Bhanjanagar (Nac) - Ward No.11
+906,250520,Bhubaneswar,1227786,67,Bhubaneswar (M Corp.) -Ward No.67
+907,250543,Berhampur,523,31,Brahmapur (M Corp.) - Ward No.31
+908,250527,Bellaguntha,9236,1,Bellaguntha (Nac) - Ward No.1
+909,250486,Baleshwar,6472,52,"Baleshwar Industrial Estate (OG) E. Block No. 220-224, 227,229,230 and 234 - Ward No.52"
+910,250467,Raurkela,64716,23,Raurkela (M Corp.) - Ward No.23
+911,250501,Cuttack,6688,20,Cuttack (M Corp.) - Ward No.20
+912,250516,Jatani,8739,9,Jatani (M) - Ward No.9
+913,250479,Udala,24586,3,Udala (Nac) - Ward No.3
+914,250494,Choudwar,6629,4,Choudwar (M) - Ward No.4
+915,248058,Kamakhyanagar,7439,12,Kamakshyanagar (Nac) - Ward No.12
+916,250503,Jajapur,7402,5,Jajapur (M) - Ward No.5
+917,250486,Baleshwar,6466,38,"Baleshwar Industrial Estate (OG) E. Block No. 188-196, 211-216 - Ward No.38"
+918,250574,Jeypur,33351,14,Jeypur (M) - Ward No.14
+919,250550,Sonapur,66807,14,Sonapur (M) - Ward No.14
+920,250540,Chikiti,67872,8,Chikiti (Nac) - Ward No.8
+921,259705,Attabira,1232653,6,Attabira (Nac) - Ward No. 6
+922,250522,Nimapada,8813,1,Nimapada (Nac) - Ward No.1
+923,250569,Nabarangapur,1232761,17,Nabarangapur (M) - Ward No.17
+924,259680,Hindol,890357,6,Hindol (Nac) - Ward No-6
+925,250512,Nayagarh,8698,13,Nayagarh (M) - Ward No.13
+926,276434,Odogaon,1299635,8,Odagaon (Nac) - Ward No. 8
+927,250521,Pipili,67820,15,Pipili (Nac) - Ward No.15
+928,262994,Ranapur,933239,6,Ranapur (Nac) - Ward No.6
+929,250526,Bhanjanagar,9235,15,Bhanjanagar (Nac) - Ward No.15
+930,250484,Nilagiri,6525,13,Nilagiri (Nac) - Ward No.13
+931,262994,Ranapur,1232738,23,Ranapur (Nac) - Ward No.23
+932,250564,Gunupur,33235,3,Gunupur (M) - Ward No.3
+933,250555,Balangir,33194,6,Balangir (M) - Ward No.6
+934,250569,Nabarangapur,66863,1,Nabarangapur (M) - Ward No.1
+935,250532,Kavisurjyanagar,9379,15,Kavisurjyanagar (Nac) - Ward No.15
+936,250541,Digapahandi,9457,4,Digapahandi (Nac) - Ward No.4
+937,250478,Rairangpur,24575,9,Rairangpur (M) - Ward No.9
+938,250538,Ganjam,9440,10,Ganjam (Nac) - Ward No.10
+939,250490,Pattamundai,67418,7,Pattamundai (M) - Ward No.7
+940,250528,Surada,9253,6,Surada (Nac) - Ward No.6
+941,250548,Boudhgarh,33011,3,Boudhgarh (Nac) - Ward No.3
+942,250447,Barapali,22585,3,Barapali (Nac) - Ward No.3
+943,250547,G. Udayagiri,66791,11,G. Udayagiri (Nac) - Ward No.11
+944,250534,Kodala,67864,13,Kodala (Nac) - Ward No.13
+945,250574,Jeypur,33357,20,Jeypur (M) - Ward No.20
+946,250514,Khordha,8700,1,Khordha (M) - Ward No.1
+947,250459,Rajagangapur,64674,8,Rajagangapur (M) - Ward No.8
+948,250469,Barbil,24527,9,Barbil (M) - Ward No.9
+949,250550,Sonapur,66805,12,Sonapur (M) - Ward No.12
+950,250447,Barapali,22587,5,Barapali (Nac) - Ward No.5
+951,250482,Jaleswar,67388,13,Jaleswar (M) - Ward No.13
+952,250565,Rayagada,33253,4,Rayagada (M) - Ward No.4
+953,250501,Cuttack,1704,44,"Cuttack (M Corp.) - Ward No, 44"
+954,263006,Tusura,1232637,1,Tusura (Nac) - Ward No. 1
+955,250520,Bhubaneswar,8728,36,Industrial and Colony Area (OG) E.Block No. 1089-1102 - Ward No.36
+956,253100,Sambalpur,24335,5,Sambalpur (M.Corp) - Ward No.5
+957,250525,Buguda,9219,10,Buguda (Nac) - Ward No.10
+958,250552,Kantabanji,33048,2,Kantabanji (Nac) - Ward No.2
+959,250571,Koraput,33301,6,Koraput (M) - Ward No.6
+960,250517,Balugaon,8759,5,Balugaon (Nac) - Ward No.5
+961,250557,Khariar,33209,4,Khariar (Nac) - Ward No.4
+962,250490,Pattamundai,67425,14,Pattamundai (M) - Ward No.14
+963,250535,Khalikote,9400,7,Khalikote (Nac) - Ward No.7
+964,250529,Asika,67837,3,Asika (Nac) - Ward No.3
+965,250467,Raurkela,64719,26,Raurkela (M Corp.) - Ward No.26
+966,248141,Talcher,7465,4,Talcher (M) - Ward No.4
+967,250487,Bhadrak,1232531,30,Bhadrak(M) - Ward No. 30
+968,250498,Athagad,69672,16,Athagarh (Nac) - Ward No. 16
+969,250571,Koraput,33299,4,Koraput (M) - Ward No.4
+970,250555,Balangir,33191,3,Balangir (M) - Ward No.3
+971,250528,Surada,9257,10,Surada (Nac) - Ward No.10
+972,250486,Baleshwar,6544,19,Baleshwar (M) - Ward No.19
+973,250453,Kochinda,23132,4,Kochinda (Nac) - Ward No.4
+974,250476,Anandapur,24561,11,Anandapur (M) - Ward No.11
+975,263345,Malkangiri,978785,4,Malkangiri (M) - Ward No.4
+976,250481,Baripada,24598,3,Baripada (M) - Ward No.3
+977,250521,Pipili,67814,9,Pipili (Nac) - Ward No.9
+978,259680,Hindol,890372,15,Hindol (Nac) - Ward No-15
+979,250556,Khariar Road,66813,6,Khariar Road (Nac) - Ward No.6
+980,250469,Barbil,24532,14,Barbil (M) - Ward No.14
+981,250480,Karanjia,64753,10,Karanjia (Nac) - Ward No.10
+982,250447,Barapali,22583,1,Barapali (Nac) - Ward No.1
+983,300314,Remuna,3258162,9,Remuna (Nac) - Ward No.9
+984,248059,Bhuban,7414,2,Bhuban (Nac) - Ward No.2
+985,250573,Sunabeda,1232366,25,Sunabeda (M) - Ward No. 25
+986,250491,Kendrapara,67449,18,Kendrapara (M) - Ward No.18
+987,250520,Bhubaneswar,1227759,53,Bhubaneswar (M Corp.) -Ward No.53
+988,250481,Baripada,24600,5,Baripada (M) - Ward No.5
+989,262994,Ranapur,1232753,38,Ranapur (Nac) - Ward No.38
+990,250479,Udala,24588,5,Udala (Nac) - Ward No.5
+991,259705,Attabira,1232655,8,Attabira (Nac) - Ward No. 8
+992,250520,Bhubaneswar,3115,41,Bhubaneswar (M Corp.) -Ward No.41
+993,250500,Banki,6665,14,Banki (Nac) - Ward No.14
+994,250535,Khalikote,9399,6,Khalikote (Nac) - Ward No.6
+995,250569,Nabarangapur,66876,14,Nabarangapur (M) - Ward No.14
+996,250551,Binika,33036,2,Binika (Nac) - Ward No.2
+997,250502,Vyasanagar,7397,26,Educational Area (OG) E.Block No. 62-66 - Ward No.26
+998,250543,Berhampur,9662,4,Brahmapur (M Corp.) - Ward No.4
+999,250554,Patnagarh,33187,12,Patnagarh (Nac) - Ward No.12
+"1,000",250565,Rayagada,33254,5,Rayagada (M) - Ward No.5
+"1,001",250446,Padmapur,22578,7,Padmapur (Nac) - Ward No.7
+"1,002",250565,Rayagada,33257,8,Rayagada (M) - Ward No.8
+"1,003",250565,Rayagada,33259,10,Rayagada (M) - Ward No.10
+"1,004",248141,Talcher,8657,10,Talcher (M) - Ward No.10
+"1,005",253100,Sambalpur,23194,2,Sambalpur (M.Corp) - Ward No.2
+"1,006",250519,Banapur,8768,2,Banapur (Nac) - Ward No.2
+"1,007",263324,Paradeep,977632,4,Paradeep (M) - Ward No. 4
+"1,008",250520,Bhubaneswar,1227761,55,Bhubaneswar (M Corp.) -Ward No.55
+"1,009",250458,Sundargarh,24359,1,Sundargarh (M) - Ward No.1
+"1,010",248060,Dhenkanal,7446,7,Dhenkanal (M) - Ward No.7
+"1,011",250553,Titlagarh,33168,10,Titlagarh (Nac) - Ward No.10
+"1,012",250567,Umarkote,33281,13,Umarkote (M) - Ward No.13
+"1,013",248058,Kamakhyanagar,7429,2,Kamakshyanagar (Nac) - Ward No.2
+"1,014",250486,Baleshwar,6553,28,Baleshwar (M) - Ward No.28
+"1,015",250501,Cuttack,6689,21,Cuttack (M Corp.) - Ward No.21
+"1,016",250514,Khordha,8708,9,Khordha (M) - Ward No.9
+"1,017",250545,Kasinagar,32990,8,Kashinagara (Nac) - Ward No.8
+"1,018",250520,Bhubaneswar,3091,46,Bhubaneswar (M Corp.) -Ward No.46
+"1,019",250557,Khariar,33218,13,Khariar (Nac) - Ward No.13
+"1,020",263345,Malkangiri,978793,12,Malkangiri (M) - Ward No.12
+"1,021",248058,Kamakhyanagar,7436,9,Kamakshyanagar (Nac) - Ward No.9
+"1,022",250574,Jeypur,33342,5,Jeypur (M) - Ward No.5
+"1,023",250467,Raurkela,64685,33,"Kulunga Industrial Estate and other Colony Area (OG) E.Block No. 407-437, 498 and 504 - Ward No.33"
+"1,024",250480,Karanjia,64750,7,Karanjia (Nac) - Ward No.7
+"1,025",250534,Kodala,67854,3,Kodala (Nac) - Ward No.3
+"1,026",250503,Jajapur,7412,15,Jajapur (M) - Ward No.15
+"1,027",250498,Athagad,69671,15,Athagarh (Nac) - Ward No. 15
+"1,028",263324,Paradeep,1299601,19,Paradeep (M) - Ward No. 19
+"1,029",263009,Dharmagarh,1232682,8,Dharamgarh (Nac) - Ward No. 8
+"1,030",250543,Berhampur,9679,21,Brahmapur (M Corp.) - Ward No.21
+"1,031",250570,Kotpad,33294,12,Kotpad (Nac) - Ward No.12
+"1,032",250564,Gunupur,33241,9,Gunupur (M) - Ward No.9
+"1,033",250500,Banki,6657,6,Banki (Nac) - Ward No.6
+"1,034",250471,Joda,24538,5,Joda (M) - Ward No.5
+"1,035",250471,Joda,24535,2,Joda (M) - Ward No.2
+"1,036",276628,Bijepur,3258176,10,Bijepur (Nac) - Ward No.10
+"1,037",250524,Puri,9198,19,Puri (M) - Ward No.19
+"1,038",250500,Banki,6656,5,Banki (Nac) - Ward No.5
+"1,039",250446,Padmapur,22574,3,Padmapur (Nac) - Ward No.3
+"1,040",250529,Asika,67842,8,Asika (Nac) - Ward No.8
+"1,041",250528,Surada,9249,2,Surada (Nac) - Ward No.2
+"1,042",263009,Dharmagarh,1232675,1,Dharamgarh (Nac) - Ward No. 1
+"1,043",250516,Jatani,8741,11,Jatani (M) - Ward No.11
+"1,044",250486,Baleshwar,6475,50,"Baleshwar Industrial Estate (OG) E. Block No. 217-219, 225,226 - Ward No.50"
+"1,045",250551,Binika,33040,6,Binika (Nac) - Ward No.6
+"1,046",250539,Gopalpur,9443,1,Gopalpur (Nac) - Ward No.1
+"1,047",250533,Polasara,9386,6,Polasara (Nac) - Ward No.6
+"1,048",250556,Khariar Road,66810,3,Khariar Road (Nac) - Ward No.3
+"1,049",263000,Champua,1232700,6,Champua (Nac) - Ward No. 6
+"1,050",250510,Khandapada,67805,13,Khandapada (Nac) - Ward No.13
+"1,051",250458,Sundargarh,1602,17,Sundargarh (M) - Ward No.17
+"1,052",250564,Gunupur,33233,1,Gunupur (M) - Ward No.1
+"1,053",250502,Vyasanagar,6708,1,Byasanagar (M) - Ward No.1
+"1,054",250539,Gopalpur,9448,6,Gopalpur (Nac) - Ward No.6
+"1,055",250516,Jatani,8740,10,Jatani (M) - Ward No.10
+"1,056",250452,Jharsuguda,23114,10,Jharsuguda (M) - Ward No.10
+"1,057",250458,Sundargarh,24362,4,Sundargarh (M) - Ward No.4
+"1,058",250520,Bhubaneswar,8729,37,Industrial and Colony Area (OG) E.Block No. 1089-1102 - Ward No.37
+"1,059",276631,Chandabali,1299610,9,Chandbali (Nac) - Ward No. 9
+"1,060",250574,Jeypur,33354,17,Jeypur (M) - Ward No.17
+"1,061",250458,Sundargarh,24368,10,Sundargarh (M) - Ward No.10
+"1,062",263336,Jagatsinghpur,977601,1,Jagatsinghpur (M) - Ward No. 1
+"1,063",263336,Jagatsinghpur,977623,16,Jagatsinghpur (M) - Ward No. 16
+"1,064",250480,Karanjia,64755,12,Karanjia (Nac) - Ward No.12
+"1,065",250487,Bhadrak,6575,19,Bhadrak (M) - Ward No.19
+"1,066",250558,Bhawanipatna,66826,2,Bhawanipatna (M) - Ward No.2
+"1,067",250573,Sunabeda,33335,22,Sunabeda (M) - Ward No.22
+"1,068",262987,Dasapalla,933223,15,Dasapalla (Nac) - Ward No.15
+"1,069",263324,Paradeep,977630,2,Paradeep (M) - Ward No. 2
+"1,070",250498,Athagad,67486,14,Athagarh (Nac) - Ward No.14
+"1,071",250533,Polasara,9381,1,Polasara (Nac) - Ward No.1
+"1,072",250525,Buguda,9215,6,Buguda (Nac) - Ward No.6
+"1,073",250494,Choudwar,6636,11,Choudwar (M) - Ward No.11
+"1,074",250447,Barapali,22584,2,Barapali (Nac) - Ward No.2
+"1,075",250553,Titlagarh,33169,11,Titlagarh (Nac) - Ward No.11
+"1,076",250539,Gopalpur,9447,5,Gopalpur (Nac) - Ward No.5
+"1,077",250482,Jaleswar,67390,15,Jaleswar (M) - Ward No.15
+"1,078",250467,Raurkela,64694,1,Raurkela (M Corp.) - Ward No.1
+"1,079",250501,Cuttack,6682,14,Cuttack (M Corp.) - Ward No.14
+"1,080",250459,Rajagangapur,64684,19,Rajagangapur (M) - Ward No.19
+"1,081",253100,Sambalpur,24349,19,Sambalpur (M.Corp) - Ward No.19
+"1,082",250546,Phulabani,33008,13,Phulabani (M) - Ward No.13
+"1,083",250478,Rairangpur,24574,8,Rairangpur (M) - Ward No.8
+"1,084",250452,Jharsuguda,23111,7,Jharsuguda (M) - Ward No.7
+"1,085",250548,Boudhgarh,33018,10,Boudhgarh (Nac) - Ward No.10
+"1,086",250486,Baleshwar,6545,20,Baleshwar (M) - Ward No.20
+"1,087",250494,Choudwar,6624,23,Industrial Area (OG) E.Block No. 75 and 77-82 - Ward No.21
+"1,088",250542,Hinjilicut,67883,7,Hinjilicut (M) - Ward No.7
+"1,089",250486,Baleshwar,6535,10,Baleshwar (M) - Ward No.10
+"1,090",250482,Jaleswar,67387,12,Jaleswar (M) - Ward No.12
+"1,091",250521,Pipili,67819,14,Pipili (Nac) - Ward No.14
+"1,092",248059,Bhuban,7423,11,Bhuban (Nac) - Ward No.11
+"1,093",250557,Khariar,33210,5,Khariar (Nac) - Ward No.5
+"1,094",250565,Rayagada,33251,2,Rayagada (M) - Ward No.2
+"1,095",250550,Sonapur,66801,8,Sonapur (M) - Ward No.8
+"1,096",263345,Malkangiri,978786,5,Malkangiri (M) - Ward No.5
+"1,097",250570,Kotpad,33285,3,Kotpad (Nac) - Ward No.3
+"1,098",250563,Gudari,66861,10,Gudari (Nac) - Ward No.10
+"1,099",250543,Berhampur,9680,22,Brahmapur (M Corp.) - Ward No.22
+"1,100",250529,Asika,67850,16,Asika (Nac) - Ward No.16
+"1,101",250548,Boudhgarh,1218699,17,Boudhgarh (Nac) - Ward No.17
+"1,102",250454,Redhakhol,23155,16,Redhakhol (Nac) - Ward No.16
+"1,103",250452,Jharsuguda,23112,8,Jharsuguda (M) - Ward No.8
+"1,104",250536,Rambha,9410,5,Rambha (Nac) - Ward No.5
+"1,105",250516,Jatani,8754,24,Industrial and Colony Area (OG) E.Block No. 92-99 - Ward No.24
+"1,106",250512,Nayagarh,8692,7,Nayagarh (M) - Ward No.7
+"1,107",250487,Bhadrak,6564,8,Bhadrak (M) - Ward No.8
+"1,108",250489,Basudebpur,1232486,18,Basudebpur (M) - Ward No. 18
+"1,109",248141,Talcher,8664,17,Talcher (M) - Ward No.17
+"1,110",250520,Bhubaneswar,1227785,66,Bhubaneswar (M Corp.) -Ward No.66
+"1,111",250543,Berhampur,522,30,Brahmapur (M Corp.) - Ward No.30
+"1,112",250524,Puri,9205,26,Puri (M) - Ward No.26
+"1,113",250540,Chikiti,67865,1,Chikiti (Nac) - Ward No.1
+"1,114",248141,Talcher,8665,18,Talcher (M) - Ward No.18
+"1,115",250571,Koraput,1232712,17,Koraput (M) - Ward No.17
+"1,116",250553,Titlagarh,33166,8,Titlagarh (Nac) - Ward No.8
+"1,117",250480,Karanjia,64748,5,Karanjia (Nac) - Ward No.5
+"1,118",250520,Bhubaneswar,1227782,63,Bhubaneswar (M Corp.) -Ward No.63
+"1,119",259201,Nuapada,1232543,7,Nuapada(Nac) - Ward No. 7
+"1,120",250452,Jharsuguda,23123,19,Jharsuguda (M) - Ward No.19
+"1,121",250450,Belpahar,22609,15,Belpahar (M) - Ward No.15
+"1,122",276632,Dhamanagar,1299625,9,Dhamnagar (Nac) - Ward No. 9
+"1,123",250471,Joda,24539,6,Joda (M) - Ward No.6
+"1,124",250521,Pipili,67812,7,Pipili (Nac) - Ward No.7
+"1,125",250574,Jeypur,33361,24,Jeypur (M) - Ward No.24
+"1,126",250450,Belpahar,22595,1,Belpahar (M) - Ward No.1
+"1,127",250520,Bhubaneswar,8807,26,Bhubaneswar (M Corp.) - Ward No.26
+"1,128",259201,Nuapada,1232542,6,Nuapada(Nac) - Ward No. 6
+"1,129",250453,Kochinda,23137,9,Kochinda (Nac) - Ward No.9
+"1,130",250551,Binika,33042,8,Binika (Nac) - Ward No.8
+"1,131",250491,Kendrapara,67443,12,Kendrapara (M) - Ward No.12
+"1,132",250494,Choudwar,6641,16,Choudwar (M) - Ward No.16
+"1,133",248058,Kamakhyanagar,7430,3,Kamakshyanagar (Nac) - Ward No.3
+"1,134",250558,Bhawanipatna,66825,1,Bhawanipatna (M) - Ward No.1
+"1,135",250520,Bhubaneswar,1227779,60,Bhubaneswar (M Corp.) -Ward No.60
+"1,136",250474,Kendujhar,64732,7,Kendujhar (M) - Ward No.7
+"1,137",250529,Asika,67838,4,Asika (Nac) - Ward No.4
+"1,138",253100,Sambalpur,24339,9,Sambalpur (M.Corp) - Ward No.9
+"1,139",250450,Belpahar,22598,4,Belpahar (M) - Ward No.4
+"1,140",248140,Anugul,67778,5,Anugul (M) - Ward No.5
+"1,141",250553,Titlagarh,33171,13,Titlagarh (Nac) - Ward No.13
+"1,142",250501,Cuttack,6702,34,Cuttack (M Corp.) - Ward No.34
+"1,143",250573,Sunabeda,33316,3,Sunabeda (M) - Ward No.3
+"1,144",250524,Puri,9189,10,Puri (M) - Ward No.10
+"1,145",250474,Kendujhar,1232694,21,Kendujhar (M) - Ward No.21
+"1,146",250454,Redhakhol,23150,11,Redhakhol (Nac) - Ward No.11
+"1,147",250557,Khariar,33211,6,Khariar (Nac) - Ward No.6
+"1,148",250538,Ganjam,9435,5,Ganjam (Nac) - Ward No.5
+"1,149",250481,Baripada,24608,13,Baripada (M) - Ward No.13
+"1,150",250454,Redhakhol,23140,1,Redhakhol (Nac) - Ward No.1
+"1,151",250519,Banapur,8778,12,Banapur (Nac) - Ward No.12
+"1,152",276631,Chandabali,1299606,5,Chandbali (Nac) - Ward No. 5
+"1,153",250551,Binika,33044,10,Binika (Nac) - Ward No.10
+"1,154",248140,Anugul,67777,4,Anugul (M) - Ward No.4
+"1,155",250467,Raurkela,64689,37,"Kulunga Industrial Estate and other Colony Area (OG) E.Block No. 438-474, 477-478, 490 and 496 - Ward No.37"
+"1,156",250543,Berhampur,524,32,Brahmapur (M Corp.) - Ward No.32
+"1,157",263000,Champua,1232699,5,Champua (Nac) - Ward No. 5
+"1,158",250500,Banki,6666,15,Banki (Nac) - Ward No.15
+"1,159",250559,Kesinga,66845,6,Kesinga (Nac) - Ward No.6
+"1,160",250571,Koraput,33309,14,Koraput (M) - Ward No.14
+"1,161",250516,Jatani,8747,17,Jatani (M) - Ward No.17
+"1,162",250555,Balangir,7493,21,Balangir (M) - Ward No.21
+"1,163",250544,Paralakhemundi,32981,15,Parlakhemundi (M) - Ward No.15
+"1,164",250524,Puri,9184,5,Puri (M) - Ward No.5
+"1,165",250522,Nimapada,8816,4,Nimapada (Nac) - Ward No.4
+"1,166",263009,Dharmagarh,1232686,12,Dharamgarh (Nac) - Ward No. 12
+"1,167",250573,Sunabeda,33328,15,Sunabeda (M) - Ward No.15
+"1,168",250533,Polasara,1232514,16,Polasara (Nac) - Ward No. 16
+"1,169",262987,Dasapalla,933214,12,Dasapalla (Nac) - Ward No.12
+"1,170",253100,Sambalpur,930797,38,Sambalpur (M.Corp) - Ward No. 38
+"1,171",250532,Kavisurjyanagar,9275,2,Kavisurjyanagar (Nac) - Ward No.2
+"1,172",250532,Kavisurjyanagar,9274,1,Kavisurjyanagar (Nac) - Ward No.1
+"1,173",262994,Ranapur,933233,1,Ranapur (Nac) - Ward No.1
+"1,174",250486,Baleshwar,6463,35,"Baleshwar Industrial Estate (OG) E. Block No. 188-196, 211-216 - Ward No.35"
+"1,175",250542,Hinjilicut,67893,17,Hinjilicut (M) - Ward No.17
+"1,176",250500,Banki,6658,7,Banki (Nac) - Ward No.7
+"1,177",250546,Phulabani,33006,11,Phulabani (M) - Ward No.11
+"1,178",250558,Bhawanipatna,66830,6,Bhawanipatna (M) - Ward No.6
+"1,179",250453,Kochinda,23129,1,Kochinda (Nac) - Ward No.1
+"1,180",250550,Sonapur,66797,4,Sonapur (M) - Ward No.4
+"1,181",250544,Paralakhemundi,32972,6,Parlakhemundi (M) - Ward No.6
+"1,182",250555,Balangir,1720,19,Balangir (M) - Ward No.19
+"1,183",259680,Hindol,890365,10,Hindol (Nac) - Ward No-10
+"1,184",250481,Baripada,24606,11,Baripada (M) - Ward No.11
+"1,185",253100,Sambalpur,930803,41,Sambalpur (M.Corp) - Ward No. 41
+"1,186",250503,Jajapur,7411,14,Jajapur (M) - Ward No.14
+"1,187",248140,Anugul,67788,15,Anugul (M) - Ward No.15
+"1,188",250446,Padmapur,22573,2,Padmapur (Nac) - Ward No.2
+"1,189",250551,Binika,33041,7,Binika (Nac) - Ward No.7
+"1,190",248060,Dhenkanal,7447,8,Dhenkanal (M) - Ward No.8
+"1,191",262994,Ranapur,1232749,34,Ranapur (Nac) - Ward No.34
+"1,192",250516,Jatani,8735,5,Jatani (M) - Ward No.5
+"1,193",250487,Bhadrak,6574,18,Bhadrak (M) - Ward No.18
+"1,194",250502,Vyasanagar,7378,7,Byasanagar (M) - Ward No.7
+"1,195",250543,Berhampur,9675,17,Brahmapur (M Corp.) - Ward No.17
+"1,196",250501,Cuttack,6685,17,Cuttack (M Corp.) - Ward No.17
+"1,197",250514,Khordha,8711,12,Khordha (M) - Ward No.12
+"1,198",250494,Choudwar,6625,24,Industrial Area (OG) E.Block No. 75 and 77-82 - Ward No.22
+"1,199",248141,Talcher,7463,2,Talcher (M) - Ward No.2
+"1,200",250486,Baleshwar,6471,49,"Baleshwar Industrial Estate (OG) E. Block No. 220-224, 227,229,230 and 234 - Ward No.49"
+"1,201",250531,Purusottampur,9271,12,Purusottampur (Nac) - Ward No.12
+"1,202",248141,Talcher,8655,8,Talcher (M) - Ward No.8
+"1,203",250491,Kendrapara,67446,15,Kendrapara (M) - Ward No.15
+"1,204",250537,Chhatrapur,9419,1,Chhatrapur (Nac) - Ward No.1
+"1,205",250501,Cuttack,1232533,56,Cuttack (M Corp.) - Ward No. 56
+"1,206",250570,Kotpad,33295,13,Kotpad (Nac) - Ward No.13
+"1,207",250501,Cuttack,6703,35,Cuttack (M Corp.) - Ward No.35
+"1,208",250486,Baleshwar,6546,21,Baleshwar (M) - Ward No.21
+"1,209",250558,Bhawanipatna,66837,13,Bhawanipatna (M) - Ward No.13
+"1,210",250544,Paralakhemundi,32969,3,Parlakhemundi (M) - Ward No.3
+"1,211",250526,Bhanjanagar,9228,8,Bhanjanagar (Nac) - Ward No.8
+"1,212",250542,Hinjilicut,67895,19,Hinjilicut (M) - Ward No.19
+"1,213",253100,Sambalpur,24354,24,Sambalpur (M.Corp) - Ward No.24
+"1,214",250525,Buguda,1232663,13,Buguda (Nac) - Ward No. 13
+"1,215",250570,Kotpad,33292,10,Kotpad (Nac) - Ward No.10
+"1,216",276628,Bijepur,3258171,5,Bijepur (Nac) - Ward No.5
+"1,217",250569,Nabarangapur,66870,8,Nabarangapur (M) - Ward No.8
+"1,218",250557,Khariar,33213,8,Khariar (Nac) - Ward No.8
+"1,219",250522,Nimapada,8815,3,Nimapada (Nac) - Ward No.3
+"1,220",250576,Balimela,33388,11,Balimela (Nac) - Ward No.11
+"1,221",250574,Jeypur,33345,8,Jeypur (M) - Ward No.8
+"1,222",250469,Barbil,24521,3,Barbil (M) - Ward No.3
+"1,223",250467,Raurkela,64717,24,Raurkela (M Corp.) - Ward No.24
+"1,224",250533,Polasara,9384,4,Polasara (Nac) - Ward No.4
+"1,225",250450,Belpahar,22599,5,Belpahar (M) - Ward No.5
+"1,226",250556,Khariar Road,1232764,19,Khariar Road (Nac) - Ward No.19
+"1,227",250520,Bhubaneswar,8725,33,Industrial and Colony Area (OG) E.Block No. 1089-1102 - Ward No.33
+"1,228",250474,Kendujhar,64729,4,Kendujhar (M) - Ward No.4
+"1,229",250474,Kendujhar,64738,13,Kendujhar (M) - Ward No.13
+"1,230",250494,Choudwar,6643,18,Choudwar (M) - Ward No.18
+"1,231",263009,Dharmagarh,1232681,7,Dharamgarh (Nac) - Ward No. 7
+"1,232",262987,Dasapalla,933211,9,Dasapalla (Nac) - Ward No.9
+"1,233",250547,G. Udayagiri,66788,8,G. Udayagiri (Nac) - Ward No.8
+"1,234",250452,Jharsuguda,23105,1,Jharsuguda (M) - Ward No.1
+"1,235",250534,Kodala,67860,9,Kodala (Nac) - Ward No.9
+"1,236",250501,Cuttack,6692,24,Cuttack (M Corp.) - Ward No.24
+"1,237",250500,Banki,6654,3,Banki (Nac) - Ward No.3
+"1,238",262987,Dasapalla,933222,14,Dasapalla (Nac) - Ward No.14
+"1,239",250552,Kantabanji,33055,9,Kantabanji (Nac) - Ward No.9
+"1,240",250570,Kotpad,33284,2,Kotpad (Nac) - Ward No.2
+"1,241",250494,Choudwar,6644,20,"Industrial Area (OG) E.Block No. 74,76 and 83-95 - Ward No.18"
+"1,242",250481,Baripada,24615,20,Baripada (M) - Ward No.20
+"1,243",250481,Baripada,24601,6,Baripada (M) - Ward No.6
+"1,244",250467,Raurkela,64708,15,Raurkela (M Corp.) - Ward No.15
+"1,245",250452,Jharsuguda,23113,9,Jharsuguda (M) - Ward No.9
+"1,246",250448,Bargarh,70626,10,Bargarh (M) - Ward No.10
+"1,247",250555,Balangir,33198,10,Balangir (M) - Ward No.10
+"1,248",263336,Jagatsinghpur,977621,14,Jagatsinghpur (M) - Ward No. 14
+"1,249",250458,Sundargarh,24369,11,Sundargarh (M) - Ward No.11
+"1,250",263000,Champua,1232702,8,Champua (Nac) - Ward No. 8
+"1,251",262994,Ranapur,1232748,33,Ranapur (Nac) - Ward No.33
+"1,252",250556,Khariar Road,66822,15,Khariar Road (Nac) - Ward No.15
+"1,253",250520,Bhubaneswar,3114,40,Bhubaneswar (M Corp.) -Ward No.40
+"1,254",250450,Belpahar,22597,3,Belpahar (M) - Ward No.3
+"1,255",250471,Joda,24541,8,Joda (M) - Ward No.8
+"1,256",250541,Digapahandi,9454,1,Digapahandi (Nac) - Ward No.1
+"1,257",250552,Kantabanji,33054,8,Kantabanji (Nac) - Ward No.8
+"1,258",250486,Baleshwar,6556,31,Baleshwar (M) - Ward No.31
+"1,259",276632,Dhamanagar,1299617,1,Dhamnagar (Nac) - Ward No. 1
+"1,260",250533,Polasara,9392,12,Polasara (Nac) - Ward No.12
+"1,261",250524,Puri,9194,15,Puri (M) - Ward No.15
+"1,262",250489,Basudebpur,6601,13,Basudebpur (M) - Ward No.13
+"1,263",250520,Bhubaneswar,8787,6,Bhubaneswar (M Corp.) - Ward No.6
+"1,264",250532,Kavisurjyanagar,9371,7,Kavisurjyanagar (Nac) - Ward No.7
+"1,265",250519,Banapur,8772,6,Banapur (Nac) - Ward No.6
+"1,266",250490,Pattamundai,67412,1,Pattamundai (M) - Ward No.1
+"1,267",250516,Jatani,8752,22,Industrial and Colony Area (OG) E.Block No. 92-99 - Ward No.22
+"1,268",262994,Ranapur,1232746,31,Ranapur (Nac) - Ward No.31
+"1,269",250467,Raurkela,64723,30,Raurkela (M Corp.) - Ward No.30
+"1,270",250570,Kotpad,33286,4,Kotpad (Nac) - Ward No.4
+"1,271",250540,Chikiti,67873,9,Chikiti (Nac) - Ward No.9
+"1,272",250559,Kesinga,66851,12,Kesinga (Nac) - Ward No.12
+"1,273",263000,Champua,1232706,12,Champua (Nac) - Ward No. 12
+"1,274",250573,Sunabeda,33336,23,Sunabeda (M) - Ward No.23
+"1,275",250459,Rajagangapur,64675,9,Rajagangapur (M) - Ward No.9
+"1,276",250574,Jeypur,33343,6,Jeypur (M) - Ward No.6
+"1,277",250498,Athagad,67481,9,Athagarh (Nac) - Ward No.9
+"1,278",250502,Vyasanagar,7394,23,Byasanagar (M) - Ward No.23
+"1,279",250502,Vyasanagar,7390,19,Byasanagar (M) - Ward No.19
+"1,280",250450,Belpahar,22605,11,Belpahar (M) - Ward No.11
+"1,281",250502,Vyasanagar,7389,18,Byasanagar (M) - Ward No.18
+"1,282",250526,Bhanjanagar,9223,3,Bhanjanagar (Nac) - Ward No.3
+"1,283",250521,Pipili,67809,4,Pipili (Nac) - Ward No.4
+"1,284",250487,Bhadrak,6576,20,Bhadrak (M) - Ward No.20
+"1,285",250446,Padmapur,22576,5,Padmapur (Nac) - Ward No.5
+"1,286",250486,Baleshwar,6549,24,Baleshwar (M) - Ward No.24
+"1,287",250544,Paralakhemundi,32976,10,Parlakhemundi (M) - Ward No.10
+"1,288",250494,Choudwar,6645,25,Industrial Area (OG) E.Block No. 75 and 77-82 - Ward No.23
+"1,289",250565,Rayagada,427,20,Rayagada(M)- Ward No. 20
+"1,290",250574,Jeypur,33344,7,Jeypur (M) - Ward No.7
+"1,291",250486,Baleshwar,6460,32,"Baleshwar Industrial Estate (OG) E. Block No. 188-196, 211-216 - Ward No.32"
+"1,292",250549,Tarbha,33027,5,Tarbha (Nac) - Ward No.5
+"1,293",250487,Bhadrak,6572,16,Bhadrak (M) - Ward No.16
+"1,294",250498,Athagad,67475,3,Athagarh (Nac) - Ward No.3
+"1,295",250545,Kasinagar,32985,3,Kashinagara (Nac) - Ward No.3
+"1,296",250467,Raurkela,64711,18,Raurkela (M Corp.) - Ward No.18
+"1,297",250462,Biramitrapur,24386,9,Biramitrapur (M) - Ward No.9
+"1,298",276628,Bijepur,3258177,11,Bijepur (Nac) - Ward No.11
+"1,299",250514,Khordha,8719,20,Khordha (M) - Ward No.20
+"1,300",250469,Barbil,24523,5,Barbil (M) - Ward No.5
+"1,301",250542,Hinjilicut,67885,9,Hinjilicut (M) - Ward No.9
+"1,302",250448,Bargarh,70623,7,Bargarh (M) - Ward No.7
+"1,303",250519,Banapur,8780,14,Banapur (Nac) - Ward No.14
+"1,304",250486,Baleshwar,6527,2,Baleshwar (M) - Ward No.2
+"1,305",250476,Anandapur,24551,1,Anandapur (M) - Ward No.1
+"1,306",259705,Attabira,1232659,12,Attabira (Nac) - Ward No. 12
+"1,307",250564,Gunupur,33249,17,Industrial & Educational Area (OG) E.Block No. 33-37 - Ward No.17
+"1,308",250486,Baleshwar,6529,4,Baleshwar (M) - Ward No.4
+"1,309",250485,Soro,67409,17,Soro (M) - Ward No.17
+"1,310",250573,Sunabeda,33325,12,Sunabeda (M) - Ward No.12
+"1,311",250552,Kantabanji,33047,1,Kantabanji (Nac) - Ward No.1
+"1,312",250569,Nabarangapur,66872,10,Nabarangapur (M) - Ward No.10
+"1,313",250555,Balangir,33189,1,Balangir (M) - Ward No.1
+"1,314",276434,Odogaon,1299637,10,Odagaon (Nac) - Ward No. 10
+"1,315",250502,Vyasanagar,7396,25,Byasanagar (M) - Ward No.25
+"1,316",248060,Dhenkanal,7441,2,Dhenkanal (M) - Ward No.2
+"1,317",250501,Cuttack,6679,11,Cuttack (M Corp.) - Ward No.11
+"1,318",250446,Padmapur,22582,11,Padmapur (Nac) - Ward No.11
+"1,319",276631,Chandabali,1299603,2,Chandbali (Nac) - Ward No. 2
+"1,320",250451,Brajarajnagar,9604,19,Brajarajnagar (M) - Ward No.19
+"1,321",250559,Kesinga,66840,1,Kesinga (Nac) - Ward No.1
+"1,322",250543,Berhampur,9668,10,Brahmapur (M Corp.) - Ward No.10
+"1,323",250565,Rayagada,33267,18,Rayagada (M) - Ward No.18
+"1,324",248060,Dhenkanal,7448,9,Dhenkanal (M) - Ward No.9
+"1,325",250478,Rairangpur,24580,14,Rairangpur (M) - Ward No.14
+"1,326",250548,Boudhgarh,33009,1,Boudhgarh (Nac) - Ward No.1
+"1,327",250517,Balugaon,8758,4,Balugaon (Nac) - Ward No.4
+"1,328",250501,Cuttack,1705,45,"Cuttack (M Corp.) - Ward No, 45"
+"1,329",250498,Athagad,67479,7,Athagarh (Nac) - Ward No.7
+"1,330",250512,Nayagarh,8696,11,Nayagarh (M) - Ward No.11
+"1,331",250478,Rairangpur,24573,7,Rairangpur (M) - Ward No.7
+"1,332",250574,Jeypur,1232710,28,Jeypur (M) - Ward No.28
+"1,333",250520,Bhubaneswar,8730,38,Industrial and Colony Area (OG) E.Block No. 1089-1102 - Ward No.38
+"1,334",250481,Baripada,24597,2,Baripada (M) - Ward No.2
+"1,335",276434,Odogaon,1299629,2,Odagaon (Nac) - Ward No. 2
+"1,336",250569,Nabarangapur,66877,15,Nabarangapur (M) - Ward No.15
+"1,337",250447,Barapali,22589,7,Barapali (Nac) - Ward No.7
+"1,338",250452,Jharsuguda,23126,22,Jharsuguda (M) - Ward No.22
+"1,339",250474,Kendujhar,64742,17,Kendujhar (M) - Ward No.17
+"1,340",250529,Asika,67849,15,Asika (Nac) - Ward No.15
+"1,341",250546,Phulabani,33007,12,Phulabani (M) - Ward No.12
+"1,342",250559,Kesinga,66849,10,Kesinga (Nac) - Ward No.10
+"1,343",250547,G. Udayagiri,66782,2,G. Udayagiri (Nac) - Ward No.2
+"1,344",250489,Basudebpur,6593,5,Basudebpur (M) - Ward No.5
+"1,345",276628,Bijepur,3258167,1,Bijepur (Nac) - Ward No.1
+"1,346",250560,Junagarh,33223,5,Junagarh (Nac) - Ward No.5
+"1,347",250547,G. Udayagiri,66789,9,G. Udayagiri (Nac) - Ward No.9
+"1,348",250517,Balugaon,8762,8,Balugaon (Nac) - Ward No.8
+"1,349",250533,Polasara,1232513,15,Polasara (Nac) - Ward No. 15
+"1,350",250571,Koraput,1232715,20,Koraput (M) - Ward No.20
+"1,351",250542,Hinjilicut,67881,5,Hinjilicut (M) - Ward No.5
+"1,352",250520,Bhubaneswar,8727,35,Industrial and Colony Area (OG) E.Block No. 1089-1102 - Ward No.35
+"1,353",250570,Kotpad,33283,1,Kotpad (Nac) - Ward No.1
+"1,354",263009,Dharmagarh,1232676,2,Dharamgarh (Nac) - Ward No. 2
+"1,355",262994,Ranapur,1232743,28,Ranapur (Nac) - Ward No.28
+"1,356",250544,Paralakhemundi,32973,7,Parlakhemundi (M) - Ward No.7
+"1,357",250576,Balimela,33389,12,Balimela (Nac) - Ward No.12
+"1,358",250553,Titlagarh,33173,15,Titlagarh (Nac) - Ward No.15
+"1,359",253100,Sambalpur,23196,4,Sambalpur (M.Corp) - Ward No.4
+"1,360",250550,Sonapur,1232850,15,Sonapur (M) - Ward No. 15
+"1,361",250571,Koraput,33308,13,Koraput (M) - Ward No.13
+"1,362",250512,Nayagarh,3258152,15,Nayagarh (M) - Ward No.15
+"1,363",250556,Khariar Road,66811,4,Khariar Road (Nac) - Ward No.4
+"1,364",263009,Dharmagarh,1232678,4,Dharamgarh (Nac) - Ward No. 4
+"1,365",250501,Cuttack,1707,47,"Cuttack (M Corp.) - Ward No, 47"
+"1,366",250554,Patnagarh,33186,11,Patnagarh (Nac) - Ward No.11
+"1,367",250549,Tarbha,33028,6,Tarbha (Nac) - Ward No.6
+"1,368",250467,Raurkela,64701,8,Raurkela (M Corp.) - Ward No.8
+"1,369",250564,Gunupur,33242,10,Gunupur (M) - Ward No.10
+"1,370",250527,Bellaguntha,9246,11,Bellaguntha (Nac) - Ward No.11
+"1,371",250501,Cuttack,1232534,57,Cuttack (M Corp.) - Ward No. 57
+"1,372",250478,Rairangpur,24569,3,Rairangpur (M) - Ward No.3
+"1,373",248141,Talcher,8654,7,Talcher (M) - Ward No.7
+"1,374",263009,Dharmagarh,1232677,3,Dharamgarh (Nac) - Ward No. 3
+"1,375",250544,Paralakhemundi,32980,14,Parlakhemundi (M) - Ward No.14
+"1,376",250535,Khalikote,9401,8,Khalikote (Nac) - Ward No.8
+"1,377",300314,Remuna,3258156,3,Remuna (Nac) - Ward No.3
+"1,378",250564,Gunupur,33247,15,Gunupur (M) - Ward No.15
+"1,379",263000,Champua,1232707,13,Champua (Nac) - Ward No. 13
+"1,380",250512,Nayagarh,8689,4,Nayagarh (M) - Ward No.4
+"1,381",250516,Jatani,8732,2,Jatani (M) - Ward No.2
+"1,382",250573,Sunabeda,33314,1,Sunabeda (M) - Ward No.1
+"1,383",250486,Baleshwar,6537,12,Baleshwar (M) - Ward No.12
+"1,384",248140,Anugul,67785,12,Anugul (M) - Ward No.12
+"1,385",250494,Choudwar,6622,21,Industrial Area (OG) E.Block No. 75 and 77-82 - Ward No.19
+"1,386",248059,Bhuban,7424,12,Bhuban (Nac) - Ward No.12
+"1,387",250454,Redhakhol,23156,17,Redhakhol (Nac) - Ward No.17
+"1,388",250516,Jatani,8736,6,Jatani (M) - Ward No.6
+"1,389",250500,Banki,6668,17,Banki (Nac) - Ward No.17
+"1,390",250543,Berhampur,9678,20,Brahmapur (M Corp.) - Ward No.20
+"1,391",250500,Banki,6662,11,Banki (Nac) - Ward No.11
+"1,392",250494,Choudwar,6638,13,Choudwar (M) - Ward No.13
+"1,393",250452,Jharsuguda,23121,17,Jharsuguda (M) - Ward No.17
+"1,394",250494,Choudwar,7053,30,"Industrial Area (OG) E.Block No. 74,76 and 83-95 - Ward No.28"
+"1,395",250480,Karanjia,64757,14,Karanjia (Nac) - Ward No.14
+"1,396",250519,Banapur,8774,8,Banapur (Nac) - Ward No.8
+"1,397",248140,Anugul,67787,14,Anugul (M) - Ward No.14
+"1,398",250484,Nilagiri,6523,11,Nilagiri (Nac) - Ward No.11
+"1,399",250501,Cuttack,6669,1,Cuttack (M Corp.) - Ward No.1
+"1,400",250558,Bhawanipatna,66835,11,Bhawanipatna (M) - Ward No.11
+"1,401",250494,Choudwar,6642,17,Choudwar (M) - Ward No.17
+"1,402",263324,Paradeep,977635,9,Paradeep (M) - Ward No. 9
+"1,403",250520,Bhubaneswar,1227740,48,Bhubaneswar (M Corp.) -Ward No.48
+"1,404",248141,Talcher,8656,9,Talcher (M) - Ward No.9
+"1,405",250490,Pattamundai,67413,2,Pattamundai (M) - Ward No.2
+"1,406",250481,Baripada,24605,10,Baripada (M) - Ward No.10
+"1,407",250479,Udala,24594,11,Udala (Nac) - Ward No.11
+"1,408",250490,Pattamundai,67427,16,Pattamundai (M) - Ward No.16
+"1,409",250543,Berhampur,9672,14,Brahmapur (M Corp.) - Ward No.14
+"1,410",250489,Basudebpur,1232489,21,Basudebpur (M) - Ward No. 21
+"1,411",250535,Khalikote,9398,5,Khalikote (Nac) - Ward No.5
+"1,412",263336,Jagatsinghpur,977626,19,Jagatsinghpur (M) - Ward No. 19
+"1,413",250491,Kendrapara,67438,7,Kendrapara (M) - Ward No.7
+"1,414",250501,Cuttack,6698,30,Cuttack (M Corp.) - Ward No.30
+"1,415",248060,Dhenkanal,7453,14,Dhenkanal (M) - Ward No.14
+"1,416",253100,Sambalpur,24345,15,Sambalpur (M.Corp) - Ward No.15
+"1,417",263336,Jagatsinghpur,977603,2,Jagatsinghpur (M) - Ward No. 2
+"1,418",250491,Kendrapara,67451,20,Kendrapara (M) - Ward No.20
+"1,419",250520,Bhubaneswar,8782,1,Bhubaneswar (M Corp.) - Ward No.1
+"1,420",250527,Bellaguntha,9244,9,Bellaguntha (Nac) - Ward No.9
+"1,421",250494,Choudwar,6635,10,Choudwar (M) - Ward No.10
+"1,422",250537,Chhatrapur,9422,4,Chhatrapur (Nac) - Ward No.4
+"1,423",250487,Bhadrak,6560,4,Bhadrak (M) - Ward No.4
+"1,424",250479,Udala,24590,7,Udala (Nac) - Ward No.7
+"1,425",250548,Boudhgarh,33019,11,Boudhgarh (Nac) - Ward No.11
+"1,426",250532,Kavisurjyanagar,9380,16,Kavisurjyanagar (Nac) - Ward No.16
+"1,427",250510,Khandapada,67804,12,Khandapada (Nac) - Ward No.12
+"1,428",250469,Barbil,24522,4,Barbil (M) - Ward No.4
+"1,429",250532,Kavisurjyanagar,9372,8,Kavisurjyanagar (Nac) - Ward No.8
+"1,430",250451,Brajarajnagar,22615,5,Brajarajnagar (M) - Ward No.5
+"1,431",250531,Purusottampur,9260,1,Purusottampur (Nac) - Ward No.1
+"1,432",248060,Dhenkanal,7445,6,Dhenkanal (M) - Ward No.6
+"1,433",248142,Athamallik,8676,3,Athmallik (Nac) - Ward No.3
+"1,434",262994,Ranapur,933237,7,Ranapur (Nac) - Ward No.7
+"1,435",263345,Malkangiri,978796,15,Malkangiri (M) - Ward No.15
+"1,436",250452,Jharsuguda,23118,14,Jharsuguda (M) - Ward No.14
+"1,437",250478,Rairangpur,24577,11,Rairangpur (M) - Ward No.11
+"1,438",250540,Chikiti,67876,12,Chikiti (Nac) - Ward No.12
+"1,439",250514,Khordha,8701,2,Khordha (M) - Ward No.2
+"1,440",262987,Dasapalla,933210,8,Dasapalla (Nac) - Ward No.8
+"1,441",250545,Kasinagar,32992,10,Kashinagara (Nac) - Ward No.10
+"1,442",250565,Rayagada,33252,3,Rayagada (M) - Ward No.3
+"1,443",250498,Athagad,67476,4,Athagarh (Nac) - Ward No.4
+"1,444",250481,Baripada,24609,14,Baripada (M) - Ward No.14
+"1,445",250543,Berhampur,9665,7,Brahmapur (M Corp.) - Ward No.7
+"1,446",250486,Baleshwar,6552,27,Baleshwar (M) - Ward No.27
+"1,447",250487,Bhadrak,6571,15,Bhadrak (M) - Ward No.15
+"1,448",250574,Jeypur,33339,2,Jeypur (M) - Ward No.2
+"1,449",250548,Boudhgarh,33016,8,Boudhgarh (Nac) - Ward No.8
+"1,450",250531,Purusottampur,9261,2,Purusottampur (Nac) - Ward No.2
+"1,451",250481,Baripada,24611,16,Baripada (M) - Ward No.16
+"1,452",263000,Champua,1232704,10,Champua (Nac) - Ward No. 10
+"1,453",250485,Soro,67401,9,Soro (M) - Ward No.9
+"1,454",250563,Gudari,66862,11,Gudari (Nac) - Ward No.11
+"1,455",250494,Choudwar,6632,7,Choudwar (M) - Ward No.7
+"1,456",250476,Anandapur,24560,10,Anandapur (M) - Ward No.10
+"1,457",263336,Jagatsinghpur,977625,18,Jagatsinghpur (M) - Ward No. 18
+"1,458",250458,Sundargarh,24366,8,Sundargarh (M) - Ward No.8
+"1,459",250546,Phulabani,33003,8,Phulabani (M) - Ward No.8
+"1,460",250558,Bhawanipatna,66836,12,Bhawanipatna (M) - Ward No.12
+"1,461",250551,Binika,33038,4,Binika (Nac) - Ward No.4
+"1,462",250549,Tarbha,33030,8,Tarbha (Nac) - Ward No.8
+"1,463",250535,Khalikote,9402,9,Khalikote (Nac) - Ward No.9
+"1,464",250481,Baripada,24618,23,Baripada (M) - Ward No.23
+"1,465",263345,Malkangiri,978794,13,Malkangiri (M) - Ward No.13
+"1,466",250564,Gunupur,33234,2,Gunupur (M) - Ward No.2
+"1,467",259201,Nuapada,1232547,11,Nuapada(Nac) - Ward No. 11
+"1,468",250476,Anandapur,24564,14,Anandapur (M) - Ward No.14
+"1,469",250555,Balangir,33200,12,Balangir (M) - Ward No.12
+"1,470",250529,Asika,67835,1,Asika (Nac) - Ward No.1
+"1,471",250560,Junagarh,33222,4,Junagarh (Nac) - Ward No.4
+"1,472",250554,Patnagarh,1232636,15,Patnagarh (Nac) - Ward No. 15
+"1,473",250537,Chhatrapur,9429,11,Chhatrapur (Nac) - Ward No.11
+"1,474",250559,Kesinga,66847,8,Kesinga (Nac) - Ward No.8
+"1,475",250516,Jatani,8738,8,Jatani (M) - Ward No.8
+"1,476",250476,Anandapur,24557,7,Anandapur (M) - Ward No.7
+"1,477",250550,Sonapur,66798,5,Sonapur (M) - Ward No.5
+"1,478",263009,Dharmagarh,1232687,13,Dharamgarh (Nac) - Ward No. 13
+"1,479",250482,Jaleswar,67382,7,Jaleswar (M) - Ward No.7
+"1,480",263000,Champua,1232698,4,Champua (Nac) - Ward No. 4
+"1,481",250467,Raurkela,64699,6,Raurkela (M Corp.) - Ward No.6
+"1,482",276628,Bijepur,3258173,7,Bijepur (Nac) - Ward No.7
+"1,483",250448,Bargarh,70619,3,Bargarh (M) - Ward No.3
+"1,484",276434,Odogaon,1299639,12,Odagaon (Nac) - Ward No. 12
+"1,485",250452,Jharsuguda,23125,21,Jharsuguda (M) - Ward No.21
+"1,486",250503,Jajapur,1232669,18,Jajapur (M) - Ward No.18
+"1,487",276631,Chandabali,1299615,14,Chandbali (Nac) - Ward No. 14
+"1,488",259680,Hindol,890366,11,Hindol (Nac) - Ward No-11
+"1,489",250524,Puri,8824,1,Puri (M) - Ward No.1
+"1,490",250510,Khandapada,67797,5,Khandapada (Nac) - Ward No.5
+"1,491",263005,Baliguda,1232773,9,Baliguda (Nac) - Ward No. 9
+"1,492",250565,Rayagada,3901,22,Rayagada(M)-Ward No 22
+"1,493",250531,Purusottampur,9264,5,Purusottampur (Nac) - Ward No.5
+"1,494",250523,Konark,67823,2,Konark (Nac) - Ward No.2
+"1,495",250558,Bhawanipatna,1232672,18,Bhawanipatna (M) - Ward No.18
+"1,496",248060,Dhenkanal,7456,17,Dhenkanal (M) - Ward No.17
+"1,497",250565,Rayagada,33265,16,Rayagada (M) - Ward No.16
+"1,498",250485,Soro,67404,12,Soro (M) - Ward No.12
+"1,499",250523,Konark,67827,6,Konark (Nac) - Ward No.6
+"1,500",263005,Baliguda,1232777,13,Baliguda (Nac) - Ward No. 13
+"1,501",263345,Malkangiri,978783,2,Malkangiri (M) - Ward No.2
+"1,502",248140,Anugul,67784,11,Anugul (M) - Ward No.11
+"1,503",250503,Jajapur,7400,3,Jajapur (M) - Ward No.3
+"1,504",250451,Brajarajnagar,22619,9,Brajarajnagar (M) - Ward No.9
+"1,505",250487,Bhadrak,6558,2,Bhadrak (M) - Ward No.2
+"1,506",250527,Bellaguntha,9243,8,Bellaguntha (Nac) - Ward No.8
+"1,507",250501,Cuttack,6695,27,Cuttack (M Corp.) - Ward No.27
+"1,508",250458,Sundargarh,24360,2,Sundargarh (M) - Ward No.2
+"1,509",250525,Buguda,9220,11,Buguda (Nac) - Ward No.11
+"1,510",250500,Banki,6663,12,Banki (Nac) - Ward No.12
+"1,511",250512,Nayagarh,3258153,16,Nayagarh (M) - Ward No.16
+"1,512",250450,Belpahar,22606,12,Belpahar (M) - Ward No.12
+"1,513",259680,Hindol,890359,7,Hindol (Nac) - Ward No-7
+"1,514",263005,Baliguda,1232766,2,Baliguda (Nac) - Ward No. 2
+"1,515",250478,Rairangpur,24581,15,Rairangpur (M) - Ward No.15
+"1,516",250500,Banki,6667,16,Banki (Nac) - Ward No.16
+"1,517",300314,Remuna,3258166,13,Remuna (Nac) - Ward No.13
+"1,518",250481,Baripada,24582,26,Podaastia Business Centre Area (OG) E.Block No. 178-183 and 198 - Ward No.26
+"1,519",250524,Puri,9209,30,Puri (M) - Ward No.30
+"1,520",248140,Anugul,67786,13,Anugul (M) - Ward No.13
+"1,521",250573,Sunabeda,33327,14,Sunabeda (M) - Ward No.14
+"1,522",250565,Rayagada,33261,12,Rayagada (M) - Ward No.12
+"1,523",250486,Baleshwar,6512,42,Baleshwar Industrial Estate (OG) E. Block No. 197-210 and 231 - Ward No.42
+"1,524",250467,Raurkela,64704,11,Raurkela (M Corp.) - Ward No.11
+"1,525",248060,Dhenkanal,2899,23,Dhenkanal(M)-Ward No.23
+"1,526",250555,Balangir,33192,4,Balangir (M) - Ward No.4
+"1,527",250479,Udala,24591,8,Udala (Nac) - Ward No.8
+"1,528",250565,Rayagada,33258,9,Rayagada (M) - Ward No.9
+"1,529",250565,Rayagada,33266,17,Rayagada (M) - Ward No.17
+"1,530",263336,Jagatsinghpur,977613,7,Jagatsinghpur (M) - Ward No. 7
+"1,531",250462,Biramitrapur,24380,3,Biramitrapur (M) - Ward No.3
+"1,532",250546,Phulabani,33004,9,Phulabani (M) - Ward No.9
+"1,533",248140,Anugul,67790,17,Anugul (M) - Ward No.17
+"1,534",250490,Pattamundai,67419,8,Pattamundai (M) - Ward No.8
+"1,535",250485,Soro,67396,4,Soro (M) - Ward No.4
+"1,536",250502,Vyasanagar,7392,21,Byasanagar (M) - Ward No.21
+"1,537",250517,Balugaon,8764,10,Balugaon (Nac) - Ward No.10
+"1,538",250498,Athagad,67484,12,Athagarh (Nac) - Ward No.12
+"1,539",250486,Baleshwar,6461,33,"Baleshwar Industrial Estate (OG) E. Block No. 188-196, 211-216 - Ward No.33"
+"1,540",250501,Cuttack,1703,43,"Cuttack (M Corp.) - Ward No, 43"
+"1,541",250520,Bhubaneswar,8786,5,Bhubaneswar (M Corp.) - Ward No.5
+"1,542",276631,Chandabali,1299602,1,Chandbali (Nac) - Ward No. 1
+"1,543",263000,Champua,1232697,3,Champua (Nac) - Ward No. 3
+"1,544",250467,Raurkela,64686,34,"Kulunga Industrial Estate and other Colony Area (OG) E.Block No. 407-437, 498 and 504 - Ward No.34"
+"1,545",250457,Debagarh,71117,5,Debagarh (M) - Ward No.5
+"1,546",250524,Puri,9207,28,Puri (M) - Ward No.28
+"1,547",259680,Hindol,890363,9,Hindol (Nac) - Ward No-9
+"1,548",250553,Titlagarh,33161,3,Titlagarh (Nac) - Ward No.3
+"1,549",250526,Bhanjanagar,9233,13,Bhanjanagar (Nac) - Ward No.13
+"1,550",250536,Rambha,9409,4,Rambha (Nac) - Ward No.4
+"1,551",250501,Cuttack,1702,42,"Cuttack (M Corp.) - Ward No, 42"
+"1,552",250467,Raurkela,64710,17,Raurkela (M Corp.) - Ward No.17
+"1,553",250459,Rajagangapur,71017,10,Rajagangapur (M) - Ward No.10
+"1,554",250552,Kantabanji,33051,5,Kantabanji (Nac) - Ward No.5
+"1,555",250576,Balimela,33387,10,Balimela (Nac) - Ward No.10
+"1,556",250514,Khordha,8709,10,Khordha (M) - Ward No.10
+"1,557",262994,Ranapur,1232759,44,Ranapur (Nac) - Ward No.44
+"1,558",250519,Banapur,8781,15,Banapur (Nac) - Ward No.15
+"1,559",250503,Jajapur,7404,7,Jajapur (M) - Ward No.7
+"1,560",250501,Cuttack,6677,9,Cuttack (M Corp.) - Ward No.9
+"1,561",250543,Berhampur,9684,26,Brahmapur (M Corp.) - Ward No.26
+"1,562",250486,Baleshwar,6543,18,Baleshwar (M) - Ward No.18
+"1,563",263336,Jagatsinghpur,977605,3,Jagatsinghpur (M) - Ward No. 3
+"1,564",250486,Baleshwar,6548,23,Baleshwar (M) - Ward No.23
+"1,565",250501,Cuttack,6674,6,Cuttack (M Corp.) - Ward No.6
+"1,566",263336,Jagatsinghpur,977628,21,Jagatsinghpur (M) - Ward No. 21
+"1,567",250565,Rayagada,426,19,Rayagada(M) - Ward No.19
+"1,568",250546,Phulabani,32997,2,Phulabani (M) - Ward No.2
+"1,569",250454,Redhakhol,23151,12,Redhakhol (Nac) - Ward No.12
+"1,570",250547,G. Udayagiri,66786,6,G. Udayagiri (Nac) - Ward No.6
+"1,571",263324,Paradeep,977639,11,Paradeep (M) - Ward No. 11
+"1,572",250517,Balugaon,8763,9,Balugaon (Nac) - Ward No.9
+"1,573",250474,Kendujhar,64735,10,Kendujhar (M) - Ward No.10
+"1,574",250558,Bhawanipatna,66828,4,Bhawanipatna (M) - Ward No.4
+"1,575",250480,Karanjia,64751,8,Karanjia (Nac) - Ward No.8
+"1,576",263345,Malkangiri,978791,10,Malkangiri (M) - Ward No.10
+"1,577",250469,Barbil,24519,1,Barbil (M) - Ward No.1
+"1,578",250548,Boudhgarh,33012,4,Boudhgarh (Nac) - Ward No.4
+"1,579",250452,Jharsuguda,23122,18,Jharsuguda (M) - Ward No.18
+"1,580",259680,Hindol,890368,12,Hindol (Nac) - Ward No-12
+"1,581",250457,Debagarh,71122,10,Debagarh (M) - Ward No.10
+"1,582",250564,Gunupur,33239,7,Gunupur (M) - Ward No.7
+"1,583",300314,Remuna,3258154,1,Remuna (Nac) - Ward No.1
+"1,584",250489,Basudebpur,1232487,19,Basudebpur (M) - Ward No. 19
+"1,585",250448,Bargarh,1232591,19,Bargarh (M) - Ward No. 19
+"1,586",262994,Ranapur,933244,10,Ranapur (Nac) - Ward No.10
+"1,587",259201,Nuapada,1232548,12,Nuapada(Nac) - Ward No. 12
+"1,588",248059,Bhuban,7427,15,Bhuban (Nac) - Ward No.15
+"1,589",250532,Kavisurjyanagar,9370,6,Kavisurjyanagar (Nac) - Ward No.6
+"1,590",250540,Chikiti,67867,3,Chikiti (Nac) - Ward No.3
+"1,591",250503,Jajapur,7410,13,Jajapur (M) - Ward No.13
+"1,592",250573,Sunabeda,33326,13,Sunabeda (M) - Ward No.13
+"1,593",250490,Pattamundai,67431,20,Pattamundai (M) - Ward No.20
+"1,594",250500,Banki,6661,10,Banki (Nac) - Ward No.10
+"1,595",250491,Kendrapara,67436,5,Kendrapara (M) - Ward No.5
+"1,596",250554,Patnagarh,33178,3,Patnagarh (Nac) - Ward No.3
+"1,597",263324,Paradeep,977633,5,Paradeep (M) - Ward No. 5
+"1,598",250487,Bhadrak,6557,1,Bhadrak (M) - Ward No.1
+"1,599",250567,Umarkote,1232762,14,Umarkote (M) - Ward No.14
+"1,600",263005,Baliguda,1232768,4,Baliguda (Nac) - Ward No. 4
+"1,601",250451,Brajarajnagar,9608,23,Brajarajnagar (M) - Ward No.23
+"1,602",250489,Basudebpur,6603,15,Basudebpur (M) - Ward No.15
+"1,603",259201,Nuapada,1232546,10,Nuapada(Nac) - Ward No. 10
+"1,604",248060,Dhenkanal,7452,13,Dhenkanal (M) - Ward No.13
+"1,605",250502,Vyasanagar,7382,11,Byasanagar (M) - Ward No.11
+"1,606",250481,Baripada,24617,22,Baripada (M) - Ward No.22
+"1,607",250490,Pattamundai,67428,17,Pattamundai (M) - Ward No.17
+"1,608",250526,Bhanjanagar,9226,6,Bhanjanagar (Nac) - Ward No.6
+"1,609",250494,Choudwar,6631,6,Choudwar (M) - Ward No.6
+"1,610",250453,Kochinda,23134,6,Kochinda (Nac) - Ward No.6
+"1,611",250531,Purusottampur,9273,14,Purusottampur (Nac) - Ward No.14
+"1,612",263345,Malkangiri,978792,11,Malkangiri (M) - Ward No.11
+"1,613",250569,Nabarangapur,66875,13,Nabarangapur (M) - Ward No.13
+"1,614",250541,Digapahandi,9654,7,Digapahandi (Nac) - Ward No.7
+"1,615",262994,Ranapur,933238,8,Ranapur (Nac) - Ward No.8
+"1,616",263345,Malkangiri,978788,7,Malkangiri (M) - Ward No.7
+"1,617",250533,Polasara,9383,3,Polasara (Nac) - Ward No.3
+"1,618",250501,Cuttack,7163,54,"Cuttack (M Corp.) - Ward No, 54"
+"1,619",250478,Rairangpur,24568,2,Rairangpur (M) - Ward No.2
+"1,620",250534,Kodala,67859,8,Kodala (Nac) - Ward No.8
+"1,621",250558,Bhawanipatna,1232671,17,Bhawanipatna (M) - Ward No.17
+"1,622",250527,Bellaguntha,9245,10,Bellaguntha (Nac) - Ward No.10
+"1,623",250484,Nilagiri,6516,4,Nilagiri (Nac) - Ward No.4
+"1,624",250541,Digapahandi,9653,6,Digapahandi (Nac) - Ward No.6
+"1,625",250556,Khariar Road,66809,2,Khariar Road (Nac) - Ward No.2
+"1,626",250522,Nimapada,8822,10,Nimapada (Nac) - Ward No.10
+"1,627",250482,Jaleswar,67383,8,Jaleswar (M) - Ward No.8
+"1,628",250535,Khalikote,9397,4,Khalikote (Nac) - Ward No.4
+"1,629",263324,Paradeep,977641,13,Paradeep (M) - Ward No. 13
+"1,630",259201,Nuapada,1232541,5,Nuapada(Nac) - Ward No. 5
+"1,631",263345,Malkangiri,978795,14,Malkangiri (M) - Ward No.14
+"1,632",250569,Nabarangapur,66869,7,Nabarangapur (M) - Ward No.7
+"1,633",262994,Ranapur,1232745,30,Ranapur (Nac) - Ward No.30
+"1,634",250557,Khariar,33215,10,Khariar (Nac) - Ward No.10
+"1,635",250459,Rajagangapur,71128,5,Rajagangapur (M) - Ward No.5
+"1,636",259680,Hindol,890373,16,Hindol (Nac) - Ward No-16
+"1,637",250570,Kotpad,33291,9,Kotpad (Nac) - Ward No.9
+"1,638",250543,Berhampur,9682,24,Brahmapur (M Corp.) - Ward No.24
+"1,639",250484,Nilagiri,6514,2,Nilagiri (Nac) - Ward No.2
+"1,640",250567,Umarkote,33275,7,Umarkote (M) - Ward No.7
+"1,641",250544,Paralakhemundi,32970,4,Parlakhemundi (M) - Ward No.4
+"1,642",250535,Khalikote,9403,10,Khalikote (Nac) - Ward No.10
+"1,643",263000,Champua,1232695,1,Champua (Nac) - Ward No. 1
+"1,644",250544,Paralakhemundi,32974,8,Parlakhemundi (M) - Ward No.8
+"1,645",250569,Nabarangapur,66874,12,Nabarangapur (M) - Ward No.12
+"1,646",250554,Patnagarh,33176,1,Patnagarh (Nac) - Ward No.1
+"1,647",250556,Khariar Road,66815,8,Khariar Road (Nac) - Ward No.8
+"1,648",250556,Khariar Road,66812,5,Khariar Road (Nac) - Ward No.5
+"1,649",250501,Cuttack,6681,13,Cuttack (M Corp.) - Ward No.13
+"1,650",250544,Paralakhemundi,32967,1,Parlakhemundi (M) - Ward No.1
+"1,651",263324,Paradeep,977629,1,Paradeep (M) - Ward No. 1
+"1,652",250482,Jaleswar,67392,17,Jaleswar (M) - Ward No.17
+"1,653",262987,Dasapalla,933199,1,Dasapalla (Nac) - Ward No.1
+"1,654",250520,Bhubaneswar,1227762,56,Bhubaneswar (M Corp.) -Ward No.56
+"1,655",250553,Titlagarh,33175,17,D.A.V. College Area (OG) E.Block No. 52-56 - Ward No.17
+"1,656",250524,Puri,9195,16,Puri (M) - Ward No.16
+"1,657",250501,Cuttack,6676,8,Cuttack (M Corp.) - Ward No.8
+"1,658",250533,Polasara,1232512,14,Polasara (Nac) - Ward No. 14
+"1,659",250469,Barbil,24525,7,Barbil (M) - Ward No.7
+"1,660",263345,Malkangiri,978789,8,Malkangiri (M) - Ward No.8
+"1,661",250557,Khariar,33208,3,Khariar (Nac) - Ward No.3
+"1,662",250502,Vyasanagar,7381,10,Byasanagar (M) - Ward No.10
+"1,663",250459,Rajagangapur,64677,12,Rajagangapur (M) - Ward No.12
+"1,664",250458,Sundargarh,1604,19,Sundargarh (M) - Ward No.19
+"1,665",259201,Nuapada,1232537,1,Nuapada(Nac) - Ward No. 1
+"1,666",262987,Dasapalla,933208,6,Dasapalla (Nac) - Ward No.6
+"1,667",250520,Bhubaneswar,8794,13,Bhubaneswar (M Corp.) - Ward No.13
+"1,668",250514,Khordha,8714,15,Khordha (M) - Ward No.15
+"1,669",250514,Khordha,8721,22,Khordha (M) - Ward No.22
+"1,670",300314,Remuna,3258164,11,Remuna (Nac) - Ward No.11
+"1,671",250486,Baleshwar,6530,5,Baleshwar (M) - Ward No.5
+"1,672",248058,Kamakhyanagar,1232605,13,Kamakshyanagar (Nac) - Ward No. 13
+"1,673",250482,Jaleswar,64764,6,Jaleswar (M) - Ward No.6
+"1,674",250531,Purusottampur,9263,4,Purusottampur (Nac) - Ward No.4
+"1,675",248140,Anugul,1232627,20,Anugul (M) - Ward No.20
+"1,676",250467,Raurkela,64712,19,Raurkela (M Corp.) - Ward No.19
+"1,677",259705,Attabira,1232656,9,Attabira (Nac) - Ward No. 9
+"1,678",250549,Tarbha,33026,4,Tarbha (Nac) - Ward No.4
+"1,679",250545,Kasinagar,32991,9,Kashinagara (Nac) - Ward No.9
+"1,680",250538,Ganjam,9431,1,Ganjam (Nac) - Ward No.1
+"1,681",250447,Barapali,22593,11,Barapali (Nac) - Ward No.11
+"1,682",250489,Basudebpur,6596,8,Basudebpur (M) - Ward No.8
+"1,683",250516,Jatani,8743,13,Jatani (M) - Ward No.13
+"1,684",250486,Baleshwar,6536,11,Baleshwar (M) - Ward No.11
+"1,685",263006,Tusura,1232640,4,Tusura (Nac) - Ward No. 4
+"1,686",250560,Junagarh,33224,6,Junagarh (Nac) - Ward No.6
+"1,687",250538,Ganjam,9438,8,Ganjam (Nac) - Ward No.8
+"1,688",250476,Anandapur,24553,3,Anandapur (M) - Ward No.3
+"1,689",250503,Jajapur,7403,6,Jajapur (M) - Ward No.6
+"1,690",248058,Kamakhyanagar,7437,10,Kamakshyanagar (Nac) - Ward No.10
+"1,691",250526,Bhanjanagar,9229,9,Bhanjanagar (Nac) - Ward No.9
+"1,692",250540,Chikiti,67870,6,Chikiti (Nac) - Ward No.6
+"1,693",250487,Bhadrak,6583,27,Bhadrak (M) - Ward No.27
+"1,694",250510,Khandapada,67798,6,Khandapada (Nac) - Ward No.6
+"1,695",250479,Udala,24589,6,Udala (Nac) - Ward No.6
+"1,696",250487,Bhadrak,1232529,28,Bhadrak(M) - Ward No. 28
+"1,697",250479,Udala,24593,10,Udala (Nac) - Ward No.10
+"1,698",250567,Umarkote,33272,4,Umarkote (M) - Ward No.4
+"1,699",250565,Rayagada,33256,7,Rayagada (M) - Ward No.7
+"1,700",250524,Puri,9203,24,Puri (M) - Ward No.24
+"1,701",250502,Vyasanagar,7395,24,Byasanagar (M) - Ward No.24
+"1,702",250481,Baripada,24612,17,Baripada (M) - Ward No.17
+"1,703",250481,Baripada,1232730,28,Baripada (M) - Ward No. 28
+"1,704",250482,Jaleswar,64761,3,Jaleswar (M) - Ward No.3
+"1,705",250448,Bargarh,70621,5,Bargarh (M) - Ward No.5
+"1,706",250471,Joda,24546,13,Joda (M) - Ward No.13
+"1,707",250546,Phulabani,32999,4,Phulabani (M) - Ward No.4
+"1,708",250503,Jajapur,7409,12,Jajapur (M) - Ward No.12
+"1,709",250486,Baleshwar,6526,1,Baleshwar (M) - Ward No.1
+"1,710",250529,Asika,67839,5,Asika (Nac) - Ward No.5
+"1,711",250569,Nabarangapur,66867,5,Nabarangapur (M) - Ward No.5
+"1,712",250537,Chhatrapur,9426,8,Chhatrapur (Nac) - Ward No.8
+"1,713",250514,Khordha,8704,5,Khordha (M) - Ward No.5
+"1,714",250485,Soro,67410,18,Soro (M) - Ward No.18
+"1,715",250538,Ganjam,9439,9,Ganjam (Nac) - Ward No.9
+"1,716",253100,Sambalpur,24358,28,Sambalpur (M.Corp) - Ward No.28
+"1,717",248059,Bhuban,7418,6,Bhuban (Nac) - Ward No.6
+"1,718",250519,Banapur,8777,11,Banapur (Nac) - Ward No.11
+"1,719",250528,Surada,9254,7,Surada (Nac) - Ward No.7
+"1,720",250494,Choudwar,6637,12,Choudwar (M) - Ward No.12
+"1,721",250543,Berhampur,695398,38,Brahmapur (M Corp.) - Ward No.38
+"1,722",250565,Rayagada,33264,15,Rayagada (M) - Ward No.15
+"1,723",250548,Boudhgarh,33020,12,Boudhgarh (Nac) - Ward No.12
+"1,724",250542,Hinjilicut,67888,12,Hinjilicut (M) - Ward No.12
+"1,725",250516,Jatani,8753,23,Industrial and Colony Area (OG) E.Block No. 92-99 - Ward No.23
+"1,726",250487,Bhadrak,6582,26,Bhadrak (M) - Ward No.26
+"1,727",250514,Khordha,8718,19,Khordha (M) - Ward No.19
+"1,728",250476,Anandapur,24556,6,Anandapur (M) - Ward No.6
+"1,729",250574,Jeypur,33356,19,Jeypur (M) - Ward No.19
+"1,730",250529,Asika,1232660,18,Asika (Nac) - Ward No. 18
+"1,731",248058,Kamakhyanagar,7434,7,Kamakshyanagar (Nac) - Ward No.7
+"1,732",250533,Polasara,9391,11,Polasara (Nac) - Ward No.11
+"1,733",253100,Sambalpur,24357,27,Sambalpur (M.Corp) - Ward No.27
+"1,734",253100,Sambalpur,24338,8,Sambalpur (M.Corp) - Ward No.8
+"1,735",248058,Kamakhyanagar,7432,5,Kamakshyanagar (Nac) - Ward No.5
+"1,736",250459,Rajagangapur,71124,1,Rajagangapur (M) - Ward No.1
+"1,737",250447,Barapali,22591,9,Barapali (Nac) - Ward No.9
+"1,738",250532,Kavisurjyanagar,9368,4,Kavisurjyanagar (Nac) - Ward No.4
+"1,739",263324,Paradeep,977636,6,Paradeep (M) - Ward No. 6
+"1,740",248060,Dhenkanal,7440,1,Dhenkanal (M) - Ward No.1
+"1,741",250520,Bhubaneswar,8791,10,Bhubaneswar (M Corp.) - Ward No.10
+"1,742",262994,Ranapur,1232755,40,Ranapur (Nac) - Ward No.40
+"1,743",250574,Jeypur,33359,22,Jeypur (M) - Ward No.22
+"1,744",250543,Berhampur,527,35,Brahmapur (M Corp.) - Ward No.35
+"1,745",248142,Athamallik,8678,5,Athmallik (Nac) - Ward No.5
+"1,746",276628,Bijepur,3258175,9,Bijepur (Nac) - Ward No.9
+"1,747",250516,Jatani,8749,19,Jatani (M) - Ward No.19
+"1,748",248141,Talcher,8666,19,Talcher (M) - Ward No.19
+"1,749",250458,Sundargarh,24373,15,Sundargarh (M) - Ward No.15
+"1,750",250525,Buguda,1232662,12,Buguda (Nac) - Ward No. 12
+"1,751",276631,Chandabali,1299612,11,Chandbali (Nac) - Ward No. 11
+"1,752",250560,Junagarh,33229,11,Junagarh (Nac) - Ward No.11
+"1,753",250542,Hinjilicut,67878,2,Hinjilicut (M) - Ward No.2
+"1,754",250573,Sunabeda,33324,11,Sunabeda (M) - Ward No.11
+"1,755",250524,Puri,9196,17,Puri (M) - Ward No.17
+"1,756",250524,Puri,9190,11,Puri (M) - Ward No.11
+"1,757",250467,Raurkela,64698,5,Raurkela (M Corp.) - Ward No.5
+"1,758",250494,Choudwar,6630,5,Choudwar (M) - Ward No.5
+"1,759",250450,Belpahar,22604,10,Belpahar (M) - Ward No.10
+"1,760",250536,Rambha,9411,6,Rambha (Nac) - Ward No.6
+"1,761",250485,Soro,67397,5,Soro (M) - Ward No.5
+"1,762",263009,Dharmagarh,1232680,6,Dharamgarh (Nac) - Ward No. 6
+"1,763",250459,Rajagangapur,71126,3,Rajagangapur (M) - Ward No.3
+"1,764",250481,Baripada,24596,1,Baripada (M) - Ward No.1
+"1,765",250478,Rairangpur,24579,13,Rairangpur (M) - Ward No.13
+"1,766",250551,Binika,33045,11,Binika (Nac) - Ward No.11
+"1,767",262987,Dasapalla,933215,13,Dasapalla (Nac) - Ward No.13
+"1,768",250548,Boudhgarh,33015,7,Boudhgarh (Nac) - Ward No.7
+"1,769",276434,Odogaon,1299630,3,Odagaon (Nac) - Ward No. 3
+"1,770",250524,Puri,9202,23,Puri (M) - Ward No.23
+"1,771",262994,Ranapur,933236,5,Ranapur (Nac) - Ward No.5
+"1,772",250558,Bhawanipatna,66827,3,Bhawanipatna (M) - Ward No.3
+"1,773",250531,Purusottampur,9262,3,Purusottampur (Nac) - Ward No.3
+"1,774",250532,Kavisurjyanagar,9373,9,Kavisurjyanagar (Nac) - Ward No.9
+"1,775",250514,Khordha,8710,11,Khordha (M) - Ward No.11
+"1,776",262994,Ranapur,933242,13,Ranapur (Nac) - Ward No.13
+"1,777",250550,Sonapur,66803,10,Sonapur (M) - Ward No.10
+"1,778",250524,Puri,1232779,32,Puri (M) - Ward No.32
+"1,779",263009,Dharmagarh,1232683,9,Dharamgarh (Nac) - Ward No. 9
+"1,780",250554,Patnagarh,33185,10,Patnagarh (Nac) - Ward No.10
+"1,781",250481,Baripada,24614,19,Baripada (M) - Ward No.19
+"1,782",250462,Biramitrapur,24379,2,Biramitrapur (M) - Ward No.2
+"1,783",250556,Khariar Road,66818,11,Khariar Road (Nac) - Ward No.11
+"1,784",262994,Ranapur,1232744,29,Ranapur (Nac) - Ward No.29
+"1,785",263006,Tusura,1232645,9,Tusura (Nac) - Ward No. 9
+"1,786",250521,Pipili,67806,1,Pipili (Nac) - Ward No.1
+"1,787",250486,Baleshwar,6511,41,Baleshwar Industrial Estate (OG) E. Block No. 197-210 and 231 - Ward No.41
+"1,788",250543,Berhampur,9686,28,Brahmapur (M Corp.) - Ward No.28
+"1,789",250541,Digapahandi,9455,2,Digapahandi (Nac) - Ward No.2
+"1,790",250541,Digapahandi,9456,3,Digapahandi (Nac) - Ward No.3
+"1,791",250527,Bellaguntha,9240,5,Bellaguntha (Nac) - Ward No.5
+"1,792",276434,Odogaon,1299633,6,Odagaon (Nac) - Ward No. 6
+"1,793",250550,Sonapur,66804,11,Sonapur (M) - Ward No.11
+"1,794",250485,Soro,67402,10,Soro (M) - Ward No.10
+"1,795",250489,Basudebpur,6592,4,Basudebpur (M) - Ward No.4
+"1,796",248060,Dhenkanal,7442,3,Dhenkanal (M) - Ward No.3
+"1,797",250559,Kesinga,66844,5,Kesinga (Nac) - Ward No.5
+"1,798",263009,Dharmagarh,1232684,10,Dharamgarh (Nac) - Ward No. 10
+"1,799",250510,Khandapada,67796,4,Khandapada (Nac) - Ward No.4
+"1,800",250574,Jeypur,1232709,27,Jeypur (M) - Ward No.27
+"1,801",248142,Athamallik,8674,1,Athmallik (Nac) - Ward No.1
+"1,802",263336,Jagatsinghpur,977611,6,Jagatsinghpur (M) - Ward No. 6
+"1,803",263005,Baliguda,1232774,10,Baliguda (Nac) - Ward No. 10
+"1,804",276628,Bijepur,3258169,3,Bijepur (Nac) - Ward No.3
+"1,805",250480,Karanjia,64746,3,Karanjia (Nac) - Ward No.3
+"1,806",250503,Jajapur,7398,1,Jajapur (M) - Ward No.1
+"1,807",263005,Baliguda,1232776,12,Baliguda (Nac) - Ward No. 12
+"1,808",250484,Nilagiri,6522,10,Nilagiri (Nac) - Ward No.10
+"1,809",263000,Champua,1232701,7,Champua (Nac) - Ward No. 7
+"1,810",250556,Khariar Road,66816,9,Khariar Road (Nac) - Ward No.9
+"1,811",250521,Pipili,67807,2,Pipili (Nac) - Ward No.2
+"1,812",250550,Sonapur,66794,1,Sonapur (M) - Ward No.1
+"1,813",250553,Titlagarh,33174,16,D.A.V. College Area (OG) E.Block No. 52-56 - Ward No.16
+"1,814",248140,Anugul,67791,18,Anugul (M) - Ward No.18
+"1,815",248141,Talcher,8659,12,Talcher (M) - Ward No.12
+"1,816",250524,Puri,9193,14,Puri (M) - Ward No.14
+"1,817",250459,Rajagangapur,71130,7,Rajagangapur (M) - Ward No.7
+"1,818",262994,Ranapur,1232760,45,Ranapur (Nac) - Ward No.45
+"1,819",262994,Ranapur,1232735,20,Ranapur (Nac) - Ward No.20
+"1,820",250552,Kantabanji,1232632,14,Kantabanji (Nac) - Ward No. 14
+"1,821",250545,Kasinagar,32993,11,Kashinagara (Nac) - Ward No.11
+"1,822",250451,Brajarajnagar,22616,6,Brajarajnagar (M) - Ward No.6
+"1,823",250501,Cuttack,6673,5,Cuttack (M Corp.) - Ward No.5
+"1,824",250457,Debagarh,71114,2,Debagarh (M) - Ward No.2
+"1,825",248141,Talcher,8668,21,Talcher (M) - Ward No.21
+"1,826",250542,Hinjilicut,67887,11,Hinjilicut (M) - Ward No.11
+"1,827",250459,Rajagangapur,71127,4,Rajagangapur (M) - Ward No.4
+"1,828",248059,Bhuban,7421,9,Bhuban (Nac) - Ward No.9
+"1,829",250502,Vyasanagar,7384,13,Byasanagar (M) - Ward No.13
+"1,830",250574,Jeypur,33362,25,Jeypur (M) - Ward No.25
+"1,831",250500,Banki,6653,2,Banki (Nac) - Ward No.2
+"1,832",250467,Raurkela,64721,28,Raurkela (M Corp.) - Ward No.28
+"1,833",262994,Ranapur,933235,3,Ranapur (Nac) - Ward No.3
+"1,834",248060,Dhenkanal,7450,11,Dhenkanal (M) - Ward No.11
+"1,835",276434,Odogaon,1299642,15,Odagaon (Nac) - Ward No. 15
+"1,836",250526,Bhanjanagar,9225,5,Bhanjanagar (Nac) - Ward No.5
+"1,837",250502,Vyasanagar,7387,16,Byasanagar (M) - Ward No.16
+"1,838",250501,Cuttack,6691,23,Cuttack (M Corp.) - Ward No.23
+"1,839",250540,Chikiti,67866,2,Chikiti (Nac) - Ward No.2
+"1,840",250510,Khandapada,67801,9,Khandapada (Nac) - Ward No.9
+"1,841",250546,Phulabani,33005,10,Phulabani (M) - Ward No.10
+"1,842",250467,Raurkela,64706,13,Raurkela (M Corp.) - Ward No.13
+"1,843",250448,Bargarh,70625,9,Bargarh (M) - Ward No.9
+"1,844",250537,Chhatrapur,9424,6,Chhatrapur (Nac) - Ward No.6
+"1,845",253100,Sambalpur,930802,40,Sambalpur (M.Corp) - Ward No. 40
+"1,846",250482,Jaleswar,67391,16,Jaleswar (M) - Ward No.16
+"1,847",250490,Pattamundai,67424,13,Pattamundai (M) - Ward No.13
+"1,848",250533,Polasara,9382,2,Polasara (Nac) - Ward No.2
+"1,849",250514,Khordha,8716,17,Khordha (M) - Ward No.17
+"1,850",250555,Balangir,33205,17,Balangir (M) - Ward No.17
+"1,851",262987,Dasapalla,933213,11,Dasapalla (Nac) - Ward No.11
+"1,852",250457,Debagarh,71113,1,Debagarh (M) - Ward No.1
+"1,853",250520,Bhubaneswar,8723,32,Industrial and Colony Area (OG) E.Block No. 1088 - Ward No.32
+"1,854",250474,Kendujhar,64739,14,Kendujhar (M) - Ward No.14
+"1,855",250501,Cuttack,6671,3,Cuttack (M Corp.) - Ward No.3
+"1,856",250557,Khariar,33207,2,Khariar (Nac) - Ward No.2
+"1,857",250556,Khariar Road,66823,16,Khariar Road (Nac) - Ward No.16
+"1,858",250553,Titlagarh,33160,2,Titlagarh (Nac) - Ward No.2
+"1,859",250480,Karanjia,64756,13,Karanjia (Nac) - Ward No.13
+"1,860",253100,Sambalpur,930800,39,Sambalpur (M.Corp) - Ward No. 39
+"1,861",250514,Khordha,8717,18,Khordha (M) - Ward No.18
+"1,862",263324,Paradeep,977637,7,Paradeep (M) - Ward No. 7
+"1,863",250484,Nilagiri,6517,5,Nilagiri (Nac) - Ward No.5
+"1,864",250516,Jatani,8742,12,Jatani (M) - Ward No.12
+"1,865",250523,Konark,67824,3,Konark (Nac) - Ward No.3
+"1,866",262994,Ranapur,1232742,27,Ranapur (Nac) - Ward No.27
+"1,867",250574,Jeypur,33346,9,Jeypur (M) - Ward No.9
+"1,868",250554,Patnagarh,33180,5,Patnagarh (Nac) - Ward No.5
+"1,869",250529,Asika,67846,12,Asika (Nac) - Ward No.12
+"1,870",250574,Jeypur,33353,16,Jeypur (M) - Ward No.16
+"1,871",250517,Balugaon,8757,3,Balugaon (Nac) - Ward No.3
+"1,872",250520,Bhubaneswar,1227780,61,Bhubaneswar (M Corp.) -Ward No.61
+"1,873",248060,Dhenkanal,7454,15,Dhenkanal (M) - Ward No.15
+"1,874",250447,Barapali,22590,8,Barapali (Nac) - Ward No.8
+"1,875",250564,Gunupur,33245,13,Gunupur (M) - Ward No.13
+"1,876",250451,Brajarajnagar,22611,1,Brajarajnagar (M) - Ward No.1
+"1,877",250450,Belpahar,22603,9,Belpahar (M) - Ward No.9
+"1,878",250520,Bhubaneswar,8806,25,Bhubaneswar (M Corp.) - Ward No.25
+"1,879",250543,Berhampur,9659,1,Brahmapur (M Corp.) - Ward No.1
+"1,880",250541,Digapahandi,9458,5,Digapahandi (Nac) - Ward No.5
+"1,881",250574,Jeypur,33355,18,Jeypur (M) - Ward No.18
+"1,882",250569,Nabarangapur,66871,9,Nabarangapur (M) - Ward No.9
+"1,883",250459,Rajagangapur,64682,17,Rajagangapur (M) - Ward No.17
+"1,884",276434,Odogaon,1299628,1,Odagaon (Nac) - Ward No. 1
+"1,885",250576,Balimela,33378,1,Balimela (Nac) - Ward No.1
+"1,886",248060,Dhenkanal,7449,10,Dhenkanal (M) - Ward No.10
+"1,887",263345,Malkangiri,978799,18,Malkangiri (M) - Ward No.18
+"1,888",250502,Vyasanagar,7375,4,Byasanagar (M) - Ward No.4
+"1,889",250554,Patnagarh,33188,13,Patnagarh (Nac) - Ward No.13
+"1,890",250552,Kantabanji,1232634,16,Kantabanji (Nac) - Ward No. 16
+"1,891",250543,Berhampur,9677,19,Brahmapur (M Corp.) - Ward No.19
+"1,892",250569,Nabarangapur,66878,16,Nabarangapur (M) - Ward No.16
+"1,893",250489,Basudebpur,6602,14,Basudebpur (M) - Ward No.14
+"1,894",250458,Sundargarh,1603,18,Sundargarh (M) - Ward No.18
+"1,895",250450,Belpahar,22602,8,Belpahar (M) - Ward No.8
+"1,896",250529,Asika,67840,6,Asika (Nac) - Ward No.6
+"1,897",250485,Soro,67398,6,Soro (M) - Ward No.6
+"1,898",250558,Bhawanipatna,66833,9,Bhawanipatna (M) - Ward No.9
+"1,899",250559,Kesinga,66841,2,Kesinga (Nac) - Ward No.2
+"1,900",250520,Bhubaneswar,8803,22,Bhubaneswar (M Corp.) - Ward No.22
+"1,901",250539,Gopalpur,9444,2,Gopalpur (Nac) - Ward No.2
+"1,902",250520,Bhubaneswar,8793,12,Bhubaneswar (M Corp.) - Ward No.12
+"1,903",250551,Binika,33037,3,Binika (Nac) - Ward No.3
+"1,904",250557,Khariar,33214,9,Khariar (Nac) - Ward No.9
+"1,905",250533,Polasara,9385,5,Polasara (Nac) - Ward No.5
+"1,906",259705,Attabira,1232649,2,Attabira (Nac) - Ward No. 2
+"1,907",250536,Rambha,9418,13,Rambha (Nac) - Ward No.13
+"1,908",250543,Berhampur,528,36,Brahmapur (M Corp.) - Ward No.36
+"1,909",250520,Bhubaneswar,1227757,51,Bhubaneswar (M Corp.) -Ward No.51
+"1,910",250571,Koraput,1232714,19,Koraput (M) - Ward No.19
+"1,911",250542,Hinjilicut,67896,20,Hinjilicut (M) - Ward No.20
+"1,912",250520,Bhubaneswar,8722,39,Industrial and Colony Area (OG) E.Block No. 1032-1105 - Ward No.39
+"1,913",250520,Bhubaneswar,1227760,54,Bhubaneswar (M Corp.) -Ward No.54
+"1,914",250498,Athagad,67482,10,Athagarh (Nac) - Ward No.10
+"1,915",250535,Khalikote,9405,12,Khalikote (Nac) - Ward No.12
+"1,916",250485,Soro,67411,19,Soro (M) - Ward No.19
+"1,917",250573,Sunabeda,33320,7,Sunabeda (M) - Ward No.7
+"1,918",250524,Puri,9192,13,Puri (M) - Ward No.13
+"1,919",276632,Dhamanagar,1299627,11,Dhamnagar (Nac) - Ward No. 11
+"1,920",250486,Baleshwar,6534,9,Baleshwar (M) - Ward No.9
+"1,921",250573,Sunabeda,33319,6,Sunabeda (M) - Ward No.6
+"1,922",250541,Digapahandi,9655,8,Digapahandi (Nac) - Ward No.8
+"1,923",250527,Bellaguntha,9247,12,Bellaguntha (Nac) - Ward No.12
+"1,924",250471,Joda,24540,7,Joda (M) - Ward No.7
+"1,925",262987,Dasapalla,933204,2,Dasapalla (Nac) - Ward No.2
+"1,926",250448,Bargarh,70629,13,Bargarh (M) - Ward No.13
+"1,927",263324,Paradeep,977640,12,Paradeep (M) - Ward No. 12
+"1,928",250514,Khordha,8713,14,Khordha (M) - Ward No.14
+"1,929",250459,Rajagangapur,64679,14,Rajagangapur (M) - Ward No.14
+"1,930",250535,Khalikote,9396,3,Khalikote (Nac) - Ward No.3
+"1,931",262994,Ranapur,1232750,35,Ranapur (Nac) - Ward No.35
+"1,932",250524,Puri,9199,20,Puri (M) - Ward No.20
+"1,933",248141,Talcher,7462,1,Talcher (M) - Ward No.1
+"1,934",250501,Cuttack,6670,2,Cuttack (M Corp.) - Ward No.2
+"1,935",250543,Berhampur,9683,25,Brahmapur (M Corp.) - Ward No.25
+"1,936",250482,Jaleswar,64763,5,Jaleswar (M) - Ward No.5
+"1,937",300314,Remuna,3258161,8,Remuna (Nac) - Ward No.8
+"1,938",250535,Khalikote,9394,1,Khalikote (Nac) - Ward No.1
+"1,939",250520,Bhubaneswar,8785,4,Bhubaneswar (M Corp.) - Ward No.4
+"1,940",250565,Rayagada,3903,24,Rayagada(M)- Ward No 24
+"1,941",250542,Hinjilicut,67897,21,Hinjilicut (M) - Ward No.21
+"1,942",253100,Sambalpur,24356,26,Sambalpur (M.Corp) - Ward No.26
+"1,943",263006,Tusura,1232638,2,Tusura (Nac) - Ward No. 2
+"1,944",250567,Umarkote,33273,5,Umarkote (M) - Ward No.5
+"1,945",250555,Balangir,33195,7,Balangir (M) - Ward No.7
+"1,946",250520,Bhubaneswar,8799,18,Bhubaneswar (M Corp.) - Ward No.18
+"1,947",250519,Banapur,8776,10,Banapur (Nac) - Ward No.10
+"1,948",250546,Phulabani,32996,1,Phulabani (M) - Ward No.1
+"1,949",250451,Brajarajnagar,22618,8,Brajarajnagar (M) - Ward No.8
+"1,950",250490,Pattamundai,67414,3,Pattamundai (M) - Ward No.3
+"1,951",250532,Kavisurjyanagar,9376,12,Kavisurjyanagar (Nac) - Ward No.12
+"1,952",250521,Pipili,67817,12,Pipili (Nac) - Ward No.12
+"1,953",250534,Kodala,67852,1,Kodala (Nac) - Ward No.1
+"1,954",250523,Konark,67825,4,Konark (Nac) - Ward No.4
+"1,955",250485,Soro,67399,7,Soro (M) - Ward No.7
+"1,956",263005,Baliguda,1232769,5,Baliguda (Nac) - Ward No. 5
+"1,957",250457,Debagarh,71115,3,Debagarh (M) - Ward No.3
+"1,958",263345,Malkangiri,978782,1,Malkangiri (M) - Ward No.1
+"1,959",250520,Bhubaneswar,1227781,62,Bhubaneswar (M Corp.) -Ward No.62
+"1,960",250459,Rajagangapur,64681,16,Rajagangapur (M) - Ward No.16
+"1,961",250545,Kasinagar,32988,6,Kashinagara (Nac) - Ward No.6
+"1,962",250482,Jaleswar,64762,4,Jaleswar (M) - Ward No.4
+"1,963",250457,Debagarh,71118,6,Debagarh (M) - Ward No.6
+"1,964",250451,Brajarajnagar,22614,4,Brajarajnagar (M) - Ward No.4
+"1,965",250546,Phulabani,33001,6,Phulabani (M) - Ward No.6
+"1,966",250532,Kavisurjyanagar,9374,10,Kavisurjyanagar (Nac) - Ward No.10
+"1,967",250563,Gudari,66858,7,Gudari (Nac) - Ward No.7
+"1,968",250451,Brajarajnagar,22627,17,Brajarajnagar (M) - Ward No.17
+"1,969",250501,Cuttack,1232535,58,Cuttack (M Corp.) - Ward No. 58
+"1,970",250490,Pattamundai,67420,9,Pattamundai (M )- Ward No.9
+"1,971",248059,Bhuban,7420,8,Bhuban (Nac) - Ward No.8
+"1,972",250484,Nilagiri,6513,1,Nilagiri (Nac) - Ward No.1
+"1,973",250451,Brajarajnagar,9603,18,Brajarajnagar (M) - Ward No.18
+"1,974",250484,Nilagiri,6524,12,Nilagiri (Nac) - Ward No.12
+"1,975",250446,Padmapur,22580,9,Padmapur (Nac) - Ward No.9
+"1,976",250523,Konark,67828,7,Konark (Nac) - Ward No.7
+"1,977",250522,Nimapada,8818,6,Nimapada (Nac) - Ward No.6
+"1,978",250512,Nayagarh,8694,9,Nayagarh (M) - Ward No.9
+"1,979",250494,Choudwar,6621,19,Choudwar (M) - Ward No.19
+"1,980",250524,Puri,9201,22,Puri (M) - Ward No.22
+"1,981",250462,Biramitrapur,24388,11,Biramitrapur (M) - Ward No.11
+"1,982",250481,Baripada,24620,25,Baripada (M) - Ward No.25
+"1,983",250549,Tarbha,33031,9,Tarbha (Nac) - Ward No.9
+"1,984",250560,Junagarh,33226,8,Junagarh (Nac) - Ward No.8
+"1,985",250573,Sunabeda,33330,17,Sunabeda (M) - Ward No.17
+"1,986",248142,Athamallik,8675,2,Athmallik (Nac) - Ward No.2
+"1,987",250489,Basudebpur,6605,17,Basudebpur (M) - Ward No.17
+"1,988",250537,Chhatrapur,9421,3,Chhatrapur (Nac) - Ward No.3
+"1,989",253100,Sambalpur,24341,11,Sambalpur (M.Corp) - Ward No.11
+"1,990",250448,Bargarh,70627,11,Bargarh (M) - Ward No.11
+"1,991",250560,Junagarh,33227,9,Junagarh (Nac) - Ward No.9
+"1,992",250485,Soro,67406,14,Soro (M) - Ward No.14
+"1,993",250517,Balugaon,8760,6,Balugaon (Nac) - Ward No.6
+"1,994",250484,Nilagiri,6518,6,Nilagiri (Nac) - Ward No.6
+"1,995",250474,Kendujhar,64734,9,Kendujhar (M) - Ward No.9
+"1,996",250487,Bhadrak,6579,23,Bhadrak (M) - Ward No.23
+"1,997",250542,Hinjilicut,67886,10,Hinjilicut (M) - Ward No.10
+"1,998",250542,Hinjilicut,67892,16,Hinjilicut (M) - Ward No.16
+"1,999",250479,Udala,24585,2,Udala (Nac) - Ward No.2
+"2,000",250458,Sundargarh,24364,6,Sundargarh (M) - Ward No.6
+"2,001",250520,Bhubaneswar,8797,16,Bhubaneswar (M Corp.) - Ward No.16
+"2,002",250533,Polasara,9389,9,Polasara (Nac) - Ward No.9
+"2,003",250524,Puri,8826,3,Puri (M) - Ward No.3
+"2,004",250543,Berhampur,9685,27,Brahmapur (M Corp.) - Ward No.27
+"2,005",250571,Koraput,33298,3,Koraput (M) - Ward No.3
+"2,006",250567,Umarkote,33276,8,Umarkote (M) - Ward No.8
+"2,007",250573,Sunabeda,33318,5,Sunabeda (M) - Ward No.5
+"2,008",250548,Boudhgarh,1218697,15,Boudhgarh (Nac) - Ward No.15
+"2,009",250458,Sundargarh,24371,13,Sundargarh (M) - Ward No.13
+"2,010",248140,Anugul,67780,7,Anugul (M) - Ward No.7
+"2,011",250522,Nimapada,8814,2,Nimapada (Nac) - Ward No.2
+"2,012",250467,Raurkela,64713,20,Raurkela (M Corp.) - Ward No.20
+"2,013",250452,Jharsuguda,23110,6,Jharsuguda (M) - Ward No.6
+"2,014",250489,Basudebpur,6597,9,Basudebpur (M) - Ward No.9
+"2,015",250573,Sunabeda,33333,20,Sunabeda (M) - Ward No.20
+"2,016",250564,Gunupur,33243,11,Gunupur (M) - Ward No.11
+"2,017",250550,Sonapur,66800,7,Sonapur (M) - Ward No.7
+"2,018",250555,Balangir,7492,20,Balangir (M) - Ward No.20
+"2,019",250552,Kantabanji,33050,4,Kantabanji (Nac) - Ward No.4
+"2,020",250520,Bhubaneswar,8802,21,Bhubaneswar (M Corp.) - Ward No.21
+"2,021",250467,Raurkela,64724,31,Raurkela (M Corp.) - Ward No.31
+"2,022",250573,Sunabeda,33334,21,Sunabeda (M) - Ward No.21
+"2,023",250453,Kochinda,23131,3,Kochinda (Nac) - Ward No.3
+"2,024",250510,Khandapada,67795,3,Khandapada (Nac) - Ward No.3
+"2,025",250538,Ganjam,9436,6,Ganjam (Nac) - Ward No.6
+"2,026",250501,Cuttack,7160,50,"Cuttack (M Corp.) - Ward No, 50"
+"2,027",248140,Anugul,1232628,21,Anugul (M) - Ward No.21
+"2,028",300314,Remuna,3258159,6,Remuna (Nac) - Ward No.6
+"2,029",250554,Patnagarh,33184,9,Patnagarh (Nac) - Ward No.9
+"2,030",253100,Sambalpur,24340,10,Sambalpur (M.Corp) - Ward No.10
+"2,031",250560,Junagarh,33221,3,Junagarh (Nac) - Ward No.3
+"2,032",253100,Sambalpur,24337,7,Sambalpur (M.Corp) - Ward No.7
+"2,033",250476,Anandapur,24559,9,Anandapur (M) - Ward No.9
+"2,034",250467,Raurkela,64707,14,Raurkela (M Corp.) - Ward No.14
+"2,035",250451,Brajarajnagar,22613,3,Brajarajnagar (M) - Ward No.3
+"2,036",250451,Brajarajnagar,22621,11,Brajarajnagar (M) - Ward No.11
+"2,037",250536,Rambha,9415,10,Rambha (Nac) - Ward No.10
+"2,038",250494,Choudwar,6633,8,Choudwar (M) - Ward No.8
+"2,039",250476,Anandapur,24566,16,Anandapur (M) - Ward No.16
+"2,040",262994,Ranapur,1232752,37,Ranapur (Nac) - Ward No.37
+"2,041",250521,Pipili,67811,6,Pipili (Nac) - Ward No.6
+"2,042",250491,Kendrapara,67445,14,Kendrapara (M) - Ward No.14
+"2,043",250486,Baleshwar,6476,51,"Baleshwar Industrial Estate (OG) E. Block No. 217-219, 225,226 - Ward No.51"
+"2,044",250486,Baleshwar,6474,48,"Baleshwar Industrial Estate (OG) E. Block No. 217-219, 225,226 - Ward No.48"
+"2,045",262994,Ranapur,1232731,16,Ranapur (Nac) - Ward No.16
+"2,046",250501,Cuttack,6706,38,Cuttack (M Corp.) - Ward No.38
+"2,047",248142,Athamallik,8677,4,Athmallik (Nac) - Ward No.4
+"2,048",250457,Debagarh,71116,4,Debagarh (M) - Ward No.4
+"2,049",250491,Kendrapara,67444,13,Kendrapara (M) - Ward No.13
+"2,050",250501,Cuttack,6687,19,Cuttack (M Corp.) - Ward No.19
+"2,051",250454,Redhakhol,23154,15,Redhakhol (Nac) - Ward No.15
+"2,052",300314,Remuna,3258157,4,Remuna (Nac) - Ward No.4
+"2,053",250476,Anandapur,24554,4,Anandapur (M) - Ward No.4
+"2,054",250569,Nabarangapur,66866,4,Nabarangapur (M) - Ward No.4
+"2,055",250520,Bhubaneswar,1227763,57,Bhubaneswar (M Corp.) -Ward No.57
+"2,056",250519,Banapur,8767,1,Banapur (Nac) - Ward No.1
+"2,057",250501,Cuttack,6705,37,Cuttack (M Corp.) - Ward No.37
+"2,058",250542,Hinjilicut,67894,18,Hinjilicut (M) - Ward No.18
+"2,059",250480,Karanjia,64745,2,Karanjia (Nac) - Ward No.2
+"2,060",263324,Paradeep,977644,16,Paradeep (M) - Ward No. 16
+"2,061",250481,Baripada,24583,27,Subarnarekha Irrigation Project Colony Area (OG) E.Block No. 95-98 and 189 - Ward No.27
+"2,062",250536,Rambha,9407,2,Rambha (Nac) - Ward No.2
+"2,063",250547,G. Udayagiri,66781,1,G. Udayagiri (Nac) - Ward No.1
+"2,064",250531,Purusottampur,9268,9,Purusottampur (Nac) - Ward No.9
+"2,065",250555,Balangir,33201,13,Balangir (M) - Ward No.13
+"2,066",262987,Dasapalla,933205,3,Dasapalla (Nac) - Ward No.3
+"2,067",248141,Talcher,7464,3,Talcher (M) - Ward No.3
+"2,068",259201,Nuapada,1232550,14,Nuapada(Nac) - Ward No. 14
+"2,069",250536,Rambha,9414,9,Rambha (Nac) - Ward No.9
+"2,070",250485,Soro,67400,8,Soro (M) - Ward No.8
+"2,071",250555,Balangir,33197,9,Balangir (M) - Ward No.9
+"2,072",250520,Bhubaneswar,3118,47,Bhubaneswar (M Corp.) -Ward No.47
+"2,073",250452,Jharsuguda,23127,23,Jharsuguda (M) - Ward No.23
+"2,074",250547,G. Udayagiri,66783,3,G. Udayagiri (Nac) - Ward No.3
+"2,075",248058,Kamakhyanagar,7435,8,Kamakshyanagar (Nac) - Ward No.8
+"2,076",250524,Puri,9208,29,Puri (M) - Ward No.29
+"2,077",250478,Rairangpur,24572,6,Rairangpur (M) - Ward No.6
+"2,078",250576,Balimela,33381,4,Balimela (Nac) - Ward No.4
+"2,079",250447,Barapali,22592,10,Barapali (Nac) - Ward No.10
+"2,080",259201,Nuapada,1232544,8,Nuapada(Nac) - Ward No. 8
+"2,081",250555,Balangir,33202,14,Balangir (M) - Ward No.14
+"2,082",250521,Pipili,67816,11,Pipili (Nac) - Ward No.11
+"2,083",263324,Paradeep,977631,3,Paradeep (M) - Ward No. 3
+"2,084",250546,Phulabani,33002,7,Phulabani (M) - Ward No.7
+"2,085",250533,Polasara,9387,7,Polasara (Nac) - Ward No.7
+"2,086",250535,Khalikote,9395,2,Khalikote (Nac) - Ward No.2
+"2,087",250454,Redhakhol,23147,8,Redhakhol (Nac) - Ward No.8
+"2,088",259201,Nuapada,1232549,13,Nuapada(Nac) - Ward No. 13
+"2,089",250459,Rajagangapur,69652,20,Rajagangapur (M) - Ward No.20
+"2,090",250529,Asika,67843,9,Asika (Nac) - Ward No.9
+"2,091",250543,Berhampur,9670,12,Brahmapur (M Corp.) - Ward No.12
+"2,092",248142,Athamallik,8681,8,Athmallik (Nac) - Ward No.8
+"2,093",250514,Khordha,8707,8,Khordha (M) - Ward No.8
+"2,094",250501,Cuttack,7161,51,"Cuttack (M Corp.) - Ward No, 51"
+"2,095",248059,Bhuban,7417,5,Bhuban (Nac) - Ward No.5
+"2,096",250524,Puri,9206,27,Puri (M) - Ward No.27
+"2,097",263336,Jagatsinghpur,977618,11,Jagatsinghpur (M) - Ward No. 11
+"2,098",250523,Konark,67822,1,Konark (Nac) - Ward No.1
+"2,099",250525,Buguda,9218,9,Buguda (Nac) - Ward No.9
+"2,100",250471,Joda,24536,3,Joda (M) - Ward No.3
+"2,101",250532,Kavisurjyanagar,9378,14,Kavisurjyanagar (Nac) - Ward No.14
+"2,102",250525,Buguda,9210,1,Buguda (Nac) - Ward No.1
+"2,103",276628,Bijepur,3258172,6,Bijepur (Nac) - Ward No.6
+"2,104",250573,Sunabeda,33317,4,Sunabeda (M) - Ward No.4
+"2,105",250574,Jeypur,33347,10,Jeypur (M) - Ward No.10
+"2,106",250523,Konark,67834,13,Konark (Nac) - Ward No.13
+"2,107",250501,Cuttack,6696,28,Cuttack (M Corp.) - Ward No.28
+"2,108",250567,Umarkote,33274,6,Umarkote (M) - Ward No.6
+"2,109",262994,Ranapur,1232740,25,Ranapur (Nac) - Ward No.25
+"2,110",250487,Bhadrak,6559,3,Bhadrak (M) - Ward No.3
+"2,111",250486,Baleshwar,6533,8,Baleshwar (M) - Ward No.8
+"2,112",250574,Jeypur,1232708,26,Jeypur (M) - Ward No.26
+"2,113",250528,Surada,9251,4,Surada (Nac) - Ward No.4
+"2,114",250576,Balimela,33379,2,Balimela (Nac) - Ward No.2
+"2,115",250525,Buguda,9211,2,Buguda (Nac) - Ward No.2
+"2,116",250503,Jajapur,7405,8,Jajapur (M) - Ward No.8
+"2,117",259201,Nuapada,1232538,2,Nuapada(Nac) - Ward No. 2
+"2,118",250451,Brajarajnagar,22617,7,Brajarajnagar (M) - Ward No.7
+"2,119",250490,Pattamundai,67421,10,Pattamundai (M) - Ward No.10
+,,,,,
+"Aug 27, 2026, 11:01 AM",,,,,

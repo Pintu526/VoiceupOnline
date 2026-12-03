@@ -42,7 +42,7 @@ test("Step 8 Development gateway reads the active LGD catalog and rejects unauth
   assert.deepEqual(result.dataset, {
     authority: "LGD",
     sourceDataset: "india-lgd",
-    datasetVersion: "lgd-2026-08-27"
+    datasetVersion: "lgd-2026-08-27-r2"
   });
 
   const unauthenticated = await invoke(config, body, false);

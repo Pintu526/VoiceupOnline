@@ -1,3 +1,4 @@
+import { CAMPAIGN_MODULE_READINESS } from "../../entitlements/campaignModuleReadiness";
 import { useState } from "react";
 import {
   Building2,
@@ -308,7 +309,11 @@ export function DashboardTab({
           <span className="eyebrow">{t("campaignAdmin.dashboard.aiCopilot")}</span>
           <strong>{t("campaignAdmin.dashboard.aiCopilotHelp")}</strong>
         </div>
-        {createCampaignBlockReason || !canUseAiCopilot ? (
+        {!CAMPAIGN_MODULE_READINESS.aiCopilot ? (
+          <button className="secondary-button" type="button" disabled>
+            <Sparkles size={18} /> Coming Soon
+          </button>
+        ) : createCampaignBlockReason || !canUseAiCopilot ? (
           <button className="primary-button" type="button" onClick={onUpgradePlan}>
             <Globe2 size={18} /> {t("campaignAdmin.dashboard.freeze.upgradePlan")}
           </button>

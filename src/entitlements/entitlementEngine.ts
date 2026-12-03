@@ -60,7 +60,20 @@ export function getCampaignEntitlements(
   const status = organization.subscriptionStatus;
   const isSuspended = status === "Suspended";
   const isCancelled = status === "Cancelled";
-  const isExpired = status === "Active" && isRenewalPastDue(organization, now);
+  const trialEndsAt = organization.trialEndsAt;
+  const trialEndMs = trialEndsAt
+    ? Date.parse(`${trialEndsAt}T00:00:00Z`)
+    : NaN;
+  const todayUtcMs = Date.parse(
+    `${new Date(now).toISOString().slice(0, 10)}T00:00:00Z`
+  );
+  const isTrialExpired =
+    status === "Trial" &&
+    Number.isFinite(trialEndMs) &&
+    trialEndMs < todayUtcMs;
+  const isExpired =
+    (status === "Active" && isRenewalPastDue(organization, now)) ||
+    isTrialExpired;
   const accessRestricted = isSuspended || isCancelled || isExpired;
 
   const enabledFeatureKeys = new Set(organization.enabledFeatureKeys ?? []);
@@ -170,9 +183,15 @@ export function createEntitlementCache(): EntitlementCache {
   let lastResult: CampaignEntitlements | null = null;
   return {
     get(organization: Organization, now?: number) {
-      const key = buildEntitlementVersionKey(organization);
+      const effectiveNow = now ?? Date.now();
+      const key = JSON.stringify([
+        buildEntitlementVersionKey(organization),
+        organization.trialEndsAt ?? "",
+        new Date(effectiveNow).toISOString().slice(0, 10),
+        isRenewalPastDue(organization, effectiveNow)
+      ]);
       if (lastResult && key === lastKey) return lastResult;
-      lastResult = getCampaignEntitlements(organization, now);
+      lastResult = getCampaignEntitlements(organization, effectiveNow);
       lastKey = key;
       return lastResult;
     },

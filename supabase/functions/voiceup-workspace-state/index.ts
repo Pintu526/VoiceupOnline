@@ -1,23 +1,29 @@
 import {
   corsHeaders,
+  commitWorkspaceStateAtomic,
   createAdminClient,
   getCampaigns,
   getPlanLimit,
   jsonResponse,
   parseJson,
-  refreshPublicCampaignIndex,
   requireWorkspaceAccess,
   subscriptionBlockReason
 } from "../_shared/voiceup.ts";
 import {
   mergeWorkspaceStateForSave,
-  nextWorkspaceUpdatedAt,
   workspaceStatesEqual
 } from "../_shared/workspaceStateMerge.ts";
 import {
   prepareWorkspaceLocationReferences,
   WorkspaceLocationReferenceError
 } from "../_shared/workspaceLocationReferences.ts";
+import {
+  collectForeignCampaignOwnership,
+  validateCampaignAdminWorkspaceChange,
+  validateWorkspaceStateOwnership,
+  WorkspaceOwnershipError,
+  type ForeignCampaignOwnership
+} from "../_shared/workspaceOwnership.ts";
 
 function validateStateChange(previousState: any, nextState: any) {
   const organization = nextState?.organization;
@@ -59,73 +65,82 @@ async function saveVersionedWorkspace(
   workspaceId: string,
   requestedState: Record<string, unknown>,
   baseState: Record<string, unknown>,
-  expectedUpdatedAt: string | null
+  expectedUpdatedAt: string | null,
+  foreignOwnership: ForeignCampaignOwnership,
+  campaignAdminAssignments: ReadonlySet<string> | null,
+  actorUserId: string | null
 ) {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const snapshot = await readVersionedWorkspace(admin, workspaceId);
-    if (snapshot.updatedAt !== expectedUpdatedAt) {
-      throw jsonResponse({
-        error: "Workspace changed after it was loaded. Reload before saving.",
-        code: "workspace_state_conflict",
-        retryable: true
-      }, 409);
-    }
-    if (!workspaceStatesEqual(snapshot.state ?? {}, baseState)) {
-      throw jsonResponse({
-        error: "Workspace baseline does not match the loaded version. Reload before saving.",
-        code: "workspace_state_conflict",
-        retryable: true
-      }, 409);
-    }
-
-    const merged = mergeWorkspaceStateForSave(
-      snapshot.state ?? {},
-      requestedState,
-      baseState,
-      baseState
-    );
-    if (merged.conflicts.length > 0) {
-      throw jsonResponse({
-        error: "Public participation changed while the workspace was being edited. Reload before saving.",
-        code: "workspace_participation_conflict",
-        retryable: true
-      }, 409);
-    }
-    validateStateChange(snapshot.state, merged.state);
-    const nextUpdatedAt = nextWorkspaceUpdatedAt(snapshot.updatedAt);
-
-    if (!snapshot.state) {
-      const { error } = await admin
-        .from("voiceup_workspaces")
-        .insert({ id: workspaceId, data: merged.state, updated_at: nextUpdatedAt });
-      if (error?.code === "23505") continue;
-      if (error) throw error;
-      return { state: merged.state, updatedAt: nextUpdatedAt };
-    }
-
-    let update = admin
-      .from("voiceup_workspaces")
-      .update({ data: merged.state, updated_at: nextUpdatedAt })
-      .eq("id", workspaceId);
-    update = snapshot.updatedAt
-      ? update.eq("updated_at", snapshot.updatedAt)
-      : update.is("updated_at", null);
-    const { data: updated, error } = await update
-      .select("updated_at")
-      .maybeSingle();
-    if (error) throw error;
-    if (!updated) continue;
-    return {
-      state: merged.state,
-      updatedAt: updated.updated_at ? String(updated.updated_at) : nextUpdatedAt
-    };
+  const snapshot = await readVersionedWorkspace(admin, workspaceId);
+  if (snapshot.updatedAt !== expectedUpdatedAt) {
+    throw jsonResponse({
+      error: "Workspace changed after it was loaded. Reload before saving.",
+      code: "workspace_state_conflict",
+      retryable: true
+    }, 409);
+  }
+  if (!workspaceStatesEqual(snapshot.state ?? {}, baseState)) {
+    throw jsonResponse({
+      error: "Workspace baseline does not match the loaded version. Reload before saving.",
+      code: "workspace_state_conflict",
+      retryable: true
+    }, 409);
   }
 
-  throw jsonResponse({
-    error: "Workspace changed repeatedly while saving. Reload before retrying.",
-    code: "workspace_state_conflict",
-    retryable: true
-  }, 409);
+  validateWorkspaceStateOwnership({
+    workspaceId,
+    authoritativeState: snapshot.state,
+    requestedState,
+    foreignOwnership
+  });
+  if (campaignAdminAssignments) {
+    validateCampaignAdminWorkspaceChange({
+      authoritativeState: snapshot.state,
+      requestedState,
+      assignedCampaignIds: campaignAdminAssignments
+    });
+  }
+
+  const merged = mergeWorkspaceStateForSave(
+    snapshot.state ?? {},
+    requestedState,
+    baseState,
+    baseState
+  );
+  if (merged.conflicts.length > 0) {
+    throw jsonResponse({
+      error: "Public participation changed while the workspace was being edited. Reload before saving.",
+      code: "workspace_participation_conflict",
+      retryable: true
+    }, 409);
+  }
+  validateWorkspaceStateOwnership({
+    workspaceId,
+    authoritativeState: snapshot.state,
+    requestedState: merged.state,
+    foreignOwnership
+  });
+  validateStateChange(snapshot.state, merged.state);
+
+  try {
+    return await commitWorkspaceStateAtomic(admin, {
+      workspaceId,
+      expectedUpdatedAt,
+      baseState,
+      nextState: merged.state,
+      actorUserId,
+      changeSource: "workspace_save"
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.includes("workspace_state_conflict")) {
+      throw jsonResponse({
+        error: "Workspace changed after validation. Reload before saving.",
+        code: "workspace_state_conflict",
+        retryable: true
+      }, 409);
+    }
+    throw error;
+  }
 }
 
 Deno.serve(async (req) => {
@@ -137,7 +152,35 @@ Deno.serve(async (req) => {
     const customerSessionToken = String(body?.customerSessionToken ?? "");
     const admin = createAdminClient();
 
-    await requireWorkspaceAccess(req, admin, workspaceId, customerSessionToken);
+    const access = await requireWorkspaceAccess(req, admin, workspaceId, customerSessionToken);
+
+    if (action === "access") {
+      return jsonResponse({ ok: true, role: access.role });
+    }
+
+    if (action === "access_campaign") {
+      const campaignId = String(body?.campaignId ?? "").trim();
+      if (!access.platformAdmin || !campaignId) {
+        return jsonResponse({
+          error: "Platform campaign access denied.",
+          code: "platform_campaign_access_denied"
+        }, 403);
+      }
+      const snapshot = await readVersionedWorkspace(admin, workspaceId);
+      const campaign = getCampaigns(snapshot.state).find((item) => item?.id === campaignId);
+      if (!campaign) {
+        return jsonResponse({
+          error: "Campaign was not found in the selected workspace.",
+          code: "platform_campaign_not_found"
+        }, 404);
+      }
+      return jsonResponse({
+        ok: true,
+        role: access.role,
+        workspaceId,
+        campaignId
+      });
+    }
 
     if (action === "load") {
       const snapshot = await readVersionedWorkspace(admin, workspaceId);
@@ -207,20 +250,54 @@ Deno.serve(async (req) => {
         }
         throw error;
       }
+      const { data: workspaceRows, error: workspaceRowsError } = await admin
+        .from("voiceup_workspaces")
+        .select("id,data")
+        .neq("id", workspaceId);
+      if (workspaceRowsError) throw new Error("workspace_ownership_lookup_failed");
+      const foreignOwnership = collectForeignCampaignOwnership(workspaceRows ?? [], workspaceId);
+
+      let campaignAdminAssignments: ReadonlySet<string> | null = null;
+      if (access.role === "campaign_admin") {
+        if (!access.user?.id) {
+          throw new WorkspaceOwnershipError("campaign_admin_assignment_required");
+        }
+        const { data: assignments, error: assignmentsError } = await admin
+          .from("workspace_resource_members")
+          .select("resource_id")
+          .eq("workspace_id", workspaceId)
+          .eq("user_id", access.user.id)
+          .eq("application_key", "voiceup")
+          .eq("role", "campaign_admin")
+          .eq("resource_type", "campaign")
+          .eq("active", true);
+        if (assignmentsError) throw new Error("campaign_assignment_lookup_failed");
+        campaignAdminAssignments = new Set(
+          (assignments ?? []).map((assignment) => String(assignment.resource_id ?? "")).filter(Boolean)
+        );
+      }
       const saved = await saveVersionedWorkspace(
         admin,
         workspaceId,
         preparedState,
         baseState,
-        expectedUpdatedAt
+        expectedUpdatedAt,
+        foreignOwnership,
+        campaignAdminAssignments,
+        access.user?.id ?? null
       );
-      await refreshPublicCampaignIndex(admin, workspaceId, saved.state);
       return jsonResponse({ ok: true, state: saved.state, updatedAt: saved.updatedAt });
     }
 
     return jsonResponse({ error: "Unsupported workspace action." }, 400);
   } catch (error) {
     if (error instanceof Response) return error;
-    return jsonResponse({ error: error instanceof Error ? error.message : "Workspace state request failed." }, 500);
+    if (error instanceof WorkspaceOwnershipError) {
+      return jsonResponse({
+        error: "Workspace ownership validation failed.",
+        code: error.code
+      }, error.code.startsWith("campaign_admin_") || error.code.startsWith("foreign_") ? 403 : 409);
+    }
+    return jsonResponse({ error: "Workspace state request failed.", code: "workspace_state_error" }, 500);
   }
 });

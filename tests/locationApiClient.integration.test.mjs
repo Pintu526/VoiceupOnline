@@ -6,7 +6,7 @@ import test from "node:test";
 import { LocationApiClient } from "../src/businessOs/location/server/LocationApiClient.ts";
 
 const developmentProjectRef = "ravweavcfrpiykfgtmbf";
-const expectedDatasetVersion = "lgd-2026-08-27";
+const expectedDatasetVersion = "lgd-2026-08-27-r2";
 const apiKeyPath = join(tmpdir(), "voiceup-location-api-dev-test-key.txt");
 
 function environmentValue(name) {
@@ -72,6 +72,10 @@ test("ACTIVE Development Location API works through the isolated server-only cli
   const bmcParents = await client.getParents(bmcNode.nodeId);
   assert.equal(bmcParents.data.parents.length, 1);
   assert.equal(bmcParents.data.parents[0].officialCode, "362");
+  assert.equal(bmcParents.data.parents[0].relationship, "administrative_parent");
+  assert.equal(bmcParents.data.parents[0].source.sourceDataset, "india-lgd");
+  assert.equal("displayName" in bmcParents.data.parents[0], false);
+  assert.equal("entityKind" in bmcParents.data.parents[0], false);
 
   const bmcLineage = await client.getLineage(bmcNode.nodeId);
   assert.deepEqual(bmcLineage.data.lineage.map((node) => node.officialCode), ["IN", "21", "362"]);

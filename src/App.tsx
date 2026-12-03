@@ -1,3 +1,4 @@
+import { isCampaignModuleAvailable } from "./entitlements/campaignModuleReadiness";
 import SharedMediaPage from "./pages/SharedMediaPage.tsx";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import * as Toast from "@radix-ui/react-toast";
@@ -15,10 +16,13 @@ import {
   clearCustomerSessionToken,
   createPublicParticipationIdempotencyKey,
   createTrialWorkspace,
+  discardWorkspaceEditingContext,
   getAuthContext,
   getCurrentAuthSession,
   getCurrentAuthUser,
   getCurrentWorkspaceId,
+  getPlatformCampaignCatalogClient,
+  getSelectedWorkspaceId,
   invokeWorkspaceLocationCatalog,
   isBackendConfigured,
   isSupabaseAuthAvailable,
@@ -29,13 +33,16 @@ import {
   loadRemoteState,
   mutatePublicParticipation,
   readOwnParticipationRequests,
+  reloadRemoteState,
   provisionWorkspaceMember,
   recordScanApprovalBatchAudit,
   requestOtp as requestPublicOtp,
   resolveCampaignAdminAssignmentContext,
   saveRemoteState,
+  selectAuthorizedPlatformCampaign,
   signInWithSupabase,
   signOutSupabase,
+  subscribeWorkspaceEditingContextInvalidation,
   submitParticipationRequest,
   submitPublicSignatureSecure,
   uploadFileToStorage,
@@ -45,10 +52,9 @@ import {
   verifyOtp as verifyPublicOtp,
   verifySecureFieldUploadAccess
 } from "./backend";
-import type {
-  PublicCampaignJourney,
-  PublicCampaignPayload
-} from "./backend";
+import type { PublicCampaignJourney, PublicCampaignPayload } from "./backend";
+import type { PlatformCampaignCatalogEntry } from "./platformCampaignCatalog";
+import type { WorkspaceEditingContext } from "./workspaceEditingContext";
 import {
   ProvisionWorkspaceMemberError,
   PublicSignatureSubmissionError,
@@ -131,7 +137,6 @@ import {
   addLocationOverride,
   clearLocationDeletion,
   emptyLocationDeletions,
-  mergeLocationOverrides,
   removeLocationOption,
   type LocationDeletionLevel,
   type LocationDeletions,
@@ -158,6 +163,10 @@ import type {
 
 // Refactored imports
 import { usePersistentState } from "./hooks/usePersistentState";
+import {
+  createBrowserPersistenceScope,
+  scopedBrowserPersistenceKey
+} from "./browserPersistenceScope";
 import {
   blankAdminLogin,
   blankAppLogin,
@@ -506,22 +515,35 @@ const SAAS_ADMIN_SESSION_DISCONNECTED_MESSAGE =
 type StartupMode = "pending" | "local-mvp" | "saas-workspace" | "campaign-admin";
 
 function App() {
+  const browserPersistenceScope = createBrowserPersistenceScope({
+    publicCampaignSlug,
+    campaignAdminSlug: adminCampaignSlug,
+    workspaceId: !isPublicCampaignRoute && !isCampaignAdminRoute ? getSelectedWorkspaceId() : undefined
+  });
+  const persistentKey = (suffix: string) => scopedBrowserPersistenceKey(
+    `${storagePrefix}-${suffix}`,
+    browserPersistenceScope
+  );
   // ─── Persistent state ────────────────────────────────────────────────────
   const [campaigns, setCampaigns] = usePersistentState<Campaign[]>(
-    `${storagePrefix}-campaigns`,
-    initialCampaigns
+    persistentKey("campaigns"),
+    initialCampaigns,
+    browserPersistenceScope.storage
   );
   const [signers, setSigners] = usePersistentState<Signer[]>(
-    `${storagePrefix}-signers`,
-    initialSigners
+    persistentKey("signers"),
+    initialSigners,
+    browserPersistenceScope.storage
   );
   const [authorities, setAuthorities] = usePersistentState<AuthorityRule[]>(
-    `${storagePrefix}-authorities`,
-    initialAuthorities
+    persistentKey("authorities"),
+    initialAuthorities,
+    browserPersistenceScope.storage
   );
   const [organization, setOrganization] = usePersistentState<Organization>(
-    `${storagePrefix}-organization`,
-    initialOrganization
+    persistentKey("organization"),
+    initialOrganization,
+    browserPersistenceScope.storage
   );
   // One-time (per-load), idempotent backfill for entitlement fields that did
   // not exist on older campaigns/organizations, plus applying any downgrade
@@ -533,48 +555,61 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organization.id]);
   const [scanItems, setScanItems] = usePersistentState<ScanReviewItem[]>(
-    `${storagePrefix}-scan-items`,
-    []
+    persistentKey("scan-items"),
+    [],
+    browserPersistenceScope.storage
   );
   const [confirmationQueue, setConfirmationQueue] = usePersistentState<ConfirmationQueueItem[]>(
-    `${storagePrefix}-confirmation-queue`,
-    []
+    persistentKey("confirmation-queue"),
+    [],
+    browserPersistenceScope.storage
   );
   const [auditLogs, setAuditLogs] = usePersistentState<AuditLogEntry[]>(
-    `${storagePrefix}-audit-logs`,
-    []
+    persistentKey("audit-logs"),
+    [],
+    browserPersistenceScope.storage
   );
   const [growthRuntime, setGrowthRuntime] = usePersistentState<GrowthRuntimeState>(
-    `${storagePrefix}-growth-runtime`,
-    createEmptyGrowthRuntimeState()
+    persistentKey("growth-runtime"),
+    createEmptyGrowthRuntimeState(),
+    browserPersistenceScope.storage
   );
   const [integrations, setIntegrations] = usePersistentState<IntegrationSettings>(
-    `${storagePrefix}-integrations`,
-    initialIntegrationSettings
+    persistentKey("integrations"),
+    initialIntegrationSettings,
+    browserPersistenceScope.storage
   );
   const [commercialPackages, setCommercialPackages] = usePersistentState<CommercialPackage[]>(
-    `${storagePrefix}-commercial-packages`,
-    initialCommercialPackages
+    persistentKey("commercial-packages"),
+    initialCommercialPackages,
+    browserPersistenceScope.storage
   );
   const [locationOverrides, setLocationOverrides] = usePersistentState<LocationOverrides>(
-    `${storagePrefix}-location-overrides`,
-    {}
+    persistentKey("location-overrides"),
+    {},
+    browserPersistenceScope.storage
   );
   const [locationOverrideReferences, setLocationOverrideReferences] =
     usePersistentState<LocationOverrideReferences>(
-      `${storagePrefix}-location-override-references`,
-      {}
+      persistentKey("location-override-references"),
+      {},
+      browserPersistenceScope.storage
     );
   const [locationDeletions, setLocationDeletions] = usePersistentState<LocationDeletions>(
-    `${storagePrefix}-location-deletions`,
-    emptyLocationDeletions
+    persistentKey("location-deletions"),
+    emptyLocationDeletions,
+    browserPersistenceScope.storage
   );
 
   // ─── UI state ────────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<
     "dashboard" | "command" | "fund" | "prove" | "campaigns" | "public" | "movement" | "coordinators" | "growth" | "gaupoints" | "scans" | "reports" | "engagement" | "activity" | "saas" | "ideas"
   >(() => getInitialWorkspaceTab());
-  const [theme, setTheme] = usePersistentState<"light" | "dark">(`${storagePrefix}-theme`, "light");
+  const [theme, setTheme] = usePersistentState<"light" | "dark">(
+    persistentKey("theme"),
+    "light",
+    browserPersistenceScope.storage
+  );
   const [commandOpen, setCommandOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
   const [toast, setToast] = useState({ open: false, title: "", description: "" });
@@ -632,6 +667,10 @@ function App() {
       : "Local preview mode: configure Supabase for public links across devices."
   );
   const [remoteStateLoaded, setRemoteStateLoaded] = useState(!isBackendConfigured);
+  const [workspaceEditingContext, setWorkspaceEditingContext] = useState<WorkspaceEditingContext | null>(null);
+  const [workspaceContextEpoch, setWorkspaceContextEpoch] = useState(0);
+  const [platformCatalogRefreshRevision, setPlatformCatalogRefreshRevision] = useState(0);
+  const pendingPlatformCampaignRef = useRef<{ workspaceId: string; campaignId: string } | null>(null);
   const [startupMode, setStartupMode] = useState<StartupMode>(
     isBackendConfigured ? "pending" : "local-mvp"
   );
@@ -640,7 +679,7 @@ function App() {
   const [campaignAdminProvisioningPending, setCampaignAdminProvisioningPending] = useState(false);
   const [campaignAdminProvisioningMessage, setCampaignAdminProvisioningMessage] = useState("");
   const campaignAdminProvisioningInFlightRef = useRef(false);
-  const autosavesInFlightRef = useRef(new Set<Promise<void>>());
+  const autosavesInFlightRef = useRef(new Set<ReturnType<typeof saveRemoteState>>());
   const [appLogin, setAppLogin] = useState(blankAppLogin);
   const [appLoginMessage, setAppLoginMessage] = useState(() => {
     if (typeof window === "undefined") return "";
@@ -649,10 +688,11 @@ function App() {
       : "";
   });
   const [authContextLoading, setAuthContextLoading] = useState(isBackendConfigured);
+  const authValidationGenerationRef = useRef(0);
   const [isPlatformAdminAuthenticated, setIsPlatformAdminAuthenticated] = useState(false);
   const [isCustomerWorkspaceAuthenticated, setIsCustomerWorkspaceAuthenticated] = useState(false);
   const [saasSection, setSaasSection] = useState<
-    "organization" | "usage" | "packages" | "integrations" | "plans" | "entitlements"
+    "organization" | "usage" | "packages" | "integrations" | "otp" | "plans" | "entitlements"
   >("organization");
   const [authenticatedAdminSlugs, setAuthenticatedAdminSlugs] = useState<
     Record<string, boolean>
@@ -926,7 +966,6 @@ function App() {
   );
 
   const commandItems = useMemo(() => {
-    const showUnfinishedModules = !isGoudhanProductionCampaign(activeCampaign, organization);
     const enabledFeatureKeys = new Set(organization.enabledFeatureKeys ?? []);
     const hasFeature = (featureKey: string) =>
       canAccessPlatformAdmin ||
@@ -954,10 +993,10 @@ function App() {
       ...(hasFeature("movement_crm")
         ? [{ label: "Coordinator Network", detail: "Manage coordinator hierarchy", action: () => setActiveTab("coordinators" as const) }]
         : []),
-      ...(showUnfinishedModules && canUseGrowthEngine
+      ...(isCampaignModuleAvailable("growth", canUseGrowthEngine)
         ? [{ label: "Growth Engine", detail: "Open campaign growth dashboard", action: () => setActiveTab("growth" as const) }]
         : []),
-      ...(showUnfinishedModules && hasFeature("field_collection")
+      ...(isCampaignModuleAvailable("fieldCollection", hasFeature("field_collection"))
         ? [{ label: "Field Collection", detail: "Open scan and field collection", action: () => setActiveTab("scans" as const) }]
         : []),
       ...(hasFeature("communication_hub")
@@ -1029,6 +1068,37 @@ function App() {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
+  useEffect(() => subscribeWorkspaceEditingContextInvalidation((reason) => {
+    setWorkspaceEditingContext(null);
+    if (reason === "authentication_changed" || reason === "logout") {
+      setIsPlatformAdminAuthenticated(false);
+    }
+    if (!isPublicCampaignRoute && !isCampaignAdminRoute) {
+      setRemoteStateLoaded(false);
+      setWorkspaceContextEpoch((current) => current + 1);
+    }
+    if (isBackendConfigured) {
+      const generation = ++authValidationGenerationRef.current;
+      setAuthContextLoading(true);
+      void Promise.resolve().then(() => getAuthContext())
+        .then((context) => {
+          if (generation !== authValidationGenerationRef.current) return;
+          setIsPlatformAdminAuthenticated(Boolean(context.platformAdmin));
+          setIsCustomerWorkspaceAuthenticated(Boolean(context.workspaceMember || context.customerWorkspace));
+        })
+        .catch(() => {
+          if (generation !== authValidationGenerationRef.current) return;
+          setIsPlatformAdminAuthenticated(false);
+          setIsCustomerWorkspaceAuthenticated(false);
+        })
+        .finally(() => {
+          if (generation === authValidationGenerationRef.current) {
+            setAuthContextLoading(false);
+          }
+        });
+    }
+  }), []);
+
   useEffect(() => {
     if (!isBackendConfigured) {
       const restored = hasRestoredPlatformAdminSession();
@@ -1040,19 +1110,21 @@ function App() {
     let isCancelled = false;
 
     async function validateSession() {
+      const generation = ++authValidationGenerationRef.current;
+      setAuthContextLoading(true);
       try {
         const context = await getAuthContext();
-        if (isCancelled) return;
-        const restored = hasRestoredPlatformAdminSession();
-        setIsPlatformAdminAuthenticated(Boolean(context.platformAdmin || restored));
+        if (isCancelled || generation !== authValidationGenerationRef.current) return;
+        setIsPlatformAdminAuthenticated(Boolean(context.platformAdmin));
         setIsCustomerWorkspaceAuthenticated(Boolean(context.workspaceMember || context.customerWorkspace));
       } catch {
-        if (isCancelled) return;
-        const restored = hasRestoredPlatformAdminSession();
-        setIsPlatformAdminAuthenticated(restored);
+        if (isCancelled || generation !== authValidationGenerationRef.current) return;
+        setIsPlatformAdminAuthenticated(false);
         setIsCustomerWorkspaceAuthenticated(false);
       } finally {
-        if (!isCancelled) setAuthContextLoading(false);
+        if (!isCancelled && generation === authValidationGenerationRef.current) {
+          setAuthContextLoading(false);
+        }
       }
     }
 
@@ -1327,27 +1399,49 @@ function App() {
           return;
         }
 
-        const remoteState = await loadRemoteState();
-        if (isCancelled) return;
+        setRemoteStateLoaded(false);
+        const remoteLoad = await loadRemoteState();
+        if (isCancelled) {
+          if (remoteLoad) discardWorkspaceEditingContext(remoteLoad.context);
+          return;
+        }
+        const remoteState = remoteLoad?.state ?? null;
 
-        if (remoteState) {
+        if (remoteLoad && remoteState) {
           const remoteCampaigns = remoteState.campaigns ?? [];
+          const pendingPlatformCampaign = pendingPlatformCampaignRef.current;
+          const selectedPlatformCampaignId = pendingPlatformCampaign
+            && pendingPlatformCampaign.workspaceId === remoteLoad.context.workspaceId
+            && remoteCampaigns.some((campaign) => campaign.id === pendingPlatformCampaign.campaignId)
+              ? pendingPlatformCampaign.campaignId
+              : "";
           setCampaigns(remoteState.campaigns ?? []);
           setSigners(remoteState.signers ?? []);
           setAuthorities(remoteState.authorities ?? initialAuthorities);
           setOrganization(remoteState.organization ?? initialOrganization);
           setScanItems(remoteState.scanItems ?? []);
-          setActiveCampaignId(remoteState.activeCampaignId ?? remoteCampaigns[0]?.id ?? "");
-          setLocationOverrides((current) =>
-            mergeLocationOverrides(remoteState.locationOverrides ?? {}, current)
+          setActiveCampaignId(
+            selectedPlatformCampaignId
+            || remoteState.activeCampaignId
+            || remoteCampaigns[0]?.id
+            || ""
           );
+          setLocationOverrides(remoteState.locationOverrides ?? {});
           setLocationOverrideReferences(remoteState.locationOverrideReferences ?? {});
           setLocationDeletions(remoteState.locationDeletions ?? emptyLocationDeletions);
           setAuditLogs(remoteState.auditLogs ?? []);
           setIntegrations(remoteState.integrations ?? initialIntegrationSettings);
           setCommercialPackages(remoteState.commercialPackages ?? initialCommercialPackages);
+          setWorkspaceEditingContext(remoteLoad.context);
+          if (selectedPlatformCampaignId) {
+            pendingPlatformCampaignRef.current = null;
+            setCampaignFormMode("edit");
+            setActiveTab("dashboard");
+          }
+          setRemoteStateLoaded(true);
           setBackendMessage(`Shared campaign database connected (${remoteCampaigns.length} campaign(s)).`);
         } else {
+          if (remoteLoad) discardWorkspaceEditingContext(remoteLoad.context);
           setCampaigns([]);
           setSigners([]);
           setAuthorities(initialAuthorities);
@@ -1362,9 +1456,12 @@ function App() {
           setAuditLogs([]);
           setIntegrations(initialIntegrationSettings);
           setCommercialPackages(initialCommercialPackages);
+          setWorkspaceEditingContext(null);
+          setRemoteStateLoaded(true);
           setBackendMessage("Shared campaign database connected (0 campaign(s)).");
         }
       } catch (error) {
+        setWorkspaceEditingContext(null);
         setBackendMessage(
           isPublicCampaignRoute
             ? "Campaign could not be loaded. Please retry."
@@ -1372,7 +1469,9 @@ function App() {
         );
       } finally {
         if (!isCancelled) {
-          setRemoteStateLoaded(true);
+          if (isPublicCampaignRoute || isCampaignAdminRoute) {
+            setRemoteStateLoaded(true);
+          }
           setBackendLoading(false);
         }
       }
@@ -1385,6 +1484,7 @@ function App() {
     isCampaignAdminRoute,
     isPublicCampaignRoute,
     startupMode,
+    workspaceContextEpoch,
     setAuthorities, setAuditLogs, setCampaigns, setCommercialPackages,
     setIntegrations, setLocationDeletions, setLocationOverrideReferences, setLocationOverrides,
     setOrganization, setScanItems, setSigners
@@ -1395,6 +1495,7 @@ function App() {
       !isBackendConfigured ||
       startupMode !== "saas-workspace" ||
       !remoteStateLoaded ||
+      !workspaceEditingContext ||
       isPublicCampaignRoute ||
       isCampaignAdminRoute
     ) return;
@@ -1409,10 +1510,16 @@ function App() {
         scanItems,
         locationOverrides, locationOverrideReferences, locationDeletions, auditLogs, integrations, commercialPackages
       });
-      const autosave = saveRemoteState(state);
+      const autosave = saveRemoteState(workspaceEditingContext, state);
       autosavesInFlightRef.current.add(autosave);
       void autosave
-        .then(() => setBackendMessage("Saved to shared campaign database."))
+        .then((outcome) => {
+          if (outcome === "unchanged") return;
+          setBackendMessage("Saved to shared campaign database.");
+          if (canAccessPlatformAdmin) {
+            setPlatformCatalogRefreshRevision((current) => current + 1);
+          }
+        })
         .catch((error) =>
           setBackendMessage(`Shared database save error: ${error instanceof Error ? error.message : "Unable to save"}`)
         )
@@ -1420,10 +1527,11 @@ function App() {
     }, 700);
     return () => window.clearTimeout(timeoutId);
   }, [
-    isCampaignAdminRoute, startupMode,
+    canAccessPlatformAdmin, isCampaignAdminRoute, startupMode,
     activeCampaignId, authorities, auditLogs, campaigns, commercialPackages, integrations,
     campaignAdminProvisioningPending, locationDeletions, locationOverrideReferences, locationOverrides, organization,
     remoteStateLoaded, scanItems, signers
+    , workspaceEditingContext
   ]);
 
   useEffect(() => {
@@ -1475,20 +1583,37 @@ function App() {
   ): Promise<OnboardingCompletionResult> {
     if (isBackendConfigured) {
       const response = await createTrialWorkspace(payload);
-      setOrganization(response.state.organization);
-      setCampaigns(response.state.campaigns ?? []);
-      setSigners(response.state.signers ?? []);
-      setAuthorities(response.state.authorities ?? initialAuthorities);
-      setScanItems(response.state.scanItems ?? []);
-      setLocationOverrides(response.state.locationOverrides ?? {});
-      setLocationOverrideReferences(response.state.locationOverrideReferences ?? {});
-      setLocationDeletions(response.state.locationDeletions ?? emptyLocationDeletions);
-      setAuditLogs(response.state.auditLogs ?? []);
-      setIntegrations(response.state.integrations ?? initialIntegrationSettings);
-      setCommercialPackages(response.state.commercialPackages ?? initialCommercialPackages);
-      setCampaignDraft(response.result.campaign);
+      const onboardingLoad = await loadRemoteState();
+      const onboardingState = onboardingLoad?.state;
+      const loadedCampaign = onboardingState?.campaigns?.find(
+        (campaign) => campaign.id === response.result.campaign.id
+      );
+      if (
+        !onboardingLoad
+        || !onboardingState
+        || onboardingLoad.context.workspaceId !== response.result.workspaceId
+        || onboardingState.organization?.id !== response.result.organization.id
+        || !loadedCampaign
+      ) {
+        if (onboardingLoad) discardWorkspaceEditingContext(onboardingLoad.context);
+        throw new Error("Secure onboarding workspace could not be verified after creation.");
+      }
+      setOrganization(onboardingState.organization);
+      setCampaigns(onboardingState.campaigns ?? []);
+      setSigners(onboardingState.signers ?? []);
+      setAuthorities(onboardingState.authorities ?? initialAuthorities);
+      setScanItems(onboardingState.scanItems ?? []);
+      setLocationOverrides(onboardingState.locationOverrides ?? {});
+      setLocationOverrideReferences(onboardingState.locationOverrideReferences ?? {});
+      setLocationDeletions(onboardingState.locationDeletions ?? emptyLocationDeletions);
+      setAuditLogs(onboardingState.auditLogs ?? []);
+      setIntegrations(onboardingState.integrations ?? initialIntegrationSettings);
+      setCommercialPackages(onboardingState.commercialPackages ?? initialCommercialPackages);
+      setCampaignDraft(loadedCampaign);
       setCampaignFormMode("edit");
-      setActiveCampaignId(response.result.campaign.id);
+      setActiveCampaignId(loadedCampaign.id);
+      setWorkspaceEditingContext(onboardingLoad.context);
+      setRemoteStateLoaded(true);
       setIsCustomerWorkspaceAuthenticated(true);
       setBackendMessage(
         response.result.restored
@@ -1833,6 +1958,10 @@ function App() {
       return;
     }
     if (!campaignDraft) return;
+    if (!workspaceEditingContext) {
+      setCampaignAdminProvisioningMessage("Reload the authorized workspace before provisioning Campaign Admin access.");
+      return;
+    }
 
     const isSavedCampaign = campaigns.some((campaign) => campaign.id === campaignDraft.id);
     const entitlements = getCampaignEntitlements(organization);
@@ -1860,13 +1989,14 @@ function App() {
 
     const trimmedEmail = email.trim();
     const wasAlreadyProvisioned = campaignDraft.adminProvisioningStatus === "provisioned";
+    let refreshContext = workspaceEditingContext;
 
     campaignAdminProvisioningInFlightRef.current = true;
     setCampaignAdminProvisioningPending(true);
     setCampaignAdminProvisioningMessage(CAMPAIGN_ADMIN_PROVISIONING_MESSAGES.inProgress);
     try {
       await provisionWorkspaceMember({
-        workspaceId: getCurrentWorkspaceId(),
+        workspaceId: refreshContext.workspaceId,
         applicationKey: "voiceup",
         role: "campaign_admin",
         email: trimmedEmail,
@@ -1883,12 +2013,15 @@ function App() {
       const provisionedCampaign = applyCampaignAdminProvisioningSuccess(campaignDraft, trimmedEmail);
       const saveProvisionedCampaignState = async () => {
         await Promise.allSettled([...autosavesInFlightRef.current]);
-        const refreshedState = await loadRemoteState();
+        setRemoteStateLoaded(false);
+        const refreshedLoad = await reloadRemoteState(refreshContext);
+        const refreshedState = refreshedLoad?.state;
         const refreshedCampaigns = refreshedState?.campaigns ?? [];
         const refreshedCampaign = refreshedCampaigns.find((campaign) => campaign.id === provisionedCampaign.id);
-        if (!refreshedState || !refreshedCampaign) {
+        if (!refreshedLoad || !refreshedState || !refreshedCampaign) {
           throw new Error("Reload the workspace before saving the provisioned Campaign Admin.");
         }
+        refreshContext = refreshedLoad.context;
         const updatedProvisionedCampaign = {
           ...refreshedCampaign,
           adminEmail: provisionedCampaign.adminEmail,
@@ -1897,7 +2030,7 @@ function App() {
         const updatedCampaigns = refreshedCampaigns.map((campaign) =>
           campaign.id === updatedProvisionedCampaign.id ? updatedProvisionedCampaign : campaign
         );
-        await saveRemoteState(createRemoteState({
+        await saveRemoteState(refreshContext, createRemoteState({
           ...refreshedState,
           campaigns: updatedCampaigns
         }));
@@ -1916,6 +2049,8 @@ function App() {
 
         setCampaigns(savedState.updatedCampaigns);
         setCampaignDraft(savedState.updatedProvisionedCampaign);
+        setWorkspaceEditingContext(refreshContext);
+        setRemoteStateLoaded(true);
         addAuditLog(
           "campaign.admin_provisioned",
           `Provisioned Campaign Admin access for "${provisionedCampaign.title}"`,
@@ -1923,6 +2058,9 @@ function App() {
         );
         setCampaignAdminProvisioningMessage(CAMPAIGN_ADMIN_PROVISIONING_MESSAGES.success);
       } catch (persistError) {
+        discardWorkspaceEditingContext(refreshContext);
+        setWorkspaceEditingContext(null);
+        setRemoteStateLoaded(false);
         const persistFailure =
           persistError instanceof Error ? persistError.message : "Unable to save the updated Campaign Admin state.";
         setCampaignAdminProvisioningMessage(
@@ -3431,7 +3569,10 @@ function App() {
         "authority_manual"
       )
     };
-    setAuthorities((current) => [rule, ...current]);
+    setAuthorities((current) => current.some((item) =>
+      item.name === "New Authority" && item.department === "Department name" &&
+      item.email === "authority@example.gov"
+    ) ? current : [rule, ...current]);
   }
 
   async function uploadLocationCsv(file: File) {
@@ -3543,8 +3684,13 @@ function App() {
     addAuditLog("location.added", `Added ${level} dropdown value`, activeCampaign?.id);
     setBackendMessage(`Added ${level} location option. Saving to shared database...`);
 
-    if (isBackendConfigured && startupMode === "saas-workspace" && remoteStateLoaded) {
-      void saveRemoteState(createRemoteState({
+    if (
+      isBackendConfigured
+      && startupMode === "saas-workspace"
+      && remoteStateLoaded
+      && workspaceEditingContext
+    ) {
+      void saveRemoteState(workspaceEditingContext, createRemoteState({
           campaigns,
           activeCampaignId,
           signers,
@@ -4215,6 +4361,28 @@ function App() {
     window.location.assign("/");
   }
 
+  async function managePlatformCampaign(entry: PlatformCampaignCatalogEntry) {
+    if (!canAccessPlatformAdmin || !isBackendConfigured) {
+      throw new Error("Verified platform authorization is required.");
+    }
+    pendingPlatformCampaignRef.current = {
+      workspaceId: entry.workspaceId,
+      campaignId: entry.campaignId
+    };
+    setBackendLoading(true);
+    setBackendMessage("Verifying campaign workspace access...");
+    try {
+      await selectAuthorizedPlatformCampaign({
+        workspaceId: entry.workspaceId,
+        campaignId: entry.campaignId
+      });
+    } catch (error) {
+      pendingPlatformCampaignRef.current = null;
+      setBackendLoading(false);
+      throw error;
+    }
+  }
+
   const marketingHome = (
     <MarketingHomePage
       theme={theme}
@@ -4407,6 +4575,14 @@ function App() {
         campaignAdminCampaignId={isCampaignAdminRoute ? activeCampaign?.id ?? "" : ""}
         isAppRoute={isAppRoute || isSaasAdminRoute}
         canAccessPlatformAdmin={canAccessPlatformAdmin}
+        showPlatformCampaignCatalog={isSaasAdminRoute && canAccessPlatformAdmin}
+        platformCatalogClient={
+          isBackendConfigured && canAccessPlatformAdmin
+            ? getPlatformCampaignCatalogClient()
+            : null
+        }
+        platformCatalogRefreshRevision={platformCatalogRefreshRevision}
+        onManagePlatformCampaign={managePlatformCampaign}
         signers={signers}
         growthRuntime={growthRuntime}
         setGrowthRuntime={setGrowthRuntime}

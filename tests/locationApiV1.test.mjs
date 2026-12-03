@@ -64,6 +64,11 @@ test("Location API v1 exposes children, parents, and explicit lineage", () => {
 
   const parents = ok(api.handle({ operation: "parents", nodeId: bmc.nodeId }));
   assert.equal(parents.parents[0].officialCode, "362");
+  assert.equal(parents.parents[0].relationship, "administrative_parent");
+  assert.equal(parents.parents[0].source.sourceDataset, "india-lgd");
+  assert.equal("displayName" in parents.parents[0], false);
+  assert.equal("entityKind" in parents.parents[0], false);
+  assert.equal("datasetVersion" in parents.parents[0], false);
 
   const lineage = ok(api.handle({ operation: "lineage", nodeId: bmc.nodeId }));
   assert.deepEqual(lineage.lineage.map((node) => node.officialCode), ["IN", "21", "362"]);

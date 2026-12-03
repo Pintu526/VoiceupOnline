@@ -7,6 +7,7 @@ import {
   LOCATION_API_V1_NAMESPACE,
   locationApiV1SecurityContract,
   type LocationApiV1Error,
+  type LocationApiParentList,
   type LocationApiV1Request,
   type LocationApiV1Response,
   type LocationApiV1Success
@@ -50,9 +51,12 @@ export class RepositoryLocationApiV1 {
       }
       case "parents": {
         const node = await this.service.getNode(request.nodeId);
-        return node
-          ? this.ok(metadata.datasetVersion, { nodeId: node.nodeId, parents: await this.service.getParents(node.nodeId) })
-          : this.notFound(`Canonical node '${request.nodeId}' was not found.`, metadata.datasetVersion);
+        if (!node) return this.notFound(`Canonical node '${request.nodeId}' was not found.`, metadata.datasetVersion);
+        const data: LocationApiParentList = {
+          nodeId: node.nodeId,
+          parents: await this.service.getParents(node.nodeId)
+        };
+        return this.ok(metadata.datasetVersion, data);
       }
       case "lineage": {
         const node = await this.service.getNode(request.nodeId);

@@ -54,6 +54,8 @@ export interface LocationSource {
   sourceDataset: string;
   /** Immutable release/version assigned by the source or import process. */
   sourceDatasetVersion: string;
+  /** Original official source version. */
+  officialSourceVersion?: string;
   provenance: LocationProvenance;
   retrievedAt?: string;
   sourceRecordId?: string;

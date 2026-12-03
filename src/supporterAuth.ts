@@ -14,6 +14,7 @@ export type SupporterAuthErrorCode =
   | "supporter_email_not_confirmed"
   | "supporter_otp_request_failed"
   | "supporter_otp_verification_failed"
+  | "supporter_otp_session_failed"
   | "supporter_recovery_request_failed"
   | "supporter_recovery_verification_failed"
   | "supporter_recovery_update_failed";
@@ -41,6 +42,10 @@ export interface SupporterAuthSession {
 
 export interface SupporterAuthClient {
   auth: {
+    signInAnonymously(): Promise<{
+      data: { user: SupporterAuthUser | null; session: SupporterAuthSession | null };
+      error: unknown | null;
+    }>;
     signUp(input: {
       email: string;
       password: string;
@@ -290,6 +295,25 @@ export async function verifySupporterEmailOtp(
     throw new SupporterAuthError("supporter_otp_verification_failed");
   }
   return { id: data.user.id, email: normalizeEmail(data.user.email) };
+}
+
+/**
+ * Establish a real Supabase session before a non-email OTP challenge. An
+ * anonymous session is not granted workspace authority until the server
+ * consumes a provider-verified proof bound to the same auth user id.
+ */
+export async function ensureSupporterOtpSession(
+  client = getSupporterAuthClient()
+): Promise<{ id: string; anonymous: boolean }> {
+  const current = await client.auth.getUser();
+  if (!current.error && current.data.user?.id) {
+    return { id: current.data.user.id, anonymous: !current.data.user.email };
+  }
+  const { data, error } = await client.auth.signInAnonymously();
+  if (error || !data.session || !data.user?.id) {
+    throw new SupporterAuthError("supporter_otp_session_failed");
+  }
+  return { id: data.user.id, anonymous: true };
 }
 
 /** Confirm an email/password signup with the code from the Confirm signup template. */

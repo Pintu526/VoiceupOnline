@@ -258,7 +258,12 @@ test("workspace Edge validation remains behind authorization and before CAS pers
 });
 
 test("public index strips workspace campaign identity while signer identity uses trusted validation", () => {
-  assert.match(publicIndexSource, /const \{ locationReference: _workspaceLocationReference, \.\.\.publicCampaign \} = campaign/u);
+  assert.match(publicIndexSource, /locationReference: _workspaceLocationReference/u);
+  assert.match(publicIndexSource, /adminPasscode: _adminPasscode/u);
+  assert.match(publicIndexSource, /adminEmail: _adminEmail/u);
+  assert.match(publicIndexSource, /adminUrl: _adminUrl/u);
+  assert.match(publicIndexSource, /adminProvisioningStatus: _adminProvisioningStatus/u);
+  assert.match(publicIndexSource, /\.\.\.publicCampaign/u);
   assert.match(publicIndexSource, /campaign: sanitizePublicCampaign\(campaign\)/u);
   assert.match(publicPageSource, /onConfirmCanonicalReference/u);
   assert.match(publicSigningSource, /preparePublicLocationReference/u);

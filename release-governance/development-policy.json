@@ -24,6 +24,10 @@
     {
       "path": "supabase/migrations/20261019010000_screen_otp_public_signing.sql",
       "sha256": "58a23e8d18cc19e50e6b5ba77d3c1ceb3fec44533cc75e89522a58932270e4a8"
+    },
+    {
+      "path": "supabase/migrations/20261122010000_otp_onboarding_one_time_redemption.sql",
+      "sha256": "928a7665947511668d4c7b7f02ba47006d1d60c047c607db3af03380fa42a720"
     }
   ],
   "requiredEdgeFunctions": [

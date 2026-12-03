@@ -204,14 +204,26 @@ test("adapter produces persistence-ready entity, parent and ordered lineage snap
   const node = (nodeId, officialCode, level, entityKind, displayName) => ({
     nodeId, officialCode, level, entityKind, displayName, datasetVersion: dataset.datasetVersion, source, parents: [], lineage: []
   });
+  const parentReference = (parent) => ({
+    nodeId: parent.nodeId,
+    officialCode: parent.officialCode,
+    level: parent.level,
+    relationship: "official_containment",
+    source: {
+      authority: parent.source.authority,
+      sourceDataset: parent.source.sourceDataset,
+      sourceDatasetVersion: parent.source.sourceDatasetVersion
+    }
+  });
   const selected = node(claim().canonicalNodeId, "250520", "local_body", "municipal_corporation", "Bhubaneswar");
   const parent = node("in-state-odisha-district-362", "362", "district", "district", "Khordha");
   const india = node("in", "IN", "country", "country", "India");
   const odisha = node("in-state-odisha", "21", "state", "state", "Odisha");
+  const nodes = new Map([selected, parent].map((item) => [item.nodeId, item]));
   const response = (data) => ({ apiVersion: "v1", datasetVersion: dataset.datasetVersion, data });
   const adapter = new CampaignLocationPlatformAdapter({
-    getNode: async () => response(selected),
-    getParents: async () => response({ nodeId: selected.nodeId, parents: [parent] }),
+    getNode: async (nodeId) => response(nodes.get(nodeId)),
+    getParents: async () => response({ nodeId: selected.nodeId, parents: [parentReference(parent)] }),
     getLineage: async () => response({ nodeId: selected.nodeId, lineage: [india, odisha, parent] })
   });
   const reference = await adapter.getPersistenceReference(selected.nodeId);
@@ -227,10 +239,21 @@ test("adapter rejects mixed-version related nodes", async () => {
     displayName: "Bhubaneswar", datasetVersion: dataset.datasetVersion, source, parents: [], lineage: []
   };
   const wrong = { ...selected, nodeId: "old-parent", datasetVersion: "lgd-old" };
+  const parentReference = {
+    nodeId: wrong.nodeId,
+    officialCode: wrong.officialCode,
+    level: wrong.level,
+    relationship: "official_containment",
+    source: {
+      authority: wrong.source.authority,
+      sourceDataset: wrong.source.sourceDataset,
+      sourceDatasetVersion: wrong.source.sourceDatasetVersion
+    }
+  };
   const response = (data) => ({ apiVersion: "v1", datasetVersion: dataset.datasetVersion, data });
   const adapter = new CampaignLocationPlatformAdapter({
-    getNode: async () => response(selected),
-    getParents: async () => response({ nodeId: selected.nodeId, parents: [wrong] }),
+    getNode: async (nodeId) => response(nodeId === selected.nodeId ? selected : wrong),
+    getParents: async () => response({ nodeId: selected.nodeId, parents: [parentReference] }),
     getLineage: async () => response({ nodeId: selected.nodeId, lineage: [] })
   });
   await assert.rejects(adapter.getPersistenceReference(selected.nodeId), /mixed dataset identity/u);

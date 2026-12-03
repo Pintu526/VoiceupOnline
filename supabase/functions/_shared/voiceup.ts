@@ -125,14 +125,20 @@ export async function isPlatformAdmin(admin: ReturnType<typeof createAdminClient
       .select("id")
       .eq("user_id", userId)
       .eq("role", "platform_owner")
+      .eq("active", true)
+      .limit(1)
       .maybeSingle(),
     admin
       .from("organization_members")
       .select("id")
       .eq("user_id", userId)
       .eq("role", "platform_owner")
+      .limit(1)
       .maybeSingle()
   ]);
+  if (workspaceResult.error || orgResult.error) {
+    throw new Error("platform_authorization_lookup_failed");
+  }
   return Boolean(workspaceResult.data || orgResult.data);
 }
 
@@ -142,12 +148,14 @@ export async function getWorkspaceRole(
   userId: string | null
 ) {
   if (!userId) return "";
-  const { data } = await admin
+  const { data, error } = await admin
     .from("voiceup_workspace_members")
     .select("role")
     .eq("workspace_id", workspaceId)
     .eq("user_id", userId)
+    .eq("active", true)
     .maybeSingle();
+  if (error) throw new Error("workspace_authorization_lookup_failed");
   return data?.role ?? "";
 }
 
@@ -198,17 +206,6 @@ export async function readWorkspace(admin: ReturnType<typeof createAdminClient>,
     .maybeSingle();
   if (error) throw error;
   return data?.data ?? null;
-}
-
-export async function writeWorkspace(
-  admin: ReturnType<typeof createAdminClient>,
-  workspaceId: string,
-  data: unknown
-) {
-  const { error } = await admin
-    .from("voiceup_workspaces")
-    .upsert({ id: workspaceId, data, updated_at: new Date().toISOString() }, { onConflict: "id" });
-  if (error) throw error;
 }
 
 export function getCampaigns(state: any) {
@@ -277,24 +274,24 @@ export function publicAuthoritiesForCampaign(state: any, campaign: any) {
     : [];
 }
 
-function sanitizePublicCampaign(campaign: any) {
+export function sanitizePublicCampaign(campaign: any) {
   if (!campaign || typeof campaign !== "object") return campaign;
-  const { locationReference: _workspaceLocationReference, ...publicCampaign } = campaign;
+  const {
+    locationReference: _workspaceLocationReference,
+    adminPasscode: _adminPasscode,
+    adminEmail: _adminEmail,
+    adminUrl: _adminUrl,
+    adminProvisioningStatus: _adminProvisioningStatus,
+    ...publicCampaign
+  } = campaign;
   return publicCampaign;
 }
 
-export async function refreshPublicCampaignIndex(
-  admin: ReturnType<typeof createAdminClient>,
+export function buildPublicCampaignIndexRows(
   workspaceId: string,
   state: any
 ) {
-  const { error: deleteError } = await admin
-    .from("voiceup_public_campaign_index")
-    .delete()
-    .eq("workspace_id", workspaceId);
-  if (deleteError) throw deleteError;
-
-  const publishedRows = getCampaigns(state)
+  return getCampaigns(state)
     .filter((campaign: any) => campaign.slug && campaign.status === "Published")
     .map((campaign: any) => ({
       workspace_id: workspaceId,
@@ -307,12 +304,36 @@ export async function refreshPublicCampaignIndex(
       metrics: calculateMetrics(campaign, getSigners(state)),
       updated_at: new Date().toISOString()
     }));
+}
 
-  if (publishedRows.length === 0) return;
-  const { error } = await admin.from("voiceup_public_campaign_index").upsert(publishedRows, {
-    onConflict: "workspace_id,campaign_id"
+export async function commitWorkspaceStateAtomic(
+  admin: ReturnType<typeof createAdminClient>,
+  input: {
+    workspaceId: string;
+    expectedUpdatedAt: string | null;
+    baseState: Record<string, unknown>;
+    nextState: Record<string, unknown>;
+    allowCreate?: boolean;
+    actorUserId?: string | null;
+    changeSource?: string;
+  }
+) {
+  const { data, error } = await admin.rpc("voiceup_commit_workspace_state_v2", {
+    p_workspace_id: input.workspaceId,
+    p_expected_updated_at: input.expectedUpdatedAt,
+    p_base_state: input.baseState,
+    p_next_state: input.nextState,
+    p_public_rows: buildPublicCampaignIndexRows(input.workspaceId, input.nextState),
+    p_allow_create: input.allowCreate === true,
+    p_actor_user_id: input.actorUserId ?? null,
+    p_change_source: input.changeSource ?? "workspace_save"
   });
   if (error) throw error;
+  const result = data && typeof data === "object" && !Array.isArray(data)
+    ? data as { state?: Record<string, unknown>; updatedAt?: string }
+    : null;
+  if (!result?.state || !result.updatedAt) throw new Error("atomic_workspace_commit_incomplete");
+  return { state: result.state, updatedAt: result.updatedAt };
 }
 
 export function getPlanLimit(plan: string): number | "Unlimited" {

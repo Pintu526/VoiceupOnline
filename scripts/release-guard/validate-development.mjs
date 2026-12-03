@@ -232,7 +232,12 @@ if (args.skipCommands) {
 const edgeEvidence = readJson(edgeEvidencePath);
 const migrationEvidence = readJson(migrationEvidencePath);
 const vercelEvidence = readJson(vercelEvidencePath);
-const requiredMigration = policy.requiredMigrations[0];
+const localMigrationSha256s = Object.fromEntries(
+  (policy.requiredMigrations ?? []).map((item) => [
+    item.path,
+    sha256(join(root, item.path))
+  ])
+);
 const buildArtifacts = scanBuild(root, policy.development.supabaseProjectRef, policy.production.forbiddenSupabaseRefs);
 const rollback = rollbackState(edgeEvidence, vercelEvidence);
 
@@ -259,7 +264,7 @@ const input = {
   },
   vercel: { projectId: vercelProjectId(root) },
   migrationEvidence,
-  localMigrationSha256: sha256(join(root, requiredMigration.path)),
+  localMigrationSha256s,
   edgeEvidence,
   edgeSourceHashes: edgeHashes(root, edgeEvidence),
   vercelEvidence,
@@ -292,8 +297,11 @@ const manifest = {
     vercelProjectId: input.vercel.projectId
   },
   migrationVerification: {
-    localPath: requiredMigration.path,
-    localSha256: input.localMigrationSha256,
+    requiredMigrations: (policy.requiredMigrations ?? []).map((item) => ({
+      path: item.path,
+      expectedSha256: item.sha256,
+      localSha256: localMigrationSha256s[item.path] ?? ""
+    })),
     evidence: migrationEvidence
   },
   edgeFunctionVerification: edgeEvidence,

@@ -17,7 +17,7 @@ import {
   UsersRound,
   WalletCards
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type {
   BillingCadence,
   BillingPlan,
@@ -30,7 +30,16 @@ import type {
 import type { Campaign, ScanReviewItem, Signer } from "../../types";
 import type { LocationDeletions, LocationOverrides } from "../../geography";
 import type { PersistedLocationReference } from "../../businessOs/location/persistence/PersistedLocationReference.ts";
-import { invokeWorkspaceLocationCatalog } from "../../backend";
+import {
+  getOnboardingOtpPolicy,
+  invokeWorkspaceLocationCatalog,
+  updateOnboardingOtpPolicy
+} from "../../backend";
+import {
+  DEFAULT_ONBOARDING_OTP_POLICY,
+  type OnboardingOtpChannel,
+  type OnboardingOtpPolicy
+} from "../../onboardingOtpPolicy";
 import {
   SaasLocationGovernancePicker,
   type LegacyLocationGovernanceLabels
@@ -65,7 +74,7 @@ import { useTranslation } from "../../i18n/useTranslation";
 import { SubscriptionEntitlementsPanel } from "./SubscriptionEntitlementsPanel";
 import type { AddOnPurchaseRequest } from "../../entitlements";
 
-type SaasSection = "organization" | "usage" | "packages" | "integrations" | "plans" | "entitlements";
+type SaasSection = "organization" | "usage" | "packages" | "integrations" | "otp" | "plans" | "entitlements";
 
 interface SaasTabProps {
   saasSection: SaasSection;
@@ -178,11 +187,16 @@ export function SaasTab({
     { id: "usage", label: t("settings.tabs.usage") },
     { id: "packages", label: t("settings.tabs.packages") },
     { id: "integrations", label: t("settings.tabs.integrations") },
+    { id: "otp", label: "OTP Verification" },
     { id: "plans", label: t("settings.tabs.pricing") },
     { id: "entitlements", label: "Subscription & Entitlements" }
   ];
   const [providerStatusByName, setProviderStatusByName] = useState<Record<string, ProviderStatus>>({});
   const [providerTestMessage, setProviderTestMessage] = useState("");
+  const [otpPolicy, setOtpPolicy] = useState<OnboardingOtpPolicy>(DEFAULT_ONBOARDING_OTP_POLICY);
+  const [otpPolicyScope, setOtpPolicyScope] = useState<"platform" | "application">("application");
+  const [otpPolicyMessage, setOtpPolicyMessage] = useState("");
+  const [otpPolicySaving, setOtpPolicySaving] = useState(false);
   const locationGovernance = getLocationGovernance(organization);
   const governanceValues: LegacyLocationGovernanceLabels = {
     state: locationGovernance.state,
@@ -198,6 +212,48 @@ export function SaasTab({
   const invoiceReference =
     organization.paymentReference ||
     `${organization.id.toUpperCase()}-${new Date().toISOString().slice(0, 7)}`;
+
+  useEffect(() => {
+    if (saasSection !== "otp") return;
+    let active = true;
+    void getOnboardingOtpPolicy()
+      .then((policy) => {
+        if (!active) return;
+        setOtpPolicy(policy);
+        setOtpPolicyMessage("");
+      })
+      .catch((error) => {
+        if (active) setOtpPolicyMessage(error instanceof Error ? error.message : "OTP policy is unavailable.");
+      });
+    return () => { active = false; };
+  }, [saasSection]);
+
+  function toggleOtpChannel(channel: OnboardingOtpChannel, enabled: boolean) {
+    setOtpPolicy((current) => ({
+      ...current,
+      enabledChannels: enabled
+        ? Array.from(new Set([...current.enabledChannels, channel]))
+        : current.enabledChannels.filter((candidate) => candidate !== channel)
+    }));
+  }
+
+  async function saveOtpPolicy() {
+    setOtpPolicySaving(true);
+    setOtpPolicyMessage("");
+    try {
+      const resolved = await updateOnboardingOtpPolicy({
+        scope: otpPolicyScope,
+        verificationRequired: otpPolicy.verificationRequired,
+        enabledChannels: otpPolicy.enabledChannels
+      });
+      setOtpPolicy(resolved);
+      setOtpPolicyMessage("OTP policy saved and server enforcement updated.");
+    } catch (error) {
+      setOtpPolicyMessage(error instanceof Error ? error.message : "OTP policy could not be saved.");
+    } finally {
+      setOtpPolicySaving(false);
+    }
+  }
 
   const updateLocationGovernance = useCallback((
     values: LegacyLocationGovernanceLabels,
@@ -1212,6 +1268,59 @@ export function SaasTab({
           <p className="info-message">
             {t("integrations.secretsHelp")}
           </p>
+        </Panel>
+      )}
+
+      {saasSection === "otp" && (
+        <Panel title="Business OS OTP governance" icon={<ShieldCheck />}>
+          <div className="integration-readiness-hero">
+            <div>
+              <span className="eyebrow">One engine · one successful channel</span>
+              <h3>CampaignOS onboarding verification</h3>
+              <p>Email is the safe default. SMS can be enabled only when MSG91 is operational. WhatsApp activation remains blocked until its provider adapter passes readiness verification.</p>
+            </div>
+            <div className="integration-status-card">
+              <ShieldCheck size={22} />
+              <span>Effective channels</span>
+              <strong>{otpPolicy.operationalChannels.join(", ") || "None"}</strong>
+              <small>Server-resolved across platform and application policy.</small>
+            </div>
+          </div>
+
+          <div className="form-grid">
+            <Field label="Policy level">
+              <select value={otpPolicyScope} onChange={(event) => setOtpPolicyScope(event.target.value as "platform" | "application")}>
+                <option value="platform">VoiceUp Platform availability</option>
+                <option value="application">CampaignOS onboarding</option>
+              </select>
+            </Field>
+            <label className="checkbox-field">
+              <input
+                type="checkbox"
+                checked={otpPolicy.verificationRequired}
+                onChange={(event) => setOtpPolicy({ ...otpPolicy, verificationRequired: event.target.checked })}
+              />
+              Verification Required
+            </label>
+            {(["email", "sms", "whatsapp"] as OnboardingOtpChannel[]).map((channel) => (
+              <label className="checkbox-field" key={channel}>
+                <input
+                  type="checkbox"
+                  checked={otpPolicy.enabledChannels.includes(channel)}
+                  disabled={channel === "whatsapp" && otpPolicy.whatsappActivationBlocked}
+                  onChange={(event) => toggleOtpChannel(channel, event.target.checked)}
+                />
+                {channel === "email" ? "Email OTP (Supabase, 8 digits)" : channel === "sms" ? "SMS OTP (MSG91, 6 digits)" : "WhatsApp OTP (provider readiness required)"}
+              </label>
+            ))}
+          </div>
+          <div className="onboarding-actions">
+            <span><LockKeyhole size={16} /> Unauthorized updates are rejected and every change is audited.</span>
+            <button className="primary-button" type="button" onClick={saveOtpPolicy} disabled={otpPolicySaving}>
+              {otpPolicySaving ? "Saving…" : "Save OTP policy"}
+            </button>
+          </div>
+          {otpPolicyMessage && <p className="info-message">{otpPolicyMessage}</p>}
         </Panel>
       )}
 

@@ -1,6 +1,9 @@
 name: VoiceUp Source Certification
 
 on:
+  push:
+    branches:
+      - 'release/campaignos-launch-preparation-20261116'
   pull_request:
   workflow_dispatch:
 

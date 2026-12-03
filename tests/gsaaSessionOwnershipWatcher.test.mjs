@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 
-const source = readFileSync(new URL("../src/pages/PublicCampaignPage.tsx", import.meta.url), "utf8");
+const source = readFileSync(new URL("../src/pages/PublicCampaignPage.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const start = source.indexOf('  useEffect(() => {\n    try {\n      const { data } = getSupporterAuthClient().auth.onAuthStateChange');
 const ending = '  }, [campaign.id, campaign.slug, supporterSessionRevision]);';
 const end = source.indexOf(ending, start);

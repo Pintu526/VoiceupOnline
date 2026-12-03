@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 
-const source = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+const source = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const start = source.indexOf('  useEffect(() => {\n    if (!isPublicCampaignRoute || !isBackendConfigured) return;\n    try {\n      const { data } = getSupporterAuthClient().auth.onAuthStateChange');
 const end = source.indexOf('  }, []);', start);
 assert.ok(start >= 0 && end > start);

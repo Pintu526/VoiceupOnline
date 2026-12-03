@@ -7,7 +7,7 @@ const migration = readFileSync(
   "utf8"
 );
 const rollback = readFileSync(
-  new URL("../incident-recovery/p04_workspace_access_restriction.rollback.sql", import.meta.url),
+  new URL("../supabase/rollbacks/20261125042000_workspace_access_deny_by_default.rollback.sql", import.meta.url),
   "utf8"
 );
 const browserBackend = readFileSync(new URL("../src/backend.ts", import.meta.url), "utf8");

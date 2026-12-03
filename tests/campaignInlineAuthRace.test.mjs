@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 
-const source = readFileSync(new URL("../src/components/CampaignInlineAuthPanel.tsx", import.meta.url), "utf8");
+const source = readFileSync(new URL("../src/components/CampaignInlineAuthPanel.tsx", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const start = source.indexOf("  async function finishAuthenticatedRouting(");
 const end = source.indexOf("  useEffect(() =>", start);
 assert.ok(start >= 0 && end > start, "inline routing functions must exist");

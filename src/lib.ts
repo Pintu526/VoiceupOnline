@@ -52,7 +52,9 @@ export function groupSignersByDay(signers: Signer[]) {
 
 export function groupSignersByWeek(signers: Signer[]) {
   return signers.reduce<Record<string, number>>((accumulator, signer) => {
-    const date = new Date(signer.signedAt);
+    const signedAt = getValidSignedAt(signer);
+    if (!signedAt) return accumulator;
+    const date = new Date(signedAt);
     const firstDayOfYear = new Date(date.getFullYear(), 0, 1);
     const pastDays = Math.floor((date.getTime() - firstDayOfYear.getTime()) / 86400000);
     const week = Math.ceil((pastDays + firstDayOfYear.getDay() + 1) / 7);

@@ -18,3 +18,31 @@ test("date analytics preserve valid signers and ignore missing, empty, and inval
   assert.match(growthAnalyticsSource, /getValidSignedAt\(signer\)\?\.slice\(0, 10\)/);
   assert.match(growthAnalyticsSource, /return signedAt \? daysAgo\(signedAt\) <= 7 : false/);
 });
+
+
+test("weekly analytics exclude invalid timestamps", async () => {
+  const { groupSignersByWeek } = await import("../src/lib.ts");
+  const validSigner = {
+    id: "weekly-valid",
+    signedAt: "2026-06-15T12:00:00.000Z"
+  };
+
+  const records = [
+    validSigner,
+    { id: "missing" },
+    { signedAt: undefined },
+    { signedAt: null },
+    { signedAt: "" },
+    { signedAt: "   " },
+    { signedAt: "not-a-date" },
+    { signedAt: 12345 }
+  ];
+
+  const expected = groupSignersByWeek([validSigner]);
+
+  assert.equal(Object.values(expected).reduce((a, b) => a + b, 0), 1);
+  assert.deepEqual(groupSignersByWeek(records), expected);
+  assert.deepEqual(groupSignersByWeek(records.slice(1)), {});
+  assert.deepEqual(groupSignersByWeek([]), {});
+  assert.equal(records.length, 8);
+});

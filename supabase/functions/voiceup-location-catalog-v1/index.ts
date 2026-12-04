@@ -32,7 +32,7 @@ const RESOURCE_TYPE = "campaign";
 const levels = new Set<LocationLevel>(["country", "state", "district", "block", "local_body", "village", "ward"]);
 
 interface CatalogAdminClient {
-  rpc(name: string, parameters: Record<string, unknown>): Promise<{ data: unknown; error: unknown }>;
+  rpc(name: string, parameters: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
 }
 
 interface CatalogLocationClient {
@@ -384,7 +384,7 @@ async function executeQuery(client: CatalogLocationClient, query: LocationBrowse
     ? await client.resolve(locationRequest)
     : await client.search(locationRequest);
   if (response.datasetVersion !== dataset.datasetVersion) return null;
-  const resolution = sanitizeResolution(response.data, dataset, query.resultLimit);
+  const resolution = sanitizeResolution(response.data, dataset, query.resultLimit ?? LOCATION_BROWSER_CATALOG_MAX_RESULTS);
   return resolution ? { dataset, data: { resolution } } : null;
 }
 

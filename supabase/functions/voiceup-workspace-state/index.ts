@@ -167,7 +167,7 @@ Deno.serve(async (req) => {
         }, 403);
       }
       const snapshot = await readVersionedWorkspace(admin, workspaceId);
-      const campaign = getCampaigns(snapshot.state).find((item) => item?.id === campaignId);
+      const campaign = getCampaigns(snapshot.state).find((item: { id?: unknown } | null | undefined) => item?.id === campaignId);
       if (!campaign) {
         return jsonResponse({
           error: "Campaign was not found in the selected workspace.",

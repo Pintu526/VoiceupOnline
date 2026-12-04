@@ -86,8 +86,8 @@
           return jsonResponse({ error: "Platform administrator authorization is required.", code: "unauthorized" }, 403);
         }
         const scope = body?.scope === "platform" ? "platform" : body?.scope === "application" ? "application" : "";
-        const enabledChannels = Array.isArray(body?.enabledChannels)
-          ? [...new Set(body.enabledChannels.filter((value: unknown): value is OtpChannel =>
+        const enabledChannels: OtpChannel[] = Array.isArray(body?.enabledChannels)
+          ? [...new Set<OtpChannel>((body.enabledChannels as unknown[]).filter((value: unknown): value is OtpChannel =>
               value === "email" || value === "sms" || value === "whatsapp"))]
           : [];
         const verificationRequired = body?.verificationRequired !== false;
@@ -430,7 +430,7 @@
             const verifiedIdentifier = purpose === "public-signing"
               ? normalizePublicSigningPhone(verified.identifier)
               : normalizeOtpIdentifier(channel, verified.identifier, country);
-            if (!otpIdentifiersMatch(channel, identifier, verifiedIdentifier, country)) {
+            if (verifiedIdentifier === null || !otpIdentifiersMatch(channel, identifier, verifiedIdentifier, country)) {
               return jsonResponse({
                 error: "Verified identifier does not match this challenge.",
                 code: "otp_identifier_mismatch"

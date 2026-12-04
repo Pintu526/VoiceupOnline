@@ -1,0 +1,452 @@
+import {
+  corsHeaders,
+  commitWorkspaceStateAtomic,
+  createAdminClient,
+  getUser,
+  createSecureToken,
+  jsonResponse,
+  normalizePhone,
+  parseJson,
+  readWorkspace,
+  sha256Hex
+} from "../_shared/voiceup.ts";
+import { isValidOtpIdentifier, normalizeOtpIdentifier } from "../_shared/otpProvider.ts";
+import { resolveOnboardingOtpPolicy } from "../_shared/otpPolicy.ts";
+
+function createId(prefix: string) {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  const random = Array.from(bytes).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${prefix}-${Date.now()}-${random}`;
+}
+
+function slugify(value: string) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64) || "voice-campaign";
+}
+
+function titleCase(value: string) {
+  return String(value || "")
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ") || "New Voiceup Campaign";
+}
+
+function addDaysIso(days: number) {
+  return new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
+}
+
+function inferGoal(goalText: string) {
+  const numberMatch = String(goalText || "").replace(/,/g, "").match(/\d{2,}/);
+  if (!numberMatch) return 100;
+  const parsed = Number(numberMatch[0]);
+  if (!Number.isFinite(parsed)) return 100;
+  return Math.min(Math.max(parsed, 25), 1000000);
+}
+
+function inferCategory(text: string) {
+  const normalized = text.toLowerCase();
+  if (/cow|forest|tree|river|water|pollution|climate|animal|environment/.test(normalized)) return "Environment";
+  if (/school|student|college|education|teacher/.test(normalized)) return "Education";
+  if (/blood|health|hospital|doctor|medicine|clinic/.test(normalized)) return "Health";
+  if (/road|bus|train|traffic|transport|metro/.test(normalized)) return "Transport";
+  if (/house|housing|rent|slum|apartment/.test(normalized)) return "Housing";
+  return "Civic";
+}
+
+function buildPublicUrl(slug: string) {
+  const origin = Deno.env.get("VOICEUP_PUBLIC_ORIGIN") || "https://voiceup.in";
+  return `${origin.replace(/\/$/, "")}/c/${slug}`;
+}
+
+function buildState(payload: any, workspaceId: string, existingSlugs: string[], verifiedUserId: string) {
+  const campaignId = createId("cmp");
+  const userId = verifiedUserId;
+  const tenantId = createId("tenant");
+  const title = titleCase(payload.campaignName);
+  const baseSlug = slugify(payload.campaignName || payload.campaignGoal);
+  const slugSet = new Set(existingSlugs);
+  let slug = baseSlug;
+  let suffix = 2;
+  while (slugSet.has(slug)) {
+    slug = `${baseSlug}-${suffix}`;
+    suffix += 1;
+  }
+  const goal = inferGoal(payload.campaignGoal);
+  const trialEndsAt = addDaysIso(1);
+  const country = String(payload.country || "India");
+  const ownerEmail = String(payload.email || "").trim();
+  const organization = {
+    id: tenantId,
+    name: String(payload.businessName || "Voiceup campaign").trim(),
+    plan: "Free Trial",
+    subscriptionStatus: "Trial",
+    trialEndsAt,
+    monthlySignatureLimit: 100,
+    monthlyScanLimit: 10,
+    monthlyMessageLimit: 0,
+    bonusSignatureCredits: 0,
+    bonusScanCredits: 0,
+    bonusMessageCredits: 0,
+    customBranding: false,
+    customDomain: "",
+    ownerEmail,
+    billingEmail: ownerEmail,
+    seats: 1,
+    paymentReference: "",
+    billingCadence: "monthly",
+    campaignDurationDays: 30,
+    supporterCountEstimate: Math.min(goal, 100),
+    enabledFeatureKeys: ["public_signing", "basic_reports"],
+    prepaidWalletEnabled: false,
+    prepaidWalletMode: "online_payment",
+    signaturePriceInr: 0,
+    signatureWalletBalanceInr: 0,
+    signaturePinPrefix: "VUP"
+  };
+  const campaign = {
+    id: campaignId,
+    title,
+    slug,
+    category: inferCategory(`${payload.campaignName} ${payload.campaignGoal}`),
+    description: `${organization.name} is launching a public campaign in ${country} to ${String(payload.campaignGoal || "").trim()} Add your voice and help build visible support.`,
+    appealContent: `I support "${title}" and request the relevant authority, community leaders, and stakeholders to take timely action. ${String(payload.campaignGoal || "").trim()}`,
+    authorityTargetLevel: "country",
+    authoritySelectionMode: "admin_enforced",
+    selectedAuthorityId: "",
+    geographyMode: "global",
+    campaignScope: country === "Other" ? "global" : "national",
+    country,
+    donationEnabled: false,
+    donationLockedBySaas: false,
+    donationCaption: "Support this campaign with a voluntary contribution.",
+    donationUpiId: "",
+    donationQrImage: "",
+    donationPaymentDetails: "",
+    donationAllowOneTime: true,
+    donationAllowRecurring: false,
+    state: "",
+    district: "",
+    block: "",
+    panchayat: "",
+    location: country,
+    postalCode: "",
+    startDate: new Date().toISOString().slice(0, 10),
+    endDate: addDaysIso(30),
+    goal,
+    status: "Published",
+    consentText: "I consent to this organization storing my details and using them only for this campaign.",
+    requiredFields: ["name", "phone"],
+    requiredFieldsLockedBySaas: false,
+    authorityLockedBySaas: false,
+    publishingLockedBySaas: false,
+    goalLockedBySaas: false,
+    datesLockedBySaas: false,
+    maxSignersAllowed: Math.min(goal, 100),
+    maxScansAllowed: 10,
+    shareUrl: buildPublicUrl(slug),
+    adminUrl: `${buildPublicUrl(slug)}/admin`,
+    adminEmail: ownerEmail,
+    adminPasscode: createSecureToken("camp").slice(0, 18),
+    qrLabel: "VOICEUP-GLOBAL-TRIAL",
+    heroImage: "",
+    heroImagePosition: "center center",
+    heroImageZoom: 120,
+    campaignVideoUrl: "",
+    socialShareText: `Add your voice to ${title}.`,
+    thankYouMessage: `Thank you for signing ${title}. Share this campaign: {{url}}`,
+    participantUpdateMessage: `{{campaign}} update: {{verified}} verified supporters have joined. Share this campaign: {{url}}`,
+    signerLocationRestrictionLevel: "none"
+  };
+  const auditLogs = [
+    {
+      id: createId("audit"),
+      action: "campaign.created",
+      actor: ownerEmail || String(payload.mobileNumber || ""),
+      campaignId,
+      description: `Created public onboarding campaign "${title}"`,
+      createdAt: new Date().toISOString(),
+      metadata: {
+        userId,
+        tenantId,
+        workspaceId,
+        source: payload.tracking?.utmSource || "direct",
+        deviceId: payload.tracking?.deviceId || ""
+      }
+    },
+    {
+      id: createId("audit"),
+      action: "campaign.published",
+      actor: ownerEmail || String(payload.mobileNumber || ""),
+      campaignId,
+      description: "Published campaign from 60-second onboarding",
+      createdAt: new Date().toISOString(),
+      metadata: { shareUrl: campaign.shareUrl, trialEndsAt }
+    }
+  ];
+  return {
+    result: {
+      campaign,
+      organization,
+      userId,
+      tenantId,
+      workspaceId,
+      shareUrl: campaign.shareUrl,
+      shortUrl: campaign.shareUrl,
+      qrValue: campaign.shareUrl,
+      trialEndsAt,
+      restored: false
+    },
+    state: {
+      campaigns: [campaign],
+      signers: [],
+      authorities: [],
+      organization,
+      scanItems: [],
+      locationOverrides: {},
+      locationDeletions: { state: [], district: [], block: [], panchayat: [] },
+      auditLogs,
+      integrations: {
+        razorpayKeyId: "",
+        razorpayPlanReference: "",
+        whatsappProvider: "Not configured",
+        whatsappSenderId: "",
+        smsProvider: "Not configured",
+        smsSenderId: "",
+        emailProvider: "Not configured",
+        emailSender: "",
+        storageProvider: "Supabase Storage",
+        storageBucket: "voiceup-campaign-media",
+        analyticsProvider: "Vercel Analytics",
+        analyticsKey: ""
+      },
+      commercialPackages: []
+    }
+  };
+}
+
+async function issueCustomerSession(
+  admin: ReturnType<typeof createAdminClient>,
+  workspaceId: string,
+  phoneHash: string,
+  campaignId: string
+) {
+  const token = createSecureToken("cust");
+  const { error } = await admin.from("voiceup_customer_sessions").insert({
+    workspace_id: workspaceId,
+    token_hash: await sha256Hex(token),
+    mobile_hash: phoneHash,
+    role: "organization_admin",
+    campaign_id: campaignId,
+    expires_at: new Date(Date.now() + 30 * 86400_000).toISOString()
+  });
+  if (error) throw error;
+  return token;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  try {
+    const body = await parseJson(req);
+    const payload = body?.payload ?? {};
+    const caller = await getUser(req);
+    if (!caller?.id) {
+      return jsonResponse({ error: "A valid onboarding session is required.", code: "onboarding_session_required" }, 401);
+    }
+    const admin = createAdminClient();
+    const bootstrapWorkspaceId = `workspace-onboarding-${(
+      await sha256Hex(`voiceup-onboarding:${caller.id}`)
+    ).slice(0, 32)}`;
+    const providerReadiness = {
+      email: true,
+      sms: Boolean((Deno.env.get("MSG91AUTHKEY") ?? "").trim() && (Deno.env.get("MSG91WIDGETID") ?? "").trim()),
+      whatsapp: false
+    };
+    const policy = await resolveOnboardingOtpPolicy(admin, providerReadiness);
+    const channel = payload?.otpChannel === "sms"
+      ? "sms"
+      : payload?.otpChannel === "whatsapp" ? "whatsapp" : "email";
+    if (!policy.enabledChannels.includes(channel) || !policy.operationalChannels.includes(channel)) {
+      return jsonResponse({ error: "This verification channel is not permitted.", code: "otp_channel_disabled" }, 403);
+    }
+
+    let proofHash = "";
+    let identityHash = "";
+    if (channel === "email") {
+      const normalizedEmail = (caller.email ?? "").trim().toLowerCase();
+      if (!normalizedEmail || !caller.email_confirmed_at) {
+        return jsonResponse({ error: "Verified email sign-in is required.", code: "email_auth_required" }, 401);
+      }
+      if (String(payload?.email ?? "").trim().toLowerCase() !== normalizedEmail) {
+        return jsonResponse({ error: "Creator email does not match authenticated identity.", code: "email_mismatch" }, 403);
+      }
+      proofHash = await sha256Hex(`email:${normalizedEmail}`);
+    } else {
+      const verificationToken = String(payload?.otpVerificationToken ?? "").trim();
+      const identifier = normalizeOtpIdentifier(
+        channel,
+        String(payload?.mobileNumber ?? ""),
+        String(payload?.country ?? "")
+      );
+      if (!verificationToken || !isValidOtpIdentifier(channel, identifier)) {
+        return jsonResponse({ error: `Fresh ${channel} verification is required.`, code: `${channel}_verification_required` }, 403);
+      }
+      const onboardingWorkspaceId = `onboarding:${caller.id}`;
+      proofHash = await sha256Hex(`${onboardingWorkspaceId}:${identifier}`);
+      identityHash = await sha256Hex(`${channel}:${identifier}`);
+      const { data: consumedChallengeId, error: consumeError } = await admin.rpc(
+        "voiceup_consume_onboarding_otp_v2",
+        {
+          p_workspace_id: onboardingWorkspaceId,
+          p_identifier_hash: proofHash,
+          p_verification_token_hash: await sha256Hex(verificationToken),
+          p_user_id: caller.id,
+          p_channel: channel
+        }
+      );
+      if (consumeError) throw consumeError;
+      if (!consumedChallengeId) {
+        return jsonResponse({
+          error: `${channel === "sms" ? "SMS" : "WhatsApp"} verification is expired, mismatched, or already used. Request a new code.`,
+          code: `${channel}_verification_invalid`
+        }, 403);
+      }
+    }
+
+    const restorationWorkspaceIds = new Set<string>();
+    // This deterministic, authenticated-user-derived ID makes a workspace
+    // created before a later membership/session failure discoverable on retry
+    // and serializes concurrent first-workspace attempts onto one row.
+    restorationWorkspaceIds.add(bootstrapWorkspaceId);
+    const { data: memberships, error: membershipError } = await admin
+      .from("voiceup_workspace_members")
+      .select("workspace_id")
+      .eq("user_id", caller.id)
+      .eq("role", "workspace_admin")
+      .eq("active", true)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (membershipError) throw membershipError;
+    for (const member of memberships ?? []) restorationWorkspaceIds.add(member.workspace_id);
+    if (identityHash) {
+      const { data: bindings, error: bindingReadError } = await admin
+        .from("voiceup_otp_identity_bindings")
+        .select("workspace_id")
+        .eq("channel", channel)
+        .eq("identifier_hash", identityHash)
+        .order("last_used_at", { ascending: false })
+        .limit(20);
+      if (bindingReadError) throw bindingReadError;
+      for (const binding of bindings ?? []) restorationWorkspaceIds.add(binding.workspace_id);
+    }
+    for (const restorationWorkspaceId of restorationWorkspaceIds) {
+      const state = await readWorkspace(admin, restorationWorkspaceId);
+      if (!state?.organization || !Array.isArray(state.campaigns) || !state.campaigns[0]) continue;
+      if (
+        restorationWorkspaceId === bootstrapWorkspaceId
+        && (!Array.isArray(state.users) || !state.users.some((user: any) => user?.id === caller.id))
+      ) continue;
+      const { data: currentMembership, error: currentMembershipError } = await admin
+        .from("voiceup_workspace_members")
+        .select("id")
+        .eq("workspace_id", restorationWorkspaceId)
+        .eq("user_id", caller.id)
+        .eq("active", true)
+        .maybeSingle();
+      if (currentMembershipError) throw currentMembershipError;
+      if (!currentMembership) {
+        const { error: restoreBindError } = await admin.from("voiceup_workspace_members").upsert({
+          workspace_id: restorationWorkspaceId,
+          user_id: caller.id,
+          role: "workspace_admin",
+          active: true
+        }, { onConflict: "workspace_id,user_id" });
+        if (restoreBindError) throw restoreBindError;
+      }
+      const campaign = state.campaigns[0];
+      if (identityHash) {
+        const { error: identityTouchError } = await admin.from("voiceup_otp_identity_bindings").upsert({
+          channel,
+          identifier_hash: identityHash,
+          user_id: caller.id,
+          workspace_id: restorationWorkspaceId,
+          verified_at: new Date().toISOString(),
+          last_used_at: new Date().toISOString()
+        }, { onConflict: "channel,identifier_hash,workspace_id" });
+        if (identityTouchError) throw identityTouchError;
+      }
+      const token = await issueCustomerSession(admin, restorationWorkspaceId, proofHash, campaign.id);
+      return jsonResponse({
+        result: {
+          campaign,
+          organization: state.organization,
+          userId: caller.id,
+          tenantId: state.organization.id,
+          workspaceId: restorationWorkspaceId,
+          shareUrl: campaign.shareUrl,
+          shortUrl: campaign.shareUrl,
+          qrValue: campaign.shareUrl,
+          trialEndsAt: state.organization.trialEndsAt,
+          restored: true
+        },
+        state,
+        customerSessionToken: token
+      });
+    }
+    // An existing Auth identity without a membership can bootstrap its FIRST
+    // workspace; no client-supplied role or workspace ID is trusted.
+    const existingSlugRows = await admin
+      .from("voiceup_campaign_identity_registry")
+      .select("normalized_slug");
+    if (existingSlugRows.error) throw existingSlugRows.error;
+    const workspaceId = bootstrapWorkspaceId;
+    const built = buildState(
+      payload,
+      workspaceId,
+      (existingSlugRows.data ?? []).map((item: any) => item.normalized_slug),
+      caller.id
+    );
+    await commitWorkspaceStateAtomic(admin, {
+      workspaceId,
+      expectedUpdatedAt: null,
+      baseState: {},
+      nextState: built.state,
+      allowCreate: true,
+      actorUserId: caller.id,
+      changeSource: "trial_onboarding"
+    });
+    const { error: bindError } = await admin.from("voiceup_workspace_members").upsert({
+      workspace_id: workspaceId,
+      user_id: caller.id,
+      role: "workspace_admin",
+      active: true
+    }, { onConflict: "workspace_id,user_id" });
+    if (bindError) throw bindError;
+    if (identityHash) {
+      const { error: identityBindError } = await admin.from("voiceup_otp_identity_bindings").upsert({
+        channel,
+        identifier_hash: identityHash,
+        user_id: caller.id,
+        workspace_id: workspaceId,
+        verified_at: new Date().toISOString(),
+        last_used_at: new Date().toISOString()
+      }, { onConflict: "channel,identifier_hash,workspace_id" });
+      if (identityBindError) throw identityBindError;
+    }
+    const token = await issueCustomerSession(admin, workspaceId, proofHash, built.result.campaign.id);
+
+    return jsonResponse({
+      ...built,
+      customerSessionToken: token
+    });
+  } catch (error) {
+    console.error("voiceup-trial-onboarding unexpected failure", error);
+    return jsonResponse({ error: "Secure trial onboarding failed. Please retry.", code: "server_error" }, 500);
+  }
+});

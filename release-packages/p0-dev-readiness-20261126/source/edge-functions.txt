@@ -1,0 +1,2 @@
+﻿voiceup-trial-onboarding	supabase/functions/voiceup-trial-onboarding/index.ts
+voiceup-workspace-state	supabase/functions/voiceup-workspace-state/index.ts

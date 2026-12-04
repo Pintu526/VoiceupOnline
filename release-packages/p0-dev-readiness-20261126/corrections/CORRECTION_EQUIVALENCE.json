@@ -1,0 +1,14 @@
+{
+    "transformation":  "Removed only outer BEGIN/COMMIT wrappers from the three canonical forward migrations and outer BEGIN/ROLLBACK wrappers from reviewed correction files; preserved each inner SQL body byte-for-text after PowerShell decoding; composed inside one BEGIN/COMMIT execution transaction.",
+    "reviewedHashes":  {
+                           "01_universal_identity_guard_v2.sql":  "DD8F6704E3BEBF5C9E2CFEFFA774AEF004F78DCD90B1DFBB61BC0E61CF0373BB",
+                           "02_administrative_containment.sql":  "BAB17CCCA7712549CE1E42D1003EDAA47E19E3480209A8573CA300ECF80814C2",
+                           "02_administrative_containment_release.sql":  "E186D693FD9DB6BE93A4004DA6EC3271743059AC21CC7730DD7B2BCF4048DC5D",
+                           "03_column_privilege_guard.sql":  "E5694016F4EE3F0F701A5C8C619F25889A2CDEF3CA8245FECB3F5EFA5A8D0A7C"
+                       },
+    "executionHashes":  {
+                            "01_apply_and_contain.sql":  "D53F0067A48F3134EDDDBADADB417EC90FFAE244DCF22AEB52A763BC11971D09",
+                            "02_release.sql":  "35474DE34ECE28D56047707115AA70F0AD38CB74262522EA377D625B28957ED4",
+                            "03_recontain.sql":  "BC5E8C666E56AB89342A69F4305E1BA1B14F99252872034B3C4925D6E10227CA"
+                        }
+}

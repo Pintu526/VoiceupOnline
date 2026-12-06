@@ -387,6 +387,8 @@ export interface Campaign {
   consentText: string;
   /** Campaign Admin opt-in. Missing means disabled. Server enforces independently. */
   smsOtpEnabled?: boolean;
+  /** Campaign-level screen challenge policy; missing retains legacy policy during migration. */
+  screenOtpEnabled?: boolean;
   requiredFields: SignerRequiredField[];
   requiredFieldsLockedBySaas: boolean;
   authorityLockedBySaas: boolean;
@@ -429,7 +431,7 @@ export interface Signer {
   whatsappNumber: string;
   telegramHandle: string;
   otpVerified: boolean;
-  verificationMethod?: "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp";
+  verificationMethod?: "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp" | "direct";
   phoneOwnershipVerified?: boolean;
   emailOwnershipVerified?: boolean;
   selectedAuthorityId: string;

@@ -6,14 +6,16 @@ import { useTranslation } from "../i18n/useTranslation";
 import { PasswordField } from "../ui/PasswordField";
 import {
   getCurrentSupporterIdentity,
-  loginSupporterWithEmail,
+  loginSupporterWithIdentifier,
   logoutSupporter,
   registerSupporterWithEmail,
   registerSupporterWithEmailForContext,
   requestSupporterEmailOtp,
+  requestSupporterIdentifierOtp,
   requestSupporterPasswordRecovery,
   SupporterAuthError,
   verifySupporterEmailOtp,
+  verifySupporterIdentifierOtp,
   verifySupporterSignupOtp
 } from "../supporterAuth.ts";
 import {
@@ -120,7 +122,7 @@ export function VoiceupLoginPage() {
       try {
         const identity = await getCurrentSupporterIdentity();
         if (!active || !identity) return;
-        setEmail(identity.email);
+        setEmail(identity.primaryIdentifier ?? identity.email ?? identity.phone ?? "");
         setBusy(true);
         const manifest = await loadVoiceupAccessManifest();
         if (active) routeAuthenticatedManifest(manifest);
@@ -143,17 +145,17 @@ export function VoiceupLoginPage() {
     try {
       if (signInMethod === "email_otp") {
         if (!otpSent) {
-          await requestSupporterEmailOtp(email, returnPath);
+          await requestSupporterIdentifierOtp(email, returnPath);
           setOtpSent(true);
           setMessage(t("account.login.otpSent"));
           return;
         }
         setMessage(t("account.login.verifyingOtp"));
-        await verifySupporterEmailOtp(email, otp);
+        await verifySupporterIdentifierOtp(email, otp);
         setOtp("");
       } else {
         setMessage(t("account.login.checking"));
-        await loginSupporterWithEmail(email, password);
+        await loginSupporterWithIdentifier(email, password);
         setPassword("");
       }
       await finishAuthentication();
@@ -215,7 +217,7 @@ export function VoiceupLoginPage() {
   }
 
   async function recoverPassword() {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!email.trim()) {
       setIsError(true);
       setMessage(t("account.login.enterEmail"));
       return;
@@ -327,8 +329,8 @@ export function VoiceupLoginPage() {
               </div>}
               <form className="form-stack login-form" onSubmit={mode === "sign_in" ? signIn : register} aria-busy={busy}>
                 <label className="field" htmlFor="voiceup-account-email">
-                  <span className="label">{t("account.login.email")}</span>
-                  <input id="voiceup-account-email" type="email" autoComplete="email" required value={email} onChange={(event) => { if (signupOtpPending) return; setEmail(event.target.value); setOtpSent(false); setOtp(""); }} readOnly={signupOtpPending} />
+                  <span className="label">{mode === "register" ? t("account.login.email") : "Email or mobile User ID"}</span>
+                  <input id="voiceup-account-email" type={mode === "register" ? "email" : "text"} autoComplete="username" required value={email} onChange={(event) => { if (signupOtpPending) return; setEmail(event.target.value); setOtpSent(false); setOtp(""); }} readOnly={signupOtpPending} />
                 </label>
                 {signInMethod === "password" && !signupOtpPending && (
                   <label className="field" htmlFor="voiceup-account-password">

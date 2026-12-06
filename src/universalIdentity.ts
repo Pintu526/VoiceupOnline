@@ -1,0 +1,91 @@
+export type UniversalLoginIdentifierKind = "email" | "phone" | "chosen_user_id";
+
+export interface NormalizedLoginIdentifier {
+  kind: UniversalLoginIdentifierKind;
+  value: string;
+}
+
+export type CampaignVerificationMethod = "screen_otp" | "phone_otp" | "direct";
+
+export interface CampaignVerificationPolicyInput {
+  screenOtpEnabled?: boolean;
+  smsOtpEnabled?: boolean;
+}
+
+export interface CampaignVerificationPolicy {
+  screenEnabled: boolean;
+  smsEnabled: boolean;
+  direct: boolean;
+  selectableMethods: Array<"screen_otp" | "phone_otp">;
+  legacyScreenFallback: boolean;
+}
+
+export interface PackageBFutureIdentityContract {
+  chosenUserId?: string;
+  referrerAccountId?: string;
+  referrerAssociationPermanent: boolean;
+  referrerApprovalStatus: "not_required" | "pending" | "approved" | "rejected";
+  profileCompletionStatus: "incomplete" | "complete";
+  promotionEligible: boolean;
+  gauPointsEligible: boolean;
+  certificateDownloadEligible: boolean;
+}
+
+export function normalizeEmailIdentifier(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+export function normalizePhoneIdentifier(value: string): string {
+  const trimmed = value.trim();
+  if (!/^\+?[0-9][0-9 ().-]*$/.test(trimmed)) return "";
+
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length < 8 || digits.length > 15) return "";
+  return `+${digits}`;
+}
+
+export function normalizeChosenUserId(value: string): string {
+  const normalized = value.trim().toLowerCase();
+  return /^[a-z][a-z0-9._-]{3,31}$/.test(normalized) ? normalized : "";
+}
+
+export function normalizeLoginIdentifier(value: string): NormalizedLoginIdentifier | null {
+  const candidate = value.trim();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) {
+    return { kind: "email", value: normalizeEmailIdentifier(candidate) };
+  }
+  const phone = normalizePhoneIdentifier(candidate);
+  if (phone) return { kind: "phone", value: phone };
+  const chosen = normalizeChosenUserId(candidate);
+  return chosen ? { kind: "chosen_user_id", value: chosen } : null;
+}
+
+export function resolveCampaignVerificationPolicy(
+  campaign: CampaignVerificationPolicyInput
+): CampaignVerificationPolicy {
+  const legacyScreenFallback = campaign.screenOtpEnabled === undefined;
+  const screenEnabled = campaign.screenOtpEnabled === true;
+  const smsEnabled = campaign.smsOtpEnabled === true;
+  return {
+    screenEnabled,
+    smsEnabled,
+    direct: !legacyScreenFallback && !screenEnabled && !smsEnabled,
+    selectableMethods: [
+      ...(screenEnabled ? ["screen_otp" as const] : []),
+      ...(smsEnabled ? ["phone_otp" as const] : [])
+    ],
+    legacyScreenFallback
+  };
+}
+
+export function isPackageBFutureIdentityContract(
+  value: PackageBFutureIdentityContract
+): boolean {
+  if ((value.referrerApprovalStatus === "pending" || value.referrerApprovalStatus === "rejected")) {
+    return !value.promotionEligible && !value.gauPointsEligible && !value.certificateDownloadEligible;
+  }
+  if (value.profileCompletionStatus === "incomplete") {
+    return !value.promotionEligible && !value.gauPointsEligible && !value.certificateDownloadEligible;
+  }
+  return true;
+}

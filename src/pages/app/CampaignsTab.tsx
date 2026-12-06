@@ -2134,6 +2134,23 @@ export function CampaignsTab({
                 </div>
 
                 <div className="wide">
+                  <Field label="Screen verification">
+                    <select
+                      value={campaignDraft.screenOtpEnabled === undefined ? "legacy" : campaignDraft.screenOtpEnabled ? "enabled" : "disabled"}
+                      onChange={(e) => setCampaignDraft({
+                        ...campaignDraft,
+                        screenOtpEnabled: e.target.value === "legacy" ? undefined : e.target.value === "enabled"
+                      })}
+                    >
+                      <option value="legacy">Existing policy (migration pending)</option>
+                      <option value="enabled">Enabled</option>
+                      <option value="disabled">Disabled</option>
+                    </select>
+                  </Field>
+                  <small>Screen verification does not verify mobile number ownership. This setting requires the integrated server policy before release.</small>
+                </div>
+
+                <div className="wide">
                   <label className="check-row">
                     <input
                       type="checkbox"

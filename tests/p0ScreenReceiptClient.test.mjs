@@ -15,7 +15,7 @@ test("server-attested screen receipt clears participant state without awarding g
     "setLinkedSupporterAccount(null)",
     "setSupporterAccountClaimGrant(null)",
     'setPublicMessage("screen_submission_received")',
-    "return;"
+    "return true;"
   ]) assert.ok(branch.includes(expected), expected);
   assert.doesNotMatch(branch, /recordGrowthLifecycle|setPublicCampaignPayload|result\.signer/);
   assert.match(backend, /if \(result\.outcome === "screen_submission_received"\)\s*\{\s*return \{ outcome: "screen_submission_received" \}/);

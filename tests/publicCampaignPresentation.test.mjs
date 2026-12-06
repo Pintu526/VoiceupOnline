@@ -115,7 +115,7 @@ test("pre-OTP send remains Journey A while background routing is privacy-neutral
   const sendStart = pageSource.indexOf("async function handleSendOtpWizard()");
   const sendEnd = pageSource.indexOf("async function handleVerifyOtpWizard()", sendStart);
   const sendSource = pageSource.slice(sendStart, sendEnd);
-  assert.match(sendSource, /await onSendOtp\(\)/);
+  assert.match(sendSource, /await onSendOtp\(selectedVerificationMethod\)/);
   assert.doesNotMatch(sendSource, /resume_verified_supporter|campaignSigners|existing|duplicate|lookup/i);
   assert.match(pageSource, /precheckPublicSupporterRouting\(campaign\.slug, publicForm\.phone\)/);
   assert.match(pageSource, /setTimeout\(\(\) =>[\s\S]*450\)/);

@@ -11,8 +11,10 @@ const page = read("../src/pages/PublicCampaignPage.tsx");
 const blueprint = read("../src/config/goudhanCampaignBlueprint.ts");
 const backend = read("../src/backend.ts");
 
-test("screen OTP is limited to flagged GSAA public signing and does not change other OTP purposes", () => {
-  assert.match(otpEdge, /purpose === "public-signing" &&\s*SHOW_GSAA_OTP &&\s*SCREEN_OTP_SLUGS\.has\(canonicalPublicSlug\)/);
+test("screen OTP follows campaign policy with legacy fallback and does not change other OTP purposes", () => {
+  assert.match(otpEdge, /const configuredScreenOtp = canonicalCampaign\?\.screenOtpEnabled;/);
+  assert.match(otpEdge, /purpose === "public-signing" &&\s*\(typeof configuredScreenOtp === "boolean"\s*\?\s*configuredScreenOtp\s*:\s*SHOW_GSAA_OTP &&\s*SCREEN_OTP_SLUGS\.has\(canonicalPublicSlug\)\)/);
+  assert.match(page, /publicForm\.verificationMethod === "screen_otp" &&/);
   assert.match(otpEdge, /if \(isScreenOtp\)[\s\S]*else \{[\s\S]*await provider\.send\(identifier\)/);
   assert.match(otpEdge, /if \(purpose === "coordinator-mobile"\)[\s\S]*getUser\(req\)/);
   assert.match(blueprint, /verificationMethod:\s*"screen_otp"/);

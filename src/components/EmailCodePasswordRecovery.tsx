@@ -1,5 +1,10 @@
 import { useState, type FormEvent } from "react";
-import { completeSupporterPasswordRecovery, requestSupporterPasswordRecovery } from "../supporterAuth.ts";
+import {
+  completeSupporterMobilePasswordRecovery,
+  completeSupporterPasswordRecovery,
+  requestSupporterMobilePasswordRecovery,
+  requestSupporterPasswordRecovery
+} from "../supporterAuth.ts";
 import { PasswordField } from "../ui/PasswordField";
 
 interface Props {
@@ -8,6 +13,7 @@ interface Props {
 }
 
 export function EmailCodePasswordRecovery({ email, onClose }: Props) {
+  const mobile = !email.includes("@");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -24,7 +30,8 @@ export function EmailCodePasswordRecovery({ email, onClose }: Props) {
     }
     setBusy(true); setError(false);
     try {
-      await completeSupporterPasswordRecovery(email, code, password);
+      if (mobile) await completeSupporterMobilePasswordRecovery(email, code, password);
+      else await completeSupporterPasswordRecovery(email, code, password);
       setComplete(true);
       setMessage("Password updated. Sign in using your new password.");
     } catch {
@@ -37,18 +44,19 @@ export function EmailCodePasswordRecovery({ email, onClose }: Props) {
   async function resend() {
     setBusy(true); setError(false);
     try {
-      await requestSupporterPasswordRecovery(email);
-      setMessage("If this email has an account, a new recovery code has been sent.");
+      if (mobile) await requestSupporterMobilePasswordRecovery(email);
+      else await requestSupporterPasswordRecovery(email);
+      setMessage("If this login ID has an account, a new recovery code has been sent.");
     } catch {
       setError(true); setMessage("Could not request a new code. Try again later.");
     } finally { setBusy(false); }
   }
   return (
-    <section className="form-stack" aria-label="Reset password using email code">
+    <section className="form-stack" aria-label="Reset password using expiring code">
       <h3>Reset password</h3>
       <p>Enter the verification code sent to {email}.</p>
       {!complete && <form className="form-stack" onSubmit={submit} aria-busy={busy}>
-        <label className="field" htmlFor="recovery-code"><span className="label">Email verification code</span>
+        <label className="field" htmlFor="recovery-code"><span className="label">{mobile ? "SMS" : "Email"} verification code</span>
           <input id="recovery-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required value={code} disabled={busy} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 10))} />
         </label>
         <label className="field" htmlFor="recovery-new-password"><span className="label">New password (12+ characters)</span>

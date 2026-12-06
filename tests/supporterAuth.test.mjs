@@ -155,7 +155,7 @@ test("current supporter identity is accepted only from a confirmed isolated sess
   assert.deepEqual(await getCurrentSupporterIdentity(client), {
     id: "supporter-user",
     email: "supporter@example.com",
-    name: ""
+    name: "", phone: undefined, primaryIdentifier: "supporter@example.com", primaryIdentifierKind: "email"
   });
 
   const unconfirmed = fakeClient({

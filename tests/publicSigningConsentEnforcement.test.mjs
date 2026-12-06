@@ -307,8 +307,8 @@ test("O. responsive public signing keeps the route and puts the mobile phone act
   assert.match(publicPageSource, /className="public-layout public-campaign-modern public-campaign-v2"/);
   assert.match(publicPageSource, /className="public-mobile-campaign-summary"/);
   assert.match(publicPageSource, /className="public-sign-share-tools"/);
-  assert.match(publicPageSource, /const sent = await onSendOtp\(\);[\s\S]*if \(sent === false\) return;[\s\S]*setWizardStep\("otp"\)/);
-  assert.match(appSource, /async function sendOtp\(\)[\s\S]*return true;[\s\S]*catch \(error\)[\s\S]*return false;/);
+  assert.match(publicPageSource, /const sent = await onSendOtp\(selectedVerificationMethod\);[\s\S]*if \(sent === false\) return;[\s\S]*setWizardStep\("otp"\)/);
+  assert.match(appSource, /async function sendOtp\(method\?: "screen_otp" \| "phone_otp"\)[\s\S]*return true;[\s\S]*catch \(error\)[\s\S]*return false;/);
 
   const languagePosition = publicPageSource.indexOf('className="public-page-language-toolbar"');
   const summaryPosition = publicPageSource.indexOf('className="public-mobile-campaign-summary"');
@@ -418,7 +418,7 @@ test("O1e. lazy image loading is opt-in only for the below-fold public carousel"
 
 test("O1f. successful support preserves its accepted OTP proof for the coordinator action", () => {
   const submitStart = appSource.indexOf("async function submitPublicSignature(");
-  const submitEnd = appSource.indexOf("\n  async function sendOtp()", submitStart);
+  const submitEnd = appSource.indexOf('async function sendOtp(method?: "screen_otp" | "phone_otp")', submitStart);
   const submitSource = appSource.slice(submitStart, submitEnd);
   const coordinatorStart = appSource.indexOf("async function submitPublicCoordinatorApplication()");
   const coordinatorEnd = appSource.indexOf("\n  async function uploadLastSupporterPhoto", coordinatorStart);
@@ -431,7 +431,7 @@ test("O1f. successful support preserves its accepted OTP proof for the coordinat
   assert.ok(receiptStart >= 0 && acceptedProofStart > receiptStart);
   const receiptBranch = remoteSuccessSource.slice(receiptStart, acceptedProofStart);
   assert.match(receiptBranch, /setLastPublicOtpVerificationToken\(""\)/);
-  assert.match(receiptBranch, /return;/);
+  assert.match(receiptBranch, /return true;/);
   const signedSuccessSource = remoteSuccessSource.slice(acceptedProofStart);
 
   assert.match(signedSuccessSource, /setLastPublicOtpVerificationToken\(signerPayload\.otpVerificationToken\)/);

@@ -75,7 +75,13 @@ import type {
   SupporterAccountLink
 } from "../supporterAccountClaim";
 import { getCampaignLoginPath } from "../campaignAuthContext";
-import { getCurrentSupporterIdentity, getSupporterAuthClient, logoutSupporter } from "../supporterAuth";
+import {
+  beginUniversalSupporterEnrollment,
+  getCurrentSupporterIdentity,
+  getSupporterAuthClient,
+  logoutSupporter,
+  verifySupporterIdentifierOtp
+} from "../supporterAuth";
 import "../gsaaV3AccountHeader.css";
 import {
   loadOwnedSupporterDashboard,
@@ -155,6 +161,7 @@ import {
   writeSupporterRoutingPrecheck,
   type PublicSupporterRoutingPrecheck
 } from "../supporterRouting";
+import { resolveCampaignVerificationPolicy } from "../universalIdentity";
 
 interface PublicCampaignPageProps {
   campaign: Campaign;
@@ -175,7 +182,7 @@ interface PublicCampaignPageProps {
   otpInput: string;
   setOtpInput: React.Dispatch<React.SetStateAction<string>>;
   otpMessage: string;
-  onSendOtp: () => void | boolean | Promise<void | boolean>;
+  onSendOtp: (method?: "screen_otp" | "phone_otp") => void | boolean | Promise<void | boolean>;
   onVerifyOtp: () => PublicSigningVerificationOutcome | Promise<PublicSigningVerificationOutcome>;
   onRetryVerifiedSupporterLookup?: () =>
     PublicSigningVerificationOutcome | Promise<PublicSigningVerificationOutcome>;
@@ -196,7 +203,7 @@ interface PublicCampaignPageProps {
   onRefreshMovementRequests?: () => void | Promise<void>;
   onSubmitCoordinatorApplication?: () => void | Promise<void>;
   onStartNewJourney: () => void;
-  onSubmit: (event: FormEvent) => void | Promise<void>;
+  onSubmit: (event: FormEvent) => Signer | boolean | void | Promise<Signer | boolean | void>;
 }
 
 type SigningStepId = PublicSigningStepId;
@@ -821,6 +828,11 @@ export function PublicCampaignPage({
     [campaignCustomLocations, customLocations, publicCampaignLocationCatalog.locations]
   );
   const requiredFields = campaign.requiredFields ?? [];
+  const verificationPolicy = resolveCampaignVerificationPolicy(campaign);
+  const directParticipation = verificationPolicy.direct;
+  const [selectedVerificationMethod, setSelectedVerificationMethod] = useState<"screen_otp" | "phone_otp">(
+    verificationPolicy.screenEnabled || verificationPolicy.legacyScreenFallback ? "screen_otp" : "phone_otp"
+  );
   const copy = publicSigningCopy[language];
   const experienceCopy = publicExperienceCopy[language];
   const addressLabel = copy.addressLabel;
@@ -841,7 +853,11 @@ export function PublicCampaignPage({
     publicMessage === "consent_required" ||
     publicMessage === "existing_supporter_duplicate" ||
     isPublicFailureMessage(displayPublicMessage);
-  const safeOtpMessage = getSafeOtpDisplayMessage(otpMessage, {
+  const safeOtpMessage =
+    publicForm.verificationMethod === "screen_otp" &&
+    /^Verification code: \d{6}$/.test(otpMessage.trim())
+      ? otpMessage
+      : getSafeOtpDisplayMessage(otpMessage, {
     hostname: typeof window === "undefined" ? "" : window.location.hostname,
     isDevelopment: import.meta.env.DEV,
     explicitTestDisplayEnabled: import.meta.env.VITE_VOICEUP_SHOW_OTP === "true",
@@ -1217,6 +1233,22 @@ export function PublicCampaignPage({
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [enrollAccount, setEnrollAccount] = useState(!supporterSession);
+  const [emailLoginAvailable, setEmailLoginAvailable] = useState(true);
+  const [mobileLoginAvailable, setMobileLoginAvailable] = useState(true);
+  const [activateByEmail, setActivateByEmail] = useState(true);
+  const [activateBySms, setActivateBySms] = useState(true);
+  const [enrollmentPassword, setEnrollmentPassword] = useState("");
+  const [confirmEnrollmentPassword, setConfirmEnrollmentPassword] = useState("");
+  const [enrollmentMessage, setEnrollmentMessage] = useState("");
+  const [pendingActivation, setPendingActivation] = useState<{
+    email: string;
+    phone: string;
+    channels: Array<"email" | "sms">;
+  } | null>(null);
+  const [activationChannel, setActivationChannel] = useState<"email" | "sms">("email");
+  const [activationCode, setActivationCode] = useState("");
+  const [activationBusy, setActivationBusy] = useState(false);
   const [postSignPanel, setPostSignPanel] = useState<InvolvementPanel>("none");
   const [coordinatorLearnMore, setCoordinatorLearnMore] = useState(false);
   const [communicationConsent, setCommunicationConsent] = useState(false);
@@ -1266,6 +1298,7 @@ export function PublicCampaignPage({
     publicForm.otpVerificationToken &&
     (publicForm.otpVerified || publicForm.verificationMethod === "screen_otp")
   );
+  const participationVerificationSatisfied = directParticipation || publicVerificationComplete;
   const campaignGoal = getCampaignGoalValue(campaign);
   const configuredCampaignGoal =
     Number.isFinite(campaign.goal) && campaign.goal > 0 ? campaign.goal : null;
@@ -1311,8 +1344,9 @@ export function PublicCampaignPage({
       publicForm.telegramHandle ||
       publicForm.referredByPhoneOrCode
   );
-  const activeSigningSteps = signingSteps.filter(
-    (step) => step.id !== "address" || detailsRequired || hasOptionalDetails || wizardStep === "address"
+  const activeSigningSteps = signingSteps.filter((step) =>
+    (step.id !== "otp" || !directParticipation) &&
+    (step.id !== "address" || detailsRequired || hasOptionalDetails || wizardStep === "address")
   );
   const activeStepIndex = Math.max(0, activeSigningSteps.findIndex((step) => step.id === wizardStep));
   const indianMobile = normalizeIndianMobileInput(publicForm.phone);
@@ -1890,12 +1924,28 @@ export function PublicCampaignPage({
     if (sendingOtp || supporterRoutingChecking || supporterRoutingError || !phoneReady) return;
     setSendingOtp(true);
     try {
-      const sent = await onSendOtp();
+      const sent = await onSendOtp(selectedVerificationMethod);
       if (sent === false) return;
       setWizardStep("otp");
     } finally {
       setSendingOtp(false);
     }
+  }
+
+  function handleDirectParticipationContinue() {
+    if (!phoneReady) return;
+    setPublicForm((current) => ({
+      ...current,
+      verificationMethod: "direct",
+      otpVerified: false,
+      phoneOwnershipVerified: false,
+      emailOwnershipVerified: false,
+      otpChallengeId: "",
+      otpVerificationToken: ""
+    }));
+    setVerificationOutcome("new_supporter");
+    setReturningSupporterDetected(false);
+    setWizardStep("profile");
   }
 
   async function handleVerifyOtpWizard() {
@@ -1949,11 +1999,81 @@ export function PublicCampaignPage({
       event.preventDefault();
       return;
     }
+    const enrollmentSnapshot = {
+      fullName: publicForm.name,
+      email: publicForm.email,
+      phone: publicForm.phone,
+      password: enrollmentPassword,
+      enableEmailLogin: emailLoginAvailable,
+      enablePhoneLogin: mobileLoginAvailable,
+      activationChannels: [
+        ...(activateByEmail ? ["email" as const] : []),
+        ...(activateBySms ? ["sms" as const] : [])
+      ]
+    };
+    if (enrollAccount && (
+      enrollmentPassword.length < 12 || enrollmentPassword !== confirmEnrollmentPassword ||
+      (!emailLoginAvailable && !mobileLoginAvailable) ||
+      (emailLoginAvailable && !publicForm.email.trim()) ||
+      (mobileLoginAvailable && !publicForm.phone.trim()) ||
+      (!activateByEmail && !activateBySms)
+    )) {
+      event.preventDefault();
+      setEnrollmentMessage("Choose at least one available login ID and activation method. Passwords must match and contain at least 12 characters.");
+      return;
+    }
     setSubmitting(true);
     try {
-      await onSubmit(event);
+      const committed = await onSubmit(event);
+      if (committed && enrollAccount) {
+        const result = await beginUniversalSupporterEnrollment({
+          ...enrollmentSnapshot,
+          campaignId: campaign.id,
+          campaignSlug: campaign.slug,
+          supporterId: typeof committed === "object" ? committed.id : undefined
+        });
+        const channels = result.activationChannels;
+        setPendingActivation({
+          email: enrollmentSnapshot.email.trim().toLowerCase(),
+          phone: enrollmentSnapshot.phone.trim(),
+          channels
+        });
+        setActivationChannel(channels[0] ?? "email");
+        setEnrollmentPassword("");
+        setConfirmEnrollmentPassword("");
+        setEnrollmentMessage("Participation recorded. Enter the expiring activation code sent to your selected email or mobile. Your password is never sent back to you.");
+      }
+    } catch {
+      setEnrollmentMessage("Participation may be recorded, but account activation could not start. You can retry securely without creating a second identity.");
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function completeIntegratedActivation() {
+    if (!pendingActivation || activationBusy) return;
+    const identifier = activationChannel === "email" ? pendingActivation.email : pendingActivation.phone;
+    if (!identifier || !/^\d{6,10}$/.test(activationCode.trim())) {
+      setEnrollmentMessage("Enter the expiring activation code for the selected login ID.");
+      return;
+    }
+    setActivationBusy(true);
+    try {
+      await verifySupporterIdentifierOtp(identifier, activationCode);
+      const remaining = pendingActivation.channels.filter((channel) => channel !== activationChannel);
+      setActivationCode("");
+      if (remaining.length > 0) {
+        setPendingActivation({ ...pendingActivation, channels: remaining });
+        setActivationChannel(remaining[0]);
+        setEnrollmentMessage("That login ID is active. Verify the second code to enable both identifiers on the same account.");
+      } else {
+        setPendingActivation(null);
+        setEnrollmentMessage("Your VoiceUp account is active. Email and mobile sign-in use the same permanent account and password.");
+      }
+    } catch {
+      setEnrollmentMessage("The activation code is invalid or expired. Request a fresh code from secure sign-in.");
+    } finally {
+      setActivationBusy(false);
     }
   }
 
@@ -2716,6 +2836,29 @@ export function PublicCampaignPage({
             authorizedCoordinator={supporterSession.authorizedCoordinator}
           />
         )}
+        {enrollmentMessage && (
+          <section className="public-secure-access-note" role="status" aria-live="polite">
+            <ShieldCheck size={22} aria-hidden="true" />
+            <div>
+              <strong>VoiceUp account activation</strong>
+              <p>{enrollmentMessage}</p>
+              {pendingActivation && (
+                <div className="form-stack">
+                  {pendingActivation.channels.length > 1 && (
+                    <select value={activationChannel} onChange={(event) => setActivationChannel(event.target.value as "email" | "sms")}>
+                      {pendingActivation.channels.includes("email") && <option value="email">Email activation code</option>}
+                      {pendingActivation.channels.includes("sms") && <option value="sms">SMS activation code</option>}
+                    </select>
+                  )}
+                  <input aria-label="Account activation code" inputMode="numeric" autoComplete="one-time-code" value={activationCode} onChange={(event) => setActivationCode(event.target.value.replace(/\D/g, "").slice(0, 10))} />
+                  <button type="button" className="primary-button" disabled={activationBusy} onClick={() => void completeIntegratedActivation()}>
+                    {activationBusy ? "Activating…" : "Activate login ID"}
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
         {neutralSubmissionReceived ? (
           <section className="public-secure-access-note" role="status" aria-live="polite">
             <ShieldCheck size={22} aria-hidden="true" />
@@ -2804,7 +2947,7 @@ export function PublicCampaignPage({
           </div>
         )}
 
-        {!publicVerificationComplete &&
+        {!participationVerificationSatisfied &&
           !hasSignedCampaign &&
           wizardStep !== "phone" &&
           wizardStep !== "otp" && (
@@ -2922,9 +3065,22 @@ export function PublicCampaignPage({
                       : presentationCopy.phoneIncomplete
                   : t("public.phoneValidation")}
               </p>
-              <button className="primary-button" type="button" disabled={sendingOtp || supporterRoutingChecking || supporterRoutingError || !phoneReady} aria-busy={sendingOtp || supporterRoutingChecking} onClick={() => void handleSendOtpWizard()}>
-                {sendingOtp ? experienceCopy.otpSending : (isGoudhanExperience ? copy.requestVerification : t("public.sendOtp"))} <ArrowRight size={18} />
-              </button>
+              {verificationPolicy.screenEnabled && verificationPolicy.smsEnabled && (
+                <fieldset className="public-verification-methods">
+                  <legend>Choose campaign verification</legend>
+                  <label><input type="radio" name="campaignVerificationMethod" value="screen_otp" checked={selectedVerificationMethod === "screen_otp"} onChange={() => setSelectedVerificationMethod("screen_otp")} /> On-screen code</label>
+                  <label><input type="radio" name="campaignVerificationMethod" value="phone_otp" checked={selectedVerificationMethod === "phone_otp"} onChange={() => setSelectedVerificationMethod("phone_otp")} /> SMS code</label>
+                </fieldset>
+              )}
+              {directParticipation ? (
+                <button className="primary-button" type="button" disabled={supporterRoutingChecking || supporterRoutingError || !phoneReady} onClick={handleDirectParticipationContinue}>
+                  Continue <ArrowRight size={18} />
+                </button>
+              ) : (
+                <button className="primary-button" type="button" disabled={sendingOtp || supporterRoutingChecking || supporterRoutingError || !phoneReady} aria-busy={sendingOtp || supporterRoutingChecking} onClick={() => void handleSendOtpWizard()}>
+                  {sendingOtp ? experienceCopy.otpSending : (isGoudhanExperience ? copy.requestVerification : t("public.sendOtp"))} <ArrowRight size={18} />
+                </button>
+              )}
               {supporterRoutingChecking && (
                 <p className="info-message" role="status" aria-live="polite">
                   {t("account.login.checking")}
@@ -3301,6 +3457,35 @@ export function PublicCampaignPage({
                 </span>
                 <span>{copy.reviewReferral} <strong>{publicForm.referredByPhoneOrCode || copy.none}</strong></span>
               </div>
+              {!supporterSession && (
+                <fieldset className="public-consent-group public-account-enrollment">
+                  <legend>Account enrollment</legend>
+                  <label className="check-row">
+                    <input type="checkbox" checked={enrollAccount} onChange={(event) => setEnrollAccount(event.target.checked)} />
+                    Create my permanent VoiceUp account as part of participation
+                  </label>
+                  {enrollAccount && (
+                    <>
+                      <p className="helper-text">Your full name and selected login IDs will be enrolled only after participation is recorded. Existing accounts are never merged or given a new password.</p>
+                      <label className="check-row">
+                        <input type="checkbox" checked={mobileLoginAvailable} onChange={(event) => { setMobileLoginAvailable(event.target.checked); if (!event.target.checked) setActivateBySms(false); }} />
+                        Mobile number available for login
+                      </label>
+                      <label className="check-row">
+                        <input type="checkbox" checked={emailLoginAvailable} onChange={(event) => { setEmailLoginAvailable(event.target.checked); if (!event.target.checked) setActivateByEmail(false); }} />
+                        Email address available for login
+                      </label>
+                      <div className="form-grid two-column">
+                        <label className="field"><span className="label">Permanent password</span><input type="password" autoComplete="new-password" minLength={12} required value={enrollmentPassword} onChange={(event) => setEnrollmentPassword(event.target.value)} /></label>
+                        <label className="field"><span className="label">Confirm password</span><input type="password" autoComplete="new-password" minLength={12} required value={confirmEnrollmentPassword} onChange={(event) => setConfirmEnrollmentPassword(event.target.value)} /></label>
+                      </div>
+                      <strong>Activation credentials</strong>
+                      <label className="check-row"><input type="checkbox" checked={activateBySms} disabled={!mobileLoginAvailable} onChange={(event) => setActivateBySms(event.target.checked)} /> Send expiring SMS activation code</label>
+                      <label className="check-row"><input type="checkbox" checked={activateByEmail} disabled={!emailLoginAvailable} onChange={(event) => setActivateByEmail(event.target.checked)} /> Send expiring email activation code</label>
+                    </>
+                  )}
+                </fieldset>
+              )}
               <div className="trust-section" aria-label={copy.trustLabel}>
                 <span><ShieldCheck size={18} /> {copy.privacyRespected}</span>
                 <span><LockKeyhole size={18} /> {copy.storedSecurely}</span>

@@ -11,6 +11,7 @@ import {
   hasBase64Image,
   hasSubmittedSigner,
   hasUnsupportedSignerFields,
+  isDirectParticipationPolicy,
   isPublicParticipationAction,
   profileFromSigner,
   validateProfileFields
@@ -241,7 +242,9 @@ async function invokeMutation(
       ?? body.payload?.idempotencyKey
       ?? ""
   ).trim();
-  if (!phone || !verificationToken || !idempotencyKey) {
+  const directParticipation = action === "submit_support" &&
+    isDirectParticipationPolicy(resolved.row.campaign ?? {});
+  if (!phone || (!verificationToken && !directParticipation) || !idempotencyKey) {
     const code = !phone ? "invalid_phone" : !verificationToken ? "otp_verification_required" : "invalid_idempotency_key";
     const mapped = publicError(code);
     return { response: jsonResponse({ error: mapped.message, code }, mapped.status) };
@@ -275,7 +278,28 @@ async function invokeMutation(
     application,
     baseUpdatedAt: body.payload?.baseUpdatedAt ?? body.baseUpdatedAt ?? null
   };
-  const { data, error } = await admin.rpc("mutate_voiceup_public_participation_screen_safe", {
+  const rpcArguments = directParticipation ? {
+    p_workspace_id: resolved.row.workspace_id,
+    p_campaign_id: resolved.row.campaign_id,
+    p_campaign_slug: resolved.row.slug,
+    p_phone: phone,
+    p_idempotency_key: idempotencyKey,
+    p_payload: payload,
+    p_server_metadata: {
+      source: "public-web-edge",
+      requestId: createId("req"),
+      clientHash: clientFingerprint,
+      verificationMethod: "direct",
+      phoneOwnershipVerified: false,
+      emailOwnershipVerified: false
+    },
+    p_has_location_reference: hasLocationReference,
+    p_location_reference: hasLocationReference ? profile.locationReference : null,
+    p_has_requested_location_reference: hasRequestedLocationReference,
+    p_requested_location_reference: hasRequestedLocationReference
+      ? application.requestedLocationReference
+      : null
+  } : {
     p_workspace_id: resolved.row.workspace_id,
     p_campaign_id: resolved.row.campaign_id,
     p_campaign_slug: resolved.row.slug,
@@ -295,7 +319,12 @@ async function invokeMutation(
     p_requested_location_reference: hasRequestedLocationReference
       ? application.requestedLocationReference
       : null
-  });
+  };
+  const { data, error } = await (
+    directParticipation
+      ? admin.rpc("mutate_voiceup_public_participation_direct", rpcArguments)
+      : admin.rpc("mutate_voiceup_public_participation_screen_safe", rpcArguments)
+  );
   if (error) {
     console.error("voiceup-public-signing RPC failure", {
       message: error.message,
@@ -331,7 +360,7 @@ async function invokeMutation(
     return { response: jsonResponse({ error: mapped.message, code: "server_error" }, mapped.status) };
   }
   let responseData = data;
-  if (action === "submit_support" && data?.signer?.id) {
+  if (action === "submit_support" && data?.signer?.id && !directParticipation) {
     // Issuance must fail closed across mixed Edge/database versions. A signer
     // returned by a legacy RPC can be an existing draft; phone entry and a
     // matching idempotency record alone do not prove a newly created signer.

@@ -67,6 +67,7 @@ import {
 } from "./supporterAccountClaim";
 import { consumeUnifiedLoginHandoff } from "./accountAccess";
 import { getSupporterAuthClient } from "./supporterAuth";
+import { resolveCampaignVerificationPolicy } from "./universalIdentity";
 import { LocationBrowserCatalogClient } from "./businessOs/location/browser/LocationBrowserCatalogClient.ts";
 import { createIndiaLgdCatalogReader } from "./businessOs/location/ui/IndiaLgdCatalogReader.ts";
 import {
@@ -1763,6 +1764,8 @@ function App() {
       goal,
       status: "Published",
       consentText: "I consent to this organization storing my details and using them only for this campaign.",
+      screenOtpEnabled: true,
+      smsOtpEnabled: false,
       requiredFields: ["name", "phone"],
       requiredFieldsLockedBySaas: false,
       authorityLockedBySaas: false,
@@ -2127,6 +2130,8 @@ function App() {
       status: "Draft",
       consentText:
         "I consent to this organization storing my details and using them only for this campaign submission.",
+      screenOtpEnabled: true,
+      smsOtpEnabled: false,
       requiredFields: ["name", "phone"],
       requiredFieldsLockedBySaas: false,
       authorityLockedBySaas: false,
@@ -2298,7 +2303,8 @@ function App() {
       setPublicMessage("This campaign has reached its signer limit.");
       return;
     }
-    const publicVerificationComplete = Boolean(
+    const directParticipation = resolveCampaignVerificationPolicy(activeCampaign).direct;
+    const publicVerificationComplete = directParticipation || Boolean(
       publicForm.otpVerificationToken &&
       (publicForm.otpVerified || publicForm.verificationMethod === "screen_otp")
     );
@@ -2306,7 +2312,7 @@ function App() {
       setPublicMessage("Please complete verification before signing.");
       return;
     }
-    if (isBackendConfigured && !publicForm.otpVerificationToken) {
+    if (isBackendConfigured && !publicForm.otpVerificationToken && !directParticipation) {
       publicSigningSubmissionRef.current = null;
       setPublicForm((current) => clearPublicSigningOtpState(current));
       setOtpCode("");
@@ -2439,7 +2445,7 @@ function App() {
           setPublicMovementRequests([]);
           setPublicMovementRequestsError("");
           setPublicMessage("screen_submission_received");
-          return;
+          return true;
         }
         setLastPublicOtpVerificationToken(signerPayload.otpVerificationToken);
         setLastSignedSigner(result.signer);
@@ -2464,6 +2470,7 @@ function App() {
             : current
         );
         setPublicMessage(result.message);
+        return result.signer;
       } catch (error) {
         if (identityGeneration !== publicSigningIdentityGenerationRef.current) return;
         if (error instanceof PublicSignatureSubmissionError && error.code === "consent_required") {
@@ -2561,6 +2568,7 @@ function App() {
         ? "Thanks. This looks like a duplicate, so it was sent to review."
         : "Thank you. Your signature has been recorded."
     );
+    return signer;
   }
 
   function startNewPublicSigningJourney() {
@@ -2592,7 +2600,7 @@ function App() {
     setPublicMovementRequestsError("");
   }
 
-  async function sendOtp() {
+  async function sendOtp(method?: "screen_otp" | "phone_otp") {
     const identityGeneration = publicSigningIdentityGenerationRef.current;
     const phone = publicForm.phone.trim();
     if (!phone) { setOtpMessage("Enter phone number before requesting OTP."); return false; }
@@ -2618,7 +2626,8 @@ function App() {
         slug: isGoudhanProductionCampaign(activeCampaign, organization)
           ? GOUDHAN_CAMPAIGN_SLUG
           : publicParticipationSlug,
-        campaignId: activeCampaign?.id ?? ""
+        campaignId: activeCampaign?.id ?? "",
+        verificationMethod: method
       });
       if (identityGeneration !== publicSigningIdentityGenerationRef.current) return false;
       const otp = result.screenOtp ?? result.otp;

@@ -1,6 +1,12 @@
 import { getVoiceupSupabaseClient } from "./voiceupSupabaseClient.ts";
 import { VOICEUP_AUTH_STORAGE_KEY } from "./authSession.ts";
 import { sanitizeVoiceupLoginReturnPath } from "./campaignAuthContext.ts";
+import {
+  normalizeEmailIdentifier,
+  normalizeLoginIdentifier,
+  normalizePhoneIdentifier,
+  type UniversalLoginIdentifierKind
+} from "./universalIdentity.ts";
 
 export const SUPPORTER_AUTH_STORAGE_KEY = VOICEUP_AUTH_STORAGE_KEY;
 export const SUPPORTER_EMAIL_CONFIRMATION_PATH = "/supporter-email-confirmed.html";
@@ -17,7 +23,9 @@ export type SupporterAuthErrorCode =
   | "supporter_otp_session_failed"
   | "supporter_recovery_request_failed"
   | "supporter_recovery_verification_failed"
-  | "supporter_recovery_update_failed";
+  | "supporter_recovery_update_failed"
+  | "supporter_identifier_invalid"
+  | "supporter_enrollment_unavailable";
 
 export class SupporterAuthError extends Error {
   readonly code: SupporterAuthErrorCode;
@@ -33,6 +41,8 @@ export interface SupporterAuthUser {
   id: string;
   email?: string;
   email_confirmed_at?: string | null;
+  phone?: string;
+  phone_confirmed_at?: string | null;
   user_metadata?: Record<string, unknown>;
 }
 
@@ -49,21 +59,31 @@ export interface SupporterAuthClient {
     signUp(input: {
       email: string;
       password: string;
-      options: { emailRedirectTo: string };
+      options: { emailRedirectTo: string; data?: Record<string, unknown> };
+    } | {
+      phone: string;
+      password: string;
+      options: { channel: "sms"; data?: Record<string, unknown> };
     }): Promise<{
       data: { user: SupporterAuthUser | null; session: SupporterAuthSession | null };
       error: unknown | null;
     }>;
     signInWithOAuth(input: { provider: "google"; options: { redirectTo: string } }): Promise<{ data: unknown; error: unknown | null }>;
-    signInWithPassword(input: { email: string; password: string }): Promise<{
+    signInWithPassword(input: { email: string; password: string } | { phone: string; password: string }): Promise<{
       data: { user: SupporterAuthUser | null; session: SupporterAuthSession | null };
       error: unknown | null;
     }>;
     signInWithOtp(input: {
       email: string;
       options: { emailRedirectTo: string; shouldCreateUser: boolean };
+    } | {
+      phone: string;
+      options: { channel: "sms"; shouldCreateUser: boolean };
     }): Promise<{ data: unknown | null; error: unknown | null }>;
-    verifyOtp(input: { email: string; token: string; type: "email" | "recovery" | "signup" }): Promise<{
+    verifyOtp(input:
+      | { email: string; token: string; type: "email" | "recovery" | "signup" }
+      | { phone: string; token: string; type: "sms" }
+    ): Promise<{
       data: { user: SupporterAuthUser | null; session: SupporterAuthSession | null };
       error: unknown | null;
     }>;
@@ -91,7 +111,7 @@ export interface SupporterAuthClient {
       data: unknown | null;
       error: unknown | null;
     }>;
-    updateUser(input: { password: string }): Promise<{
+    updateUser(input: { password?: string; email?: string; phone?: string }): Promise<{
       data: { user: SupporterAuthUser | null };
       error: unknown | null;
     }>;
@@ -103,12 +123,43 @@ export interface SupporterAuthClient {
     };
     signOut(options?: { scope?: "global" | "local" | "others" }): Promise<{ error: unknown | null }>;
   };
+  functions: {
+    invoke<T>(name: string, input: { body: Record<string, unknown> }): Promise<{
+      data: T | null;
+      error: unknown | null;
+    }>;
+  };
+  rpc<T>(name: string, args?: Record<string, unknown>): Promise<{
+    data: T | null;
+    error: unknown | null;
+  }>;
 }
 
 export interface SupporterIdentity {
   id: string;
   email: string;
+  phone?: string;
+  primaryIdentifier?: string;
+  primaryIdentifierKind?: Exclude<UniversalLoginIdentifierKind, "chosen_user_id">;
   name?: string;
+}
+
+export interface UniversalSupporterEnrollmentInput {
+  fullName: string;
+  email?: string;
+  phone?: string;
+  password: string;
+  enableEmailLogin: boolean;
+  enablePhoneLogin: boolean;
+  activationChannels: Array<"email" | "sms">;
+  campaignId?: string;
+  campaignSlug?: string;
+  supporterId?: string;
+}
+
+export interface UniversalSupporterEnrollmentResult {
+  status: "activation_pending";
+  activationChannels: Array<"email" | "sms">;
 }
 
 export interface SupporterRegistrationResult {
@@ -142,7 +193,7 @@ export function getSupporterAuthClient(): SupporterAuthClient {
 }
 
 function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
+  return normalizeEmailIdentifier(email);
 }
 
 function confirmationRedirectUrl(origin: string, returnPath = "/login"): string {
@@ -235,13 +286,137 @@ export async function loginSupporterWithEmail(
   };
 }
 
+export async function loginSupporterWithIdentifier(
+  identifier: string,
+  password: string,
+  client = getSupporterAuthClient()
+): Promise<SupporterIdentity> {
+  const normalized = normalizeLoginIdentifier(identifier);
+  if (!normalized || normalized.kind === "chosen_user_id") {
+    throw new SupporterAuthError("supporter_login_failed");
+  }
+  const credentials = normalized.kind === "email"
+    ? { email: normalized.value, password }
+    : { phone: normalized.value, password };
+  const { data, error } = await client.auth.signInWithPassword(credentials);
+  if (error || !data.session || !data.user) {
+    throw new SupporterAuthError("supporter_login_failed");
+  }
+  const emailConfirmed = Boolean(data.user.email && data.user.email_confirmed_at);
+  const phoneConfirmed = Boolean(data.user.phone && data.user.phone_confirmed_at);
+  if (!emailConfirmed && !phoneConfirmed) {
+    await clearLocalSupporterSession(client);
+    throw new SupporterAuthError("supporter_email_not_confirmed");
+  }
+  return {
+    id: data.user.id,
+    email: normalizeEmail(data.user.email ?? ""),
+    phone: normalizePhoneIdentifier(data.user.phone ?? "") || undefined,
+    primaryIdentifier: normalized.value,
+    primaryIdentifierKind: normalized.kind
+  };
+}
+
+export async function beginUniversalSupporterEnrollment(
+  input: UniversalSupporterEnrollmentInput,
+  client = getSupporterAuthClient()
+): Promise<UniversalSupporterEnrollmentResult> {
+  const fullName = input.fullName.trim();
+  const email = input.enableEmailLogin ? normalizeEmail(input.email ?? "") : "";
+  const phone = input.enablePhoneLogin ? normalizePhoneIdentifier(input.phone ?? "") : "";
+  const channels = Array.from(new Set(input.activationChannels)).filter(
+    (channel): channel is "email" | "sms" => channel === "email" || channel === "sms"
+  );
+  if (!fullName || input.password.length < 12 || (!email && !phone) || channels.length === 0 ||
+      (channels.includes("email") && !email) || (channels.includes("sms") && !phone)) {
+    throw new SupporterAuthError("supporter_identifier_invalid");
+  }
+  const { error } = await client.functions.invoke<{ accepted?: boolean }>("voiceup-universal-identity", {
+    body: {
+      action: "begin_enrollment",
+      fullName,
+      email: email || null,
+      phone: phone || null,
+      password: input.password,
+      activationChannels: channels,
+      campaignId: input.campaignId ?? null,
+      campaignSlug: input.campaignSlug ?? null,
+      supporterId: input.supporterId ?? null
+    }
+  });
+  if (error) throw new SupporterAuthError("supporter_enrollment_unavailable");
+  // The edge endpoint deliberately returns the same accepted response for new,
+  // conflicting, and already-registered identifiers to prevent enumeration.
+  return { status: "activation_pending", activationChannels: channels };
+}
+
+export async function requestSupporterIdentifierOtp(
+  identifier: string,
+  returnPath = "/login",
+  origin = window.location.origin,
+  client = getSupporterAuthClient()
+): Promise<Exclude<UniversalLoginIdentifierKind, "chosen_user_id">> {
+  const normalized = normalizeLoginIdentifier(identifier);
+  if (!normalized || normalized.kind === "chosen_user_id") {
+    throw new SupporterAuthError("supporter_identifier_invalid");
+  }
+  const request = normalized.kind === "email"
+    ? {
+        email: normalized.value,
+        options: { emailRedirectTo: confirmationRedirectUrl(origin, returnPath), shouldCreateUser: false }
+      }
+    : { phone: normalized.value, options: { channel: "sms" as const, shouldCreateUser: false } };
+  const { error } = await client.auth.signInWithOtp(request);
+  if (error) throw new SupporterAuthError("supporter_otp_request_failed");
+  return normalized.kind;
+}
+
+export async function verifySupporterIdentifierOtp(
+  identifier: string,
+  token: string,
+  client = getSupporterAuthClient()
+): Promise<SupporterIdentity> {
+  const normalized = normalizeLoginIdentifier(identifier);
+  if (!normalized || normalized.kind === "chosen_user_id" || !/^\d{6,10}$/.test(token.trim())) {
+    throw new SupporterAuthError("supporter_otp_verification_failed");
+  }
+  const verification = normalized.kind === "email"
+    ? { email: normalized.value, token: token.trim(), type: "email" as const }
+    : { phone: normalized.value, token: token.trim(), type: "sms" as const };
+  const { data, error } = await client.auth.verifyOtp(verification);
+  if (
+    error || !data.session || !data.user?.id ||
+    (normalized.kind === "email" &&
+      (!data.user.email_confirmed_at ||
+       normalizeEmail(data.user.email ?? "") !== normalized.value)) ||
+    (normalized.kind === "phone" &&
+      (!data.user.phone_confirmed_at ||
+       normalizePhoneIdentifier(data.user.phone ?? "") !== normalized.value))
+  ) {
+    throw new SupporterAuthError("supporter_otp_verification_failed");
+  }
+  // Linking is authorized only after Supabase established the verified session.
+  // The RPC matches the confirmed identifier to the historical signer and never
+  // rewrites campaign, signature, or referral identity keys.
+  await client.rpc<number>("voiceup_activate_account_contexts");
+  return {
+    id: data.user.id,
+    email: data.user.email_confirmed_at ? normalizeEmail(data.user.email ?? "") : "",
+    phone: data.user.phone_confirmed_at ? normalizePhoneIdentifier(data.user.phone ?? "") || undefined : undefined,
+    primaryIdentifier: normalized.value,
+    primaryIdentifierKind: normalized.kind
+  };
+}
+
 export async function getCurrentSupporterIdentity(
   client = getSupporterAuthClient()
 ): Promise<SupporterIdentity | null> {
   const { data, error } = await client.auth.getUser();
   const user = data.user;
-  if (error || !user?.id || !user.email) return null;
-  if (!user.email_confirmed_at) {
+  if (error || !user?.id) return null;
+  const emailConfirmed = Boolean(user.email && user.email_confirmed_at);
+  const phoneConfirmed = Boolean(user.phone && user.phone_confirmed_at);
+  if (!emailConfirmed && !phoneConfirmed) {
     // This is a read of shared authentication state. An async response may
     // describe a previous principal after another tab has signed in; it must
     // never clear the current principal's session.
@@ -253,7 +428,16 @@ export async function getCurrentSupporterIdentity(
     : typeof metadata?.name === "string"
       ? metadata.name.trim()
       : "";
-  return { id: user.id, email: normalizeEmail(user.email), name };
+  const email = emailConfirmed ? normalizeEmail(user.email ?? "") : "";
+  const phone = phoneConfirmed ? normalizePhoneIdentifier(user.phone ?? "") || undefined : undefined;
+  return {
+    id: user.id,
+    email,
+    phone,
+    primaryIdentifier: email || phone,
+    primaryIdentifierKind: email ? "email" : "phone",
+    name
+  };
 }
 
 export async function requestSupporterEmailOtp(
@@ -369,6 +553,51 @@ export async function completeSupporterPasswordRecovery(
     const { data: verified, error: verifyError } = await client.auth.getUser();
     if (verifyError || verified.user?.id !== data.user.id ||
         normalizeEmail(verified.user.email ?? "") !== normalizedEmail) {
+      throw new SupporterAuthError("supporter_recovery_verification_failed");
+    }
+    const { error: updateError } = await client.auth.updateUser({ password: newPassword });
+    if (updateError) throw new SupporterAuthError("supporter_recovery_update_failed");
+  } finally {
+    await clearLocalSupporterSession(client);
+  }
+}
+
+export async function requestSupporterMobilePasswordRecovery(
+  phone: string,
+  client = getSupporterAuthClient()
+): Promise<void> {
+  const normalizedPhone = normalizePhoneIdentifier(phone);
+  if (!normalizedPhone) throw new SupporterAuthError("supporter_recovery_request_failed");
+  const { error } = await client.auth.signInWithOtp({
+    phone: normalizedPhone,
+    options: { channel: "sms", shouldCreateUser: false }
+  });
+  if (error) throw new SupporterAuthError("supporter_recovery_request_failed");
+}
+
+export async function completeSupporterMobilePasswordRecovery(
+  phone: string,
+  token: string,
+  newPassword: string,
+  client = getSupporterAuthClient()
+): Promise<void> {
+  const normalizedPhone = normalizePhoneIdentifier(phone);
+  if (!normalizedPhone || !/^\d{6,10}$/.test(token.trim()) || newPassword.length < 12) {
+    throw new SupporterAuthError("supporter_recovery_verification_failed");
+  }
+  const { data, error } = await client.auth.verifyOtp({
+    phone: normalizedPhone,
+    token: token.trim(),
+    type: "sms"
+  });
+  if (error || !data.session || !data.user?.id ||
+      normalizePhoneIdentifier(data.user.phone ?? "") !== normalizedPhone) {
+    throw new SupporterAuthError("supporter_recovery_verification_failed");
+  }
+  try {
+    const { data: verified, error: verifyError } = await client.auth.getUser();
+    if (verifyError || verified.user?.id !== data.user.id ||
+        normalizePhoneIdentifier(verified.user.phone ?? "") !== normalizedPhone) {
       throw new SupporterAuthError("supporter_recovery_verification_failed");
     }
     const { error: updateError } = await client.auth.updateUser({ password: newPassword });

@@ -29,7 +29,7 @@ export const blankSigner = {
   whatsappNumber: "",
   telegramHandle: "",
   otpVerified: false,
-  verificationMethod: undefined as "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp" | undefined,
+  verificationMethod: undefined as "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp" | "direct" | undefined,
   phoneOwnershipVerified: false,
   emailOwnershipVerified: false,
   otpChallengeId: "",

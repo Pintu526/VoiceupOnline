@@ -281,9 +281,9 @@ interface AppShellProps {
   onDeleteCampaign: () => void;
   onSaveCampaign: (event: FormEvent) => void;
   onPublishCampaign: () => void;
-  onSubmitPublicSignature: (event: FormEvent) => void;
+  onSubmitPublicSignature: (event: FormEvent) => Signer | boolean | void | Promise<Signer | boolean | void>;
   onStartPublicSigningJourney: () => void;
-  onSendOtp: () => void;
+  onSendOtp: (method?: "screen_otp" | "phone_otp") => void;
   onVerifyOtp: () => import("../publicSigningJourney").PublicSigningVerificationOutcome | Promise<import("../publicSigningJourney").PublicSigningVerificationOutcome>;
   onSavePublicDraft?: () => void | Promise<void>;
   onPublicCommunicationConsentChange?: (granted: boolean) => void | Promise<void>;

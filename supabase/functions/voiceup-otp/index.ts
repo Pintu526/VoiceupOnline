@@ -233,9 +233,24 @@
       const smsOtpEnabled = purpose === "public-signing" &&
         canonicalCampaign?.smsOtpEnabled === true;
       const phoneHash = await sha256Hex(`${workspaceId}:${identifier}`);
+      const configuredScreenOtp = canonicalCampaign?.screenOtpEnabled;
+      const requestedVerificationMethod = metadata?.verificationMethod === "phone_otp"
+        ? "phone_otp"
+        : metadata?.verificationMethod === "screen_otp"
+          ? "screen_otp"
+          : null;
+      const screenOtpEnabled = purpose === "public-signing" &&
+        (typeof configuredScreenOtp === "boolean"
+          ? configuredScreenOtp
+          : SHOW_GSAA_OTP && SCREEN_OTP_SLUGS.has(canonicalPublicSlug));
       const isScreenOtp = purpose === "public-signing" &&
-        SHOW_GSAA_OTP &&
-        SCREEN_OTP_SLUGS.has(canonicalPublicSlug);
+        screenOtpEnabled && requestedVerificationMethod !== "phone_otp";
+      if (purpose === "public-signing" && requestedVerificationMethod === "screen_otp" && !screenOtpEnabled) {
+        return jsonResponse({ error: "Screen verification is not enabled for this campaign.", code: "screen_otp_disabled" }, 403);
+      }
+      if (purpose === "public-signing" && requestedVerificationMethod === "phone_otp" && !smsOtpEnabled) {
+        return jsonResponse({ error: "SMS verification is not enabled for this campaign.", code: "sms_otp_disabled" }, 403);
+      }
       if (purpose === "public-signing") {
         metadata = {
           ...metadata,

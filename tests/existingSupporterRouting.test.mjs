@@ -26,7 +26,7 @@ const inlineAuth = readFileSync(
 );
 
 test("Journey A keeps the established on-screen OTP path", () => {
-  assert.match(page, /await onSendOtp\(\)/);
+  assert.match(page, /await onSendOtp\(selectedVerificationMethod\)/);
   assert.match(page, /setWizardStep\("otp"\)/);
   assert.match(page, /await onVerifyOtp\(\)/);
   assert.doesNotMatch(edge, /mutate_voiceup_public_participation_screen_safe/);
@@ -37,7 +37,7 @@ test("public mobile precheck is debounced and must complete before screen OTP", 
   assert.match(page, /setTimeout\(\(\) =>[\s\S]*450\)/);
   assert.match(page, /supporterRoutingChecking \|\| supporterRoutingError \|\| !phoneReady/);
   assert.match(page, /setSupporterRoutingAttempt\(\(current\) => current \+ 1\)/);
-  assert.match(page, /await onSendOtp\(\)/);
+  assert.match(page, /await onSendOtp\(selectedVerificationMethod\)/);
 });
 
 test("header always offers the existing privacy-safe Sign In path without changing phone OTP", () => {

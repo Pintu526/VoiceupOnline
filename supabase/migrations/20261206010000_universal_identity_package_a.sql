@@ -120,6 +120,21 @@ begin
   v_email := public.voiceup_normalize_universal_identifier('email', new.email);
   v_phone := public.voiceup_normalize_universal_identifier('phone', new.phone);
 
+    update public.voiceup_account_identifiers
+      set active = false,
+          verified_at = null,
+          updated_at = clock_timestamp()
+      where account_id = v_account_id
+        and active = true
+        and (
+          (identifier_kind = 'email'
+            and normalized_value is distinct from v_email)
+          or
+          (identifier_kind = 'phone'
+            and normalized_value is distinct from v_phone)
+        );
+
+
   if v_email is not null then
     if exists (select 1 from public.voiceup_account_identifiers where identifier_kind = 'email' and normalized_value = v_email and account_id <> v_account_id) then
       raise exception using errcode = '23505', message = 'voiceup:identity_conflict';
@@ -127,7 +142,13 @@ begin
     insert into public.voiceup_account_identifiers(account_id, identifier_kind, normalized_value, verified_at, active, updated_at)
     values (v_account_id, 'email', v_email, new.email_confirmed_at, true, clock_timestamp())
     on conflict (identifier_kind, normalized_value) do update
-      set verified_at = coalesce(excluded.verified_at, voiceup_account_identifiers.verified_at), active = true, updated_at = excluded.updated_at;
+      set verified_at = excluded.verified_at,
+          active = true,
+          updated_at = excluded.updated_at
+      where voiceup_account_identifiers.account_id = excluded.account_id;
+    if not found then
+      raise exception using errcode = '23505', message = 'voiceup:identity_conflict';
+    end if;
   end if;
 
   if v_phone is not null then
@@ -137,7 +158,13 @@ begin
     insert into public.voiceup_account_identifiers(account_id, identifier_kind, normalized_value, verified_at, active, updated_at)
     values (v_account_id, 'phone', v_phone, new.phone_confirmed_at, true, clock_timestamp())
     on conflict (identifier_kind, normalized_value) do update
-      set verified_at = coalesce(excluded.verified_at, voiceup_account_identifiers.verified_at), active = true, updated_at = excluded.updated_at;
+      set verified_at = excluded.verified_at,
+          active = true,
+          updated_at = excluded.updated_at
+      where voiceup_account_identifiers.account_id = excluded.account_id;
+    if not found then
+      raise exception using errcode = '23505', message = 'voiceup:identity_conflict';
+    end if;
   end if;
   return new;
 end;
@@ -207,31 +234,27 @@ returns integer
 language plpgsql security definer set search_path = pg_catalog, public
 as $function$
 declare v_account public.voiceup_accounts%rowtype; v_context record; v_user auth.users%rowtype;
-  v_signer jsonb; v_email text; v_phone text; v_count integer := 0;
+  v_count integer := 0;
 begin
   if auth.uid() is null then raise exception using errcode = '42501', message = 'voiceup:authentication_required'; end if;
   select * into v_account from public.voiceup_accounts where auth_user_id = auth.uid();
   select * into v_user from auth.users where id = auth.uid();
-  if v_account.account_id is null or (v_user.email_confirmed_at is null and v_user.phone_confirmed_at is null) then
+  if v_account.account_id is null or v_account.status is distinct from 'active' or (v_user.email_confirmed_at is null and v_user.phone_confirmed_at is null) then
     raise exception using errcode = '42501', message = 'voiceup:verified_identifier_required';
   end if;
-  v_email := case when v_user.email_confirmed_at is not null then public.voiceup_normalize_universal_identifier('email', v_user.email) end;
-  v_phone := case when v_user.phone_confirmed_at is not null then public.voiceup_normalize_universal_identifier('phone', v_user.phone) end;
   for v_context in select * from public.voiceup_account_enrollment_contexts
     where account_id = v_account.account_id and status = 'activation_pending' for update
   loop
-    select signer into v_signer
-    from public.voiceup_workspaces workspace,
-      lateral jsonb_array_elements(coalesce(workspace.data -> 'signers', '[]'::jsonb)) signer
-    where workspace.id = v_context.workspace_id
-      and signer ->> 'campaignId' = v_context.campaign_id
-      and signer ->> 'id' = v_context.supporter_id
-    limit 1;
-    if v_signer is null or not (
-      (v_email is not null and public.voiceup_normalize_universal_identifier('email', v_signer ->> 'email') = v_email)
-      or (v_phone is not null and public.voiceup_normalize_universal_identifier('phone', v_signer ->> 'phone') = v_phone)
+    -- Universal identity extends the canonical ownership mapping.
+    -- A matching email or phone alone never establishes ownership.
+    if not exists (
+      select 1
+      from public.voiceup_supporter_accounts ownership
+      where ownership.auth_user_id = auth.uid()
+        and ownership.workspace_id = v_context.workspace_id
+        and ownership.campaign_id = v_context.campaign_id
+        and ownership.supporter_id = v_context.supporter_id
     ) then
-      update public.voiceup_account_enrollment_contexts set status = 'conflict' where context_id = v_context.context_id;
       continue;
     end if;
     insert into public.voiceup_account_supporter_links(
@@ -239,7 +262,23 @@ begin
     ) values (
       v_account.account_id, v_context.workspace_id, v_context.campaign_id,
       v_context.supporter_id, v_context.campaign_slug, auth.uid()
-    ) on conflict (account_id, workspace_id, campaign_id) do nothing;
+    ) on conflict do nothing;
+    -- Confirm the exact ownership link exists before activation.
+    -- Never treat an unrelated uniqueness conflict as success.
+    if not exists (
+      select 1
+      from public.voiceup_account_supporter_links link
+      where link.account_id = v_account.account_id
+        and link.workspace_id = v_context.workspace_id
+        and link.campaign_id = v_context.campaign_id
+        and link.supporter_id = v_context.supporter_id
+    ) then
+      update public.voiceup_account_enrollment_contexts
+        set status = 'conflict'
+        where context_id = v_context.context_id;
+      continue;
+    end if;
+
     update public.voiceup_account_enrollment_contexts
       set status = 'activated', activated_at = clock_timestamp() where context_id = v_context.context_id;
     v_count := v_count + 1;
@@ -309,6 +348,20 @@ begin
   v_supporter_id := nullif(v_result #>> '{signer,id}', '');
   if v_supporter_id is null then raise exception using errcode = '40001', message = 'voiceup:direct_participation_incomplete'; end if;
 
+  -- Require protected creation provenance for this exact signing attempt.
+  -- The internal direct-participation token never leaves the database.
+  if public.voiceup_signing_claim_is_proven(
+    p_workspace_id,
+    p_campaign_id,
+    v_supporter_id,
+    p_idempotency_key,
+    v_token
+  ) is distinct from true then
+    raise exception using errcode = '42501',
+      message = 'voiceup:claim_creation_proof_required';
+  end if;
+
+
   select data into v_data from public.voiceup_workspaces where id = p_workspace_id for update;
   select coalesce(jsonb_agg(case when signer ->> 'id' = v_supporter_id then signer || jsonb_build_object(
     'otpVerified', false, 'verificationMethod', 'direct', 'phoneOwnershipVerified', false, 'emailOwnershipVerified', false
@@ -364,6 +417,55 @@ begin
   execute format('alter function public.mutate_voiceup_public_participation_direct(text,text,text,text,text,jsonb,jsonb,boolean,jsonb,boolean,jsonb) set search_path = public, %I, pg_temp', v_schema);
 end;
 $direct_search_path$;
+
+-- Atomic, single-winner password enrollment reservation.
+-- No password or OTP is stored in the Business OS account table.
+
+alter table public.voiceup_accounts
+  add column if not exists password_finalization_reserved_at timestamptz;
+
+create or replace function public.voiceup_reserve_password_finalization(
+  p_auth_user_id uuid
+) returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception using
+      errcode = '42501',
+      message = 'voiceup:service_role_required';
+  end if;
+
+  update public.voiceup_accounts account
+  set password_finalization_reserved_at = clock_timestamp(),
+      updated_at = clock_timestamp()
+  where account.auth_user_id = p_auth_user_id
+    and account.status = 'active'
+    and account.password_finalization_reserved_at is null
+    and exists (
+      select 1
+      from auth.users u
+      where u.id = p_auth_user_id
+        and u.raw_app_meta_data -> 'voiceup_enrollment_pending' = 'true'::jsonb
+        and (
+          u.email_confirmed_at is not null
+          or u.phone_confirmed_at is not null
+        )
+    );
+
+  return found;
+end;
+$function$;
+
+revoke all on function
+  public.voiceup_reserve_password_finalization(uuid)
+  from public, anon, authenticated;
+
+grant execute on function
+  public.voiceup_reserve_password_finalization(uuid)
+  to service_role;
 
 notify pgrst, 'reload schema';
 commit;

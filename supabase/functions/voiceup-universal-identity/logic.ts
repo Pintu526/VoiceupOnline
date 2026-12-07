@@ -4,7 +4,6 @@ export interface EnrollmentRequest {
   fullName: string;
   email: string | null;
   phone: string | null;
-  password: string;
   activationChannels: ActivationChannel[];
   campaignId: string | null;
   campaignSlug: string | null;
@@ -41,13 +40,12 @@ export function validateEnrollmentRequest(body: unknown): EnrollmentValidation {
       (input.phone != null && !phone)) {
     return { valid: false };
   }
-  const password = String(input.password ?? "");
   const activationChannels = Array.from(new Set(
     Array.isArray(input.activationChannels)
       ? input.activationChannels.filter((value): value is ActivationChannel => value === "email" || value === "sms")
       : []
   ));
-  if (!fullName || fullName.length > 160 || password.length < 12 || (!email && !phone) ||
+  if (!fullName || fullName.length > 160 || (!email && !phone) ||
       activationChannels.length === 0 || (activationChannels.includes("email") && !email) ||
       (activationChannels.includes("sms") && !phone)) {
     return { valid: false };
@@ -62,7 +60,6 @@ export function validateEnrollmentRequest(body: unknown): EnrollmentValidation {
       fullName,
       email,
       phone,
-      password,
       activationChannels,
       campaignId: optionalText(input.campaignId, 160),
       campaignSlug: optionalText(input.campaignSlug, 160)?.toLowerCase() ?? null,

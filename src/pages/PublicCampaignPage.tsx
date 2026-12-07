@@ -77,6 +77,9 @@ import type {
 import { getCampaignLoginPath } from "../campaignAuthContext";
 import {
   beginUniversalSupporterEnrollment,
+  getUniversalSupporterEnrollmentStatus,  finalizeUniversalSupporterPassword,
+  requestSecondarySupporterIdentifier,
+  verifySecondarySupporterIdentifier,
   getCurrentSupporterIdentity,
   getSupporterAuthClient,
   logoutSupporter,
@@ -1245,6 +1248,9 @@ export function PublicCampaignPage({
     email: string;
     phone: string;
     channels: Array<"email" | "sms">;
+    authUserId?: string;
+    passwordPendingAuthUserId?: string;
+    secondaryRequested?: boolean;
   } | null>(null);
   const [activationChannel, setActivationChannel] = useState<"email" | "sms">("email");
   const [activationCode, setActivationCode] = useState("");
@@ -2003,7 +2009,6 @@ export function PublicCampaignPage({
       fullName: publicForm.name,
       email: publicForm.email,
       phone: publicForm.phone,
-      password: enrollmentPassword,
       enableEmailLogin: emailLoginAvailable,
       enablePhoneLogin: mobileLoginAvailable,
       activationChannels: [
@@ -2012,14 +2017,13 @@ export function PublicCampaignPage({
       ]
     };
     if (enrollAccount && (
-      enrollmentPassword.length < 12 || enrollmentPassword !== confirmEnrollmentPassword ||
       (!emailLoginAvailable && !mobileLoginAvailable) ||
       (emailLoginAvailable && !publicForm.email.trim()) ||
       (mobileLoginAvailable && !publicForm.phone.trim()) ||
       (!activateByEmail && !activateBySms)
     )) {
       event.preventDefault();
-      setEnrollmentMessage("Choose at least one available login ID and activation method. Passwords must match and contain at least 12 characters.");
+      setEnrollmentMessage("Choose at least one available login ID and activation method.");
       return;
     }
     setSubmitting(true);
@@ -2052,26 +2056,139 @@ export function PublicCampaignPage({
 
   async function completeIntegratedActivation() {
     if (!pendingActivation || activationBusy) return;
-    const identifier = activationChannel === "email" ? pendingActivation.email : pendingActivation.phone;
-    if (!identifier || !/^\d{6,10}$/.test(activationCode.trim())) {
-      setEnrollmentMessage("Enter the expiring activation code for the selected login ID.");
-      return;
-    }
+
+    const pending = pendingActivation;
+    const identifier = activationChannel === "email"
+      ? pending.email
+      : pending.phone;
+
+    if (!identifier) return;
+
     setActivationBusy(true);
+
     try {
-      await verifySupporterIdentifierOtp(identifier, activationCode);
-      const remaining = pendingActivation.channels.filter((channel) => channel !== activationChannel);
+      if (pending.authUserId && !pending.secondaryRequested) {
+        const result = await requestSecondarySupporterIdentifier(
+          identifier,
+          pending.authUserId
+        );
+
+        if (result === "already_verified") {
+          setPendingActivation(null);
+          setEnrollmentMessage("Both selected login IDs are verified on the same account.");
+        } else {
+          setPendingActivation({
+            ...pending,
+            secondaryRequested: true
+          });
+          setEnrollmentMessage("Enter the verification code sent to your second login ID.");
+        }
+        return;
+      }
+
+      if (!pending.passwordPendingAuthUserId && !/^\d{6,10}$/.test(activationCode.trim())) {
+        setEnrollmentMessage("Enter the expiring verification code.");
+        return;
+      }
+
+      if (pending.authUserId) {
+        await verifySecondarySupporterIdentifier(
+          identifier,
+          activationCode,
+          pending.authUserId
+        );
+
+        setPendingActivation(null);
+        setActivationCode("");
+        setEnrollmentMessage("Both selected login IDs are verified on the same account.");
+        return;
+      }
+
+      let verifiedAuthUserId = pending.passwordPendingAuthUserId;
+      let activationStatus:
+        "password_activated" | "existing_account_authenticated";
+
+      if (verifiedAuthUserId) {
+        if (
+          enrollmentPassword.length < 12 ||
+          enrollmentPassword.length > 128 ||
+          enrollmentPassword !== confirmEnrollmentPassword
+        ) {
+          setEnrollmentMessage(
+            "Enter and confirm a password of 12 to 128 characters."
+          );
+          return;
+        }
+
+        activationStatus = await finalizeUniversalSupporterPassword(
+          enrollmentPassword,
+          verifiedAuthUserId
+        );
+      } else {
+        const identity = await verifySupporterIdentifierOtp(
+          identifier,
+          activationCode
+        );
+
+        verifiedAuthUserId = identity.id;
+
+        const status = await getUniversalSupporterEnrollmentStatus(
+          verifiedAuthUserId
+        );
+
+        setActivationCode("");
+
+        if (status === "password_required") {
+          setPendingActivation({
+            ...pending,
+            passwordPendingAuthUserId: verifiedAuthUserId
+          });
+
+          setEnrollmentMessage(
+            "Login ID verified. Create and confirm your permanent password."
+          );
+          return;
+        }
+
+        activationStatus = status;
+      }
+
+      setEnrollmentPassword("");
+      setConfirmEnrollmentPassword("");
       setActivationCode("");
+
+      const remaining = pending.channels.filter(
+        channel => channel !== activationChannel
+      );
+
       if (remaining.length > 0) {
-        setPendingActivation({ ...pendingActivation, channels: remaining });
+        setPendingActivation({
+          ...pending,
+          channels: remaining,
+          authUserId: verifiedAuthUserId,
+          passwordPendingAuthUserId: undefined,
+          secondaryRequested: false
+        });
+
         setActivationChannel(remaining[0]);
-        setEnrollmentMessage("That login ID is active. Verify the second code to enable both identifiers on the same account.");
+        setEnrollmentMessage(
+          activationStatus === "existing_account_authenticated"
+            ? "Your existing account is authenticated. Your password is unchanged. Request verification of your second login ID."
+            : "Your primary login ID and password are active. Request verification of your second login ID."
+        );
       } else {
         setPendingActivation(null);
-        setEnrollmentMessage("Your VoiceUp account is active. Email and mobile sign-in use the same permanent account and password.");
+        setEnrollmentMessage(
+          activationStatus === "existing_account_authenticated"
+            ? "Your existing VoiceUp account is authenticated. Your original password remains unchanged."
+            : "Your verified login ID and permanent password are active."
+        );
       }
     } catch {
-      setEnrollmentMessage("The activation code is invalid or expired. Request a fresh code from secure sign-in.");
+      setEnrollmentPassword("");
+      setConfirmEnrollmentPassword("");
+      setActivationCode("");
+      setEnrollmentMessage("Activation could not be completed. Use secure sign-in or password recovery if required.");
     } finally {
       setActivationBusy(false);
     }
@@ -2844,15 +2961,34 @@ export function PublicCampaignPage({
               <p>{enrollmentMessage}</p>
               {pendingActivation && (
                 <div className="form-stack">
-                  {pendingActivation.channels.length > 1 && (
-                    <select value={activationChannel} onChange={(event) => setActivationChannel(event.target.value as "email" | "sms")}>
-                      {pendingActivation.channels.includes("email") && <option value="email">Email activation code</option>}
-                      {pendingActivation.channels.includes("sms") && <option value="sms">SMS activation code</option>}
-                    </select>
+                  {pendingActivation.passwordPendingAuthUserId && (
+                    <>
+                      <input
+                        type="password"
+                        aria-label="Permanent password"
+                        autoComplete="new-password"
+                        maxLength={128}
+                        placeholder="Permanent password"
+                        value={enrollmentPassword}
+                        onChange={(event) => setEnrollmentPassword(event.target.value)}
+                      />
+                      <input
+                        type="password"
+                        aria-label="Confirm permanent password"
+                        autoComplete="new-password"
+                        maxLength={128}
+                        placeholder="Confirm permanent password"
+                        value={confirmEnrollmentPassword}
+                        onChange={(event) => setConfirmEnrollmentPassword(event.target.value)}
+                      />
+                    </>
                   )}
-                  <input aria-label="Account activation code" inputMode="numeric" autoComplete="one-time-code" value={activationCode} onChange={(event) => setActivationCode(event.target.value.replace(/\D/g, "").slice(0, 10))} />
+                  <strong>
+                    {activationChannel === "email" ? "Email verification" : "Mobile verification"}
+                  </strong>
+                  {!pendingActivation.passwordPendingAuthUserId && (!pendingActivation.authUserId || pendingActivation.secondaryRequested) && (<input aria-label="Account activation code" inputMode="numeric" autoComplete="one-time-code" value={activationCode} onChange={(event) => setActivationCode(event.target.value.replace(/\D/g, "").slice(0, 10))} />)}
                   <button type="button" className="primary-button" disabled={activationBusy} onClick={() => void completeIntegratedActivation()}>
-                    {activationBusy ? "Activating…" : "Activate login ID"}
+                    {activationBusy ? "Activating…" : pendingActivation.passwordPendingAuthUserId ? "Create permanent password" : pendingActivation.authUserId && !pendingActivation.secondaryRequested ? "Send verification code" : "Activate login ID"}
                   </button>
                 </div>
               )}
@@ -3475,10 +3611,7 @@ export function PublicCampaignPage({
                         <input type="checkbox" checked={emailLoginAvailable} onChange={(event) => { setEmailLoginAvailable(event.target.checked); if (!event.target.checked) setActivateByEmail(false); }} />
                         Email address available for login
                       </label>
-                      <div className="form-grid two-column">
-                        <label className="field"><span className="label">Permanent password</span><input type="password" autoComplete="new-password" minLength={12} required value={enrollmentPassword} onChange={(event) => setEnrollmentPassword(event.target.value)} /></label>
-                        <label className="field"><span className="label">Confirm password</span><input type="password" autoComplete="new-password" minLength={12} required value={confirmEnrollmentPassword} onChange={(event) => setConfirmEnrollmentPassword(event.target.value)} /></label>
-                      </div>
+                      <p>Verify your login ID first. New accounts create a password after verification.</p>
                       <strong>Activation credentials</strong>
                       <label className="check-row"><input type="checkbox" checked={activateBySms} disabled={!mobileLoginAvailable} onChange={(event) => setActivateBySms(event.target.checked)} /> Send expiring SMS activation code</label>
                       <label className="check-row"><input type="checkbox" checked={activateByEmail} disabled={!emailLoginAvailable} onChange={(event) => setActivateByEmail(event.target.checked)} /> Send expiring email activation code</label>

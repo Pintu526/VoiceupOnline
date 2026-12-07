@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
 
     if (action === "resolve") {
       const user = await getUser(req);
-      if (!user?.id || !user.email_confirmed_at) {
+      if (!user?.id || !(user.email_confirmed_at || user.phone_confirmed_at)) {
         return jsonResponse({
           error: "Sign in with a confirmed VoiceUp account to continue.",
           code: "authentication_required"

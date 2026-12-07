@@ -153,8 +153,10 @@
         ? normalizePublicSigningPhone(String(body?.phone ?? ""))
         : purpose === "onboarding"
           ? normalizeOtpIdentifier("sms", rawIdentifier, country)
-          : normalizePhone(String(body?.phone ?? rawIdentifier));
-      if (!purpose || !["public-signing", "coordinator-mobile", "onboarding"].includes(purpose)) {
+          : purpose === "supporter-phone-claim"
+            ? String(body?.phone ?? rawIdentifier).trim().slice(1)
+            : normalizePhone(String(body?.phone ?? rawIdentifier));
+      if (!purpose || !["public-signing", "coordinator-mobile", "onboarding", "supporter-phone-claim"].includes(purpose)) {
         return jsonResponse({ error: "Identifier and purpose are required.", code: "invalid_request" }, 400);
       }
       if (channel === "email" && purpose !== "onboarding") {
@@ -213,6 +215,31 @@
             code: "unauthorized"
           }, 403);
         }
+      }
+      if (purpose === "supporter-phone-claim") {
+        if (!/^\+[1-9][0-9]{7,14}$/.test(String(body?.phone ?? rawIdentifier).trim())) {
+          return jsonResponse({ error: "An international phone number is required.", code: "invalid_phone" }, 400);
+        }
+        const caller = await getUser(req);
+        if (!caller?.id || !caller.email || !caller.email_confirmed_at) {
+          return jsonResponse({
+            error: "A verified supporter account is required.",
+            code: "authentication_required"
+          }, 401);
+        }
+        if (channel === "whatsapp" && !providerReadiness.whatsapp) {
+          return jsonResponse({
+            error: "WhatsApp verification is not operational.",
+            code: "provider_unavailable"
+          }, 503);
+        }
+        workspaceId = `supporter-phone-claim:${caller.id}`;
+        metadata = {
+          ...metadata,
+          authUserId: caller.id,
+          channel,
+          verificationMethod: channel === "whatsapp" ? "whatsapp_otp" : "phone_otp"
+        };
       }
       const publicSlug = typeof metadata?.slug === "string" ? metadata.slug : "";
       if (purpose === "public-signing") {
@@ -357,6 +384,11 @@
         return jsonResponse({
           challengeId: data.id,
           resendAfterSeconds: onboardingPolicy?.limits.resendSeconds ?? 30,
+          ...(purpose === "supporter-phone-claim" ? {
+            maskedPhone: identifier.length > 4 ? `${"*".repeat(identifier.length - 4)}${identifier.slice(-4)}` : identifier,
+            expiresAt,
+            resendAfter: new Date(Date.now() + (onboardingPolicy?.limits.resendSeconds ?? 30) * 1000).toISOString()
+          } : {}),
           message: isScreenOtp ? "Enter the verification code shown below." : "Verification code sent.",
           verificationMethod: isScreenOtp ? "screen_otp" : channel === "email" ? "email_otp" : channel === "whatsapp" ? "whatsapp_otp" : "phone_otp",
           ...(isScreenOtp
@@ -404,6 +436,26 @@
             code: "otp_campaign_mismatch"
           }, 403);
         }
+        const finalizePhoneClaim = async (providerVerified: boolean) => {
+          const { data, error } = await admin.rpc("voiceup_finalize_supporter_phone_claim", {
+            p_auth_user_id: challenge.metadata?.authUserId,
+            p_challenge_id: challenge.id,
+            p_challenge_hash: phoneHash,
+            p_normalized_phone: identifier,
+            p_channel: channel,
+            p_expected_attempt_count: challenge.attempt_count,
+            p_provider_verified: providerVerified,
+            p_campaign_id: typeof challenge.metadata?.campaignId === "string" ? challenge.metadata.campaignId : null
+          });
+          if (error?.message === "voiceup:phone_ownership_conflict") {
+            return jsonResponse({ error: "This phone cannot be claimed by this account.", code: "phone_ownership_conflict" }, 409);
+          }
+          if (error) throw error;
+          if (!data || typeof data !== "object" || Array.isArray(data)) {
+            throw new Error("Phone claim finalization returned an invalid result.");
+          }
+          return jsonResponse({ ...data, verified: true });
+        };
         const onboardingPolicy = purpose === "onboarding"
           ? await resolveOnboardingOtpPolicy(admin, providerReadiness)
           : null;
@@ -414,6 +466,7 @@
           attemptCount: challenge.attempt_count
         }, maxAttempts);
         if (challengeRejection === "otp_already_used") {
+          if (purpose === "supporter-phone-claim") return await finalizePhoneClaim(false);
           return jsonResponse({
             error: "OTP already used. Request a new code.",
             code: "otp_already_used"
@@ -476,6 +529,8 @@
           }
           return jsonResponse({ error: "Invalid OTP.", code: "invalid_otp" }, 401);
         }
+
+        if (purpose === "supporter-phone-claim") return await finalizePhoneClaim(true);
 
         const verificationMethod = challenge.metadata?.verificationMethod === "screen_otp"
           ? "screen_otp"

@@ -24,6 +24,7 @@ import {
 } from "../accountAccess.ts";
 import { getCurrentSupporterIdentity, logoutSupporter } from "../supporterAuth.ts";
 import { SupporterDashboardV2 } from "./SupporterDashboardV2";
+import { AccountLoginIdentifiers } from "../components/AccountLoginIdentifiers";
 
 interface VoiceupAccountPageProps {
   supporterAccountId?: string;
@@ -129,12 +130,20 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
         </a>
         <div className="account-header-actions">
           <LanguageSwitcher />
-          <span className="account-identity">{manifest.user.email}</span>
+          <span className="account-identity">{manifest.user.email || manifest.user.phone}</span>
           <button className="secondary-button" type="button" onClick={() => void signOut()}>
             <LogOut size={16} /> {t("account.dashboard.signOut")}
           </button>
         </div>
       </header>
+
+      <AccountLoginIdentifiers
+        key={manifest.user.id}
+        authUserId={manifest.user.id}
+        permanentAccountId={manifest.user.permanentAccountId}
+        email={manifest.user.email}
+        phone={manifest.user.phone}
+      />
 
       {dashboard ? (
         <SupporterDashboardV2

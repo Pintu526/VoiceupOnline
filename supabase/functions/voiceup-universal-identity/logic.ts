@@ -1,5 +1,16 @@
 export type ActivationChannel = "email" | "sms";
 
+export function parseIdentifierLinkRequest(body: Record<string, unknown>): {
+  kind: "email" | "phone";
+  value: string;
+  expectedAuthUserId: string;
+} | null {
+  if (typeof body.expectedAuthUserId !== "string" || !body.expectedAuthUserId || typeof body.identifier !== "string") return null;
+  const kind = body.identifier.includes("@") ? "email" : "phone";
+  const value = kind === "email" ? normalizeEnrollmentEmail(body.identifier) : normalizeEnrollmentPhone(body.identifier);
+  return value ? { kind, value, expectedAuthUserId: body.expectedAuthUserId } : null;
+}
+
 export interface EnrollmentRequest {
   fullName: string;
   email: string | null;

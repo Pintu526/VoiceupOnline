@@ -1,3 +1,4 @@
+import { claimSupporterAccount, isUsableSupporterClaimGrant } from "../supporterAccountClaim";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -1237,6 +1238,7 @@ export function PublicCampaignPage({
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [enrollAccount, setEnrollAccount] = useState(!supporterSession);
+  const [enrollmentPhone, setEnrollmentPhone] = useState("");
   const [emailLoginAvailable, setEmailLoginAvailable] = useState(true);
   const [mobileLoginAvailable, setMobileLoginAvailable] = useState(true);
   const [activateByEmail, setActivateByEmail] = useState(true);
@@ -2008,7 +2010,9 @@ export function PublicCampaignPage({
     const enrollmentSnapshot = {
       fullName: publicForm.name,
       email: publicForm.email,
-      phone: publicForm.phone,
+      phone: enrollmentPhone || (premiumPresentation && /^\d{10}$/.test(publicForm.phone)
+        ? `+91${publicForm.phone}`
+        : publicForm.phone),
       enableEmailLogin: emailLoginAvailable,
       enablePhoneLogin: mobileLoginAvailable,
       activationChannels: [
@@ -2019,11 +2023,11 @@ export function PublicCampaignPage({
     if (enrollAccount && (
       (!emailLoginAvailable && !mobileLoginAvailable) ||
       (emailLoginAvailable && !publicForm.email.trim()) ||
-      (mobileLoginAvailable && !publicForm.phone.trim()) ||
+      (mobileLoginAvailable && !/^\+[1-9][0-9 ().-]{7,}$/.test(enrollmentSnapshot.phone.trim())) ||
       (!activateByEmail && !activateBySms)
     )) {
       event.preventDefault();
-      setEnrollmentMessage("Choose at least one available login ID and activation method.");
+      setEnrollmentMessage("Choose an available login ID and activation method. Include the country code for mobile login, for example +91.");
       return;
     }
     setSubmitting(true);
@@ -2054,6 +2058,35 @@ export function PublicCampaignPage({
     }
   }
 
+  async function redeemIntegratedOwnership(expectedAuthUserId: string): Promise<boolean> {
+    if (!lastSignedSigner || !onSupporterAccountLinked) return false;
+
+    try {
+      const identity = await getCurrentSupporterIdentity();
+      if (!identity || identity.id !== expectedAuthUserId) return false;
+
+      if (
+        linkedSupporterAccount?.campaignId === campaign.id &&
+        linkedSupporterAccount.supporterId === lastSignedSigner.id
+      ) return true;
+
+      if (!supporterAccountClaimGrant ||
+          !isUsableSupporterClaimGrant(supporterAccountClaimGrant)) return false;
+
+      const link = await claimSupporterAccount(supporterAccountClaimGrant);
+
+      if (
+        link.campaignId !== campaign.id ||
+        link.supporterId !== lastSignedSigner.id
+      ) return false;
+
+      onSupporterAccountLinked(link);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function completeIntegratedActivation() {
     if (!pendingActivation || activationBusy) return;
 
@@ -2075,7 +2108,10 @@ export function PublicCampaignPage({
 
         if (result === "already_verified") {
           setPendingActivation(null);
-          setEnrollmentMessage("Both selected login IDs are verified on the same account.");
+          const linked = await redeemIntegratedOwnership(pending.authUserId);
+        setEnrollmentMessage(linked
+          ? "Both login IDs are verified and your participation is linked."
+          : "Both login IDs are verified. Complete secure participation linking if required.");
         } else {
           setPendingActivation({
             ...pending,
@@ -2100,7 +2136,10 @@ export function PublicCampaignPage({
 
         setPendingActivation(null);
         setActivationCode("");
-        setEnrollmentMessage("Both selected login IDs are verified on the same account.");
+        const linked = await redeemIntegratedOwnership(pending.authUserId);
+        setEnrollmentMessage(linked
+          ? "Both login IDs are verified and your participation is linked."
+          : "Both login IDs are verified. Complete secure participation linking if required.");
         return;
       }
 
@@ -2177,11 +2216,12 @@ export function PublicCampaignPage({
             : "Your primary login ID and password are active. Request verification of your second login ID."
         );
       } else {
+        const linked = await redeemIntegratedOwnership(verifiedAuthUserId);
         setPendingActivation(null);
         setEnrollmentMessage(
-          activationStatus === "existing_account_authenticated"
+          (activationStatus === "existing_account_authenticated"
             ? "Your existing VoiceUp account is authenticated. Your original password remains unchanged."
-            : "Your verified login ID and permanent password are active."
+            : "Your verified login ID and permanent password are active.") + (linked ? " Your participation is linked." : " Complete secure participation linking if required.")
         );
       }
     } catch {
@@ -3419,7 +3459,7 @@ export function PublicCampaignPage({
                 </Field>
               )}
               <div className="wizard-actions">
-                <button className="secondary-button" type="button" onClick={() => setWizardStep("otp")}>{t("public.back")}</button>
+                <button className="secondary-button" type="button" onClick={() => setWizardStep(directParticipation ? "phone" : "otp")}>{t("public.back")}</button>
                 {!detailsRequired && (
                   <button className="secondary-button" type="button" onClick={() => setWizardStep("address")}>{copy.addOptionalDetails}</button>
                 )}
@@ -3607,10 +3647,20 @@ export function PublicCampaignPage({
                         <input type="checkbox" checked={mobileLoginAvailable} onChange={(event) => { setMobileLoginAvailable(event.target.checked); if (!event.target.checked) setActivateBySms(false); }} />
                         Mobile number available for login
                       </label>
+                      {mobileLoginAvailable && (
+                        <Field label="Mobile login ID (with country code)">
+                          <input type="tel" autoComplete="tel" required value={enrollmentPhone || (premiumPresentation && /^\d{10}$/.test(publicForm.phone) ? `+91${publicForm.phone}` : publicForm.phone)} onChange={(event) => setEnrollmentPhone(event.target.value)} placeholder="+91 98765 43210" />
+                        </Field>
+                      )}
                       <label className="check-row">
                         <input type="checkbox" checked={emailLoginAvailable} onChange={(event) => { setEmailLoginAvailable(event.target.checked); if (!event.target.checked) setActivateByEmail(false); }} />
                         Email address available for login
                       </label>
+                      {emailLoginAvailable && (
+                        <Field label="Email login ID">
+                          <input type="email" autoComplete="email" required value={publicForm.email} onChange={(event) => setPublicForm({ ...publicForm, email: event.target.value })} />
+                        </Field>
+                      )}
                       <p>Verify your login ID first. New accounts create a password after verification.</p>
                       <strong>Activation credentials</strong>
                       <label className="check-row"><input type="checkbox" checked={activateBySms} disabled={!mobileLoginAvailable} onChange={(event) => setActivateBySms(event.target.checked)} /> Send expiring SMS activation code</label>

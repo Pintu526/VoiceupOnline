@@ -1,5 +1,6 @@
 import type { CampaignGrowthConfiguration } from "./growth/configuration";
 import type { PersistedLocationReference } from "./businessOs/location/persistence/PersistedLocationReference.ts";
+import type { CampaignStudioPolicy } from "./campaignStudio/policy.ts";
 
 export type SignatureSource = "online" | "scan" | "field";
 
@@ -352,6 +353,8 @@ export type CampaignLocalizedContentMap =
 export interface Campaign {
   /** Optional language-specific content; absent on legacy campaigns. */
   localizedContent?: CampaignLocalizedContentMap;
+  /** Versioned CampaignOS behavior policy; absent campaigns retain their legacy behavior. */
+  studioPolicy?: CampaignStudioPolicy;
   id: string;
   title: string;
   slug: string;

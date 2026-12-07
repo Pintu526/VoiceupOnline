@@ -333,7 +333,10 @@ export async function beginUniversalSupporterEnrollment(
   const channels = Array.from(new Set(input.activationChannels)).filter(
     (channel): channel is "email" | "sms" => channel === "email" || channel === "sms"
   );
-  if (!fullName || (!email && !phone) || channels.length === 0 ||
+  if (!fullName || fullName.length > 160 ||
+      (input.enableEmailLogin && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
+      email.length > 254 || (input.enablePhoneLogin && !phone) ||
+      (!email && !phone) || channels.length === 0 ||
       (channels.includes("email") && !email) || (channels.includes("sms") && !phone)) {
     throw new SupporterAuthError("supporter_identifier_invalid");
   }
@@ -523,18 +526,18 @@ export async function requestSecondarySupporterIdentifier(
     return "already_verified";
   }
 
-  const { data: updated, error: updateError } =
-    await client.auth.updateUser(
-      normalized.kind === "email"
-        ? { email: normalized.value }
-        : { phone: normalized.value }
-    );
-
-  if (updateError || updated.user?.id !== expectedAuthUserId) {
+  const { data: updated, error: updateError } = await client.functions.invoke<{ status?: string }>(
+    "voiceup-universal-identity", {
+      body: { action: "begin_identifier_link", identifier: normalized.value, expectedAuthUserId }
+    }
+  );
+  const { data: after, error: afterError } = await client.auth.getUser();
+  if (updateError || afterError || after.user?.id !== expectedAuthUserId ||
+      (updated?.status !== "verification_required" && updated?.status !== "already_verified")) {
     throw new SupporterAuthError("supporter_otp_request_failed");
   }
 
-  return "verification_required";
+  return updated.status;
 }
 
 export async function verifySecondarySupporterIdentifier(
@@ -571,21 +574,13 @@ export async function verifySecondarySupporterIdentifier(
     throw new SupporterAuthError("supporter_enrollment_unavailable");
   }
 
-  const { error } = await client.auth.verifyOtp(
-    normalized.kind === "email"
-      ? {
-          email: normalized.value,
-          token: token.trim(),
-          type: "email_change"
-        }
-      : {
-          phone: normalized.value,
-          token: token.trim(),
-          type: "phone_change"
-        }
+  const { data: verified, error } = await client.functions.invoke<{ status?: string }>(
+    "voiceup-universal-identity", {
+      body: { action: "verify_identifier_link", identifier: normalized.value, code: token.trim(), expectedAuthUserId }
+    }
   );
 
-  if (error) {
+  if (error || verified?.status !== "verified") {
     throw new SupporterAuthError("supporter_otp_verification_failed");
   }
 
@@ -781,7 +776,7 @@ export async function completeSupporterMobilePasswordRecovery(
   client = getSupporterAuthClient()
 ): Promise<void> {
   const normalizedPhone = normalizePhoneIdentifier(phone);
-  if (!normalizedPhone || !/^\d{6,10}$/.test(token.trim()) || newPassword.length < 12) {
+  if (!normalizedPhone || !/^\d{6,10}$/.test(token.trim()) || newPassword.length < 12 || newPassword.length > 128) {
     throw new SupporterAuthError("supporter_recovery_verification_failed");
   }
   const { data, error } = await client.auth.verifyOtp({
@@ -789,13 +784,13 @@ export async function completeSupporterMobilePasswordRecovery(
     token: token.trim(),
     type: "sms"
   });
-  if (error || !data.session || !data.user?.id ||
+  if (error || !data.session || !data.user?.id || !data.user.phone_confirmed_at ||
       normalizePhoneIdentifier(data.user.phone ?? "") !== normalizedPhone) {
     throw new SupporterAuthError("supporter_recovery_verification_failed");
   }
   try {
     const { data: verified, error: verifyError } = await client.auth.getUser();
-    if (verifyError || verified.user?.id !== data.user.id ||
+    if (verifyError || verified.user?.id !== data.user.id || !verified.user?.phone_confirmed_at ||
         normalizePhoneIdentifier(verified.user.phone ?? "") !== normalizedPhone) {
       throw new SupporterAuthError("supporter_recovery_verification_failed");
     }

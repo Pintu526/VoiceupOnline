@@ -7,6 +7,9 @@ import {
 } from "../_shared/voiceup.ts";
 import {
   genericEnrollmentResponse,
+  normalizeEnrollmentEmail,
+  normalizeEnrollmentPhone,
+  parseIdentifierLinkRequest,
   validateEnrollmentRequest
 } from "./logic.ts";
 
@@ -15,6 +18,54 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
 
   const body = await parseJson(req);
+
+  if (body?.action === "begin_identifier_link" || body?.action === "verify_identifier_link") {
+    try {
+      const link = parseIdentifierLinkRequest(body);
+      if (!link) return jsonResponse({ error: "Check the login ID." }, 400);
+      const auth = createUserClient(req).auth;
+      const { data: current, error: currentError } = await auth.getUser();
+      const user = current.user;
+      if (currentError || !user || user.id !== link.expectedAuthUserId ||
+          !(user.email_confirmed_at || user.phone_confirmed_at)) {
+        return jsonResponse({ error: "Authentication required." }, 401);
+      }
+      const normalize = link.kind === "email" ? normalizeEnrollmentEmail : normalizeEnrollmentPhone;
+      const existing = normalize(user[link.kind]);
+      const confirmed = link.kind === "email" ? user.email_confirmed_at : user.phone_confirmed_at;
+      if (existing && existing !== link.value) return jsonResponse({ error: "Login ID cannot be linked." }, 409);
+      if (body.action === "begin_identifier_link") {
+        if (existing === link.value && confirmed) return jsonResponse({ status: "already_verified" });
+        const url = Deno.env.get("SUPABASE_URL");
+        const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+        if (!url || !anonKey) throw new Error("Auth unavailable");
+        const response = await fetch(`${url}/auth/v1/user`, {
+          method: "PUT",
+          headers: { Authorization: req.headers.get("Authorization") ?? "", apikey: anonKey, "Content-Type": "application/json" },
+          body: JSON.stringify({ [link.kind]: link.value }),
+          signal: AbortSignal.timeout(15_000)
+        });
+        if (!response.ok) return jsonResponse({ error: "Login ID cannot be linked." }, 409);
+        const updated = await response.json();
+        if (updated.id !== link.expectedAuthUserId) return jsonResponse({ error: "Login ID cannot be linked." }, 409);
+        return jsonResponse({ status: "verification_required" });
+      }
+      const code = typeof body.code === "string" ? body.code.trim() : "";
+      if (!/^\d{6,10}$/.test(code)) return jsonResponse({ error: "Invalid verification code." }, 400);
+      const { data: verified, error: verifyError } = await auth.verifyOtp(link.kind === "email"
+        ? { email: link.value, token: code, type: "email_change" }
+        : { phone: link.value, token: code, type: "phone_change" });
+      const verifiedUser = verified.user;
+      if (verifyError || !verifiedUser || verifiedUser.id !== link.expectedAuthUserId ||
+          normalize(verifiedUser[link.kind]) !== link.value ||
+          !(link.kind === "email" ? verifiedUser.email_confirmed_at : verifiedUser.phone_confirmed_at)) {
+        return jsonResponse({ error: "Login ID verification failed." }, 409);
+      }
+      return jsonResponse({ status: "verified" });
+    } catch {
+      return jsonResponse({ error: "Login ID verification unavailable." }, 503);
+    }
+  }
 
   if (
     body?.action === "finalize_enrollment_password" ||

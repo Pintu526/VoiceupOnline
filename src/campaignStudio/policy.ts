@@ -7,7 +7,7 @@ export interface CampaignStudioPolicy {
     signatureEvidence: "self_declared" | "phone_verified";
     consentRequired: true;
     duplicateScope: "campaign_phone";
-    collectLocationAtSigning: false;
+    collectLocationAtSigning: boolean;
   };
   account: {
     activation: "email_otp";
@@ -70,7 +70,7 @@ export function validateCampaignStudioPolicy(policy: CampaignStudioPolicy): stri
   const errors: string[] = [];
   if (policy.version !== 1) errors.push("unsupported_policy_version");
   if (policy.signing.requiredFields.join(",") !== "name,mobile") errors.push("signing_fields_invalid");
-  if (!policy.signing.consentRequired || policy.signing.duplicateScope !== "campaign_phone" || policy.signing.collectLocationAtSigning !== false) errors.push("signing_security_policy_invalid");
+  if (!policy.signing.consentRequired || policy.signing.duplicateScope !== "campaign_phone" || typeof policy.signing.collectLocationAtSigning !== "boolean") errors.push("signing_security_policy_invalid");
   if ((policy.signing.verification === "screen_challenge") !== (policy.signing.signatureEvidence === "self_declared")) errors.push("signature_evidence_mismatch");
   if (policy.account.activation !== "email_otp" || policy.account.certificateRequiresVerifiedEmail !== true) errors.push("account_verification_invalid");
   if (!policy.phoneClaim.requireProviderVerifiedOtp || !policy.phoneClaim.preserveDisputeAudit || (policy.phoneClaim.enabled && !policy.phoneClaim.channels.length)) errors.push("phone_claim_security_invalid");

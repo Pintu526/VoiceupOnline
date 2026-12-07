@@ -20,6 +20,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 import type { Campaign, ConfirmationQueueItem, ScanCaptureMetadata, ScanReviewItem, Signer } from "../../types";
 import {
+  approvePaperBatchWithRecovery,
+  createScanApprovalCounts,
   createScanApprovalLock,
   type ScanApprovalCounts,
   type ScanApprovalLock
@@ -29,6 +31,12 @@ import {
   smsConfirmationAdapter,
   whatsappConfirmationAdapter
 } from "../../confirmationQueue";
+import {
+  buildPaperCaptureMetadata,
+  hasCompletePaperConsent,
+  paperReviewCopy,
+  updatePaperScanDraft
+} from "../../paperScanCapture";
 import { compressScanImage, validateScanImageFile } from "../../mobileScanCapture";
 import { parseSignerFromText } from "../../lib";
 import { Panel } from "../../ui/Panel";
@@ -110,7 +118,8 @@ export function ScansTab({
   onUpdateScanParsedSigner,
   onApproveScan
 }: ScansTabProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const captureUploadInFlight = useRef(false);
   const approvalLockRef = useRef<ScanApprovalLock>(createScanApprovalLock());
   const [approvingScanItemIds, setApprovingScanItemIds] = useState<Set<string>>(new Set());
   const [isBatchApproving, setIsBatchApproving] = useState(false);
@@ -126,13 +135,14 @@ export function ScansTab({
   const [collectorId, setCollectorId] = useState("");
   const [collectorName, setCollectorName] = useState("");
   const [paperConsentRecorded, setPaperConsentRecorded] = useState(false);
+  const [consentAttestedAt, setConsentAttestedAt] = useState<string>();
   const [smsConsent, setSmsConsent] = useState(false);
   const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [noOngoingCommunications, setNoOngoingCommunications] = useState(false);
   const [consentPurpose, setConsentPurpose] = useState("Paper support confirmation");
   const [reviewIndex, setReviewIndex] = useState(0);
-  const [privateEvidenceUrl, setPrivateEvidenceUrl] = useState("");
-  const [privateEvidenceError, setPrivateEvidenceError] = useState("");
+  const [privateEvidence, setPrivateEvidence] = useState<{ scanId: string; url?: string; failed?: boolean }>();
+  const evidenceRequest = useRef(0);
   const [showCaptureNext, setShowCaptureNext] = useState(false);
   const [fieldCollectionStep, setFieldCollectionStep] = useState<1 | 2 | 3 | 4>(1);
   const [wizardApprovalSuccess, setWizardApprovalSuccess] = useState(false);
@@ -189,6 +199,7 @@ export function ScansTab({
     })
   );
   const missingPhoneReviewItems = reviewQueueItems.filter((item) => !item.parsedSigner.phone.trim());
+  const attributedScanCount = campaignScanItems.filter((item) => item.collectorId || item.collectorName).length;
   const approvedScanItems = campaignScanItems.filter((item) => item.status === "Approved");
   const currentReviewItem = reviewQueueItems[Math.min(reviewIndex, Math.max(0, reviewQueueItems.length - 1))];
   const campaignConfirmationQueue = confirmationQueue.filter((item) => item.campaignId === activeCampaign.id);
@@ -211,6 +222,7 @@ export function ScansTab({
   }
 
   function selectCaptureFile(file: File) {
+    if (captureUploadInFlight.current) return false;
     const nextDiagnosticId = createDocumentDiagnosticId(file.name);
     logDocumentIntelligenceStage(nextDiagnosticId, "1. Image received", {
       fileName: file.name,
@@ -225,7 +237,7 @@ export function ScansTab({
           ? t("scans.capture.fileTooLarge")
           : t("scans.capture.unsupportedFile")
       );
-      return;
+      return false;
     }
     setCaptureError("");
     setOcrDiagnosticId(nextDiagnosticId);
@@ -236,12 +248,13 @@ export function ScansTab({
     setCapturedAt(new Date().toISOString());
     setWizardApprovalSuccess(false);
     setFieldCollectionStep(1);
+    return true;
   }
 
   function acceptDocumentCameraCapture(file: File) {
-    selectCaptureFile(file);
+    const selected = selectCaptureFile(file);
     setDocumentCameraOpen(false);
-    setCameraAutoUploadPending(true);
+    if (selected) setCameraAutoUploadPending(true);
   }
 
   function clearCapture() {
@@ -254,11 +267,12 @@ export function ScansTab({
   }
 
   async function uploadSelectedCapture() {
-    if (!selectedCaptureFile) return;
+    if (!selectedCaptureFile || captureUploadInFlight.current || isScanning) return;
     if (!secureFieldUploadAvailable) {
       setCaptureError(secureFieldUploadMessage);
       return;
     }
+    captureUploadInFlight.current = true;
     setCaptureError("");
     setCaptureProgress(25);
     const activeDiagnosticId = ocrDiagnosticId || createDocumentDiagnosticId(selectedCaptureFile.name);
@@ -279,22 +293,19 @@ export function ScansTab({
         transformed: preparedFile !== selectedCaptureFile
       });
       setCaptureProgress(55);
-      const consentCapturedAt =
-        paperConsentRecorded || smsConsent || whatsappConsent ? new Date().toISOString() : undefined;
-      const uploaded = await onUploadScan(preparedFile, {
+      const uploaded = await onUploadScan(preparedFile, buildPaperCaptureMetadata({
         ocrDiagnosticId: activeDiagnosticId,
         sourceBatchId,
         collectorId,
         collectorName,
         capturedAt: capturedAt || new Date().toISOString(),
         paperConsentRecorded,
-        smsConsent: noOngoingCommunications ? false : smsConsent,
-        whatsappConsent: noOngoingCommunications ? false : whatsappConsent,
+        smsConsent,
+        whatsappConsent,
         noOngoingCommunications,
         consentPurpose,
-        consentCapturedAt,
-        consentCapturedBy: collectorName || collectorId
-      });
+        consentCapturedAt: consentAttestedAt
+      }));
       if (!uploaded) {
         setCaptureProgress(0);
         setCaptureError(t("scans.capture.uploadFailed"));
@@ -302,6 +313,11 @@ export function ScansTab({
       }
       setCaptureProgress(100);
       clearCapture();
+      setPaperConsentRecorded(false);
+      setConsentAttestedAt(undefined);
+      setSmsConsent(false);
+      setWhatsappConsent(false);
+      setNoOngoingCommunications(false);
       setReviewIndex(0);
       setFieldCollectionStep(2);
     } catch (preprocessingOrUploadError) {
@@ -315,30 +331,123 @@ export function ScansTab({
       }
       setCaptureProgress(0);
       setCaptureError(t("scans.capture.uploadFailed"));
+    } finally {
+      captureUploadInFlight.current = false;
     }
   }
 
-  function updateScanMetadata(scanId: string, updates: Partial<ScanReviewItem>) {
-    setScanItems((current) =>
-      current.map((item) => item.id === scanId ? { ...item, ...updates } : item)
+  function renderCaptureMetadata() {
+    return (
+      <fieldset disabled={isScanning}>
+        <div className="form-grid compact mobile-capture-metadata">
+          <Field label={t("scans.capture.batchId")}>
+            <input value={sourceBatchId} onChange={(event) => setSourceBatchId(event.target.value)} />
+          </Field>
+          <Field label={t("scans.capture.collectorId")}>
+            <input value={collectorId} onChange={(event) => setCollectorId(event.target.value)} />
+          </Field>
+          <Field label={t("scans.capture.collectorName")}>
+            <input value={collectorName} onChange={(event) => setCollectorName(event.target.value)} />
+          </Field>
+          <Field label={t("scans.capture.consentPurpose")}>
+            <input value={consentPurpose} onChange={(event) => setConsentPurpose(event.target.value)} />
+          </Field>
+        </div>
+
+        <div className="scan-consent-card">
+          <strong>{t("scans.capture.consentTitle")}</strong>
+          <label><input type="checkbox" checked={paperConsentRecorded} onChange={(event) => {
+            setPaperConsentRecorded(event.target.checked);
+            setConsentAttestedAt(event.target.checked ? new Date().toISOString() : undefined);
+            if (!event.target.checked) {
+              setSmsConsent(false);
+              setWhatsappConsent(false);
+            }
+          }} /> {t("scans.capture.paperConsent")}</label>
+          <label><input type="checkbox" checked={smsConsent} disabled={!paperConsentRecorded || noOngoingCommunications} onChange={(event) => setSmsConsent(event.target.checked)} /> {t("scans.capture.smsConsent")}</label>
+          <label><input type="checkbox" checked={whatsappConsent} disabled={!paperConsentRecorded || noOngoingCommunications} onChange={(event) => setWhatsappConsent(event.target.checked)} /> {t("scans.capture.whatsappConsent")}</label>
+          <label><input type="checkbox" checked={noOngoingCommunications} onChange={(event) => {
+            setNoOngoingCommunications(event.target.checked);
+            if (event.target.checked) { setSmsConsent(false); setWhatsappConsent(false); }
+          }} /> {t("scans.capture.noOngoing")}</label>
+        </div>
+      </fieldset>
     );
   }
 
-  async function openPrivateEvidence(item: ScanReviewItem) {
-    setPrivateEvidenceError("");
-    try {
-      setPrivateEvidenceUrl(await onOpenPrivateScan(item));
-    } catch {
-      setPrivateEvidenceUrl("");
-      setPrivateEvidenceError(t("scans.capture.privateOpenFailed"));
+  function renderReviewMetadata(item: ScanReviewItem) {
+    return (
+      <fieldset disabled={approvingScanItemIds.has(item.id)}>
+        <div className="form-grid compact mobile-capture-metadata">
+          <Field label={t("scans.capture.batchId")}>
+            <input value={item.sourceBatchId ?? ""} onChange={(event) => updateScanMetadata(item.id, { sourceBatchId: event.target.value })} />
+          </Field>
+          <Field label={t("scans.capture.collectorId")}>
+            <input value={item.collectorId ?? ""} onChange={(event) => updateScanMetadata(item.id, { collectorId: event.target.value })} />
+          </Field>
+          <Field label={t("scans.capture.collectorName")}>
+            <input value={item.collectorName ?? ""} onChange={(event) => updateScanMetadata(item.id, { collectorName: event.target.value })} />
+          </Field>
+          <Field label={t("scans.capture.consentPurpose")}>
+            <input value={item.consentPurpose ?? ""} onChange={(event) => updateScanMetadata(item.id, { consentPurpose: event.target.value })} />
+          </Field>
+        </div>
+        <div className="scan-consent-card">
+          <strong>{t("scans.capture.consentTitle")}</strong>
+          <label><input type="checkbox" checked={item.paperConsentRecorded ?? false} onChange={(event) => updateScanMetadata(item.id, {
+            paperConsentRecorded: event.target.checked,
+            consentCapturedAt: event.target.checked ? new Date().toISOString() : undefined,
+            consentCapturedBy: item.collectorName || item.collectorId
+          })} /> {t("scans.capture.paperConsent")}</label>
+          <label><input type="checkbox" checked={item.smsConsent ?? false} disabled={!item.paperConsentRecorded || item.noOngoingCommunications} onChange={(event) => updateScanMetadata(item.id, {
+            smsConsent: event.target.checked
+          })} /> {t("scans.capture.smsConsent")}</label>
+          <label><input type="checkbox" checked={item.whatsappConsent ?? false} disabled={!item.paperConsentRecorded || item.noOngoingCommunications} onChange={(event) => updateScanMetadata(item.id, {
+            whatsappConsent: event.target.checked
+          })} /> {t("scans.capture.whatsappConsent")}</label>
+          <label><input type="checkbox" checked={item.noOngoingCommunications ?? false} onChange={(event) => updateScanMetadata(item.id, {
+            noOngoingCommunications: event.target.checked,
+            smsConsent: event.target.checked ? false : item.smsConsent,
+            whatsappConsent: event.target.checked ? false : item.whatsappConsent
+          })} /> {t("scans.capture.noOngoing")}</label>
+        </div>
+      </fieldset>
+    );
+  }
+
+  function updateScanMetadata(scanId: string, updates: Partial<ScanReviewItem>) {
+    if (approvalLockRef.current.isScanLocked(scanId)) return;
+    setScanItems((current) =>
+      current.map((item) => item.id === scanId && item.status === "Needs review"
+        ? updatePaperScanDraft(item, updates)
+        : item)
+    );
+  }
+
+  function updateReviewField(scan: ScanReviewItem, field: keyof ScanReviewItem["parsedSigner"], value: string) {
+    if (scan.status === "Needs review" && !approvalLockRef.current.isScanLocked(scan.id)) {
+      onUpdateScanParsedSigner(scan.id, field, value);
     }
   }
 
-  function batchUpdateReviewItems(status: ScanReviewItem["status"]) {
+  async function openPrivateEvidence(item: ScanReviewItem) {
+    const request = ++evidenceRequest.current;
+    setPrivateEvidence({ scanId: item.id });
+    try {
+      const url = await onOpenPrivateScan(item);
+      if (request === evidenceRequest.current) setPrivateEvidence({ scanId: item.id, url });
+    } catch {
+      if (request === evidenceRequest.current) setPrivateEvidence({ scanId: item.id, failed: true });
+    }
+  }
+
+  function rejectReviewItems(ids: string[]) {
+    if (ids.some((id) => approvalLockRef.current.isScanLocked(id))) return;
+    const requested = new Set(ids);
     setScanItems((current) =>
       current.map((item) =>
-        item.campaignId === activeCampaignId && item.status === "Needs review"
-          ? { ...item, status }
+        item.campaignId === activeCampaignId && requested.has(item.id) && item.status === "Needs review"
+          ? { ...item, status: "Rejected" }
           : item
       )
     );
@@ -349,9 +458,9 @@ export function ScansTab({
       `${t("scans.review.approvedCount")}: ${counts.approved}`,
       `${t("scans.review.alreadyApprovedCount")}: ${counts.skippedAlreadyApproved}`,
       `${t("scans.review.skippedDuplicateCount")}: ${counts.skippedDuplicate}`,
-      `Validation failed: ${counts.validationFailed}`,
-      `Consent missing: ${counts.consentMissing}`,
-      `Stale/conflict: ${counts.staleConflict}`,
+      `${paperReviewCopy[language].validationFailed}: ${counts.validationFailed}`,
+      `${paperReviewCopy[language].consentMissing}: ${counts.consentMissing}`,
+      `${paperReviewCopy[language].staleConflict}: ${counts.staleConflict}`,
       `${t("scans.review.failedCount")}: ${counts.failed}`
     ].join(" · ");
   }
@@ -363,7 +472,9 @@ export function ScansTab({
     setApprovalMessage(t("scans.review.processing"));
     try {
       await Promise.resolve();
-      const counts = await onApproveScan(item);
+      const counts = hasCompletePaperConsent(item)
+        ? await onApproveScan(item)
+        : { ...createScanApprovalCounts(), consentMissing: 1 };
       setShowCaptureNext(counts.approved > 0);
       setApprovalMessageIsError(
         counts.failed > 0
@@ -373,7 +484,11 @@ export function ScansTab({
           || counts.skippedDuplicate > 0
       );
       setApprovalMessage(
-        counts.operatorMessage || formatApprovalCounts(counts)
+        counts.staleConflict > 0
+          ? paperReviewCopy[language].reviewChanged
+          : counts.consentMissing > 0
+            ? paperReviewCopy[language].recordConsent
+            : counts.operatorMessage || formatApprovalCounts(counts)
       );
       return counts;
     } catch {
@@ -406,7 +521,11 @@ export function ScansTab({
     setApprovalMessage(t("scans.review.batchProcessing"));
     try {
       await Promise.resolve();
-      const counts = await onApproveScan(reviewQueueItems);
+      const eligible = reviewQueueItems.filter(hasCompletePaperConsent);
+      const counts = eligible.length
+        ? await approvePaperBatchWithRecovery(eligible, onApproveScan)
+        : createScanApprovalCounts();
+      counts.consentMissing += reviewQueueItems.length - eligible.length;
       setApprovalMessageIsError(
         counts.failed > 0
           || counts.validationFailed > 0
@@ -414,7 +533,11 @@ export function ScansTab({
           || counts.staleConflict > 0
           || counts.skippedDuplicate > 0
       );
-      setApprovalMessage(formatApprovalCounts(counts));
+      setApprovalMessage([
+        formatApprovalCounts(counts),
+        counts.staleConflict > 0 ? paperReviewCopy[language].reviewChanged : "",
+        counts.consentMissing > 0 ? paperReviewCopy[language].recordConsent : ""
+      ].filter(Boolean).join(" · "));
     } catch {
       setApprovalMessageIsError(true);
       setApprovalMessage(t("scans.review.approvalFailed"));
@@ -517,19 +640,16 @@ export function ScansTab({
                     style={{ transform: `rotate(${captureRotation}deg)` }}
                   />
                   <div className="button-row">
-                    <button className="secondary-button" type="button" onClick={() => setCaptureRotation((value) => (value + 90) % 360)}>
+                    <button className="secondary-button" type="button" disabled={isScanning} onClick={() => setCaptureRotation((value) => (value + 90) % 360)}>
                       <RotateCw size={18} /> {t("scans.capture.rotate")}
                     </button>
-                    <button className="secondary-button" type="button" onClick={() => { clearCapture(); cameraInputRef.current?.click(); }}>
+                    <button className="secondary-button" type="button" disabled={isScanning} onClick={() => { clearCapture(); cameraInputRef.current?.click(); }}>
                       {t("scans.capture.retake")}
                     </button>
                   </div>
                 </div>
               )}
-              <label className="field-collection-paper-consent">
-                <input type="checkbox" checked={paperConsentRecorded} onChange={(event) => setPaperConsentRecorded(event.target.checked)} />
-                {t("scans.capture.paperConsent")}
-              </label>
+              {renderCaptureMetadata()}
               {selectedCaptureFile && (
                 <button className="primary-button mobile-upload-button" type="button" disabled={isScanning || !secureFieldUploadAvailable} onClick={() => void uploadSelectedCapture()}>
                   <ShieldCheck size={19} /> {isScanning ? t("scans.capture.uploading") : t("scans.capture.secureUpload")}
@@ -606,8 +726,9 @@ export function ScansTab({
                           <Field label={t(`scans.fields.${label}`)}>
                             <input
                               autoFocus={field === firstIncompleteField}
+                              disabled={approvingScanItemIds.has(currentReviewItem.id)}
                               value={currentReviewItem.parsedSigner[field]}
-                              onChange={(event) => onUpdateScanParsedSigner(currentReviewItem.id, field, event.target.value)}
+                              onChange={(event) => updateReviewField(currentReviewItem, field, event.target.value)}
                             />
                           </Field>
                           <small data-confidence={confidence.level}>
@@ -617,6 +738,7 @@ export function ScansTab({
                       );
                     })}
                   </div>
+                  {renderReviewMetadata(currentReviewItem)}
                   <div className="field-collection-wizard-actions">
                     <button className="secondary-button" type="button" onClick={() => setFieldCollectionStep(2)}>
                       <ChevronLeft size={19} /> {t("scans.workflow.back")}
@@ -758,7 +880,7 @@ export function ScansTab({
             [t("scans.operations.manualEntry"), reviewQueueItems.length, t("scans.operations.readyApproval")],
             [t("scans.operations.batchApproval"), reviewQueueItems.length, t("scans.operations.existingQueue")],
             [t("scans.operations.duplicateDetection"), duplicateOrRejectedSigners.length, t("scans.operations.realStatusFlags")],
-            [t("scans.operations.volunteerAttribution"), t("scans.status.setupNeeded"), t("scans.operations.futureOwnership")],
+            [t("scans.operations.volunteerAttribution"), attributedScanCount, t("scans.capture.collectorName")],
             [t("scans.operations.districtTracking"), districtCount, t("scans.operations.realLocationData")],
             [t("scans.operations.blockTracking"), blockCount, t("scans.operations.realLocationData")],
             [t("scans.operations.panchayatTracking"), panchayatCount, t("scans.operations.realLocationData")],
@@ -818,42 +940,17 @@ export function ScansTab({
                 style={{ transform: `rotate(${captureRotation}deg)` }}
               />
               <div className="button-row">
-                <button className="secondary-button" type="button" onClick={() => setCaptureRotation((value) => (value + 90) % 360)}>
+                <button className="secondary-button" type="button" disabled={isScanning} onClick={() => setCaptureRotation((value) => (value + 90) % 360)}>
                   <RotateCw size={18} /> {t("scans.capture.rotate")}
                 </button>
-                <button className="secondary-button" type="button" onClick={() => { clearCapture(); cameraInputRef.current?.click(); }}>
+                <button className="secondary-button" type="button" disabled={isScanning} onClick={() => { clearCapture(); cameraInputRef.current?.click(); }}>
                   {t("scans.capture.retake")}
                 </button>
               </div>
             </div>
           )}
 
-          <div className="form-grid compact mobile-capture-metadata">
-            <Field label={t("scans.capture.batchId")}>
-              <input value={sourceBatchId} onChange={(event) => setSourceBatchId(event.target.value)} />
-            </Field>
-            <Field label={t("scans.capture.collectorId")}>
-              <input value={collectorId} onChange={(event) => setCollectorId(event.target.value)} />
-            </Field>
-            <Field label={t("scans.capture.collectorName")}>
-              <input value={collectorName} onChange={(event) => setCollectorName(event.target.value)} />
-            </Field>
-            <Field label={t("scans.capture.consentPurpose")}>
-              <input value={consentPurpose} onChange={(event) => setConsentPurpose(event.target.value)} />
-            </Field>
-          </div>
-
-          <div className="scan-consent-card">
-            <strong>{t("scans.capture.consentTitle")}</strong>
-            <label><input type="checkbox" checked={paperConsentRecorded} onChange={(event) => setPaperConsentRecorded(event.target.checked)} /> {t("scans.capture.paperConsent")}</label>
-            <label><input type="checkbox" checked={smsConsent} disabled={noOngoingCommunications} onChange={(event) => setSmsConsent(event.target.checked)} /> {t("scans.capture.smsConsent")}</label>
-            <label><input type="checkbox" checked={whatsappConsent} disabled={noOngoingCommunications} onChange={(event) => setWhatsappConsent(event.target.checked)} /> {t("scans.capture.whatsappConsent")}</label>
-            <label><input type="checkbox" checked={noOngoingCommunications} onChange={(event) => {
-              setNoOngoingCommunications(event.target.checked);
-              if (event.target.checked) { setSmsConsent(false); setWhatsappConsent(false); }
-            }} /> {t("scans.capture.noOngoing")}</label>
-          </div>
-
+          {renderCaptureMetadata()}
           {selectedCaptureFile && (
             <button className="primary-button mobile-upload-button" type="button" disabled={isScanning || !secureFieldUploadAvailable} onClick={() => void uploadSelectedCapture()}>
               <ShieldCheck size={19} /> {isScanning ? t("scans.capture.uploading") : t("scans.capture.secureUpload")}
@@ -926,7 +1023,7 @@ export function ScansTab({
               className="secondary-button"
               type="button"
               disabled={reviewQueueItems.length === 0 || approvingScanItemIds.size > 0}
-              onClick={() => batchUpdateReviewItems("Rejected")}
+              onClick={() => rejectReviewItems(reviewQueueItems.map((item) => item.id))}
             >
               {t("scans.review.batchReject")}
             </button>
@@ -969,22 +1066,23 @@ export function ScansTab({
                       {(["name", "phone", "email", "state", "district", "block", "panchayat"] as const).map((field) => (
                         <td key={field}>
                           <input
+                            disabled={approvingScanItemIds.has(item.id)}
                             value={item.parsedSigner[field]}
-                            onChange={(event) => onUpdateScanParsedSigner(item.id, field, event.target.value)}
+                            onChange={(event) => updateReviewField(item, field, event.target.value)}
                           />
                         </td>
                       ))}
                       <td>
                         <input
                           value={item.parsedSigner.address}
-                          onChange={(event) => onUpdateScanParsedSigner(item.id, "address", event.target.value)}
+                          onChange={(event) => updateReviewField(item, "address", event.target.value)}
                           placeholder={t("scans.fields.villagePlaceholder")}
                         />
                       </td>
                       <td>
                         <input
                           value={item.parsedSigner.comment}
-                          onChange={(event) => onUpdateScanParsedSigner(item.id, "comment", event.target.value)}
+                          onChange={(event) => updateReviewField(item, "comment", event.target.value)}
                         />
                       </td>
                       <td>{t("scans.status.paper")}</td>
@@ -1032,8 +1130,9 @@ export function ScansTab({
                 ).map(([field, label]) => (
                   <Field key={field} label={t(`scans.fields.${label}`)}>
                     <input
+                      disabled={approvingScanItemIds.has(item.id)}
                       value={item.parsedSigner[field]}
-                      onChange={(e) => onUpdateScanParsedSigner(item.id, field, e.target.value)}
+                      onChange={(e) => updateReviewField(item, field, e.target.value)}
                     />
                   </Field>
                 ))}
@@ -1044,57 +1143,26 @@ export function ScansTab({
                   {(["email", "block", "panchayat", "postalCode", "comment"] as const).map((field) => (
                     <Field key={field} label={t(`scans.fields.${field}`)}>
                       <input
+                        disabled={approvingScanItemIds.has(item.id)}
                         value={item.parsedSigner[field]}
-                        onChange={(e) => onUpdateScanParsedSigner(item.id, field, e.target.value)}
+                        onChange={(e) => updateReviewField(item, field, e.target.value)}
                       />
                     </Field>
                   ))}
                 </div>
               </details>
-              <div className="form-grid compact mobile-capture-metadata">
-                <Field label={t("scans.capture.batchId")}>
-                  <input value={item.sourceBatchId ?? ""} onChange={(event) => updateScanMetadata(item.id, { sourceBatchId: event.target.value })} />
-                </Field>
-                <Field label={t("scans.capture.collectorId")}>
-                  <input value={item.collectorId ?? ""} onChange={(event) => updateScanMetadata(item.id, { collectorId: event.target.value })} />
-                </Field>
-                <Field label={t("scans.capture.collectorName")}>
-                  <input value={item.collectorName ?? ""} onChange={(event) => updateScanMetadata(item.id, { collectorName: event.target.value })} />
-                </Field>
-                <Field label={t("scans.capture.consentPurpose")}>
-                  <input value={item.consentPurpose ?? ""} onChange={(event) => updateScanMetadata(item.id, { consentPurpose: event.target.value })} />
-                </Field>
-              </div>
-              <div className="scan-consent-card">
-                <strong>{t("scans.capture.consentTitle")}</strong>
-                <label><input type="checkbox" checked={item.paperConsentRecorded ?? false} onChange={(event) => updateScanMetadata(item.id, {
-                  paperConsentRecorded: event.target.checked,
-                  consentCapturedAt: event.target.checked ? new Date().toISOString() : item.consentCapturedAt,
-                  consentCapturedBy: item.collectorName || item.collectorId
-                })} /> {t("scans.capture.paperConsent")}</label>
-                <label><input type="checkbox" checked={item.smsConsent ?? false} disabled={item.noOngoingCommunications ?? false} onChange={(event) => updateScanMetadata(item.id, {
-                  smsConsent: event.target.checked,
-                  consentCapturedAt: event.target.checked ? new Date().toISOString() : item.consentCapturedAt,
-                  consentCapturedBy: item.collectorName || item.collectorId
-                })} /> {t("scans.capture.smsConsent")}</label>
-                <label><input type="checkbox" checked={item.whatsappConsent ?? false} disabled={item.noOngoingCommunications ?? false} onChange={(event) => updateScanMetadata(item.id, {
-                  whatsappConsent: event.target.checked,
-                  consentCapturedAt: event.target.checked ? new Date().toISOString() : item.consentCapturedAt,
-                  consentCapturedBy: item.collectorName || item.collectorId
-                })} /> {t("scans.capture.whatsappConsent")}</label>
-                <label><input type="checkbox" checked={item.noOngoingCommunications ?? false} onChange={(event) => updateScanMetadata(item.id, {
-                  noOngoingCommunications: event.target.checked,
-                  smsConsent: event.target.checked ? false : item.smsConsent,
-                  whatsappConsent: event.target.checked ? false : item.whatsappConsent
-                })} /> {t("scans.capture.noOngoing")}</label>
-              </div>
+              {renderReviewMetadata(item)}
               {item.filePath && (
                 <div className="private-evidence-card">
                   <button className="secondary-button" type="button" disabled={!secureFieldUploadAvailable} onClick={() => void openPrivateEvidence(item)}>
                     <ShieldCheck size={18} /> {t("scans.capture.openPrivateEvidence")}
                   </button>
-                  {privateEvidenceUrl && <img src={privateEvidenceUrl} alt={t("scans.capture.privateEvidenceAlt")} />}
-                  {privateEvidenceError && <p className="error-message">{privateEvidenceError}</p>}
+                  {privateEvidence?.scanId === item.id && privateEvidence.url && (
+                    <img src={privateEvidence.url} alt={t("scans.capture.privateEvidenceAlt")} />
+                  )}
+                  {privateEvidence?.scanId === item.id && privateEvidence.failed && (
+                    <p className="error-message">{t("scans.capture.privateOpenFailed")}</p>
+                  )}
                 </div>
               )}
               <details className="scan-review-ocr-text">
@@ -1117,13 +1185,7 @@ export function ScansTab({
                   className="secondary-button"
                   type="button"
                   disabled={isBatchApproving || approvingScanItemIds.has(item.id)}
-                  onClick={() =>
-                    setScanItems((current) =>
-                      current.map((s) =>
-                        s.id === item.id ? { ...s, status: "Rejected" } : s
-                      )
-                    )
-                  }
+                  onClick={() => rejectReviewItems([item.id])}
                 >
                   {t("scans.review.reject")}
                 </button>
@@ -1173,7 +1235,7 @@ export function ScansTab({
             <div className="activity-card" key={signer.id}>
               <div>
                 <strong>{signer.name || t("supporters.common.unnamed")}</strong>
-                <span>{[signer.phone, signer.district, signer.state].filter(Boolean).join(" · ")}</span>
+                <span>{[signer.phone, signer.district, signer.state, signer.collectorName || signer.collectorId].filter(Boolean).join(" · ")}</span>
               </div>
               <span className="status-pill" data-status={signer.status}>{t(`scans.status.${signer.status.replace(/\s/g, "").toLowerCase()}`)}</span>
             </div>

@@ -1,5 +1,5 @@
 import type { ScanReviewItem, Signer } from "./types";
-import type { ScanApprovalResultCode } from "./backend";
+import type { ScanApprovalResultCode, ScanApprovalRpcResult } from "./backend";
 
 export interface ScanApprovalCounts {
   approved: number;
@@ -40,6 +40,95 @@ export function countScanApprovalResult(
   else if (code === "consent_missing") counts.consentMissing += 1;
   else if (code === "stale_review_version") counts.staleConflict += 1;
   else counts.failed += 1;
+}
+
+export async function runPaperScanApprovalBatch(
+  campaignId: string,
+  scans: readonly ScanReviewItem[],
+  approve: (scan: ScanReviewItem) => Promise<ScanApprovalRpcResult & { supporter?: Signer }>
+) {
+  const counts = createScanApprovalCounts();
+  const completedSupporterIds = new Set<string>();
+  const committedSupporters: Signer[] = [];
+  const processed = new Set<string>();
+
+  for (const scan of scans) {
+    if (processed.has(scan.id)) {
+      counts.skippedDuplicate += 1;
+      continue;
+    }
+    processed.add(scan.id);
+    if (scan.campaignId !== campaignId || scan.status === "Rejected") {
+      counts.failed += 1;
+      continue;
+    }
+    try {
+      const result = await approve(scan);
+      if (result.reviewItemId !== scan.id || (result.code === "approval_completed" && !result.supporterId)) {
+        counts.failed += 1;
+        continue;
+      }
+      countScanApprovalResult(counts, result.code);
+      if (scans.length === 1) counts.operatorMessage = result.message;
+      if (result.code === "approval_completed" && result.supporterId) {
+        completedSupporterIds.add(result.supporterId);
+        if (result.supporter?.id === result.supporterId
+            && result.supporter.campaignId === campaignId
+            && result.supporter.sourceScanItemId === scan.id) {
+          committedSupporters.push(result.supporter);
+        }
+      }
+    } catch {
+      // A transport failure can follow a commit. Reconcile from the server and
+      // reuse the original approval key if the operator retries this row.
+      counts.failed += 1;
+    }
+  }
+
+  return { counts, completedSupporterIds, committedSupporters };
+}
+
+export async function approvePaperBatchWithRecovery(
+  scans: ScanReviewItem[],
+  approve: (scans: ScanReviewItem | ScanReviewItem[]) => Promise<ScanApprovalCounts>
+): Promise<ScanApprovalCounts> {
+  try {
+    return await approve(scans);
+  } catch {
+    // A lost batch response may include committed approvals. Retry the same
+    // rows through the existing idempotent RPC and report each resulting status.
+    const counts = createScanApprovalCounts();
+    for (const scan of new Map(scans.map((row) => [row.id, row])).values()) {
+      try {
+        const row = await approve(scan);
+        counts.approved += row.approved;
+        counts.skippedAlreadyApproved += row.skippedAlreadyApproved;
+        counts.skippedDuplicate += row.skippedDuplicate;
+        counts.validationFailed += row.validationFailed;
+        counts.consentMissing += row.consentMissing;
+        counts.staleConflict += row.staleConflict;
+        counts.failed += row.failed;
+      } catch {
+        counts.failed += 1;
+      }
+    }
+    return counts;
+  }
+}
+
+export function mergeApprovedPaperSupporters(
+  current: readonly Signer[],
+  authoritative: readonly Signer[]
+): Signer[] {
+  const ids = new Set(authoritative.map((signer) => signer.id));
+  const sources = new Set(authoritative
+    .filter((signer) => signer.sourceScanItemId)
+    .map((signer) => JSON.stringify([signer.campaignId, signer.sourceScanItemId])));
+  return [
+    ...authoritative,
+    ...current.filter((signer) => !ids.has(signer.id)
+      && !sources.has(JSON.stringify([signer.campaignId, signer.sourceScanItemId])))
+  ];
 }
 
 interface PlanScanApprovalsInput {
@@ -144,7 +233,7 @@ export function createScanApprovalLock(): ScanApprovalLock {
       if (!batchLocked) lockedScanItemIds.delete(scanItemId);
     },
     startBatch(scanItemIds) {
-      if (batchLocked || lockedScanItemIds.size > 0) return false;
+      if (batchLocked || lockedScanItemIds.size > 0 || scanItemIds.length === 0) return false;
       batchLocked = true;
       scanItemIds.forEach((scanItemId) => lockedScanItemIds.add(scanItemId));
       return true;

@@ -50,3 +50,4 @@ export * from "./rewards";
 export * from "./insights";
 export * from "./intelligence";
 export * from "./ui";
+export * from "./governance.ts";

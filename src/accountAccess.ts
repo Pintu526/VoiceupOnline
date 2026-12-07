@@ -68,7 +68,7 @@ export interface WorkspaceMembershipAccess {
 
 export interface VoiceupAccessManifest {
   schemaVersion: 1;
-  user: { id: string; email: string };
+  user: { id: string; email: string; phone?: string; permanentAccountId?: string };
   platformAdmin: boolean;
   supporterOwnerships: SupporterOwnershipAccess[];
   volunteerAssignments: VolunteerAssignmentAccess[];
@@ -185,7 +185,9 @@ function parseManifest(value: unknown): VoiceupAccessManifest | null {
   if (!isRecord(value) || value.schemaVersion !== 1 || !isRecord(value.user)) return null;
   const userId = stringValue(value.user.id);
   const email = stringValue(value.user.email);
-  if (!userId || !email) return null;
+  const phone = stringValue(value.user.phone);
+  const permanentAccountId = stringValue(value.user.permanentAccountId);
+  if (!userId || (!email && !phone)) return null;
 
   const supporterOwnerships = records(value.supporterOwnerships).map((row) => ({
     accountId: stringValue(row.accountId),
@@ -251,7 +253,12 @@ function parseManifest(value: unknown): VoiceupAccessManifest | null {
 
   return {
     schemaVersion: 1,
-    user: { id: userId, email },
+    user: {
+      id: userId,
+      email,
+      ...(phone ? { phone } : {}),
+      ...(permanentAccountId ? { permanentAccountId } : {})
+    },
     platformAdmin: value.platformAdmin === true,
     supporterOwnerships,
     volunteerAssignments,

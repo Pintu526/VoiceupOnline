@@ -19,12 +19,16 @@ import { useTranslation } from "../i18n/useTranslation";
 import {
   getCurrentSupporterIdentity,
   getSupporterAuthClient,
+  loginSupporterWithIdentifier,
   loginSupporterWithEmail,
   registerSupporterWithEmailForContext,
   logoutSupporter,
+  requestSupporterIdentifierOtp,
   requestSupporterEmailOtp,
+  requestSupporterMobilePasswordRecovery,
   requestSupporterPasswordRecovery,
   SupporterAuthError,
+  verifySupporterIdentifierOtp,
   verifySupporterEmailOtp,
   verifySupporterSignupOtp
 } from "../supporterAuth.ts";
@@ -189,7 +193,7 @@ export function CampaignInlineAuthPanel({
       try {
         const identity = await getCurrentSupporterIdentity();
         if (!isCurrent() || !identity) return;
-        setEmail(identity.email);
+        setEmail(identity.primaryIdentifier ?? identity.email ?? identity.phone ?? "");
         setBusy(true);
         await finishRoutingWithTimeout(identity, isCurrent);
       } catch {
@@ -257,17 +261,22 @@ export function CampaignInlineAuthPanel({
       let verifiedIdentity: { id: string; email: string };
       if (method === "email_otp") {
         if (!otpSent) {
-          await requestSupporterEmailOtp(email, returnPath);
+          if (email.includes("@")) await requestSupporterEmailOtp(email, returnPath);
+          else await requestSupporterIdentifierOtp(email, returnPath);
           setOtpSent(true);
           setMessage(t("account.login.otpSent"));
           return;
         }
         setMessage(t("account.login.verifyingOtp"));
-        verifiedIdentity = await verifySupporterEmailOtp(email, otp);
+        verifiedIdentity = email.includes("@")
+          ? await verifySupporterEmailOtp(email, otp)
+          : await verifySupporterIdentifierOtp(email, otp);
         setOtp("");
       } else {
         setMessage(t("account.login.checking"));
-        verifiedIdentity = await loginSupporterWithEmail(email, password);
+        verifiedIdentity = email.includes("@")
+          ? await loginSupporterWithEmail(email, password)
+          : await loginSupporterWithIdentifier(email, password);
         setPassword("");
       }
       // Do not silently route a different shared-session principal if another
@@ -290,7 +299,7 @@ export function CampaignInlineAuthPanel({
   }
 
   async function recoverPassword() {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!email.trim()) {
       setIsError(true);
       setMessage(t("account.login.enterEmail"));
       return;
@@ -298,7 +307,8 @@ export function CampaignInlineAuthPanel({
     setBusy(true);
     setIsError(false);
     try {
-      await requestSupporterPasswordRecovery(email);
+      if (email.includes("@")) await requestSupporterPasswordRecovery(email);
+      else await requestSupporterMobilePasswordRecovery(email);
       setRecovering(true);
       setMessage("");
     } catch {
@@ -377,13 +387,13 @@ export function CampaignInlineAuthPanel({
               <KeyRound size={16} aria-hidden="true" /> {t("account.login.passwordMethod")}
             </button>
             <button type="button" aria-pressed={method === "email_otp"} onClick={() => { setMethod("email_otp"); setMessage(""); }}>
-              <Mail size={16} aria-hidden="true" /> {t("account.login.emailOtpMethod")}
+              <Mail size={16} aria-hidden="true" /> {email && !email.includes("@") ? "SMS code" : t("account.login.emailOtpMethod")}
             </button>
           </div>}
           <form className="form-stack campaign-inline-auth-form" onSubmit={submit} aria-busy={busy}>
             <label className="field" htmlFor="campaign-account-email">
-              <span className="label">{t("account.login.email")}</span>
-              <input id="campaign-account-email" type="email" autoComplete="email" required value={email} onChange={(event) => { setEmail(event.target.value); setOtpSent(false); setOtp(""); }} />
+              <span className="label">{creatingAccount ? t("account.login.email") : "Email or mobile User ID"}</span>
+              <input id="campaign-account-email" type={creatingAccount ? "email" : "text"} autoComplete="username" required value={email} onChange={(event) => { setEmail(event.target.value); setOtpSent(false); setOtp(""); }} />
             </label>
             {!activationPending && (creatingAccount || method === "password") && (
               <label className="field" htmlFor="campaign-account-password">
@@ -414,7 +424,7 @@ export function CampaignInlineAuthPanel({
             )}
             {(activationPending || (!creatingAccount && method === "email_otp" && otpSent)) && (
               <label className="field" htmlFor="campaign-account-otp">
-                <span className="label">{t("account.login.emailOtp")}</span>
+                <span className="label">{email.includes("@") ? t("account.login.emailOtp") : "SMS verification code"}</span>
                 <input id="campaign-account-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 10))} />
               </label>
             )}

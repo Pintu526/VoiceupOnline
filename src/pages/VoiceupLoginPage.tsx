@@ -12,6 +12,7 @@ import {
   registerSupporterWithEmailForContext,
   requestSupporterEmailOtp,
   requestSupporterIdentifierOtp,
+  requestSupporterMobilePasswordRecovery,
   requestSupporterPasswordRecovery,
   SupporterAuthError,
   verifySupporterEmailOtp,
@@ -225,7 +226,8 @@ export function VoiceupLoginPage() {
     setBusy(true);
     setIsError(false);
     try {
-      await requestSupporterPasswordRecovery(email);
+      if (email.includes("@")) await requestSupporterPasswordRecovery(email);
+      else await requestSupporterMobilePasswordRecovery(email);
       setRecovering(true);
       setMessage("");
     } catch {
@@ -325,7 +327,7 @@ export function VoiceupLoginPage() {
               {recovering ? <EmailCodePasswordRecovery email={email.trim()} onClose={() => { setRecovering(false); setMessage(""); }} /> : <>
               {!signupOtpPending && <div className="account-login-methods" role="group" aria-label={t("account.login.signInMethod")}>
                   <button type="button" aria-pressed={signInMethod === "password"} onClick={() => { setSignInMethod("password"); setOtpSent(false); setMessage(""); }}><KeyRound size={16} /> {t("account.login.passwordMethod")}</button>
-                  <button type="button" aria-pressed={signInMethod === "email_otp"} onClick={() => { setSignInMethod("email_otp"); setMessage(""); }}><Mail size={16} /> {t("account.login.emailOtpMethod")}</button>
+                  <button type="button" aria-pressed={signInMethod === "email_otp"} onClick={() => { setSignInMethod("email_otp"); setMessage(""); }}><Mail size={16} /> {email && !email.includes("@") ? "SMS code" : t("account.login.emailOtpMethod")}</button>
               </div>}
               <form className="form-stack login-form" onSubmit={mode === "sign_in" ? signIn : register} aria-busy={busy}>
                 <label className="field" htmlFor="voiceup-account-email">
@@ -356,7 +358,7 @@ export function VoiceupLoginPage() {
                 )}
                 {(signupOtpPending || (signInMethod === "email_otp" && otpSent)) && (
                   <label className="field" htmlFor="voiceup-account-otp">
-                    <span className="label">{t("account.login.emailOtp")}</span>
+                    <span className="label">{email.includes("@") ? t("account.login.emailOtp") : "SMS verification code"}</span>
                     <input id="voiceup-account-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 10))} />
                   </label>
                 )}

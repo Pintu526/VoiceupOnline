@@ -13,3 +13,4 @@ export type {
   RedemptionStatus,
   RewardWishlistEntry
 } from "./types";
+export * from "./eligibility.ts";

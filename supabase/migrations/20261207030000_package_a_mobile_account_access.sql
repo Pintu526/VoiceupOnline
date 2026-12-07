@@ -55,39 +55,57 @@ begin
 end;
 $account_access$;
 
-insert into public.voiceup_account_supporter_links (
-  account_id, workspace_id, campaign_id, supporter_id,
-  historical_campaign_slug, linked_at, linked_by_auth_user_id
-)
-select account.account_id, ownership.workspace_id, ownership.campaign_id,
-  ownership.supporter_id, campaign.item ->> 'slug', ownership.claimed_at,
-  ownership.auth_user_id
-from public.voiceup_supporter_accounts ownership
-join public.voiceup_accounts account on account.auth_user_id = ownership.auth_user_id
-join public.voiceup_workspaces workspace on workspace.id = ownership.workspace_id
-cross join lateral (
-  select item from jsonb_array_elements(coalesce(workspace.data -> 'campaigns', '[]'::jsonb)) item
-  where item ->> 'id' = ownership.campaign_id
-  limit 1
-) campaign
-where nullif(btrim(campaign.item ->> 'slug'), '') is not null
-on conflict do nothing;
-
-do $historical_owner_consistency$
+-- Bridge established ownership only. LEFT JOINs retain missing prerequisites so
+-- they fail closed instead of silently omitting required historical links.
+-- The registry, not mutable embedded campaign JSON, defines the canonical slug.
+do $historical_ownership_bridge$
+declare
+  required_link record;
 begin
-  if exists (
-    select 1 from public.voiceup_account_supporter_links link
-    join public.voiceup_supporter_accounts ownership
-      on ownership.workspace_id = link.workspace_id
-      and ownership.campaign_id = link.campaign_id
-      and ownership.supporter_id = link.supporter_id
-    join public.voiceup_accounts account on account.account_id = link.account_id
-    where account.auth_user_id <> ownership.auth_user_id
-  ) then
-    raise exception 'Package A historical owner conflict; manual resolution required';
-  end if;
+  for required_link in
+    select ownership.workspace_id, ownership.campaign_id, ownership.supporter_id,
+      ownership.auth_user_id, ownership.claimed_at, account.account_id,
+      registry.normalized_slug
+    from public.voiceup_supporter_accounts ownership
+    left join public.voiceup_accounts account
+      on account.auth_user_id = ownership.auth_user_id
+    left join public.voiceup_campaign_identity_registry registry
+      on registry.workspace_id = ownership.workspace_id
+      and registry.campaign_id = ownership.campaign_id
+    order by ownership.workspace_id, ownership.campaign_id, ownership.supporter_id
+  loop
+    if required_link.account_id is null then
+      raise exception 'Package A historical owner account missing; manual resolution required';
+    end if;
+    if required_link.normalized_slug is null then
+      raise exception 'Package A historical campaign registry entry missing; manual resolution required';
+    end if;
+
+    insert into public.voiceup_account_supporter_links (
+      account_id, workspace_id, campaign_id, supporter_id,
+      historical_campaign_slug, linked_at, linked_by_auth_user_id
+    ) values (
+      required_link.account_id, required_link.workspace_id, required_link.campaign_id,
+      required_link.supporter_id, required_link.normalized_slug, required_link.claimed_at,
+      required_link.auth_user_id
+    ) on conflict do nothing;
+
+    -- Both unique keys must resolve to this exact established owner and signer.
+    -- DO NOTHING preserves existing link IDs/timestamps; this assertion prevents
+    -- it from hiding conflicting ownership, including concurrent insertions.
+    if not exists (
+      select 1 from public.voiceup_account_supporter_links link
+      where link.account_id = required_link.account_id
+        and link.workspace_id = required_link.workspace_id
+        and link.campaign_id = required_link.campaign_id
+        and link.supporter_id = required_link.supporter_id
+        and link.historical_campaign_slug = required_link.normalized_slug
+    ) then
+      raise exception 'Package A historical owner conflict; manual resolution required';
+    end if;
+  end loop;
 end;
-$historical_owner_consistency$;
+$historical_ownership_bridge$;
 
 notify pgrst, 'reload schema';
 commit;

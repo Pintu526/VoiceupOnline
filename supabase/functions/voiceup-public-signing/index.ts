@@ -352,6 +352,9 @@ async function invokeMutation(
       )
     };
   }
+  if (directParticipation && data?.directReplay === true && data?.outcome === "screen_submission_received") {
+    return { data: { ok: true, outcome: "screen_submission_received", message: "Your support has been recorded." } };
+  }
   if (action === "submit_support" && !hasSubmittedSigner(data)) {
     // A receipt without a committed signer cannot be represented as success.
     // In particular, an older neutral-receipt RPC is incompatible with the

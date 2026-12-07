@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+
+echo "VBOSS LOCAL CI: START"
+
+branch=$(git branch --show-current)
+
+if [ "$branch" != "release/campaignos-launch-preparation-20261116" ]; then
+    echo "BLOCKED: Unauthorized development branch."
+    exit 1
+fi
+
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "BLOCKED: Uncommitted tracked changes."
+    exit 1
+fi
+
+while read -r local_ref local_sha remote_ref remote_sha
+do
+    if [ "$remote_ref" != "refs/heads/release/campaignos-launch-preparation-20261116" ]; then
+        echo "BLOCKED: Unauthorized remote branch."
+        exit 1
+    fi
+    if [ "$local_sha" != "$(git rev-parse HEAD)" ]; then
+        echo "BLOCKED: Push does not match validated HEAD."
+        exit 1
+    fi
+done
+
+npm ci --no-audit --no-fund
+npm run typecheck
+npm test
+npm run build
+npm audit --omit=dev
+git diff --check HEAD --
+git diff --exit-code HEAD --
+
+echo "VBOSS LOCAL CI: PASS"

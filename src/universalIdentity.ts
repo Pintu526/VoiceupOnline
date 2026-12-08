@@ -1,3 +1,5 @@
+import { canonicalPublicSigningPhone } from "./publicSigningJourney.ts";
+
 export type UniversalLoginIdentifierKind = "email" | "phone" | "chosen_user_id";
 
 export interface NormalizedLoginIdentifier {
@@ -57,7 +59,10 @@ export function normalizeLoginIdentifier(value: string): NormalizedLoginIdentifi
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) {
     return { kind: "email", value: normalizeEmailIdentifier(candidate) };
   }
-  const phone = normalizePhoneIdentifier(candidate);
+  // Apply the Indian local default to user input only. Confirmed Auth values
+  // still use exact provider-format comparison in normalizePhoneIdentifier.
+  const signingPhone = canonicalPublicSigningPhone(candidate);
+  const phone = signingPhone?.startsWith("+91") ? signingPhone : normalizePhoneIdentifier(candidate);
   if (phone) return { kind: "phone", value: phone };
   const chosen = normalizeChosenUserId(candidate);
   return chosen ? { kind: "chosen_user_id", value: chosen } : null;

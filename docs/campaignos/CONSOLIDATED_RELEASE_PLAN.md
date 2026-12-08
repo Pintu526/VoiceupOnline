@@ -3,6 +3,8 @@
 ## Status
 FOUNDATION PATCH ONLY. NOT a completed CampaignOS implementation or production-ready release. No SQL migration is authorized or applied. The attached ZIP preserves existing source except for the three explicitly listed files.
 
+This November record is historical. See the [master completion tracker](MASTER_COMPLETION_TRACKER.md) for the current sequence and evidence. The historical automatic supersession and revocation proposal below was superseded: verification of the same number by another account must never transfer established ownership, links, or earned benefits.
+
 ## Approved requirements
 1. Public signing: name, phone, on-screen challenge, explicit consent; label as self-declared, not mobile verified; one active signature per campaign/phone.
 2. Email OTP activates account; password login thereafter; certificate requires email verification and must describe evidence accurately.

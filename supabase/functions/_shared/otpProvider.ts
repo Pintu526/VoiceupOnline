@@ -108,7 +108,8 @@ export function createMsg91OtpProvider(
   return {
     name: "msg91",
     async send(identifier: string) {
-      const payload = await post("sendOtp", { widgetId, identifier });
+      const deliveryIdentifier = identifier.replace(/^\+(?=[1-9][0-9]{7,14}$)/, "");
+      const payload = await post("sendOtp", { widgetId, identifier: deliveryIdentifier });
       const requestId = successMessage(payload);
       if (!requestId) throw new OtpProviderError("provider_request_failed");
       return { requestId };

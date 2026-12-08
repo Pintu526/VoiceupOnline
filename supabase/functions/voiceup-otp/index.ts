@@ -25,7 +25,7 @@
   } from "../_shared/otpPolicy.ts";
   import { getOtpChallengeRejection, otpIdentifiersMatch } from "../_shared/otpChallengePolicy.ts";
   import { fetchCanonicalPublishedCampaignBySlug } from "../_shared/publicCampaignIndex.ts";
-  import { normalizePublicSigningPhone } from "../voiceup-public-signing/phone.ts";
+  import { canonicalProviderPhone, canonicalPublicSigningPhone } from "../voiceup-public-signing/phone.ts";
 
   const OTP_EXPIRY_MINUTES = 10;
   const OTP_MAX_SENDS = 4;
@@ -144,13 +144,12 @@
       const country = typeof requestedMetadata?.country === "string" ? requestedMetadata.country : "";
       const rawIdentifier = String(body?.identifier ?? body?.phone ?? "");
       // Public signing and its transactional RPC must hash precisely the same
-      // canonical string. Old explicit-international challenges intentionally
-      // require a fresh code: accepting the old stripped key would conflate
-      // international and local numbers.
+      // canonical string. A challenge issued with a lossy key needs a fresh
+      // code because its original country-qualified identity cannot be recovered.
       const identifier = channel === "email"
         ? normalizeOtpIdentifier("email", rawIdentifier)
         : purpose === "public-signing"
-        ? normalizePublicSigningPhone(String(body?.phone ?? ""))
+        ? canonicalPublicSigningPhone(String(body?.phone ?? ""))
         : purpose === "onboarding"
           ? normalizeOtpIdentifier("sms", rawIdentifier, country)
           : purpose === "supporter-phone-claim"
@@ -162,7 +161,8 @@
       if (channel === "email" && purpose !== "onboarding") {
         return jsonResponse({ error: "Email OTP is not available for this purpose.", code: "invalid_channel" }, 400);
       }
-      if (!identifier || !isValidOtpIdentifier(channel, identifier) ||
+      const deliveryIdentifier = purpose === "public-signing" ? identifier?.slice(1) ?? "" : identifier ?? "";
+      if (!identifier || !isValidOtpIdentifier(channel, deliveryIdentifier) ||
         (channel === "sms" && purpose !== "onboarding" && purpose !== "public-signing" && !isValidPublicPhone(identifier))) {
         return jsonResponse({
           error: channel === "email" ? "Enter a valid email address." : "Enter a valid phone number.",
@@ -495,10 +495,10 @@
           }
           try {
             const verified = await getOtpProvider().verify(providerRequestId, code);
-            const verifiedIdentifier = purpose === "public-signing"
-              ? normalizePublicSigningPhone(verified.identifier)
-              : normalizeOtpIdentifier(channel, verified.identifier, country);
-            if (verifiedIdentifier === null || !otpIdentifiersMatch(channel, identifier, verifiedIdentifier, country)) {
+            const matches = purpose === "public-signing"
+              ? canonicalProviderPhone(verified.identifier) === identifier
+              : otpIdentifiersMatch(channel, identifier, verified.identifier, country);
+            if (!matches) {
               return jsonResponse({
                 error: "Verified identifier does not match this challenge.",
                 code: "otp_identifier_mismatch"

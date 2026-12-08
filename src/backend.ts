@@ -1,4 +1,5 @@
 import { createWorkspaceAuthEventGuard } from "./workspaceAuthEventGuard";
+import { canonicalPublicSigningPhone } from "../supabase/functions/voiceup-public-signing/phone";
 import { getVoiceupSupabaseClient } from "./voiceupSupabaseClient";
 import { getSaasAdminPasswordRecoveryRedirectTo } from "./adminPasswordRecoveryRedirect";
 import {
@@ -2043,7 +2044,7 @@ export async function requestCommunicationOtp({
 }: CommunicationOtpRequest): Promise<OtpRequestResult> {
   const normalizedIdentifier = channel === "email"
     ? identifier.trim().toLowerCase()
-    : normalizePhone(identifier);
+    : purpose === "public-signing" ? canonicalPublicSigningPhone(identifier) ?? "" : normalizePhone(identifier);
   if (channel === "email"
     ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedIdentifier)
     : !isValidPublicPhone(normalizedIdentifier)) {
@@ -2150,7 +2151,7 @@ export async function verifyCommunicationOtp({
 }: CommunicationOtpVerification): Promise<OtpVerifyResult> {
   const normalizedIdentifier = channel === "email"
     ? identifier.trim().toLowerCase()
-    : normalizePhone(identifier);
+    : purpose === "public-signing" ? canonicalPublicSigningPhone(identifier) ?? "" : normalizePhone(identifier);
   if (channel === "email"
     ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedIdentifier)
     : !isValidPublicPhone(normalizedIdentifier)) {

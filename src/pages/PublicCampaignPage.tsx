@@ -138,6 +138,7 @@ import {
 import {
   clearPublicSigningJourney,
   clearPublicSigningOtpState,
+  canonicalPublicSigningPhone,
   getPublicSigningJourneyStorageKey,
   isValidPublicSignerEmail,
   readPublicSigningDraft,
@@ -316,9 +317,12 @@ const publicSigningCopyEn = {
   referFriends: "Refer friends",
   phoneTitle: "Start with your phone",
   phoneHelp: "A six-digit code will appear on the next screen to protect this signing journey from automated submissions.",
+  directPhoneHelp: "Enter your mobile number to continue to your profile.",
+  smsPhoneHelp: "A six-digit verification code will be sent to your mobile number by SMS.",
   requestVerification: "Continue to verification",
   otpTitle: "Complete verification",
   otpHelp: "Enter the code shown below. This verifies the signing journey, not ownership of the mobile number.",
+  smsOtpHelp: "Enter the code sent to your mobile number by SMS.",
   verifyCode: "Verify",
   verificationProtected: "Verification-protected participation",
   resendOtp: "Get a new code",
@@ -390,9 +394,12 @@ const publicSigningCopy: Record<Language, typeof publicSigningCopyEn> = {
     referFriends: "मित्रों को भेजें",
     phoneTitle: "अपने फोन से शुरू करें",
     phoneHelp: "स्वचालित प्रस्तुतियों से बचाने के लिए अगली स्क्रीन पर छह अंकों का कोड दिखेगा।",
+    directPhoneHelp: "अपनी प्रोफ़ाइल पर जाने के लिए मोबाइल नंबर दर्ज करें।",
+    smsPhoneHelp: "आपके मोबाइल नंबर पर एसएमएस से छह अंकों का सत्यापन कोड भेजा जाएगा।",
     requestVerification: "सत्यापन के लिए आगे बढ़ें",
     otpTitle: "सत्यापन पूरा करें",
     otpHelp: "नीचे दिखाया गया कोड दर्ज करें। यह हस्ताक्षर यात्रा को सत्यापित करता है, मोबाइल नंबर के स्वामित्व को नहीं।",
+    smsOtpHelp: "अपने मोबाइल नंबर पर एसएमएस से भेजा गया कोड दर्ज करें।",
     verifyCode: "सत्यापित करें",
     verificationProtected: "सत्यापन-सुरक्षित भागीदारी",
     resendOtp: "नया कोड लें",
@@ -461,9 +468,12 @@ const publicSigningCopy: Record<Language, typeof publicSigningCopyEn> = {
     referFriends: "ମିତ୍ରଙ୍କୁ ପଠାନ୍ତୁ",
     phoneTitle: "ଆପଣଙ୍କ ଫୋନରୁ ଆରମ୍ଭ କରନ୍ତୁ",
     phoneHelp: "ସ୍ୱୟଂଚାଳିତ ଦାଖଲକୁ ରୋକିବା ପାଇଁ ପରବର୍ତ୍ତୀ ସ୍କ୍ରିନରେ ଛଅ ଅଙ୍କର କୋଡ୍ ଦେଖାଯିବ।",
+    directPhoneHelp: "ଆପଣଙ୍କ ପ୍ରୋଫାଇଲକୁ ଯିବା ପାଇଁ ମୋବାଇଲ ନମ୍ବର ଦିଅନ୍ତୁ।",
+    smsPhoneHelp: "ଆପଣଙ୍କ ମୋବାଇଲ ନମ୍ବରକୁ ଏସଏମଏସ ମାଧ୍ୟମରେ ଛଅ ଅଙ୍କର ଯାଞ୍ଚ କୋଡ୍ ପଠାଯିବ।",
     requestVerification: "ଯାଞ୍ଚ ପାଇଁ ଆଗକୁ ବଢ଼ନ୍ତୁ",
     otpTitle: "ଯାଞ୍ଚ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ",
     otpHelp: "ତଳେ ଦେଖାଯାଇଥିବା କୋଡ୍ ଦିଅନ୍ତୁ। ଏହା ସହି ପ୍ରକ୍ରିୟାକୁ ଯାଞ୍ଚ କରେ, ମୋବାଇଲ ନମ୍ବର ମାଲିକାନାକୁ ନୁହେଁ।",
+    smsOtpHelp: "ଆପଣଙ୍କ ମୋବାଇଲକୁ ଏସଏମଏସରେ ପଠାଯାଇଥିବା କୋଡ୍ ଦିଅନ୍ତୁ।",
     verifyCode: "ଯାଞ୍ଚ କରନ୍ତୁ",
     verificationProtected: "ଯାଞ୍ଚ-ସୁରକ୍ଷିତ ଅଂଶଗ୍ରହଣ",
     resendOtp: "ନୂଆ କୋଡ୍ ନିଅନ୍ତୁ",
@@ -838,6 +848,11 @@ export function PublicCampaignPage({
     verificationPolicy.screenEnabled || verificationPolicy.legacyScreenFallback ? "screen_otp" : "phone_otp"
   );
   const copy = publicSigningCopy[language];
+  const phoneHelp = directParticipation
+    ? copy.directPhoneHelp
+    : selectedVerificationMethod === "phone_otp" ? copy.smsPhoneHelp : copy.phoneHelp;
+  const otpHelp = (publicForm.verificationMethod ?? selectedVerificationMethod) === "phone_otp"
+    ? copy.smsOtpHelp : copy.otpHelp;
   const experienceCopy = publicExperienceCopy[language];
   const addressLabel = copy.addressLabel;
   const addressPlaceholder = copy.addressPlaceholder;
@@ -865,10 +880,10 @@ export function PublicCampaignPage({
     hostname: typeof window === "undefined" ? "" : window.location.hostname,
     isDevelopment: import.meta.env.DEV,
     explicitTestDisplayEnabled: import.meta.env.VITE_VOICEUP_SHOW_OTP === "true",
-    neutralMessage: copy.otpHelp
+    neutralMessage: otpHelp
   });
   const otpMessageIsError =
-    safeOtpMessage.trim() !== copy.otpHelp.trim() && isPublicFailureMessage(safeOtpMessage);
+    safeOtpMessage.trim() !== otpHelp.trim() && isPublicFailureMessage(safeOtpMessage);
   const signerFieldLabel = (label: string, field: SignerRequiredField) =>
     requiredFields.includes(field) ? `${label} *` : label;
   const prefersReducedMotion = useMemo(() => {
@@ -1358,13 +1373,8 @@ export function PublicCampaignPage({
   );
   const activeStepIndex = Math.max(0, activeSigningSteps.findIndex((step) => step.id === wizardStep));
   const indianMobile = normalizeIndianMobileInput(publicForm.phone);
-  const phoneDigits = publicForm.phone.replace(/\D/g, "");
-  const phoneNumberReady =
-    premiumPresentation
-      ? indianMobile.valid
-      : /^[0-9+()\s-]+$/.test(publicForm.phone.trim()) &&
-        phoneDigits.length >= 8 &&
-        phoneDigits.length <= 15;
+  const canonicalSigningPhone = canonicalPublicSigningPhone(publicForm.phone);
+  const phoneNumberReady = premiumPresentation ? indianMobile.valid : canonicalSigningPhone !== null;
   const phoneReady = phoneNumberReady;
   const showPhoneError = premiumPresentation
     ? indianMobile.complete && !indianMobile.valid
@@ -1934,6 +1944,7 @@ export function PublicCampaignPage({
     try {
       const sent = await onSendOtp(selectedVerificationMethod);
       if (sent === false) return;
+      setVerificationOutcome(null);
       setWizardStep("otp");
     } finally {
       setSendingOtp(false);
@@ -2010,9 +2021,7 @@ export function PublicCampaignPage({
     const enrollmentSnapshot = {
       fullName: publicForm.name,
       email: publicForm.email,
-      phone: enrollmentPhone || (premiumPresentation && /^\d{10}$/.test(publicForm.phone)
-        ? `+91${publicForm.phone}`
-        : publicForm.phone),
+      phone: enrollmentPhone ? canonicalPublicSigningPhone(enrollmentPhone) ?? "" : canonicalSigningPhone ?? "",
       enableEmailLogin: emailLoginAvailable,
       enablePhoneLogin: mobileLoginAvailable,
       activationChannels: [
@@ -3185,7 +3194,7 @@ export function PublicCampaignPage({
               <div className="wizard-copy">
                 <Smartphone size={22} />
                 <h3 ref={stepHeadingRef} tabIndex={-1}>{copy.phoneTitle}</h3>
-                <p id="public-phone-help">{copy.phoneHelp}</p>
+                <p id="public-phone-help">{phoneHelp}</p>
               </div>
               {!supporterSession && (
                 <button className="secondary-button" type="button" onClick={() => { setAccountMenuOpen(false); setAuthPopoverOpen(true); }}>
@@ -3307,7 +3316,7 @@ export function PublicCampaignPage({
               <div className="wizard-copy">
                 <LockKeyhole size={22} />
                 <h3 ref={stepHeadingRef} tabIndex={-1}>{copy.otpTitle}</h3>
-                <p id="public-otp-help">{copy.otpHelp}</p>
+                <p id="public-otp-help">{otpHelp}</p>
               </div>
               <div className="otp-box">
                 <input
@@ -3649,7 +3658,7 @@ export function PublicCampaignPage({
                       </label>
                       {mobileLoginAvailable && (
                         <Field label="Mobile login ID (with country code)">
-                          <input type="tel" autoComplete="tel" required value={enrollmentPhone || (premiumPresentation && /^\d{10}$/.test(publicForm.phone) ? `+91${publicForm.phone}` : publicForm.phone)} onChange={(event) => setEnrollmentPhone(event.target.value)} placeholder="+91 98765 43210" />
+                          <input type="tel" autoComplete="tel" required value={enrollmentPhone || canonicalSigningPhone || ""} onChange={(event) => setEnrollmentPhone(event.target.value)} placeholder="+91 98765 43210" />
                         </Field>
                       )}
                       <label className="check-row">

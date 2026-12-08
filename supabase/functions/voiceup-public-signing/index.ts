@@ -16,7 +16,7 @@ import {
   profileFromSigner,
   validateProfileFields
 } from "./logic.ts";
-import { normalizePublicSigningPhone } from "./phone.ts";
+import { canonicalPublicSigningPhone } from "./phone.ts";
 import { fetchCanonicalPublishedCampaignBySlug } from "../_shared/publicCampaignIndex.ts";
 import { normalizePublicCampaignSlug } from "../_shared/publicCampaignSlug.ts";
 import {
@@ -229,7 +229,7 @@ async function invokeMutation(
     return { response: jsonResponse({ error: mapped.message, code }, mapped.status) };
   }
 
-  const phone = normalizePublicSigningPhone(String(overrides.phone ?? body.phone ?? signer.phone ?? ""));
+  const phone = canonicalPublicSigningPhone(String(overrides.phone ?? body.phone ?? signer.phone ?? ""));
   const verificationToken = String(
     overrides.verificationToken
       ?? body.otpVerificationToken
@@ -538,7 +538,7 @@ async function invokeParticipationRequest(
   resolved: any,
   body: Record<string, any>
 ) {
-  const phone = normalizePublicSigningPhone(String(body.phone ?? ""));
+  const phone = canonicalPublicSigningPhone(String(body.phone ?? ""));
   const verificationToken = String(body.otpVerificationToken ?? "").trim();
   const idempotencyKey = String(
     body.idempotencyKey ?? body.payload?.idempotencyKey ?? ""
@@ -658,7 +658,7 @@ async function invokeParticipationRequestRead(
   resolved: any,
   body: Record<string, any>
 ) {
-  const phone = normalizePublicSigningPhone(String(body.phone ?? ""));
+  const phone = canonicalPublicSigningPhone(String(body.phone ?? ""));
   const verificationToken = String(body.otpVerificationToken ?? "").trim();
   if (!phone || !verificationToken) {
     const code = !phone ? "invalid_phone" : "otp_verification_required";

@@ -2770,11 +2770,11 @@ function App() {
     const phone = publicForm.phone.trim();
     if (!publicForm.otpChallengeId) {
       setOtpMessage("Request a verification code first.");
-      return "lookup_unavailable";
+      return "verification_failed";
     }
     if (!otpInput.trim()) {
       setOtpMessage("Enter the verification code.");
-      return "lookup_unavailable";
+      return "verification_failed";
     }
     setOtpMessage("Completing verification...");
     try {
@@ -2835,7 +2835,7 @@ function App() {
         setLastPublicOtpVerificationToken("");
       }
       setOtpMessage(message);
-      return "lookup_unavailable";
+      return "verification_failed";
     }
   }
 

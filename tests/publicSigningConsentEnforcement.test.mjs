@@ -244,7 +244,9 @@ test("K1. invalid public phones are rejected before browser invocation and every
   assert.ok(browserGuard < browserInvoke);
   assert.match(backendSource, /function isValidPublicPhone[\s\S]*\^\[0-9\]\{8,15\}\$/);
 
-  const edgeGuard = otpFunctionSource.indexOf('if (!identifier || !isValidOtpIdentifier(channel, identifier)');
+  assert.match(requestOtpSource, /purpose === "public-signing" \? canonicalPublicSigningPhone\(identifier\)/);
+  assert.match(otpFunctionSource, /const deliveryIdentifier = purpose === "public-signing" \? identifier\?\.slice\(1\)/);
+  const edgeGuard = otpFunctionSource.indexOf('if (!identifier || !isValidOtpIdentifier(channel, deliveryIdentifier)');
   assert.ok(edgeGuard >= 0);
   for (const sideEffect of [
     "const admin = createAdminClient()",

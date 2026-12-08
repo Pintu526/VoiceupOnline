@@ -1,4 +1,5 @@
 import type { blankSigner } from "./constants";
+export { canonicalPublicSigningPhone } from "../supabase/functions/voiceup-public-signing/phone.ts";
 
 export const PUBLIC_SIGNING_JOURNEY_VERSION = "public-signing-v2";
 const PUBLIC_SIGNING_STORAGE_PREFIX = "voiceup-public-signing-progress";
@@ -9,6 +10,7 @@ export type PublicSigningVerificationOutcome =
   | "new_supporter"
   | "returning_supporter"
   | "secure_access_required"
+  | "verification_failed"
   | "lookup_unavailable"
   | "stale";
 

@@ -5,6 +5,28 @@ import {
 
 const GAUMATA_ROOT_CAMPAIGN_SLUG = GOUDHAN_CAMPAIGN_SLUG;
 
+export interface FieldCollectionRoute {
+  invalid: boolean;
+  initialWorkspaceId?: string;
+  initialCampaignId?: string;
+}
+
+// Deep-link values select a requested scope; they never grant authorization.
+export function resolveFieldCollectionRoute(pathname: string, search = ""): FieldCollectionRoute | null {
+  if (pathname !== "/field-collection" && pathname !== "/field-collection/") return null;
+  const params = new URLSearchParams(search);
+  const workspaceId = params.get("workspaceId") ?? "";
+  const campaignId = params.get("campaignId") ?? "";
+  const validId = (id: string) => id.length <= 256 && id === id.trim() && !/[\u0000-\u001f\u007f]/.test(id);
+  if (params.getAll("workspaceId").length > 1 || params.getAll("campaignId").length > 1
+    || params.has("workspaceId") !== params.has("campaignId")
+    || (params.has("workspaceId") && (!workspaceId || !campaignId))
+    || Boolean(workspaceId) !== Boolean(campaignId) || !validId(workspaceId) || !validId(campaignId)) {
+    return { invalid: true };
+  }
+  return { invalid: false, ...(workspaceId ? { initialWorkspaceId: workspaceId, initialCampaignId: campaignId } : {}) };
+}
+
 export interface PublicCampaignRouteLocation {
   pathname: string;
   hostname: string;
@@ -43,7 +65,9 @@ export function getCampaignAdminSlug(): string {
 
 export function getIsSaasAdminRoute(): boolean {
   if (typeof window === "undefined") return false;
-  return window.location.pathname === "/admin" || window.location.pathname === "/admin/";
+  return window.location.pathname === "/admin"
+    || window.location.pathname === "/admin/"
+    || getIsCampaignOsAdminRoute();
 }
 
 export function getIsSaasAdminPasswordResetRoute(): boolean {
@@ -118,4 +142,9 @@ export function getIsCampaignOsRoute(): boolean {
 export function getIsStartRoute(): boolean {
   if (typeof window === "undefined") return false;
   return window.location.pathname === "/start" || window.location.pathname === "/start/";
+}
+
+export function getIsCampaignOsAdminRoute(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.location.pathname.replace(/\/$/, "").toLowerCase() === "/campaignos/admin";
 }

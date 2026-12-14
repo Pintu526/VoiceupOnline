@@ -1,4 +1,5 @@
 import { EmailCodePasswordRecovery } from "./EmailCodePasswordRecovery";
+import { SupporterEnrollmentForm } from "./SupporterEnrollmentForm";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, BriefcaseBusiness, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import {
@@ -21,7 +22,6 @@ import {
   getSupporterAuthClient,
   loginSupporterWithIdentifier,
   loginSupporterWithEmail,
-  registerSupporterWithEmailForContext,
   logoutSupporter,
   requestSupporterIdentifierOtp,
   requestSupporterEmailOtp,
@@ -30,7 +30,7 @@ import {
   SupporterAuthError,
   verifySupporterIdentifierOtp,
   verifySupporterEmailOtp,
-  verifySupporterSignupOtp
+  type SupporterIdentity
 } from "../supporterAuth.ts";
 import { PasswordField } from "../ui/PasswordField";
 
@@ -70,8 +70,6 @@ export function CampaignInlineAuthPanel({
   const returnPath = getCampaignLoginPath(context);
   const [method, setMethod] = useState<SignInMethod>("password");
   const [creatingAccount, setCreatingAccount] = useState(initialRoute === "historical_signature");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [activationPending, setActivationPending] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
@@ -102,7 +100,7 @@ export function CampaignInlineAuthPanel({
       if (error) throw error;
     } catch {
       setIsError(true);
-      setMessage("Google sign-in could not start. You can continue as a guest or use email.");
+      setMessage(t("account.enrollment.googleFailed"));
     } finally {
       setBusy(false);
     }
@@ -234,30 +232,6 @@ export function CampaignInlineAuthPanel({
     setIsError(false);
     setAccessMissing(false);
     try {
-      if (creatingAccount && !activationPending) {
-        if (password.length < 8 || password !== confirmPassword) {
-          setIsError(true);
-          setMessage(t("phase3.authPasswordHint"));
-          return;
-        }
-        await registerSupporterWithEmailForContext(email, password, returnPath);
-        setPassword("");
-        setConfirmPassword("");
-        setActivationPending(true);
-        setIsError(false);
-        setOtp("");
-        setMessage(t("phase3.authEnterCode"));
-        return;
-      }
-      if (activationPending) {
-        setMessage(t("phase3.authVerifying"));
-        const verifiedIdentity = await verifySupporterSignupOtp(email, otp);
-        setOtp("");
-        setMessage(t("phase3.authVerified"));
-        await finishRoutingWithTimeout(verifiedIdentity, isCurrent);
-        setActivationPending(false);
-        return;
-      }
       let verifiedIdentity: { id: string; email: string };
       if (method === "email_otp") {
         if (!otpSent) {
@@ -332,8 +306,6 @@ export function CampaignInlineAuthPanel({
       setOtp("");
       setOtpSent(false);
       setCreatingAccount(false);
-      setActivationPending(false);
-      setConfirmPassword("");
       setMessage("");
     } finally {
       setBusy(false);
@@ -347,7 +319,7 @@ export function CampaignInlineAuthPanel({
     <section id="campaign-sign-in-panel" className="campaign-inline-auth" aria-labelledby="campaign-inline-auth-heading">
       <div className="public-section-heading">
         <span className="eyebrow">{t("account.login.secureAccess")}</span>
-        <h3 id="campaign-inline-auth-heading">{creatingAccount ? "Activate your existing campaign signature" : t("account.login.campaignTitle")}</h3>
+        <h3 id="campaign-inline-auth-heading">{t(creatingAccount ? "account.login.create" : "account.login.campaignTitle")}</h3>
         <p>{t("account.login.inlineHelp")}</p>
       </div>
 
@@ -379,29 +351,35 @@ export function CampaignInlineAuthPanel({
       ) : (
         <>
           <button className="primary-button" type="button" disabled={busy} onClick={() => void continueWithGoogle()}>
-            Continue with Google
+            {t("account.enrollment.google")}
           </button>
-          {recovering ? <EmailCodePasswordRecovery email={email.trim()} onClose={() => { setRecovering(false); setMessage(""); }} /> : <>
-          {!creatingAccount && <div className="account-login-methods" role="group" aria-label={t("account.login.signInMethod")}>
+          {creatingAccount ? <>
+            <SupporterEnrollmentForm returnPath={returnPath} onAuthenticated={async (identity: SupporterIdentity) => {
+              const generation = ++routingGeneration.current;
+              await finishRoutingWithTimeout(identity, () => activeRef.current && generation === routingGeneration.current);
+            }} />
+            <button className="secondary-button" type="button" disabled={busy} onClick={() => { setCreatingAccount(false); setMessage(""); }}>{t("phase3.authExisting")}</button>
+          </> : recovering ? <EmailCodePasswordRecovery email={email.trim()} onClose={() => { setRecovering(false); setMessage(""); }} /> : <>
+          <div className="account-login-methods" role="group" aria-label={t("account.login.signInMethod")}>
             <button type="button" aria-pressed={method === "password"} onClick={() => { setMethod("password"); setOtpSent(false); setMessage(""); }}>
               <KeyRound size={16} aria-hidden="true" /> {t("account.login.passwordMethod")}
             </button>
             <button type="button" aria-pressed={method === "email_otp"} onClick={() => { setMethod("email_otp"); setMessage(""); }}>
-              <Mail size={16} aria-hidden="true" /> {email && !email.includes("@") ? "SMS code" : t("account.login.emailOtpMethod")}
+              <Mail size={16} aria-hidden="true" /> {t("account.enrollment.codeMethod")}
             </button>
-          </div>}
+          </div>
           <form className="form-stack campaign-inline-auth-form" onSubmit={submit} aria-busy={busy}>
             <label className="field" htmlFor="campaign-account-email">
-              <span className="label">{creatingAccount ? t("account.login.email") : "Email or mobile User ID"}</span>
-              <input id="campaign-account-email" type={creatingAccount ? "email" : "text"} autoComplete="username" required value={email} onChange={(event) => { setEmail(event.target.value); setOtpSent(false); setOtp(""); }} />
+              <span className="label">{t(method === "password" ? "account.login.passwordIdentifier" : "account.enrollment.identifier")}</span>
+              <input id="campaign-account-email" type="text" autoComplete="username" required disabled={busy} value={email} onChange={(event) => { setEmail(event.target.value); setOtpSent(false); setOtp(""); }} />
             </label>
-            {!activationPending && (creatingAccount || method === "password") && (
+            {method === "password" && (
               <label className="field" htmlFor="campaign-account-password">
                 <span className="label">{t("account.login.password")}</span>
                 <PasswordField
                   id="campaign-account-password"
                   name="password"
-                  autoComplete={creatingAccount ? "new-password" : "current-password"}
+                  autoComplete="current-password"
                   required
                   disabled={busy}
                   value={password}
@@ -411,44 +389,28 @@ export function CampaignInlineAuthPanel({
                 />
               </label>
             )}
-            {creatingAccount && !activationPending && (
-              <label className="field" htmlFor="campaign-account-confirm-password">
-                <span className="label">{t("phase3.authConfirmPassword")}</span>
-                <PasswordField id="campaign-account-confirm-password" name="confirmPassword" autoComplete="new-password" required disabled={busy} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} showLabel={t("account.login.showPassword")} hideLabel={t("account.login.hidePassword")} />
-              </label>
-            )}
-            {activationPending && (
-              <p role="status">
-                {t("phase3.authActivationHint")}
-              </p>
-            )}
-            {(activationPending || (!creatingAccount && method === "email_otp" && otpSent)) && (
+            {method === "email_otp" && otpSent && (
               <label className="field" htmlFor="campaign-account-otp">
-                <span className="label">{email.includes("@") ? t("account.login.emailOtp") : "SMS verification code"}</span>
+                <span className="label">{t("account.enrollment.code")}</span>
                 <input id="campaign-account-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 10))} />
               </label>
             )}
             <button className="primary-button" type="submit" disabled={busy}>
-              {busy ? t("account.login.working") : activationPending ? t("phase3.authVerifyLink") : creatingAccount ? t("phase3.authCreate") : method === "email_otp" ? t(otpSent ? "account.login.verifyOtp" : "account.login.sendOtp") : t("account.login.continue")}
+              {t(busy ? "account.login.working" : method === "email_otp" ? otpSent ? "account.login.verifyOtp" : "account.login.sendOtp" : "account.login.continue")}
               {!busy && <ArrowRight size={17} aria-hidden="true" />}
             </button>
-            {!creatingAccount && method === "email_otp" && otpSent && (
+            {method === "email_otp" && otpSent && (
               <button className="secondary-button" type="button" disabled={busy} onClick={() => { setOtpSent(false); setOtp(""); setMessage(""); }}>
                 {t("account.login.resendOtp")}
               </button>
             )}
-            {!creatingAccount && method === "password" && (
+            {method === "password" && (
               <button className="secondary-button" type="button" disabled={busy} onClick={() => void recoverPassword()}>
                 {t("account.login.forgotPassword")}
               </button>
             )}
             {message && <p className={isError ? "error-message" : "info-message"} role="status" aria-live="polite">{message}</p>}
           </form>
-          {creatingAccount && !activationPending && (
-            <button className="secondary-button" type="button" disabled={busy} onClick={() => { setCreatingAccount(false); setMessage(""); }}>
-              {t("phase3.authExisting")}
-            </button>
-          )}
           </>}
         </>
       )}

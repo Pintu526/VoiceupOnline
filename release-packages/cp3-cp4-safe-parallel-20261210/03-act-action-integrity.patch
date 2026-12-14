@@ -1,0 +1,166 @@
+diff --git a/src/growth/commands/commandService.ts b/src/growth/commands/commandService.ts
+index 4bb4375..743d6d4 100644
+--- a/src/growth/commands/commandService.ts
++++ b/src/growth/commands/commandService.ts
+@@ -1,16 +1,16 @@
+-import { GrowthEventPriority, GrowthEventType, type GrowthEventIntent } from "../events";
++import type { GrowthEventIntent, GrowthEventPriority, GrowthEventType } from "../events/types.ts";
+ import {
+   executeCommand,
+   getCommandDescriptor,
+   getAllCommandDescriptors,
+   undoCommand
+-} from "./commandRegistry";
++} from "./commandRegistry.ts";
+ import {
+   addCertificateRecord,
+   createEmptyExecutionStore,
+   upsertChallengeRecord,
+   upsertMissionRecord
+-} from "./storage";
++} from "./storage.ts";
+ import type {
+   GrowthActionCard,
+   GrowthActionCenterModel,
+@@ -20,7 +20,17 @@ import type {
+   GrowthCommandId,
+   GrowthCommandLog,
+   GrowthExecutionStore
+-} from "./types";
++} from "./types.ts";
++
++const eventPriority = {
++  high: "high" as GrowthEventPriority,
++  normal: "normal" as GrowthEventPriority
++};
++
++const eventType = {
++  system: "system.event" as GrowthEventType,
++  warning: "system.warning" as GrowthEventType
++};
+ 
+ function now() {
+   return new Date().toISOString();
+@@ -46,7 +56,7 @@ function buildEventIntent(
+ ): GrowthEventIntent {
+   return {
+     type: eventType,
+-    priority: status === "failed" ? GrowthEventPriority.High : GrowthEventPriority.Normal,
++    priority: status === "failed" ? eventPriority.high : eventPriority.normal,
+     context: {
+       campaignId: context.campaignId,
+       supporterId: context.actor
+@@ -73,6 +83,18 @@ function isDuplicateSuccessfulExecution(
+   );
+ }
+ 
++function assertGrowthCommandScope(
++  context: GrowthCommandExecutionContext,
++  env: GrowthCommandEnvironment
++): void {
++  if (
++    !context.campaignId
++    || context.campaignId !== env.campaignId
++    || !context.dedupeKey.startsWith(`${env.campaignId}:`)
++  ) throw new Error("growth_command_campaign_scope_mismatch");
++  if (!context.actor.trim()) throw new Error("growth_command_actor_required");
++}
++
+ function appendLog(store: GrowthExecutionStore, log: GrowthCommandLog): GrowthExecutionStore {
+   return {
+     ...store,
+@@ -177,6 +199,7 @@ export async function executeGrowthCommand(options: {
+   onProgress?: (progress: number) => void;
+ }): Promise<{ store: GrowthExecutionStore; log: GrowthCommandLog; idempotent: boolean }> {
+   const { commandId, context, env, publishIntent, onProgress } = options;
++  assertGrowthCommandScope(context, env);
+   const descriptor = getCommandDescriptor(commandId);
+   const startedAt = now();
+   const retryCount = env.store.logs.filter((log) => log.commandId === commandId && log.dedupeKey === context.dedupeKey).length;
+@@ -201,7 +224,7 @@ export async function executeGrowthCommand(options: {
+     const nextStore = appendLog(env.store, idempotentLog);
+     if (publishIntent) {
+       await publishIntent(
+-        buildEventIntent(commandId, context, GrowthEventType.SystemEvent, "idempotent_skip", idempotentLog.message, retryCount)
++        buildEventIntent(commandId, context, eventType.system, "idempotent_skip", idempotentLog.message, retryCount)
+       );
+     }
+     return {
+@@ -256,7 +279,7 @@ export async function executeGrowthCommand(options: {
+         buildEventIntent(
+           commandId,
+           context,
+-          executionResult.status === "failed" ? GrowthEventType.Warning : GrowthEventType.SystemEvent,
++          executionResult.status === "failed" ? eventType.warning : eventType.system,
+           executionResult.status,
+           executionResult.message,
+           retryCount
+@@ -283,7 +306,7 @@ export async function executeGrowthCommand(options: {
+     const nextStore = appendLog(env.store, failedLog);
+     if (publishIntent) {
+       await publishIntent(
+-        buildEventIntent(commandId, context, GrowthEventType.Warning, "failed", failedLog.message, retryCount)
++        buildEventIntent(commandId, context, eventType.warning, "failed", failedLog.message, retryCount)
+       );
+     }
+     return {
+@@ -301,6 +324,7 @@ export async function undoGrowthCommand(options: {
+   publishIntent?: (intent: GrowthEventIntent) => Promise<unknown>;
+ }): Promise<{ store: GrowthExecutionStore; log: GrowthCommandLog }> {
+   const { commandId, context, env, publishIntent } = options;
++  assertGrowthCommandScope(context, env);
+   const descriptor = getCommandDescriptor(commandId);
+   const startedAt = now();
+   const result = await undoCommand(commandId, context);
+@@ -325,7 +349,7 @@ export async function undoGrowthCommand(options: {
+   const nextStore = appendLog(env.store, undoLog);
+   if (publishIntent) {
+     await publishIntent(
+-      buildEventIntent(commandId, context, GrowthEventType.SystemEvent, "undone", result.message, 0)
++      buildEventIntent(commandId, context, eventType.system, "undone", result.message, 0)
+     );
+   }
+   return {
+@@ -367,21 +391,34 @@ export function buildGrowthActionCenterModel(options: {
+   const completed = logs.filter((log) => log.status === "success");
+   const dismissedSet = new Set(env.store.dismissedActionIds);
+ 
+-  const recommendationActions = env.model.summary.growthScore < 60
++  const recommendationActions = env.model.summary.totalSupporters <= 0
++    ? []
++    : env.model.summary.growthScore < 60
+     ? [
+         toActionCard("send_reminder", "recommendation", "Growth score below healthy threshold", mostRecentLog(logs, "send_reminder")),
+         toActionCard("create_announcement", "recommendation", "Momentum recovery recommendation", mostRecentLog(logs, "create_announcement"))
+       ]
+-    : [
++    : env.model.leaderboards.overall.length > 0 ? [
+         toActionCard("publish_leaderboard", "recommendation", "Momentum is healthy; highlight supporter leaders", mostRecentLog(logs, "publish_leaderboard")),
+         toActionCard("congratulate_winners", "recommendation", "Top supporters detected in current cycle", mostRecentLog(logs, "congratulate_winners"))
+-      ];
++      ] : [];
+ 
+-  const urgentActions = [
+-    toActionCard("send_reminder", "manual", "Inactive supporters detected", mostRecentLog(logs, "send_reminder")),
+-    toActionCard("publish_milestone", "manual", "Milestone communication pending", mostRecentLog(logs, "publish_milestone")),
+-    toActionCard("issue_certificates", "manual", "Qualified supporters ready for issuance", mostRecentLog(logs, "issue_certificates"))
+-  ];
++  const issuedSupporterIds = new Set(
++    env.store.certificates
++      .filter((certificate) => certificate.campaignId === env.campaignId)
++      .map((certificate) => certificate.supporterId)
++  );
++  const certificateEligible = Boolean(
++    env.configuration.certificates.enabled
++    && env.configuration.certificates.templates.length > 0
++    && env.runtime?.achievements.some((achievement) =>
++      achievement.campaignId === env.campaignId
++      && !issuedSupporterIds.has(achievement.supporterId)
++    )
++  );
++  const urgentActions = certificateEligible
++    ? [toActionCard("issue_certificates", "manual", "Qualified supporters ready for issuance", mostRecentLog(logs, "issue_certificates"))]
++    : [];
+ 
+   const scheduledActions = env.configuration.automationRules
+     .filter((rule) => rule.enabled)

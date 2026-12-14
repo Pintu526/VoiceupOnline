@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 export type Tab =
   | "dashboard"
   | "command"
+  | "plan"
+  | "act"
   | "fund"
   | "prove"
   | "campaigns"

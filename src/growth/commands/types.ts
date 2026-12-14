@@ -145,12 +145,30 @@ export interface GrowthExecutionStore {
   challenges: Record<string, GrowthChallengeExecutionRecord>;
 }
 
+export interface GrowthCommandPersistenceAdapter {
+  execute: (input: {
+    workspaceId: string;
+    campaignId: string;
+    commandId: GrowthCommandId;
+    dedupeKey: string;
+    payload: Record<string, unknown>;
+  }) => Promise<{ confirmed: boolean; executionId?: string; message?: string; retryable?: boolean }>;
+  undo: (input: {
+    workspaceId: string;
+    campaignId: string;
+    commandId: GrowthCommandId;
+    executionId: string;
+  }) => Promise<{ confirmed: boolean; message?: string; retryable?: boolean }>;
+}
+
 export interface GrowthCommandEnvironment {
+  workspaceId?: string;
   campaignId: string;
   model: GrowthDashboardModel;
   runtime?: GrowthRuntimeState;
   configuration: CampaignGrowthConfiguration;
   store: GrowthExecutionStore;
+  persistence?: GrowthCommandPersistenceAdapter;
 }
 
 export interface GrowthActionCard {

@@ -9,6 +9,19 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const INDIC_DIGIT_MAP: Record<string, string> = {
+  // Devanagari digits (Hindi / Marathi)
+  "०": "0", "१": "1", "२": "2", "३": "3", "४": "4",
+  "५": "5", "६": "6", "७": "7", "८": "8", "९": "9",
+  // Odia digits
+  "୦": "0", "୧": "1", "୨": "2", "୩": "3", "୪": "4",
+  "୫": "5", "୬": "6", "୭": "7", "୮": "8", "୯": "9"
+};
+
+export function normalizeIndicNumerals(text: string): string {
+  return text.replace(/[०-९୦-୯]/g, (digit) => INDIC_DIGIT_MAP[digit] ?? digit);
+}
+
 export function normalizeDocumentText(
   rawText: string,
   languagePacks: DocumentLanguagePack[]
@@ -16,6 +29,12 @@ export function normalizeDocumentText(
   const changes: string[] = [];
   let normalizedText = rawText.replace(/\r\n?/g, "\n");
   if (normalizedText !== rawText) changes.push("normalized_line_endings");
+
+  const withAsciiDigits = normalizeIndicNumerals(normalizedText);
+  if (withAsciiDigits !== normalizedText) {
+    normalizedText = withAsciiDigits;
+    changes.push("normalized_indic_numerals");
+  }
 
   normalizedText = normalizedText
     .split("\n")

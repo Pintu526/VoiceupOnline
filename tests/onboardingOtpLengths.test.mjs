@@ -67,7 +67,8 @@ test("Supabase email verification forwards an eight-digit token without truncati
 });
 
 test("one successful selected channel completes verification without a sequential challenge", () => {
-  assert.match(wizard, /await beginProvisioning\("", "email"\)/);
+  assert.match(wizard, /const verificationToken = await issueOnboardingEmailProof\(\)/);
+  assert.match(wizard, /await beginProvisioning\(verificationToken, "email", operation, identity\.id\)/);
   assert.doesNotMatch(wizard, /verifySupporterEmailOtp\([\s\S]{0,1200}sendProviderOtp/);
   assert.match(wizard, /setOtpChallengeId\(result\.challengeId\);[\s\S]*setOtpInput\(""\);/);
   assert.match(wizard, /getOnboardingOtpInputPolicy\(selectedOtpChannel\)/);

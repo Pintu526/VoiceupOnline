@@ -1,35 +1,44 @@
 import { EmailCodePasswordRecovery } from "../components/EmailCodePasswordRecovery";
+import { SupporterEnrollmentForm } from "../components/SupporterEnrollmentForm";
+import { readSupporterEnrollmentContinuation } from "../supporterEnrollmentContinuation.ts";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowRight, BriefcaseBusiness, KeyRound, LockKeyhole, Mail, Megaphone, ShieldCheck, UserPlus } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, KeyRound, LockKeyhole, Mail, Megaphone, Moon, ShieldCheck, Sun, UserPlus } from "lucide-react";
 import { LanguageSwitcher } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
 import { PasswordField } from "../ui/PasswordField";
 import {
   getCurrentSupporterIdentity,
+  getSupporterAuthClient,
+  getUniversalSupporterEnrollmentStatus,
   loginSupporterWithIdentifier,
   logoutSupporter,
-  registerSupporterWithEmail,
-  registerSupporterWithEmailForContext,
-  requestSupporterEmailOtp,
   requestSupporterIdentifierOtp,
   requestSupporterMobilePasswordRecovery,
   requestSupporterPasswordRecovery,
   SupporterAuthError,
-  verifySupporterEmailOtp,
   verifySupporterIdentifierOtp,
-  verifySupporterSignupOtp
+  type SupporterIdentity
 } from "../supporterAuth.ts";
 import {
   AccountAccessError,
   getAuthorizedDestinations,
+  getDestinationWorkspaceSelection,
   loadVoiceupAccessManifest,
+  loadAccountEntryAccessManifest,
   resolveCampaignSupporterDestination,
   selectVoiceupWorkspace,
   writeUnifiedLoginHandoff,
   type AccessDestination,
   type VoiceupAccessManifest
 } from "../accountAccess.ts";
-import { getCampaignLoginPath, getCampaignPublicPath, readCampaignAuthContext } from "../campaignAuthContext.ts";
+import {
+  executePaperActivationClaimFlow,
+  normalizePaperActivationLocale,
+  PAPER_ACTIVATION_LOCALE_COPY
+} from "../paperActivationClaim.ts";
+import { getCampaignLoginPath, getCampaignPublicPath, readCampaignAuthContext, readPaperActivationTokenFromSearch } from "../campaignAuthContext.ts";
+import { claimPaperSupporterActivation } from "../backend.ts";
+import { DependentAccountRegistration } from "../components/DependentAccountRegistration";
 
 type LoginMode = "sign_in" | "register";
 type SignInMethod = "password" | "email_otp";
@@ -49,41 +58,81 @@ function safeLoginMessage(error: unknown, t: (key: string) => string): string {
   return t("account.login.failed");
 }
 
-export function VoiceupLoginPage() {
-  const { t } = useTranslation();
+export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "dark"; onToggleTheme?: () => void } = {}) {
+  const { t, language } = useTranslation();
   const campaignContext = useMemo(() => readCampaignAuthContext(window.location.search), []);
+  const dependentInvitation = useMemo(() => new URLSearchParams(window.location.search).get("dependent_invitation")?.trim() ?? "", []);
+  const paperActivationToken = useMemo(() => readPaperActivationTokenFromSearch(window.location.search), []);
   const returnPath = campaignContext ? getCampaignLoginPath(campaignContext) : "/login";
   const campaignPath = campaignContext ? getCampaignPublicPath(campaignContext) : "/";
   const [mode, setMode] = useState<LoginMode>("sign_in");
   const [signInMethod, setSignInMethod] = useState<SignInMethod>("password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
-  const [signupOtpPending, setSignupOtpPending] = useState(false);
+  const [resume, setResume] = useState<{ identity: SupporterIdentity; fresh: boolean }>();
   const [recovering, setRecovering] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
   const [authenticatedManifest, setAuthenticatedManifest] = useState<VoiceupAccessManifest | null>(null);
   const [campaignAccessMissing, setCampaignAccessMissing] = useState(false);
+  const [paperActivationClaimError, setPaperActivationClaimError] = useState("");
+  const [paperActivationRetryable, setPaperActivationRetryable] = useState(false);
+  const [claimingPaperActivation, setClaimingPaperActivation] = useState(false);
+  const [paperActivationPendingSubject, setPaperActivationPendingSubject] = useState("");
 
   function openDestination(manifest: VoiceupAccessManifest, destination: AccessDestination) {
-    if (destination.workspaceId) selectVoiceupWorkspace(destination.workspaceId);
+    const workspaceSelection = getDestinationWorkspaceSelection(destination);
+    if (workspaceSelection) selectVoiceupWorkspace(workspaceSelection);
     writeUnifiedLoginHandoff(manifest, destination);
     if (destination.kind === "supporter") {
       // With noopener, window.open may return null even when the tab opens.
       // Do not treat that return value as evidence of a blocked popup.
       window.open(destination.path, "_blank", "noopener,noreferrer");
       setIsError(false);
-      setMessage("Supporter dashboard requested in a new tab. If it did not open, allow pop-ups for this site and try again.");
+      setMessage(t("phase3.authDashboardTab"));
       return;
     }
     window.location.assign(destination.path);
   }
 
+  async function claimAndRoutePaperActivation(subject = "") {
+    if (!campaignContext || !paperActivationToken) return;
+    setClaimingPaperActivation(true);
+    setPaperActivationClaimError("");
+    setPaperActivationRetryable(false);
+    setPaperActivationPendingSubject(subject);
+    setBusy(true);
+    setIsError(false);
+    setMessage(PAPER_ACTIVATION_LOCALE_COPY[normalizePaperActivationLocale(language)].claiming);
+    try {
+      const outcome = await executePaperActivationClaimFlow({
+        activationToken: paperActivationToken,
+        campaignPath: getCampaignPublicPath(campaignContext),
+        claimFn: claimPaperSupporterActivation,
+        onNavigate: (path) => window.location.assign(path),
+        language
+      });
+      if (!outcome.ok) {
+        const errMsg = outcome.errorMessage || PAPER_ACTIVATION_LOCALE_COPY[normalizePaperActivationLocale(language)].failed;
+        setPaperActivationClaimError(errMsg);
+        setPaperActivationRetryable(Boolean(outcome.retryable));
+        setIsError(true);
+        setMessage(errMsg);
+      }
+    } finally {
+      setClaimingPaperActivation(false);
+      setBusy(false);
+    }
+  }
+
   function routeAuthenticatedManifest(manifest: VoiceupAccessManifest) {
+    if (campaignContext && paperActivationToken) {
+      void claimAndRoutePaperActivation(email.trim());
+      return;
+    }
     if (campaignContext) {
       const campaignDestination = resolveCampaignSupporterDestination(manifest, campaignContext);
       if (campaignDestination) {
@@ -109,15 +158,48 @@ export function VoiceupLoginPage() {
     setAuthenticatedManifest(manifest);
     setCampaignAccessMissing(true);
     setIsError(!manifest.hasAuthorizedAccess);
-    setMessage(t(manifest.hasAuthorizedAccess ? "account.login.noCampaignAccess" : "account.login.noAccess"));
+    setMessage(t(manifest.hasAuthorizedAccess ? "account.login.chooseDestination" : "account.login.noAccess"));
   }
 
-  async function finishAuthentication() {
+  async function finishAuthentication(expected: SupporterIdentity, isCurrent = () => true) {
+    if (!isCurrent()) return;
+    if (expected.dependentAccount) {
+      const current = await getCurrentSupporterIdentity();
+      if (!isCurrent()) return;
+      if (current?.id !== expected.id) {
+        throw new AccountAccessError("authentication_required");
+      }
+      if (campaignContext && paperActivationToken) {
+        await claimAndRoutePaperActivation(expected.email || expected.phone || "");
+        return;
+      }
+      window.location.assign(campaignContext ? campaignPath : "/account");
+      return;
+    }
     setMessage(t("account.login.checking"));
-    routeAuthenticatedManifest(await loadVoiceupAccessManifest());
+    const manifest = await (campaignContext ? loadVoiceupAccessManifest() : loadAccountEntryAccessManifest());
+    const current = await getCurrentSupporterIdentity();
+    if (!isCurrent()) return;
+    if (manifest.user.id !== expected.id || current?.id !== expected.id) {
+      throw new AccountAccessError("authentication_required");
+    }
+    routeAuthenticatedManifest(manifest);
+  }
+
+  async function resumeEnrollment(identity: SupporterIdentity) {
+    const fresh = await getUniversalSupporterEnrollmentStatus(identity.id).then(
+      status => status === "password_required", () => false
+    );
+    if ((await getCurrentSupporterIdentity())?.id !== identity.id) {
+      throw new AccountAccessError("authentication_required");
+    }
+    return { identity, fresh };
   }
 
   useEffect(() => {
+    // An invitation is an explicit registration journey, including on a shared
+    // device already signed in as the referrer. Never replace it with auto-resume.
+    if (dependentInvitation) return;
     let active = true;
     void (async () => {
       try {
@@ -125,8 +207,18 @@ export function VoiceupLoginPage() {
         if (!active || !identity) return;
         setEmail(identity.primaryIdentifier ?? identity.email ?? identity.phone ?? "");
         setBusy(true);
-        const manifest = await loadVoiceupAccessManifest();
-        if (active) routeAuthenticatedManifest(manifest);
+        if (identity.dependentAccount) {
+          await finishAuthentication(identity, () => active);
+          return;
+        }
+        if (identity.passwordEnrollmentPending || readSupporterEnrollmentContinuation(identity.id)?.authUserId === identity.id) {
+          const resumed = await resumeEnrollment(identity);
+          if (active) { setResume(resumed); setMode("register"); }
+          return;
+        }
+        const manifest = await (campaignContext ? loadVoiceupAccessManifest() : loadAccountEntryAccessManifest());
+        const current = await getCurrentSupporterIdentity();
+        if (active && manifest.user.id === identity.id && current?.id === identity.id) routeAuthenticatedManifest(manifest);
       } catch {
         // An absent or expired session leaves the normal sign-in form available.
       } finally {
@@ -144,6 +236,7 @@ export function VoiceupLoginPage() {
     setIsError(false);
     setCampaignAccessMissing(false);
     try {
+      let identity: SupporterIdentity;
       if (signInMethod === "email_otp") {
         if (!otpSent) {
           await requestSupporterIdentifierOtp(email, returnPath);
@@ -152,14 +245,17 @@ export function VoiceupLoginPage() {
           return;
         }
         setMessage(t("account.login.verifyingOtp"));
-        await verifySupporterIdentifierOtp(email, otp);
+        identity = await verifySupporterIdentifierOtp(email, otp);
         setOtp("");
       } else {
         setMessage(t("account.login.checking"));
-        await loginSupporterWithIdentifier(email, password);
+        identity = await loginSupporterWithIdentifier(email, password);
         setPassword("");
       }
-      await finishAuthentication();
+      if (identity.passwordEnrollmentPending) {
+        setResume(await resumeEnrollment(identity));
+        setMode("register");
+      } else await finishAuthentication(identity);
     } catch (error) {
       setPassword("");
       setIsError(true);
@@ -169,49 +265,17 @@ export function VoiceupLoginPage() {
     }
   }
 
-  async function register(event: FormEvent) {
-    event.preventDefault();
+  async function continueWithGoogle() {
     setBusy(true);
     setIsError(false);
-    setMessage(t("account.login.creating"));
     try {
-      if (signupOtpPending) {
-        setMessage("Verifying your signup email code...");
-        await verifySupporterSignupOtp(email, otp);
-        setOtp("");
-        setSignupOtpPending(false);
-        await finishAuthentication();
-        return;
-      }
-      if (signInMethod === "email_otp") {
-        if (!otpSent) {
-          await requestSupporterEmailOtp(email, returnPath, window.location.origin, undefined, true);
-          setOtpSent(true);
-          setMessage(t("account.login.otpSent"));
-          return;
-        }
-        await verifySupporterEmailOtp(email, otp);
-        setOtp("");
-        await finishAuthentication();
-        return;
-      }
-      if (password !== confirmPassword) {
-        setIsError(true);
-        setMessage(t("account.login.passwordMismatch"));
-        return;
-      }
-      if (campaignContext) await registerSupporterWithEmailForContext(email, password, returnPath);
-      else await registerSupporterWithEmail(email, password);
-      setPassword("");
-      setConfirmPassword("");
-      setSignupOtpPending(true);
-      setOtp("");
-      setMessage("Enter the email verification code sent to your inbox. No link is required.");
-    } catch (error) {
-      setPassword("");
-      setConfirmPassword("");
+      const { error } = await getSupporterAuthClient().auth.signInWithOAuth({
+        provider: "google", options: { redirectTo: new URL(returnPath, window.location.origin).href }
+      });
+      if (error) throw error;
+    } catch {
       setIsError(true);
-      setMessage(safeLoginMessage(error, t));
+      setMessage(t("account.enrollment.googleFailed"));
     } finally {
       setBusy(false);
     }
@@ -221,6 +285,11 @@ export function VoiceupLoginPage() {
     if (!email.trim()) {
       setIsError(true);
       setMessage(t("account.login.enterEmail"));
+      return;
+    }
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(email.trim())) {
+      setIsError(true);
+      setMessage("Password recovery is securely disabled for contact-free dependent accounts.");
       return;
     }
     setBusy(true);
@@ -244,12 +313,17 @@ export function VoiceupLoginPage() {
       await logoutSupporter();
       setAuthenticatedManifest(null);
       setCampaignAccessMissing(false);
+      setPaperActivationClaimError("");
+      setPaperActivationRetryable(false);
+      setClaimingPaperActivation(false);
+      setPaperActivationPendingSubject("");
       setEmail("");
       setPassword("");
-      setConfirmPassword("");
       setOtp("");
       setOtpSent(false);
-      setSignupOtpPending(false);
+      setRecovering(false);
+      setResume(undefined);
+      setMode("sign_in");
       setMessage("");
     } finally {
       setBusy(false);
@@ -259,7 +333,7 @@ export function VoiceupLoginPage() {
   const alternatives = authenticatedManifest ? getAuthorizedDestinations(authenticatedManifest) : [];
 
   return (
-    <main className="login-shell account-login-shell">
+    <main className="login-shell account-login-shell civic-ink-login">
       <section className="login-layout" aria-labelledby="voiceup-login-title">
         <div className="login-hero-panel">
           <div className="account-login-toolbar">
@@ -267,7 +341,14 @@ export function VoiceupLoginPage() {
               <div className="brand-mark"><Megaphone size={24} /></div>
               <div><strong>VoiceUp</strong><span>Business OS</span></div>
             </div>
-            <LanguageSwitcher />
+            <div className="civic-login-settings">
+              <LanguageSwitcher />
+              {onToggleTheme && (
+                <button type="button" className="civic-theme-toggle" onClick={onToggleTheme} aria-label={t("landing.nav.toggleTheme")}>
+                  {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+                </button>
+              )}
+            </div>
           </div>
           <div className="login-copy">
             <span className="eyebrow">{t("account.login.eyebrow")}</span>
@@ -289,58 +370,92 @@ export function VoiceupLoginPage() {
         <div className="login-form-panel">
           <div className="login-form-header">
             <span className="login-lock-icon" aria-hidden="true">
-              {mode === "sign_in" ? <LockKeyhole size={20} /> : <UserPlus size={20} />}
+              {mode === "sign_in" && !dependentInvitation ? <LockKeyhole size={20} /> : <UserPlus size={20} />}
             </span>
-            <div><span className="eyebrow">{t("account.login.secureAccess")}</span><h2>{t(mode === "sign_in" ? "account.login.signIn" : "account.login.create")}</h2></div>
+            <div><span className="eyebrow">{t("account.login.secureAccess")}</span><h2>{dependentInvitation ? "Create dependent account" : t(mode === "sign_in" ? "account.login.signIn" : "account.login.create")}</h2></div>
           </div>
 
-          {campaignAccessMissing && authenticatedManifest ? (
+          {campaignContext && paperActivationToken && (claimingPaperActivation || paperActivationClaimError) ? (
+            <section className="account-campaign-no-access" role="status" aria-live="polite" data-testid="paper-activation-claim-status">
+              <ShieldCheck size={30} aria-hidden="true" />
+              <h2>{claimingPaperActivation ? PAPER_ACTIVATION_LOCALE_COPY[normalizePaperActivationLocale(language)].claiming : PAPER_ACTIVATION_LOCALE_COPY[normalizePaperActivationLocale(language)].failed}</h2>
+              {paperActivationClaimError ? (
+                <p className="error-message" role="alert">{paperActivationClaimError}</p>
+              ) : null}
+              {!claimingPaperActivation ? (
+                <p>{PAPER_ACTIVATION_LOCALE_COPY[normalizePaperActivationLocale(language)].switchAccountHint}</p>
+              ) : null}
+              <div className="account-resume-actions">
+                {!claimingPaperActivation && paperActivationRetryable ? (
+                  <button
+                    className="primary-button"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void claimAndRoutePaperActivation(paperActivationPendingSubject)}
+                  >
+                    {PAPER_ACTIVATION_LOCALE_COPY[normalizePaperActivationLocale(language)].retryButton}
+                  </button>
+                ) : null}
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void switchAccount()}
+                >
+                  {t("account.login.useAnotherAccount")}
+                </button>
+              </div>
+            </section>
+          ) : dependentInvitation ? <DependentAccountRegistration invitationToken={dependentInvitation} /> : campaignAccessMissing && authenticatedManifest ? (
             <section className="account-campaign-no-access" aria-live="polite">
               <ShieldCheck size={30} aria-hidden="true" />
-              <h3>{t("account.login.noCampaignAccessTitle")}</h3>
-              <p>{message}</p>
+              <h3>{t(campaignContext ? "account.login.noCampaignAccessTitle" : "account.enrollment.signedIn")}</h3>
+              <p>{t(campaignContext ? "account.login.noCampaignAccess"
+                : authenticatedManifest.hasAuthorizedAccess ? "account.login.chooseDestination" : "account.login.noAccess")}</p>
               {alternatives.length > 0 && (
                 <div className="account-login-alternatives" aria-label={t("account.login.authorizedAlternatives")}>
                   <strong>{t("account.login.authorizedAlternatives")}</strong>
                   {alternatives.map((destination) => (
                     <button key={destination.id} type="button" onClick={() => openDestination(authenticatedManifest, destination)}>
                       <BriefcaseBusiness size={18} aria-hidden="true" />
-                      <span>{destination.title}<small>{destination.detail}</small></span>
+                      <span>{destination.kind === "field_collection" ? t("fieldCollectionAccess.title") : destination.title}<small>{destination.detail}</small></span>
                       <ArrowRight size={16} aria-hidden="true" />
                     </button>
                   ))}
                 </div>
               )}
               <div className="account-card-actions">
-                <a className="secondary-link-button" href={campaignPath}>{t("account.login.returnCampaign")}</a>
+                <a className="secondary-link-button" href="/account?manage=identifiers">{t("account.enrollment.manageIdentifiers")}</a>
+                {campaignContext
+                  ? <a className="secondary-link-button" href={campaignPath}>{t("account.login.returnCampaign")}</a>
+                  : <a className="secondary-link-button" href="/">{t("account.login.back")}</a>}
                 <button className="secondary-button" type="button" disabled={busy} onClick={() => void switchAccount()}>{t("account.login.useAnotherAccount")}</button>
               </div>
             </section>
           ) : (
             <>
-              {true && (
                 <div className="account-login-tabs" role="tablist" aria-label={t("account.login.mode")}>
-                  <button type="button" role="tab" aria-selected={mode === "sign_in"} onClick={() => { setMode("sign_in"); setSignupOtpPending(false); setOtp(""); setMessage(""); }}>{t("account.login.signIn")}</button>
-                  <button type="button" role="tab" aria-selected={mode === "register"} onClick={() => { setMode("register"); setSignupOtpPending(false); setMessage(""); setOtpSent(false); }}>{t("account.login.create")}</button>
+                  <button type="button" role="tab" disabled={busy} aria-selected={mode === "sign_in"} onClick={() => { if (resume) void switchAccount(); else { setMode("sign_in"); setOtp(""); setOtpSent(false); setMessage(""); } }}>{t("account.login.signIn")}</button>
+                  <button type="button" role="tab" disabled={busy} aria-selected={mode === "register"} onClick={() => { setMode("register"); setRecovering(false); setPassword(""); setMessage(""); setOtpSent(false); }}>{t("account.login.create")}</button>
                 </div>
-              )}
-              {recovering ? <EmailCodePasswordRecovery email={email.trim()} onClose={() => { setRecovering(false); setMessage(""); }} /> : <>
-              {!signupOtpPending && <div className="account-login-methods" role="group" aria-label={t("account.login.signInMethod")}>
+              {mode === "register" ? <SupporterEnrollmentForm returnPath={returnPath} resume={resume} onAuthenticated={finishAuthentication} /> : recovering ? <EmailCodePasswordRecovery email={email.trim()} onClose={() => { setRecovering(false); setMessage(""); }} /> : <>
+              <button className="secondary-button" type="button" disabled={busy} onClick={() => void continueWithGoogle()}>{t("account.enrollment.google")}</button>
+              <div className="account-login-methods" role="group" aria-label={t("account.login.signInMethod")}>
                   <button type="button" aria-pressed={signInMethod === "password"} onClick={() => { setSignInMethod("password"); setOtpSent(false); setMessage(""); }}><KeyRound size={16} /> {t("account.login.passwordMethod")}</button>
-                  <button type="button" aria-pressed={signInMethod === "email_otp"} onClick={() => { setSignInMethod("email_otp"); setMessage(""); }}><Mail size={16} /> {email && !email.includes("@") ? "SMS code" : t("account.login.emailOtpMethod")}</button>
-              </div>}
-              <form className="form-stack login-form" onSubmit={mode === "sign_in" ? signIn : register} aria-busy={busy}>
+                  <button type="button" aria-pressed={signInMethod === "email_otp"} onClick={() => { setSignInMethod("email_otp"); setMessage(""); setPassword(""); }}><Mail size={16} /> {t("account.enrollment.codeMethod")}</button>
+              </div>
+              <form className="form-stack login-form" onSubmit={signIn} aria-busy={busy}>
                 <label className="field" htmlFor="voiceup-account-email">
-                  <span className="label">{mode === "register" ? t("account.login.email") : "Email or mobile User ID"}</span>
-                  <input id="voiceup-account-email" type={mode === "register" ? "email" : "text"} autoComplete="username" required value={email} onChange={(event) => { if (signupOtpPending) return; setEmail(event.target.value); setOtpSent(false); setOtp(""); }} readOnly={signupOtpPending} />
+                  <span className="label">{t(signInMethod === "password" ? "account.login.passwordIdentifier" : "account.enrollment.identifier")}</span>
+                  <input id="voiceup-account-email" type="text" autoComplete="username" required disabled={busy} value={email} onChange={(event) => { setEmail(event.target.value); setOtpSent(false); setOtp(""); }} />
                 </label>
-                {signInMethod === "password" && !signupOtpPending && (
+                {signInMethod === "password" && (
                   <label className="field" htmlFor="voiceup-account-password">
                     <span className="label">{t("account.login.password")}</span>
                     <PasswordField
                       id="voiceup-account-password"
                       name="password"
-                      autoComplete={mode === "sign_in" ? "current-password" : "new-password"}
+                      autoComplete="current-password"
                       required
                       disabled={busy}
                       value={password}
@@ -350,26 +465,20 @@ export function VoiceupLoginPage() {
                     />
                   </label>
                 )}
-                {mode === "register" && signInMethod === "password" && !signupOtpPending && (
-                  <label className="field" htmlFor="voiceup-account-confirm-password">
-                    <span className="label">{t("account.login.confirmPassword")}</span>
-                    <PasswordField id="voiceup-account-confirm-password" name="confirmPassword" autoComplete="new-password" required disabled={busy} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} showLabel={t("account.login.showPassword")} hideLabel={t("account.login.hidePassword")} />
-                  </label>
-                )}
-                {(signupOtpPending || (signInMethod === "email_otp" && otpSent)) && (
+                {signInMethod === "email_otp" && otpSent && (
                   <label className="field" htmlFor="voiceup-account-otp">
-                    <span className="label">{email.includes("@") ? t("account.login.emailOtp") : "SMS verification code"}</span>
+                    <span className="label">{t("account.enrollment.code")}</span>
                     <input id="voiceup-account-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 10))} />
                   </label>
                 )}
                 <button className="primary-button" type="submit" disabled={busy}>
-                  {busy ? t("account.login.working") : signupOtpPending ? "Verify signup code" : signInMethod === "email_otp" ? t(otpSent ? "account.login.verifyOtp" : "account.login.sendOtp") : mode === "register" ? t("account.login.create") : t("account.login.continue")}
+                  {t(busy ? "account.login.working" : signInMethod === "email_otp" ? otpSent ? "account.login.verifyOtp" : "account.enrollment.sendCode" : "account.login.continue")}
                   {!busy && <ArrowRight size={17} />}
                 </button>
                 {signInMethod === "email_otp" && otpSent && (
-                  <button className="secondary-button" type="button" disabled={busy} onClick={() => { setOtpSent(false); setOtp(""); setMessage(""); }}>{t("account.login.resendOtp")}</button>
+                  <button className="secondary-button" type="button" disabled={busy} onClick={() => { setOtpSent(false); setOtp(""); setMessage(""); }}>{t("account.enrollment.resendCode")}</button>
                 )}
-                {mode === "sign_in" && signInMethod === "password" && (
+                {signInMethod === "password" && (
                   <button className="secondary-button" type="button" disabled={busy} onClick={() => void recoverPassword()}>{t("account.login.forgotPassword")}</button>
                 )}
                 {message && <p className={isError ? "error-message" : "info-message"} role="status" aria-live="polite">{message}</p>}

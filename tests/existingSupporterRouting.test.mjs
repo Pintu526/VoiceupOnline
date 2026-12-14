@@ -138,8 +138,9 @@ test("RLS and grants keep routing internals inaccessible to browser roles", () =
 });
 
 test("pre-sign campaign access reuses VoiceUp Auth without offering account creation", () => {
-  assert.match(inlineAuth, /creatingAccount && !activationPending/);
-  assert.match(inlineAuth, /registerSupporterWithEmailForContext\(email, password, returnPath\)/);
+  assert.match(inlineAuth, /creatingAccount \? <>/);
+  assert.doesNotMatch(inlineAuth, /onClick=\{[^\n]*setCreatingAccount\(true\)/);
+  assert.match(inlineAuth, /<SupporterEnrollmentForm returnPath=\{returnPath\}/);
   assert.match(inlineAuth, /useState\(initialRoute === "historical_signature"\)/);
   assert.doesNotMatch(inlineAuth, /method === "register"/);
   assert.match(inlineAuth, /loginSupporterWithEmail/);

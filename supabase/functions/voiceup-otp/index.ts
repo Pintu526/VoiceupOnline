@@ -2,6 +2,7 @@
     corsHeaders,
     createAdminClient,
     createSecureToken,
+    createUserClient,
     getUser,
     isPlatformAdmin,
     jsonResponse,
@@ -26,6 +27,12 @@
   import { getOtpChallengeRejection, otpIdentifiersMatch } from "../_shared/otpChallengePolicy.ts";
   import { fetchCanonicalPublishedCampaignBySlug } from "../_shared/publicCampaignIndex.ts";
   import { canonicalProviderPhone, canonicalPublicSigningPhone } from "../voiceup-public-signing/phone.ts";
+  import {
+    createOnboardingEmailProofIssuer,
+    isAuthenticatedOnboardingIdentity,
+    resolveOnboardingEmailAuthEvidence,
+    resolveOnboardingProofExpiry
+  } from "../../../src/onboardingF03.ts";
 
   const OTP_EXPIRY_MINUTES = 10;
   const OTP_MAX_SENDS = 4;
@@ -35,6 +42,7 @@
   const SMS_OTP_PLATFORM_ENABLED = Deno.env.get("VOICEUP_SMS_OTP_ENABLED") === "true";
   const SHOW_GSAA_OTP = Deno.env.get("VOICEUP_SHOW_OTP") === "true";
   const SCREEN_OTP_SLUGS = new Set(["GSAA", "gau-samman-ahvaan-abhiyan"]);
+  const issueOnboardingEmailProof = createOnboardingEmailProofIssuer();
 
   function createOtpCode() {
     const bytes = new Uint8Array(4);
@@ -64,6 +72,25 @@
     };
   }
 
+  function getBearerToken(req: Request): string {
+    return req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? "";
+  }
+
+  async function hmacSha256(value: string, key: string): Promise<string> {
+    const encoder = new TextEncoder();
+    const cryptoKey = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(key),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"]
+    );
+    const signature = await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(value));
+    return Array.from(new Uint8Array(signature))
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
   Deno.serve(async (req) => {
     if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
     try {
@@ -75,6 +102,52 @@
         : body?.channel === "whatsapp" ? "whatsapp" : "sms";
 
       const providerReadiness = getProviderReadiness();
+
+      if (purpose === "onboarding" && action === "issue_onboarding_email_proof") {
+        const emailProofAdmin = createAdminClient();
+        const caller = await getUser(req);
+        if (!caller?.id || !isAuthenticatedOnboardingIdentity(caller, "email", caller.email ?? "")) {
+          return jsonResponse({ error: "A fresh verified email session is required.", code: "email_auth_required" }, 401);
+        }
+        const accessToken = getBearerToken(req);
+        const claimsResult = await createUserClient(req).auth.getClaims(accessToken);
+        const evidence = claimsResult.data
+          ? resolveOnboardingEmailAuthEvidence(claimsResult.data.claims, caller)
+          : null;
+        if (!accessToken || claimsResult.error || !evidence) {
+          return jsonResponse({ error: "A fresh email OTP session is required.", code: "fresh_email_otp_required" }, 403);
+        }
+        const signingKey = Deno.env.get("SUPABASE_JWT_SECRET") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+        if (!signingKey) throw new Error("Missing onboarding proof signing configuration.");
+        const normalizedEmail = evidence.email;
+        const workspaceId = `onboarding:${caller.id}`;
+        const identifierHash = await sha256Hex(`email:${normalizedEmail}`);
+        const authEventHash = await sha256Hex(evidence.authEventKey);
+        const verificationToken = `email_onboarding_${await hmacSha256(authEventHash, signingKey)}`;
+        const verificationTokenHash = await sha256Hex(verificationToken);
+        const expiresAt = new Date(resolveOnboardingProofExpiry(evidence.authEventDeadline)).toISOString();
+        const issueResult = await issueOnboardingEmailProof(authEventHash, async () => {
+          const { data, error } = await emailProofAdmin.rpc("voiceup_issue_onboarding_email_proof", {
+            p_workspace_id: workspaceId,
+            p_identifier_hash: identifierHash,
+            p_verification_token_hash: verificationTokenHash,
+            p_auth_event_key: authEventHash,
+            p_auth_user_id: caller.id,
+            p_auth_email_hash: await sha256Hex(normalizedEmail),
+            p_expires_at: expiresAt
+          });
+          if (error) throw error;
+          return {
+            status: data?.status === "issued" || data?.status === "active"
+              ? data.status
+              : "invalid"
+          };
+        });
+        if (issueResult.status === "invalid") {
+          return jsonResponse({ error: "This email verification proof has already been used or expired.", code: "email_proof_invalid" }, 403);
+        }
+        return jsonResponse({ verificationToken });
+      }
 
       if (purpose === "onboarding" && action === "get_policy") { const policyAdmin = createAdminClient();
         return jsonResponse(await resolveOnboardingOtpPolicy(policyAdmin, providerReadiness));
@@ -91,8 +164,16 @@
               value === "email" || value === "sms" || value === "whatsapp"))]
           : [];
         const verificationRequired = body?.verificationRequired !== false;
+        const defaultChannel: OtpChannel = body?.defaultChannel === "sms"
+          ? "sms"
+          : body?.defaultChannel === "whatsapp" ? "whatsapp" : "email";
         if (!scope) return jsonResponse({ error: "A valid policy scope is required.", code: "invalid_scope" }, 400);
-        const validationError = validateOtpPolicyForSave(verificationRequired, enabledChannels, providerReadiness);
+        const validationError = validateOtpPolicyForSave(
+          verificationRequired,
+          enabledChannels,
+          defaultChannel,
+          providerReadiness
+        );
         if (validationError) {
           return jsonResponse({
             error: validationError === "channel_not_operational"
@@ -115,6 +196,7 @@
           scope_id: scopeId,
           application_key: CAMPAIGNOS_APPLICATION_KEY,
           verification_required: verificationRequired,
+          default_channel: defaultChannel,
           email_enabled: enabledChannels.includes("email"),
           sms_enabled: enabledChannels.includes("sms"),
           whatsapp_enabled: enabledChannels.includes("whatsapp"),

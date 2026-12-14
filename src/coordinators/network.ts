@@ -40,12 +40,32 @@ export function buildCoordinatorTree(coordinators: Coordinator[]): CoordinatorTr
     coordinator.id,
     { coordinator, children: [] as CoordinatorTreeNode[] }
   ]));
+  const cyclicCoordinatorIds = new Set<string>();
+  for (const node of nodes.values()) {
+    const path = new Set<string>();
+    let current: CoordinatorTreeNode | undefined = node;
+    while (current) {
+      const currentId = current.coordinator.id;
+      if (path.has(currentId)) {
+        for (const coordinatorId of path) cyclicCoordinatorIds.add(coordinatorId);
+        break;
+      }
+      path.add(currentId);
+      const parentId: string | undefined = current.coordinator.reportsToCoordinatorId;
+      current = parentId ? nodes.get(parentId) : undefined;
+    }
+  }
   const roots: CoordinatorTreeNode[] = [];
   for (const node of nodes.values()) {
     const parent = node.coordinator.reportsToCoordinatorId
       ? nodes.get(node.coordinator.reportsToCoordinatorId)
       : undefined;
-    if (parent && parent.coordinator.id !== node.coordinator.id) parent.children.push(node);
+    if (
+      parent
+      && parent.coordinator.id !== node.coordinator.id
+      && !cyclicCoordinatorIds.has(node.coordinator.id)
+      && !cyclicCoordinatorIds.has(parent.coordinator.id)
+    ) parent.children.push(node);
     else roots.push(node);
   }
   const sortNodes = (items: CoordinatorTreeNode[]) => {
@@ -69,13 +89,22 @@ export function getCoordinatorDashboardMetrics(
   campaignLinks: CoordinatorCampaignLink[],
   referrals: CoordinatorReferral[]
 ): CoordinatorDashboardMetrics {
+  const coordinatorIds = new Set(coordinators.map((item) => item.id));
   return {
     total: coordinators.length,
     active: coordinators.filter((item) => item.status === "active").length,
     mobileVerified: coordinators.filter((item) => Boolean(item.mobileVerifiedAt)).length,
-    linkedToCampaign: new Set(campaignLinks.map((item) => item.coordinatorId)).size,
+    linkedToCampaign: new Set(
+      campaignLinks
+        .filter((item) => coordinatorIds.has(item.coordinatorId))
+        .map((item) => item.coordinatorId)
+    ).size,
     geographyCoverage: new Set(coordinators.map((item) => item.geographyId).filter(Boolean)).size,
-    referralLinks: referrals.filter((item) => item.status === "accepted").length
+    referralLinks: referrals.filter((item) => (
+      item.status === "accepted"
+      && coordinatorIds.has(item.inviterCoordinatorId)
+      && coordinatorIds.has(item.referredCoordinatorId)
+    )).length
   };
 }
 

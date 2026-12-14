@@ -13,6 +13,7 @@ import {
   loginSupporterWithIdentifier,
   requestSecondarySupporterIdentifier,
   requestSupporterIdentifierOtp,
+  requestSupporterPasswordRecovery,
   verifySecondarySupporterIdentifier,
   verifySupporterIdentifierOtp
 } from "../src/supporterAuth.ts";
@@ -31,13 +32,13 @@ function authClient(user = owner) {
       getUser: async () => ({ data: { user }, error: null }),
       signInWithPassword: async input => { calls.push(["password", input]); return { data: { user, session: {} }, error: null }; },
       signInWithOtp: async input => { calls.push(["otp", input]); return { data: {}, error: null }; },
-      verifyOtp: async input => { calls.push(["verify", input]); return { data: { user, session: {} }, error: null }; },
+      verifyOtp: async input => { calls.push(["verify", input]); return { data: { user, session: { access_token: "verified-fixture-session" } }, error: null }; },
       updateUser: async input => { calls.push(["update", input]); return { data: { user }, error: null }; },
       signOut: async options => { calls.push(["signOut", options]); return { error: null }; }
     },
     functions: { invoke: async (name, input) => {
-      calls.push([name, input.body]);
-      const status = input.body.action === "begin_identifier_link" ? "verification_required" : input.body.action === "verify_identifier_link" ? "verified" : undefined;
+      calls.push(input.headers ? [name, input.body, input.headers] : [name, input.body]);
+      const status = input.body.action === "begin_identifier_link" ? "verification_required" : input.body.action === "verify_identifier_link" ? "verified" : input.body.action === "complete_account_recovery" ? "password_updated" : undefined;
       return { data: { accepted: true, status }, error: null };
     } }
   };
@@ -115,7 +116,7 @@ test("secondary mobile verification checks the principal again after provider ve
 test("mobile OTP login never creates an account and rejects wrong returned ownership", async () => {
   const client = authClient();
   await requestSupporterIdentifierOtp(owner.phone, "/login", "https://voiceup.test", client);
-  assert.deepEqual(client.calls[0], ["otp", { phone: owner.phone, options: { channel: "sms", shouldCreateUser: false } }]);
+  assert.deepEqual(client.calls[0], ["voiceup-universal-identity", { action: "request_existing_account_code", identifier: owner.phone, redirectTo: undefined }]);
   await assert.rejects(verifySupporterIdentifierOtp("+919000000000", "123456", client), /supporter_otp_verification_failed/);
 });
 
@@ -129,7 +130,9 @@ test("mobile reset requires confirmed phone and a stable principal before passwo
   assert.equal(switched.calls.some(([kind]) => kind === "update"), false);
   const valid = authClient();
   await completeSupporterMobilePasswordRecovery(owner.phone, "123456", "new-secure-password", valid);
-  assert.deepEqual(valid.calls.at(-2), ["update", { password: "new-secure-password" }]);
+  assert.deepEqual(valid.calls.at(-2), ["voiceup-universal-identity", {
+    action: "complete_account_recovery", expectedAuthUserId: owner.id, identifier: owner.phone, password: "new-secure-password"
+  }, { Authorization: "Bearer verified-fixture-session" }]);
   assert.deepEqual(valid.calls.at(-1), ["signOut", { scope: "local" }]);
 });
 
@@ -140,17 +143,24 @@ test("permanent password finalization rejects principal switches before calling 
 });
 
 test("mobile-only account manifest preserves exact campaign ownership and permanent identity", async () => {
+  const permanentAccountId = "d8793a0e-461e-4b1e-b704-73dd3185dd48";
   const data = {
-    schemaVersion: 1, user: { id: owner.id, email: "", phone: owner.phone, permanentAccountId: "permanent-account" },
+    schemaVersion: 1, user: { id: owner.id, email: "", phone: owner.phone, permanentAccountId },
     platformAdmin: false, hasAuthorizedAccess: true,
     supporterOwnerships: [{ accountId: "historical-link", workspaceId: "tenant-a", campaignId: "campaign-a", supporterId: "historical-supporter", campaignSlug: "campaign-a" }]
   };
   const manifest = await loadVoiceupAccessManifest({ rpc: async () => ({ data, error: null }) });
-  assert.equal(manifest.user.permanentAccountId, "permanent-account");
+  assert.equal(manifest.user.permanentAccountId, permanentAccountId);
   assert.equal(manifest.user.phone, owner.phone);
   assert.equal(resolveCampaignSupporterDestination(manifest, { campaignId: "campaign-a", campaignSlug: "campaign-a" })?.path, "/account/supporter/historical-link");
   assert.equal(resolveCampaignSupporterDestination(manifest, { campaignId: "campaign-b", campaignSlug: "campaign-b" }), null);
   assert.equal((await getCurrentSupporterIdentity(authClient({ id: owner.id, phone: owner.phone, phone_confirmed_at: confirmedAt }))).id, owner.id);
+  const malformed = await loadVoiceupAccessManifest({ rpc: async () => ({
+    data: { ...data, user: { ...data.user, permanentAccountId: "permanent-account" } },
+    error: null
+  }) });
+  assert.equal(malformed.user.permanentAccountId, undefined);
+  assert.equal(malformed.supporterOwnerships[0].accountId, "historical-link");
 });
 
 test("all four campaign verification combinations preserve truthful direct and screen evidence", () => {
@@ -164,31 +174,46 @@ test("all four campaign verification combinations preserve truthful direct and s
   assert.equal(isPackageBFutureIdentityContract({ referrerApprovalStatus: "pending", profileCompletionStatus: "complete", promotionEligible: true, gauPointsEligible: false, certificateDownloadEligible: false }), false);
 });
 
-function enrollmentHandler({ conflict = false, deliveryFailure = false, verifiedUser = null, reserve = true } = {}) {
+function enrollmentHandler({ conflict = false, deliveryFailure = false, verifiedUser = null, reserve = true,
+  pendingChange = false, verificationError = null, verificationUser = verifiedUser,
+  afterVerification = verifiedUser, providerPrincipal = verifiedUser?.id, clock } = {}) {
   const calls = [];
   let handler;
+  let currentUser = verifiedUser;
   const admin = {
     auth: { admin: {
       createUser: async input => { calls.push(["create", input]); return { data: { user: conflict ? null : { id: owner.id } }, error: conflict ? { code: "exists" } : null }; },
       getUserById: async () => ({ data: { user: verifiedUser }, error: null }),
       updateUserById: async (id, input) => { calls.push(["finalize", id, input]); return { error: null }; }
     } },
-    rpc: async (name, input) => { calls.push([name, input]); return { data: typeof reserve === "function" ? reserve() : reserve, error: null }; }
+    rpc: async (name, input) => {
+      calls.push([name, input]);
+      const won = typeof reserve === "function" ? reserve() : reserve;
+      if (name === "voiceup_has_pending_identifier_change") return { data: pendingChange, error: null };
+      return { data: won ? "f504b227-06d8-4c38-9516-b487de2eb16a" : null, error: null };
+    }
   };
   const auth = {
-    getUser: async () => ({ data: { user: verifiedUser }, error: null }),
-    verifyOtp: async input => { calls.push(["verify-linked", input]); return { data: { user: verifiedUser }, error: null }; },
+    getUser: async () => ({ data: { user: currentUser }, error: null }),
+    verifyOtp: async input => {
+      calls.push(["verify-linked", input]); currentUser = afterVerification;
+      return { data: { user: verificationUser }, error: verificationError };
+    },
+    resetPasswordForEmail: async (email, options) => { calls.push(["reset", { email, options }]); return { error: deliveryFailure ? { code: "delivery" } : null }; },
     signInWithOtp: async input => { calls.push(["send", input]); return { error: deliveryFailure ? { code: "delivery" } : null }; }
   };
   const source = readFileSync(new URL("../supabase/functions/voiceup-universal-identity/index.ts", import.meta.url), "utf8").replace(/import\s*\{[\s\S]*?\}\s*from\s*"[^"]+";/g, "");
   const context = vm.createContext({
+    // Freeze the verifier's clock. Transpilation can otherwise consume the one
+    // second separating a deliberately future AMR from wall-clock time.
+    Date: class extends Date { static now() { return clock ?? Date.now(); } },
     Deno: { serve: callback => { handler = callback; }, env: { get: key => key === "SUPABASE_URL" ? "https://local-auth.test" : "test-key" } },
     createAdminClient: () => admin, createUserClient: () => ({ auth }),
     parseJson: req => req.json(), corsHeaders: {},
     jsonResponse: (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
     validateEnrollmentRequest, genericEnrollmentResponse, normalizeEnrollmentEmail, normalizeEnrollmentPhone, parseIdentifierLinkRequest,
-    fetch: async (url, input) => { calls.push(["auth-update", url, input]); return new Response(JSON.stringify({ id: verifiedUser?.id }), { status: 200 }); },
-    AbortSignal, Response, crypto: webcrypto, atob, console: { info() {}, warn() {}, error() {} }
+    fetch: async (url, input) => { calls.push(["auth-update", url, input]); return new Response(JSON.stringify({ id: providerPrincipal }), { status: 200 }); },
+    AbortSignal, Response, URL, crypto: webcrypto, atob, console: { info() {}, warn() {}, error() {} }
   });
   vm.runInContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText, context);
   return { calls, request: (body, claims) => handler(new Request("https://local.test", {
@@ -210,6 +235,96 @@ test("public enrollment gives identical responses for new, conflicting, and deli
     assert.equal(endpoint.calls.filter(([kind]) => kind === "send").length, 1);
   }
   assert.equal(new Set(responses).size, 1);
+});
+
+test("enrollment preserves explicit international identity and separates provider digits from India-first public input", () => {
+  for (const phone of ["+6581234567", "+916581234567", "+1 (202) 555-0123"]) {
+    const expected = "+" + phone.replace(/\D/g, "");
+    assert.equal(normalizeEnrollmentPhone(phone), expected);
+    const result = validateEnrollmentRequest({ action: "begin_enrollment", fullName: "Owner", phone, activationChannels: ["sms"] });
+    assert.equal(result.valid, true);
+    assert.equal(result.request.phone, expected);
+  }
+  assert.equal(normalizeEnrollmentPhone("6581234567"), "+6581234567", "provider context must not guess India");
+  assert.equal(parseIdentifierLinkRequest({ identifier: "6581234567", expectedAuthUserId: owner.id }).value,
+    "+916581234567", "public login input retains its certified India-first contract");
+  assert.equal(normalizeEnrollmentPhone("+9109876543210"), null);
+  assert.equal(normalizeEnrollmentPhone("+65+81234567"), null);
+});
+
+test("email and mobile recovery requests mask missing-account and provider delivery differences identically", async () => {
+  for (const identifier of [owner.email, owner.phone]) {
+    const responses = [];
+    for (const deliveryFailure of [false, true]) {
+      const endpoint = enrollmentHandler({ deliveryFailure });
+      const response = await endpoint.request({ action: "request_existing_account_code", identifier, recovery: true });
+      assert.equal(response.status, 202);
+      responses.push(await response.json());
+      assert.equal(endpoint.calls[0][0], identifier.includes("@") ? "reset" : "send");
+    }
+    assert.deepEqual(responses[0], responses[1]);
+  }
+  const client = authClient();
+  client.auth.resetPasswordForEmail = async () => { throw new Error("direct provider request is forbidden"); };
+  await requestSupporterPasswordRecovery(owner.email, "https://voiceup.test", client);
+  assert.equal(client.calls[0][1].action, "request_existing_account_code");
+  assert.equal(client.calls[0][1].recovery, true);
+});
+
+test("secondary identifier verification tolerates sessionless provider results but never a foreign principal", async () => {
+  const initial = { ...owner, phone: "", phone_confirmed_at: null };
+  const body = { action: "verify_identifier_link", identifier: owner.phone, expectedAuthUserId: owner.id, code: "123456" };
+  const valid = enrollmentHandler({ verifiedUser: initial, pendingChange: true, verificationUser: null, afterVerification: owner });
+  assert.equal((await valid.request(body)).status, 200);
+  for (const options of [
+    { verificationUser: { ...owner, id: "other" }, afterVerification: owner },
+    { verificationUser: owner, afterVerification: { ...owner, id: "other" } },
+    { verificationError: { code: "expired" }, afterVerification: initial }
+  ]) {
+    const endpoint = enrollmentHandler({ verifiedUser: initial, pendingChange: true, ...options });
+    assert.equal((await endpoint.request(body)).status, 409);
+    assert.equal(endpoint.calls.some(([kind]) => kind === "finalize" || kind === "auth-update"), false);
+  }
+});
+
+test("dual-email replacement requires both confirmations and rejects a foreign partial-confirmation response", async () => {
+  const identifier = "replacement@example.test";
+  const body = { action: "verify_identifier_link", identifier, expectedAuthUserId: owner.id, code: "123456", replaceExisting: true };
+  const first = enrollmentHandler({ verifiedUser: owner, pendingChange: true, verificationUser: null });
+  const response = await first.request(body);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).status, "current_email_code_required");
+  const foreign = enrollmentHandler({ verifiedUser: owner, pendingChange: true, verificationUser: { ...owner, id: "foreign" } });
+  assert.equal((await foreign.request(body)).status, 409);
+  const second = enrollmentHandler({ verifiedUser: owner, pendingChange: true,
+    verificationUser: { ...owner, email: identifier }, afterVerification: { ...owner, email: identifier } });
+  assert.equal((await second.request({ ...body, currentEmailCode: true })).status, 200);
+  assert.equal(second.calls.find(([kind]) => kind === "verify-linked")[1].email, owner.email);
+  const conflict = enrollmentHandler({ verifiedUser: owner, providerPrincipal: "other" });
+  const claims = { sub: owner.id, amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] };
+  assert.equal((await conflict.request({ ...body, action: "begin_identifier_link" }, claims)).status, 409);
+});
+
+test("future, malformed, stale and wrong-principal OTP AMR cannot authorize recovery or replacement", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  for (const claims of [
+    { sub: owner.id, amr: [{ method: "otp", timestamp: now + 1 }] },
+    { sub: owner.id, amr: [{ method: "otp", timestamp: String(now) }] },
+    { sub: owner.id, amr: [{ method: "otp", timestamp: now - 301 }] },
+    { sub: "other", amr: [{ method: "otp", timestamp: now }] },
+    { sub: owner.id, amr: [{ method: "password", timestamp: now }] },
+    { sub: owner.id, amr: null }
+  ]) {
+    const endpoint = enrollmentHandler({ verifiedUser: owner, clock: now * 1000 });
+    for (const body of [
+      { action: "complete_account_recovery", identifier: owner.phone, expectedAuthUserId: owner.id, password: "new-secure-password" },
+      { action: "begin_identifier_link", identifier: "replacement@example.test", expectedAuthUserId: owner.id, replaceExisting: true }
+    ]) {
+      const response = await endpoint.request(body, claims);
+      assert.equal(response.status, 401);
+      assert.deepEqual(endpoint.calls, []);
+    }
+  }
 });
 
 test("unauthenticated password finalization cannot reserve or update passwords", async () => {
@@ -254,7 +369,9 @@ test("only the winning server reservation may set an enrollment password", async
   const responses = await Promise.all([endpoint.request(request, claims), endpoint.request(request, claims)]);
   assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
   assert.equal(endpoint.calls.filter(([kind]) => kind === "finalize").length, 1);
-  assert.equal(endpoint.calls.find(([kind]) => kind === "finalize")[2].app_metadata.voiceup_enrollment_pending, false);
+  const metadata = endpoint.calls.find(([kind]) => kind === "finalize")[2].app_metadata;
+  assert.equal(metadata.voiceup_enrollment_pending, false);
+  assert.equal(metadata.voiceup_enrollment_attempt, "f504b227-06d8-4c38-9516-b487de2eb16a");
 });
 
 test("server binds secondary identifier changes to the expected bearer principal", async () => {
@@ -277,8 +394,31 @@ test("server refuses identifier replacement and verifies secondary identity with
   const verified = await endpoint.request({ action: "verify_identifier_link", identifier: owner.phone, expectedAuthUserId: owner.id, code: "123456" });
   assert.equal(verified.status, 200);
   assert.equal((await verified.json()).status, "verified");
-  assert.equal(endpoint.calls[0][1].type, "phone_change");
-  assert.equal(endpoint.calls.some(([kind]) => kind === "finalize" || kind === "auth-update"), false);
+  assert.deepEqual(endpoint.calls, []);
+});
+
+test("existing-account OTP requests mask provider errors and never enable account creation", async () => {
+  const successful = enrollmentHandler();
+  const failed = enrollmentHandler({ deliveryFailure: true });
+  const body = { action: "request_existing_account_code", identifier: owner.phone };
+  const results = await Promise.all([successful.request(body), failed.request(body)]);
+  assert.deepEqual(results.map(response => response.status), [202, 202]);
+  assert.deepEqual(await results[0].json(), await results[1].json());
+  for (const endpoint of [successful, failed]) {
+    assert.deepEqual(structuredClone(endpoint.calls), [["send", { phone: owner.phone, options: { channel: "sms", shouldCreateUser: false } }]]);
+  }
+});
+
+test("replacement must follow a fresh OTP and code verification cannot target another principal's pending change", async () => {
+  const endpoint = enrollmentHandler({ verifiedUser: owner });
+  const body = { action: "begin_identifier_link", identifier: "+919000157424", expectedAuthUserId: owner.id, replaceExisting: true };
+  assert.equal((await endpoint.request(body)).status, 401);
+  assert.deepEqual(endpoint.calls, []);
+  const claims = { sub: owner.id, amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] };
+  assert.equal((await endpoint.request(body, claims)).status, 200);
+  const result = await endpoint.request({ ...body, action: "verify_identifier_link", code: "123456" }, claims);
+  assert.equal(result.status, 409);
+  assert.equal(endpoint.calls.some(([kind]) => kind === "verify-linked" || kind === "finalize"), false);
 });
 
 test("universal identity Edge source typechecks against the installed Supabase SDK offline", () => {

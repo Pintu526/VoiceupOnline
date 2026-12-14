@@ -1,0 +1,1593 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity,
+  Camera,
+  CheckCircle2,
+  ClipboardEdit,
+  FileCheck2,
+  FolderKanban,
+  Globe2,
+  Moon,
+  RefreshCw,
+  ShieldAlert,
+  Sun,
+  Upload
+} from "lucide-react";
+import { DocumentCamera } from "../documentCamera/DocumentCamera.tsx";
+import {
+  analyzeDocumentImageQuality,
+  generateOcrImageVariants,
+  resolveConfiguredOcrProviderChain,
+  reconcileOcrRowCandidates,
+  type OcrPassResultInput
+} from "../documentIntelligence/index.ts";
+import {
+  buildOfflineReviewDraft,
+  buildStagedUploadKey,
+  loadStagedBatchFileBinary,
+  readOfflineReviewDrafts,
+  readResumableBatch,
+  stageBatchFileBinary,
+  writeOfflineReviewDrafts,
+  writeResumableBatch,
+  type OfflineReviewDraft,
+  type ResumableFieldCollectionBatch
+} from "../fieldCollectionRecovery.ts";
+import { calculateFieldCollectionCapacity } from "./capacityModel.ts";
+import { extractSafeCorrectionRuleCandidates } from "./adaptiveLearning.ts";
+import {
+  detectDuplicateSuggestions,
+  type DuplicateSuggestion,
+  type ExistingCampaignSupporterRecord
+} from "./duplicateIntelligence.ts";
+import { getFcTranslations, type FcLanguage } from "./i18n.ts";
+import {
+  loadPdfIngestCheckpoint,
+  prepareDocumentBundleForIngestion,
+  prepareSheetsForIngestion,
+  savePdfIngestCheckpoint
+} from "./ingest.ts";
+import { persistOcrConsensusWithZeroRowProtection } from "./ocrOutcome.ts";
+import { MobileEvidenceReview, type ExtendedReviewFilterMode } from "./MobileEvidenceReview.tsx";
+import { OperationsCommandCenter } from "./OperationsCommandCenter.tsx";
+import {
+  allocateFieldCollectionWork,
+  approveServerReviewBatch,
+  approveServerReviewRow,
+  checkServerDuplicateSupporters,
+  claimProcessingJobs,
+  completeProcessingJob,
+  createOrResumeFieldCollectionBatch,
+  failProcessingJob,
+  getFieldCollectionPortalContext,
+  heartbeatProcessingJob,
+  listOperationalFieldCampaigns,
+  listPaginatedReviewRows,
+  rejectOrCorrectServerReviewRow,
+  retryFailedFieldCollectionJobs,
+  runDurableServerWorkerTick,
+  saveAdaptiveCorrectionRule,
+  saveReconciledSheetRows,
+  saveSheetLayoutTemplate,
+  uploadOriginalPdfToPrivateStorage,
+  uploadSheetToPrivateStorage
+} from "./portalClient.ts";
+import type { BatchQualityAlert } from "./qualitySupervisor.ts";
+import { DurableQueueWorker, type QueueWorkerProgress } from "./queueWorker.ts";
+import type {
+  AdaptiveCorrectionRule,
+  FieldCollectionActorAuthorization,
+  OperationalCampaignScope,
+  OperationalSummarySnapshot,
+  ServerFieldCollectionBatch,
+  ServerReviewRowItem,
+  SheetLayoutTemplate,
+  StagedIngestSheet,
+  StagedOriginalPdfEvidence
+} from "./types.ts";
+
+export type FieldCollectionPortalTab =
+  | "capture"
+  | "upload"
+  | "manual"
+  | "batches"
+  | "review"
+  | "progress";
+
+export interface FieldCollectionPortalProps {
+  initialWorkspaceId?: string;
+  initialCampaignId?: string;
+  initialTab?: FieldCollectionPortalTab;
+  initialThemeMode?: "light" | "dark";
+  initialLanguage?: FcLanguage;
+  injectedAuthorization?: FieldCollectionActorAuthorization;
+  injectedCampaigns?: OperationalCampaignScope[];
+  injectedBatches?: ServerFieldCollectionBatch[];
+  injectedStagedSheets?: StagedIngestSheet[];
+  injectedOperationalSummary?: OperationalSummarySnapshot;
+  injectedLayoutTemplates?: SheetLayoutTemplate[];
+  injectedCorrectionRules?: AdaptiveCorrectionRule[];
+  injectedReviewRows?: ServerReviewRowItem[];
+  injectedExistingSupporters?: ExistingCampaignSupporterRecord[];
+  onApproveServerRow?: (row: ServerReviewRowItem) => Promise<void> | void;
+  onRejectServerRow?: (row: ServerReviewRowItem, reason: string) => Promise<void> | void;
+  onSignOut?: () => void;
+}
+
+const PORTAL_SCOPED_STYLES = `
+.fc-portal-root { max-width: 1220px; margin: 0 auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.9rem; border-radius: 14px; }
+.fc-portal-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.9rem 1rem; border-radius: 12px; border: 1px solid var(--vu-divider, #cbd5e1); background: var(--vu-surface, #ffffff); }
+.fc-portal-hero { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.85rem; padding: 0.9rem 1rem; border-radius: 12px; border: 1px solid var(--vu-divider, #cbd5e1); background: var(--vu-raised, #f1f5f9); }
+.fc-portal-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.fc-portal-tabs button { min-height: 44px; padding: 0.5rem 0.85rem; }
+.fc-portal-split { display: grid; grid-template-columns: minmax(280px, 1.1fr) minmax(280px, 1fr); gap: 1rem; align-items: start; }
+.fc-metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; }
+.fc-portal-root input[type="checkbox"] { width: 20px; height: 20px; min-width: 20px; flex: none; margin: 0; }
+.fc-portal-root[data-mode="dark"] .panel,
+.fc-portal-root[data-mode="dark"] .metric-card,
+.fc-portal-root[data-mode="dark"] .fc-portal-header,
+.fc-portal-root[data-mode="dark"] .fc-portal-hero {
+  background: var(--vu-surface);
+  color: var(--vu-text);
+  border-color: var(--vu-divider);
+}
+.fc-portal-root[data-mode="dark"] :is(input:not([type="checkbox"]), select, textarea) {
+  background: var(--vu-raised);
+  color: var(--vu-text);
+  border: 1px solid var(--vu-divider);
+}
+.fc-portal-root[data-mode="dark"] .secondary-button {
+  background: var(--vu-raised);
+  color: var(--vu-text);
+  border: 1px solid var(--vu-divider);
+}
+.fc-portal-root[data-mode="dark"] .metric-card strong,
+.fc-portal-root[data-mode="dark"] .panel h2,
+.fc-portal-root[data-mode="dark"] .panel h3,
+.fc-portal-root[data-mode="dark"] .panel h4,
+.fc-portal-root[data-mode="dark"] .panel p,
+.fc-portal-root[data-mode="dark"] .panel li {
+  color: var(--vu-text);
+}
+.fc-portal-root[data-mode="dark"] .field-hint,
+.fc-portal-root[data-mode="dark"] .metric-card small {
+  color: var(--vu-muted);
+}
+@media (max-width: 860px) {
+  .fc-portal-split { grid-template-columns: 1fr; }
+  .fc-portal-root { padding: 0.65rem; }
+}
+`;
+
+export function FieldCollectionPortal({
+  initialWorkspaceId,
+  initialCampaignId,
+  initialTab = "capture",
+  initialThemeMode = "light",
+  initialLanguage,
+  injectedAuthorization,
+  injectedCampaigns,
+  injectedBatches,
+  injectedStagedSheets,
+  injectedOperationalSummary,
+  injectedLayoutTemplates,
+  injectedCorrectionRules,
+  injectedReviewRows,
+  injectedExistingSupporters,
+  onApproveServerRow,
+  onRejectServerRow,
+  onSignOut
+}: FieldCollectionPortalProps) {
+  const [activeTab, setActiveTab] = useState<FieldCollectionPortalTab>(initialTab);
+  const [language, setLanguage] = useState<FcLanguage>(() => {
+    if (initialLanguage) return initialLanguage;
+    try {
+      const stored = typeof window !== "undefined" ? window.localStorage.getItem("voiceup-language") : null;
+      return stored === "hi" || stored === "or" ? stored : "en";
+    } catch {
+      return "en";
+    }
+  });
+  const [themeMode, setThemeMode] = useState<"light" | "dark">(initialThemeMode);
+  const copy = useMemo(() => getFcTranslations(language), [language]);
+
+  const [campaigns, setCampaigns] = useState<OperationalCampaignScope[]>(injectedCampaigns ?? []);
+  const [selectedScope, setSelectedScope] = useState<{ workspaceId: string; campaignId: string } | null>(
+    initialWorkspaceId && initialCampaignId
+      ? { workspaceId: initialWorkspaceId, campaignId: initialCampaignId }
+      : injectedCampaigns?.[0]
+        ? { workspaceId: injectedCampaigns[0].workspaceId, campaignId: injectedCampaigns[0].campaignId }
+        : null
+  );
+
+  const [authorization, setAuthorization] = useState<FieldCollectionActorAuthorization | null>(
+    injectedAuthorization ?? null
+  );
+  const [batches, setBatches] = useState<ServerFieldCollectionBatch[]>(injectedBatches ?? []);
+  const [activeBatchId, setActiveBatchId] = useState<string>("");
+  const [activeQueueDepth, setActiveQueueDepth] = useState(0);
+  const [failedJobsCount, setFailedJobsCount] = useState(0);
+  const [operationalSummary, setOperationalSummary] = useState<OperationalSummarySnapshot | null>(
+    injectedOperationalSummary ?? null
+  );
+  const [layoutTemplates, setLayoutTemplates] = useState<SheetLayoutTemplate[]>(injectedLayoutTemplates ?? []);
+  const [correctionRules, setCorrectionRules] = useState<AdaptiveCorrectionRule[]>(injectedCorrectionRules ?? []);
+  const [stagedSheets, setStagedSheets] = useState<StagedIngestSheet[]>(injectedStagedSheets ?? []);
+  const [reviewRows, setReviewRows] = useState<ServerReviewRowItem[]>(injectedReviewRows ?? []);
+  const [originalFieldsByRowId, setOriginalFieldsByRowId] = useState<Record<string, ServerReviewRowItem["extractedFields"]>>({});
+  const [serverDuplicates, setServerDuplicates] = useState<ExistingCampaignSupporterRecord[]>(
+    injectedExistingSupporters ?? []
+  );
+  const [hasMoreReviewRows, setHasMoreReviewRows] = useState(false);
+  const [reviewFilterOverride, setReviewFilterOverride] = useState<ExtendedReviewFilterMode | undefined>(undefined);
+  const [reviewFocusRowId, setReviewFocusRowId] = useState<string | undefined>(undefined);
+
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [continuousCapture, setContinuousCapture] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [recoverableDrafts, setRecoverableDrafts] = useState<OfflineReviewDraft[]>([]);
+  const [resumableBatch, setResumableBatch] = useState<ResumableFieldCollectionBatch | null>(null);
+  const [workerProgress, setWorkerProgress] = useState<QueueWorkerProgress | null>(null);
+
+  // Manual transcription fallback state (can target a failed sheet or create standalone manual sheet)
+  const [manualFallbackSheetId, setManualFallbackSheetId] = useState("");
+  const [manualName, setManualName] = useState("");
+  const [manualMobile, setManualMobile] = useState("");
+  const [manualVillage, setManualVillage] = useState("");
+  const [manualDistrict, setManualDistrict] = useState("");
+  const [manualState, setManualState] = useState("Odisha");
+  const [manualConsentConfirmed, setManualConsentConfirmed] = useState(false);
+  const [manualCollectorNote, setManualCollectorNote] = useState("");
+
+  const dirtyDraftsRef = useRef<Map<string, OfflineReviewDraft>>(new Map());
+  const activeWorkerRef = useRef<DurableQueueWorker | null>(null);
+  const activeWorkerAbortRef = useRef<AbortController | null>(null);
+  const stagedOriginalPdfsRef = useRef<Map<string, StagedOriginalPdfEvidence>>(new Map());
+  const capacityReport = useMemo(() => calculateFieldCollectionCapacity(), []);
+
+  const knownShaSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const sheet of stagedSheets) {
+      if (sheet.fileSha256) set.add(sheet.fileSha256);
+    }
+    return set;
+  }, [stagedSheets]);
+
+  const duplicatesByRowId: Map<string, DuplicateSuggestion[]> = useMemo(
+    () => detectDuplicateSuggestions(reviewRows, serverDuplicates),
+    [reviewRows, serverDuplicates]
+  );
+
+  const loadAuthorizedPortal = useCallback(async () => {
+    if (injectedAuthorization) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      let available = campaigns;
+      if (!available.length) {
+        const listRes = await listOperationalFieldCampaigns();
+        available = listRes.campaigns;
+        setCampaigns(available);
+      }
+      const target = selectedScope ?? (available[0] ? { workspaceId: available[0].workspaceId, campaignId: available[0].campaignId } : null);
+      if (!target) {
+        setAuthorization({
+          authorized: false,
+          reason: "operational_role_required",
+          workspaceId: "",
+          campaignId: "",
+          operationalRole: "none",
+          canCapture: false,
+          canReview: false,
+          canApprove: false,
+          jurisdictionScoped: true,
+          jurisdictionPath: []
+        });
+        return;
+      }
+      if (!selectedScope) setSelectedScope(target);
+
+      const ctx = await getFieldCollectionPortalContext(target.workspaceId, target.campaignId);
+      setAuthorization(ctx.authorization);
+      setBatches(ctx.recentBatches);
+      setActiveQueueDepth(ctx.activeQueueDepth);
+      setFailedJobsCount(ctx.failedJobsCount ?? 0);
+      setOperationalSummary(ctx.operationalSummary ?? null);
+      setLayoutTemplates(ctx.layoutTemplates ?? []);
+      setCorrectionRules(ctx.correctionRules ?? []);
+      if (ctx.recentBatches[0] && !activeBatchId) {
+        setActiveBatchId(ctx.recentBatches[0].batch_id);
+      }
+
+      if (ctx.authorization.accountId) {
+        const recoveryScope = {
+          accountKey: ctx.authorization.accountId,
+          workspaceId: target.workspaceId,
+          campaignId: target.campaignId
+        };
+        const [draftCheck, savedBatch] = await Promise.all([
+          readOfflineReviewDrafts(recoveryScope),
+          Promise.resolve(readResumableBatch(recoveryScope))
+        ]);
+        setRecoverableDrafts(draftCheck.drafts);
+        setResumableBatch(savedBatch);
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Unable to load Field Collection portal.");
+    } finally {
+      setBusy(false);
+    }
+  }, [activeBatchId, campaigns, injectedAuthorization, selectedScope]);
+
+  useEffect(() => {
+    void loadAuthorizedPortal();
+  }, [loadAuthorizedPortal]);
+
+  async function ensureBatchId(captureSource: "camera" | "upload" | "pdf" | "manual" | "mixed"): Promise<string> {
+    if (activeBatchId) return activeBatchId;
+    if (!selectedScope) throw new Error("Select a campaign first.");
+    const { batch } = await createOrResumeFieldCollectionBatch(selectedScope.workspaceId, selectedScope.campaignId, {
+      captureSource
+    });
+    setActiveBatchId(batch.batch_id);
+    setBatches((prev) => [batch, ...prev.filter((b) => b.batch_id !== batch.batch_id)]);
+    return batch.batch_id;
+  }
+
+  async function runConsensusOcrOnSheet(blob: Blob, quality?: StagedIngestSheet["quality"], pdfTextHint?: string) {
+    const chain = resolveConfiguredOcrProviderChain({
+      preferredLanguages: ["en", "hi", "or"],
+      enableBrowserTextDetector: true,
+      enableEnglishFallback: true
+    });
+
+    const resolvedQuality = quality ?? (await analyzeDocumentImageQuality(blob));
+    const variants = await generateOcrImageVariants(blob, resolvedQuality).catch(() => [{ id: "original" as const, image: blob }]);
+    const passes: OcrPassResultInput[] = [];
+
+    if (pdfTextHint?.trim()) {
+      passes.push({
+        providerId: "pdf-text-layer",
+        variantId: "vector-text",
+        rawText: pdfTextHint,
+        engineConfidence: 0.94
+      });
+    }
+
+    for (const provider of chain) {
+      for (const variant of variants.slice(0, 2)) {
+        try {
+          const res = await provider.recognize({
+            image: variant.image,
+            languages: ["eng", "hin", "ori"]
+          });
+          if (res.rawText.trim()) {
+            passes.push({
+              providerId: provider.id,
+              variantId: variant.id,
+              rawText: res.rawText,
+              engineConfidence: res.confidence ?? 0.55
+            });
+          }
+        } catch {
+          // Fallback chain continues cleanly across remaining configured providers/variants
+        }
+      }
+      if (passes.length >= 2) break;
+    }
+
+    const activeTemplate = layoutTemplates[0];
+    const layoutOverride = activeTemplate
+      ? {
+          templateId: activeTemplate.template_id,
+          templateName: activeTemplate.template_name,
+          version: activeTemplate.version,
+          columnOrder: Object.values(activeTemplate.column_map) as Array<"serial" | "name" | "mobile" | "village" | "district" | "state" | "unknown">,
+          headerDefaults: activeTemplate.header_defaults
+        }
+      : undefined;
+
+    return reconcileOcrRowCandidates(passes, {
+      layoutOverride,
+      correctionRules
+    });
+  }
+
+  async function handleIngestFiles(files: Array<{ file: File; sourceKind: "camera" | "upload" }>) {
+    if (!files.length) return;
+    setBusy(true);
+    setErrorMessage("");
+    setStatusMessage(`Analyzing ${files.length} captured item(s) for quality, PDF pages & SHA-256 duplicate hashes...`);
+    try {
+      const { sheets: prepared, originalPdfs } = await prepareDocumentBundleForIngestion(files, new Set(knownShaSet), {
+        resumableScope: selectedScope ?? undefined
+      });
+      for (const [sha, pdfDoc] of originalPdfs.entries()) {
+        stagedOriginalPdfsRef.current.set(sha, pdfDoc);
+      }
+      const updated = [...prepared, ...stagedSheets];
+      setStagedSheets(updated);
+
+      if (authorization?.accountId && selectedScope) {
+        const scope = {
+          accountKey: authorization.accountId,
+          workspaceId: selectedScope.workspaceId,
+          campaignId: selectedScope.campaignId
+        };
+        await Promise.all(
+          prepared
+            .filter((s) => s.status === "queued")
+            .map((s) => stageBatchFileBinary(buildStagedUploadKey(scope, "portal", s.sourcePageNumber, s.sourceFilename), s.blob))
+        );
+        const batchSnapshot: ResumableFieldCollectionBatch = {
+          accountKey: scope.accountKey,
+          workspaceId: scope.workspaceId,
+          campaignId: scope.campaignId,
+          sourceBatchId: activeBatchId || "pending-portal-batch",
+          paused: false,
+          updatedAt: new Date().toISOString(),
+          files: updated
+            .filter((s) => s.status === "queued" || s.status === "failed")
+            .map((s) => ({
+              fileName: s.sourceFilename,
+              size: s.byteSize,
+              mimeType: s.blob.type || "image/jpeg",
+              sha256: s.fileSha256,
+              stagedKey: buildStagedUploadKey(scope, "portal", s.sourcePageNumber, s.sourceFilename),
+              stagedInIndexedDb: true,
+              recoveryMode: "staged_binary",
+              status: s.status === "failed" ? "failed" : "pending",
+              error: s.error
+            }))
+        };
+        writeResumableBatch(scope, batchSnapshot);
+        setResumableBatch(batchSnapshot);
+      }
+
+      const dupCount = prepared.filter((s) => s.status === "duplicate_blocked").length;
+      const failedCount = prepared.filter((s) => s.status === "failed").length;
+      const queuedCount = prepared.filter((s) => s.status === "queued").length;
+      setStatusMessage(
+        `Staged ${queuedCount} unique sheet(s)${dupCount ? ` · Blocked ${dupCount} duplicate(s)` : ""}${failedCount ? ` · ${failedCount} failed (use Manual Fallback)` : ""}.`
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to prepare sheets for ingestion.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function processAndUploadQueuedSheets() {
+    if (!selectedScope) return;
+    const queued = stagedSheets.filter((s) => s.status === "queued" || s.status === "failed");
+    if (!queued.length) {
+      setStatusMessage("No queued or failed sheets to upload.");
+      return;
+    }
+
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const batchId = await ensureBatchId("mixed");
+      let uploaded = 0;
+      let serverDup = 0;
+      let persistedRowsTotal = 0;
+      const uploadedPdfMeta = new Map<string, { documentId: string; privateStoragePath: string }>();
+
+      for (const sheet of queued) {
+        try {
+          let resolvedOriginalDocId = sheet.originalDocumentId;
+          let resolvedOriginalPath = sheet.originalDocumentStoragePath;
+
+          if (sheet.sourceKind === "pdf_page" && sheet.sourcePdfSha256) {
+            const cachedDoc = uploadedPdfMeta.get(sheet.sourcePdfSha256);
+            if (cachedDoc) {
+              resolvedOriginalDocId = cachedDoc.documentId;
+              resolvedOriginalPath = cachedDoc.privateStoragePath;
+            } else if (!resolvedOriginalDocId) {
+              const originalPdf = stagedOriginalPdfsRef.current.get(sheet.sourcePdfSha256);
+              if (!originalPdf) {
+                throw new Error(
+                  `Original PDF binary for "${sheet.sourceFilename}" is missing; re-select PDF to preserve immutable evidence.`
+                );
+              }
+              const uploadedDoc = await uploadOriginalPdfToPrivateStorage(
+                selectedScope.workspaceId,
+                selectedScope.campaignId,
+                batchId,
+                originalPdf
+              );
+              resolvedOriginalDocId = uploadedDoc.documentId;
+              resolvedOriginalPath = uploadedDoc.privateStoragePath;
+              uploadedPdfMeta.set(sheet.sourcePdfSha256, {
+                documentId: uploadedDoc.documentId,
+                privateStoragePath: uploadedDoc.privateStoragePath
+              });
+              const existingCp = loadPdfIngestCheckpoint(
+                selectedScope.workspaceId,
+                selectedScope.campaignId,
+                sheet.sourcePdfSha256
+              );
+              savePdfIngestCheckpoint(selectedScope.workspaceId, selectedScope.campaignId, {
+                sourcePdfSha256: sheet.sourcePdfSha256,
+                sourceFilename: originalPdf.file.name,
+                totalPages: originalPdf.pageCount,
+                serverDocumentId: uploadedDoc.documentId,
+                privateStoragePath: uploadedDoc.privateStoragePath,
+                uploadedPageNumbers: existingCp?.uploadedPageNumbers ?? [],
+                updatedAt: new Date().toISOString()
+              });
+            }
+          }
+
+          let blobToUpload = sheet.blob;
+          if (blobToUpload.size === 0 && authorization?.accountId) {
+            const recovered = await loadStagedBatchFileBinary(
+              buildStagedUploadKey(
+                {
+                  accountKey: authorization.accountId,
+                  workspaceId: selectedScope.workspaceId,
+                  campaignId: selectedScope.campaignId
+                },
+                "portal",
+                sheet.sourcePageNumber,
+                sheet.sourceFilename
+              )
+            );
+            if (recovered) blobToUpload = recovered;
+          }
+
+          const reg = await uploadSheetToPrivateStorage(selectedScope.workspaceId, selectedScope.campaignId, batchId, {
+            ...sheet,
+            originalDocumentId: resolvedOriginalDocId,
+            blob: blobToUpload
+          });
+
+          if (!reg.accepted) {
+            serverDup += reg.duplicateImage ? 1 : 0;
+            setStagedSheets((prev) =>
+              prev.map((item) =>
+                item.localSheetId === sheet.localSheetId
+                  ? {
+                      ...item,
+                      status: reg.duplicateImage ? "duplicate_blocked" : "failed",
+                      error: reg.reason ?? "Rejected by server backpressure/duplicate guard."
+                    }
+                  : item
+              )
+            );
+            continue;
+          }
+
+          uploaded += 1;
+          if (sheet.sourceKind === "pdf_page" && sheet.sourcePdfSha256) {
+            const cp = loadPdfIngestCheckpoint(selectedScope.workspaceId, selectedScope.campaignId, sheet.sourcePdfSha256);
+            if (cp) {
+              const pageSet = new Set(cp.uploadedPageNumbers);
+              pageSet.add(sheet.sourcePageNumber);
+              savePdfIngestCheckpoint(selectedScope.workspaceId, selectedScope.campaignId, {
+                ...cp,
+                uploadedPageNumbers: Array.from(pageSet).sort((a, b) => a - b),
+                updatedAt: new Date().toISOString()
+              });
+            }
+          }
+
+          const consensus = await runConsensusOcrOnSheet(blobToUpload, sheet.quality, sheet.pdfTextHint);
+          const serverSheetId = reg.sheet?.sheet_id;
+          let outcomeStatus: "ocr_ready" | "needs_manual_transcription" = consensus.rows.length > 0 ? "ocr_ready" : "needs_manual_transcription";
+          let outcomeError: string | undefined = consensus.rows.length === 0
+            ? "OCR extracted 0 rows; original evidence preserved for manual transcription or retry."
+            : undefined;
+
+          if (serverSheetId) {
+            const persisted = await persistOcrConsensusWithZeroRowProtection(consensus, (rowsPayload) =>
+              saveReconciledSheetRows(selectedScope.workspaceId, selectedScope.campaignId, batchId, serverSheetId, rowsPayload)
+            );
+            outcomeStatus = persisted.status;
+            outcomeError = persisted.error;
+            persistedRowsTotal += persisted.extractedRows;
+          }
+
+          setStagedSheets((prev) =>
+            prev.map((item) =>
+              item.localSheetId === sheet.localSheetId
+                ? {
+                    ...item,
+                    status: outcomeStatus,
+                    manualRecoveryRequired: outcomeStatus === "needs_manual_transcription",
+                    error: outcomeError,
+                    originalDocumentId: resolvedOriginalDocId,
+                    originalDocumentStoragePath: resolvedOriginalPath,
+                    serverSheetId,
+                    reconciledRows: consensus.rows,
+                    missingSerialNumbers: consensus.missingSerialNumbers,
+                    detectedLayout: consensus.layout
+                  }
+                : item
+            )
+          );
+        } catch (sheetErr) {
+          setStagedSheets((prev) =>
+            prev.map((item) =>
+              item.localSheetId === sheet.localSheetId
+                ? { ...item, status: "failed", error: sheetErr instanceof Error ? sheetErr.message : "Upload failed" }
+                : item
+            )
+          );
+        }
+      }
+
+      setStatusMessage(
+        `Uploaded ${uploaded} sheet(s), extracted ${persistedRowsTotal} row(s)${serverDup ? `, blocked ${serverDup} duplicate(s)` : ""}.`
+      );
+      await loadAuthorizedPortal();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Batch upload interrupted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadServerReviewPage(append = false) {
+    if (!selectedScope) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const last = append && reviewRows.length ? reviewRows[reviewRows.length - 1] : null;
+      const res = await listPaginatedReviewRows(selectedScope.workspaceId, selectedScope.campaignId, {
+        status: null,
+        cursorCreatedAt: last?.createdAt ?? null,
+        cursorRowId: last?.rowId ?? null,
+        limit: 25
+      });
+      const nextRows = append ? [...reviewRows, ...res.items] : res.items;
+      setReviewRows(nextRows);
+      setHasMoreReviewRows(res.items.length === 25);
+
+      setOriginalFieldsByRowId((prev) => {
+        const next = { ...prev };
+        for (const item of res.items) {
+          if (!next[item.rowId]) next[item.rowId] = { ...item.extractedFields };
+        }
+        return next;
+      });
+
+      const phones = Array.from(
+        new Set(
+          nextRows
+            .map((r) => (r.extractedFields.mobile ?? "").replace(/\D/g, "").slice(-10))
+            .filter((p) => /^[6-9]\d{9}$/.test(p))
+        )
+      );
+      if (phones.length) {
+        const dupRes = await checkServerDuplicateSupporters(selectedScope.workspaceId, selectedScope.campaignId, phones).catch(() => ({ matches: [] }));
+        setServerDuplicates(
+          dupRes.matches.map((m) => ({
+            supporterId: m.supporterId,
+            name: m.name,
+            phone: m.phone,
+            source: m.source
+          }))
+        );
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Unable to load paginated review queue.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleApproveRowDefault(row: ServerReviewRowItem, paperConsentRecorded: boolean) {
+    if (onApproveServerRow) {
+      await onApproveServerRow(row);
+      return;
+    }
+    if (!selectedScope) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const outcome = await approveServerReviewRow(selectedScope.workspaceId, selectedScope.campaignId, {
+        rowId: row.rowId,
+        expectedVersion: row.rowVersion,
+        fields: row.extractedFields,
+        consent: {
+          paperConsentRecorded,
+          consentSource: "paper_field_collection"
+        }
+      });
+
+      if (outcome.blocking) {
+        setErrorMessage(outcome.message);
+        return;
+      }
+
+      // Capture non-PII adaptive location correction rules when reviewer fixed village/district/state
+      const orig = originalFieldsByRowId[row.rowId];
+      if (orig) {
+        const candidates = extractSafeCorrectionRuleCandidates(orig, row.extractedFields);
+        for (const c of candidates.slice(0, 2)) {
+          await saveAdaptiveCorrectionRule(selectedScope.workspaceId, selectedScope.campaignId, c).catch(() => undefined);
+        }
+      }
+
+      setReviewRows((prev) =>
+        prev.map((item) =>
+          item.rowId === row.rowId
+            ? {
+                ...item,
+                reviewStatus: "approved",
+                supporterId: outcome.supporterId ?? item.supporterId,
+                rowVersion: outcome.rowVersion ?? item.rowVersion + 1
+              }
+            : item
+        )
+      );
+      setStatusMessage(outcome.message);
+      await loadAuthorizedPortal();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Approval failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleBulkApproveDefault(rowsToApprove: ServerReviewRowItem[], paperConsentRecorded: boolean) {
+    if (!selectedScope || !rowsToApprove.length) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const result = await approveServerReviewBatch(
+        selectedScope.workspaceId,
+        selectedScope.campaignId,
+        rowsToApprove.map((r) => ({
+          rowId: r.rowId,
+          expectedVersion: r.rowVersion,
+          fields: r.extractedFields,
+          consent: {
+            paperConsentRecorded,
+            consentSource: "paper_field_collection"
+          }
+        }))
+      );
+      const outcomeMap = new Map(result.outcomes.map((o) => [o.rowId, o]));
+      setReviewRows((prev) =>
+        prev.map((item) => {
+          const out = outcomeMap.get(item.rowId);
+          if (!out) return item;
+          if (out.code === "approval_completed" || out.code === "approval_already_completed") {
+            return {
+              ...item,
+              reviewStatus: "approved",
+              supporterId: out.supporterId ?? item.supporterId,
+              rowVersion: out.rowVersion ?? item.rowVersion + 1
+            };
+          }
+          if (out.code.includes("duplicate_blocked")) {
+            return { ...item, reviewStatus: "duplicate_blocked", failureReason: out.message };
+          }
+          return item;
+        })
+      );
+      setStatusMessage(
+        `Batch approval summary: ${result.approved} approved, ${result.alreadyApproved} already approved, ${result.duplicateBlocked} duplicates blocked, ${result.failed} failed.`
+      );
+      await loadAuthorizedPortal();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Bulk approval interrupted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRejectRowDefault(row: ServerReviewRowItem, reason: string) {
+    if (onRejectServerRow) {
+      await onRejectServerRow(row, reason);
+      return;
+    }
+    if (!selectedScope) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const res = await rejectOrCorrectServerReviewRow(selectedScope.workspaceId, selectedScope.campaignId, {
+        rowId: row.rowId,
+        expectedVersion: row.rowVersion,
+        rowAction: "reject",
+        fields: row.extractedFields,
+        reason
+      });
+      if (res.blocking) {
+        setErrorMessage(res.message ?? "Rejection failed.");
+        return;
+      }
+      setReviewRows((prev) =>
+        prev.map((item) =>
+          item.rowId === row.rowId
+            ? { ...item, reviewStatus: "rejected", failureReason: reason, rowVersion: res.rowVersion ?? item.rowVersion + 1 }
+            : item
+        )
+      );
+      setStatusMessage(`Row #${row.sheetRowIndex} rejected: ${reason}`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Unable to reject row.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCorrectAndRequeueRow(row: ServerReviewRowItem) {
+    if (!selectedScope) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const res = await rejectOrCorrectServerReviewRow(selectedScope.workspaceId, selectedScope.campaignId, {
+        rowId: row.rowId,
+        expectedVersion: row.rowVersion,
+        rowAction: "correct_and_requeue",
+        fields: row.extractedFields
+      });
+      if (res.blocking) {
+        setErrorMessage(res.message ?? "Unable to re-queue corrected row.");
+        return;
+      }
+      setReviewRows((prev) =>
+        prev.map((item) =>
+          item.rowId === row.rowId
+            ? { ...item, reviewStatus: "needs_review", failureReason: null, rowVersion: res.rowVersion ?? item.rowVersion + 1 }
+            : item
+        )
+      );
+      setStatusMessage(`Corrected row #${row.sheetRowIndex} re-queued for approval.`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Unable to re-queue corrected row.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRunQueueWorker() {
+    if (!selectedScope) return;
+    setBusy(true);
+    setErrorMessage("");
+    const workerId = `fc-web-worker-${authorization?.actorUserId?.slice(0, 8) ?? "local"}`;
+    const abortController = new AbortController();
+    activeWorkerAbortRef.current = abortController;
+    const worker = new DurableQueueWorker(
+      {
+        claimJobs: async (limit) => {
+          const res = await claimProcessingJobs(selectedScope.workspaceId, selectedScope.campaignId, { workerId, limit });
+          return res.jobs;
+        },
+        heartbeatJob: async (jobId) => {
+          const res = await heartbeatProcessingJob(selectedScope.workspaceId, selectedScope.campaignId, jobId, workerId);
+          return res.extended;
+        },
+        completeJob: async (jobId, result) => {
+          const res = await completeProcessingJob(selectedScope.workspaceId, selectedScope.campaignId, jobId, workerId, result);
+          return res.completed;
+        },
+        failJob: async (jobId, error, retryDelaySeconds) => {
+          const res = await failProcessingJob(selectedScope.workspaceId, selectedScope.campaignId, jobId, workerId, error, retryDelaySeconds);
+          return res.status;
+        }
+      },
+      async (job) => {
+        if (!job.sheet?.signedEvidenceUrl || !job.batch_id || !job.sheet_id) {
+          throw new Error("Missing signed evidence URL for OCR job.");
+        }
+        const imgRes = await fetch(job.sheet.signedEvidenceUrl);
+        if (!imgRes.ok) throw new Error(`Failed to fetch private sheet evidence (${imgRes.status}).`);
+        const blob = await imgRes.blob();
+        const consensus = await runConsensusOcrOnSheet(blob);
+        const persisted = await persistOcrConsensusWithZeroRowProtection(consensus, (rowsPayload) =>
+          saveReconciledSheetRows(selectedScope.workspaceId, selectedScope.campaignId, job.batch_id!, job.sheet_id!, rowsPayload)
+        );
+        return {
+          provider: consensus.providerIdsUsed.join(","),
+          outcome: persisted.outcome,
+          extractedRows: persisted.extractedRows,
+          expectedRowCount: persisted.expectedUniqueRowCount,
+          persistenceAttemptId: persisted.persistenceAttemptId,
+          zeroRowsRoutedToManual: persisted.zeroRowsRoutedToManual,
+          missingSerials: consensus.missingSerialNumbers
+        };
+      },
+      { workerId, concurrency: 2, maxBatches: 10 }
+    );
+    activeWorkerRef.current = worker;
+
+    try {
+      const finalProgress = await worker.drainAvailable({
+        maxBatches: 10,
+        signal: abortController.signal,
+        onProgress: (prog) => setWorkerProgress(prog)
+      });
+      setStatusMessage(
+        finalProgress.interrupted
+          ? `Worker paused/interrupted cleanly (${finalProgress.succeededCount} completed, ${finalProgress.retriedCount} re-queued for recovery).`
+          : `Worker finished: ${finalProgress.succeededCount} succeeded, ${finalProgress.retriedCount} scheduled for retry, ${finalProgress.deadLetterCount} dead-letter.`
+      );
+      await loadAuthorizedPortal();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Queue worker failed.");
+    } finally {
+      activeWorkerRef.current = null;
+      activeWorkerAbortRef.current = null;
+      setBusy(false);
+    }
+  }
+
+  async function handleRunServerWorkerTick() {
+    if (!selectedScope) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const tick = await runDurableServerWorkerTick(selectedScope.workspaceId, selectedScope.campaignId);
+      setStatusMessage(
+        tick.backpressureActive
+          ? `Backpressure active: reaped ${tick.reaped.reapedTotal} expired lease(s); paused new server claims.`
+          : `Server worker reclaimed ${tick.reaped.reapedTotal} expired lease(s), claimed ${tick.claimed}, succeeded ${tick.succeeded}, manual fallback ${tick.routedManual}, requeued ${tick.retried}.`
+      );
+      await loadAuthorizedPortal();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Server worker tick failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleManualSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!manualName.trim() || !manualConsentConfirmed || !selectedScope) {
+      setErrorMessage("Signer name and explicit physical paper consent confirmation are required.");
+      return;
+    }
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const batchId = await ensureBatchId("manual");
+      let targetSheetId = manualFallbackSheetId;
+
+      if (!targetSheetId) {
+        const syntheticBlob = new Blob([`manual:${manualName}:${manualMobile}:${Date.now()}`], { type: "text/plain" });
+        const prepared = await prepareSheetsForIngestion(
+          [{ file: new File([syntheticBlob], `manual-${Date.now()}.txt`, { type: "text/plain" }), sourceKind: "upload" }],
+          new Set(knownShaSet)
+        );
+        const sheet = prepared[0];
+        const reg = await uploadSheetToPrivateStorage(selectedScope.workspaceId, selectedScope.campaignId, batchId, sheet);
+        if (reg.accepted && reg.sheet?.sheet_id) {
+          targetSheetId = reg.sheet.sheet_id;
+        }
+      }
+
+      if (targetSheetId) {
+        await saveReconciledSheetRows(selectedScope.workspaceId, selectedScope.campaignId, batchId, targetSheetId, [
+          {
+            sheetRowIndex: 1,
+            reportedSerialNumber: 1,
+            missingBeforeRow: false,
+            extractedFields: {
+              name: manualName.trim(),
+              mobile: manualMobile.trim() || undefined,
+              village: manualVillage.trim() || undefined,
+              district: manualDistrict.trim() || undefined,
+              state: manualState.trim() || undefined
+            },
+            fieldConfidences: { name: 1, mobile: manualMobile.trim() ? 1 : 0 },
+            consensusConfidence: 1
+          }
+        ]);
+      }
+      setManualName("");
+      setManualMobile("");
+      setManualVillage("");
+      setManualDistrict("");
+      setManualConsentConfirmed(false);
+      setManualCollectorNote("");
+      setManualFallbackSheetId("");
+      setStatusMessage("Manual signature transcription submitted cleanly with paper consent & preserved evidence attribution.");
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Manual entry failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRetryFailed() {
+    if (!selectedScope) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const res = await retryFailedFieldCollectionJobs(selectedScope.workspaceId, selectedScope.campaignId, activeBatchId || undefined);
+      setStatusMessage(`Re-queued ${res.requeued} failed job(s) safely.`);
+      await loadAuthorizedPortal();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Unable to retry failed jobs.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleRecoverOfflineDrafts() {
+    if (!recoverableDrafts.length) return;
+    const draftById = new Map(recoverableDrafts.map((d) => [d.reviewItemId, d]));
+    setReviewRows((prev) =>
+      prev.map((row) => {
+        const draft = draftById.get(row.rowId);
+        if (!draft) return row;
+        return {
+          ...row,
+          extractedFields: {
+            name: draft.parsedSigner.name ?? row.extractedFields.name ?? "",
+            mobile: draft.parsedSigner.phone ?? row.extractedFields.mobile ?? "",
+            village: draft.parsedSigner.address ?? row.extractedFields.village ?? "",
+            district: draft.parsedSigner.district ?? row.extractedFields.district ?? "",
+            state: draft.parsedSigner.state ?? row.extractedFields.state ?? ""
+          }
+        };
+      })
+    );
+    setStatusMessage(`Recovered ${recoverableDrafts.length} encrypted offline draft edit(s) into review workspace.`);
+    setRecoverableDrafts([]);
+  }
+
+  function handleNavigateAlert(alert: BatchQualityAlert) {
+    if (alert.targetTab) setActiveTab(alert.targetTab);
+    if (alert.targetFilter) setReviewFilterOverride(alert.targetFilter);
+    if (alert.targetRowId) setReviewFocusRowId(alert.targetRowId);
+  }
+
+  if (authorization && !authorization.authorized) {
+    return (
+      <section className="vu-design fc-portal-root" data-mode={themeMode} lang={language} aria-label="Field Collection Access Denied">
+        <style>{PORTAL_SCOPED_STYLES}</style>
+        <div className="panel" role="alert">
+          <h2>Field Collection Access Restricted</h2>
+          <p>
+            You do not currently hold an active Collector, Volunteer, Reviewer, Coordinator, or Campaign Admin assignment for this campaign ({authorization.reason ?? "operational_role_required"}).
+          </p>
+          {onSignOut && (
+            <button type="button" className="secondary-button" onClick={onSignOut}>
+              Return to Login / Account Switcher
+            </button>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      className="vu-design fc-portal-root"
+      data-mode={themeMode}
+      lang={language}
+      aria-label="VoiceUp Field Collection Operational Workbench"
+    >
+      <style>{PORTAL_SCOPED_STYLES}</style>
+
+      <header className="fc-portal-header">
+        <div>
+          <h1 style={{ margin: 0, fontSize: "1.25rem" }}>{copy.portalTitle}</h1>
+          <small>
+            Role: <strong>{authorization?.operationalRole ?? "verifying..."}</strong>
+            {authorization?.jurisdictionScoped ? " · Jurisdiction-scoped" : " · Campaign-wide"}
+            {activeQueueDepth > 0 ? ` · ${activeQueueDepth} OCR job(s) queued` : ""}
+          </small>
+        </div>
+
+        <div className="button-row" style={{ alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
+          {campaigns.length > 0 && (
+            <label>
+              <span className="sr-only">Active Campaign</span>
+              <select
+                aria-label="Active Field Collection Campaign"
+                value={selectedScope ? `${selectedScope.workspaceId}:${selectedScope.campaignId}` : ""}
+                style={{ minHeight: "44px" }}
+                onChange={(e) => {
+                  const [ws, camp] = e.target.value.split(":");
+                  if (ws && camp) {
+                    setSelectedScope({ workspaceId: ws, campaignId: camp });
+                    setActiveBatchId("");
+                    setReviewRows([]);
+                  }
+                }}
+              >
+                {campaigns.map((c) => (
+                  <option key={`${c.workspaceId}:${c.campaignId}`} value={`${c.workspaceId}:${c.campaignId}`}>
+                    Campaign {c.campaignId} ({c.operationalRole})
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <label style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+            <Globe2 size={16} aria-hidden="true" />
+            <select
+              aria-label="Field Collection Language"
+              value={language}
+              style={{ minHeight: "44px" }}
+              onChange={(e) => {
+                const next = e.target.value as FcLanguage;
+                setLanguage(next);
+                try {
+                  window.localStorage.setItem("voiceup-language", next);
+                } catch {
+                  // Ignore storage errors
+                }
+              }}
+            >
+              <option value="en">English</option>
+              <option value="hi">हिन्दी</option>
+              <option value="or">ଓଡ଼ିଆ</option>
+            </select>
+          </label>
+
+          <button
+            type="button"
+            className="secondary-button"
+            style={{ minHeight: "44px" }}
+            aria-label="Toggle Light/Dark Theme"
+            onClick={() => setThemeMode((m) => (m === "light" ? "dark" : "light"))}
+          >
+            {themeMode === "light" ? <Moon size={16} /> : <Sun size={16} />}
+            {themeMode === "light" ? copy.themeDark : copy.themeLight}
+          </button>
+
+          <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => void loadAuthorizedPortal()}>
+            <RefreshCw size={16} /> {copy.syncAction}
+          </button>
+
+          {onSignOut && (
+            <button type="button" className="secondary-button" style={{ minHeight: "44px" }} onClick={onSignOut}>
+              {copy.signOutAction}
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="fc-portal-hero" aria-label="Quick field actions">
+        <div>
+          <strong>Live Operational Status</strong>
+          <div className="field-hint">
+            Batches: {batches.length} · Approved: {operationalSummary?.approvedRows ?? 0} · Pending Review:{" "}
+            {operationalSummary?.pendingReviewRows ?? reviewRows.filter((r) => r.reviewStatus === "needs_review").length}
+          </div>
+        </div>
+        <div className="button-row" style={{ flexWrap: "wrap", gap: "0.45rem" }}>
+          {authorization?.canCapture && (
+            <>
+              <button
+                type="button"
+                className="primary-button"
+                style={{ minHeight: "44px" }}
+                onClick={() => {
+                  setActiveTab("capture");
+                  setCameraOpen(true);
+                }}
+              >
+                <Camera size={16} /> {copy.quickCaptureCta}
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                style={{ minHeight: "44px" }}
+                onClick={() => setActiveTab("upload")}
+              >
+                <Upload size={16} /> {copy.bulkUploadCta}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {recoverableDrafts.length > 0 && (
+        <div className="panel button-row" role="status" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <span>
+            <strong>{recoverableDrafts.length}</strong> {copy.offlineDraftsBanner}
+          </span>
+          <button type="button" className="secondary-button" style={{ minHeight: "44px" }} onClick={handleRecoverOfflineDrafts}>
+            {copy.recoverDraftsAction}
+          </button>
+        </div>
+      )}
+
+      {resumableBatch && resumableBatch.files.length > 0 && (
+        <div className="panel button-row" role="status" style={{ justifyContent: "space-between", alignItems: "center" }}>
+          <span>
+            Interrupted batch has <strong>{resumableBatch.files.length}</strong> staged sheet(s) from {resumableBatch.updatedAt.slice(0, 16)}.
+          </span>
+          <button
+            type="button"
+            className="secondary-button"
+            style={{ minHeight: "44px" }}
+            onClick={() => setActiveTab("upload")}
+          >
+            Resume Staged Upload
+          </button>
+        </div>
+      )}
+
+      <nav className="fc-portal-tabs" role="tablist" aria-label="Field Collection Operations">
+        {(
+          [
+            { id: "capture", label: copy.captureTab, icon: <Camera size={16} /> },
+            { id: "upload", label: `${copy.uploadTab} (${stagedSheets.length})`, icon: <Upload size={16} /> },
+            { id: "manual", label: copy.manualTab, icon: <ClipboardEdit size={16} /> },
+            { id: "batches", label: `${copy.batchesTab} (${batches.length})`, icon: <FolderKanban size={16} /> },
+            { id: "review", label: `${copy.reviewTab} (${reviewRows.length})`, icon: <FileCheck2 size={16} /> },
+            { id: "progress", label: copy.commandTab, icon: <Activity size={16} /> }
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            className={activeTab === tab.id ? "primary-button" : "secondary-button"}
+            onClick={() => {
+              setActiveTab(tab.id);
+              if (tab.id === "review" && !reviewRows.length && selectedScope && !injectedReviewRows) {
+                void loadServerReviewPage(false);
+              }
+            }}
+          >
+            {tab.icon} {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      {busy && <div className="field-hint" role="status">{copy.loadingLabel}</div>}
+      {statusMessage && <div className="panel" role="status">{statusMessage}</div>}
+      {errorMessage && (
+        <div className="error-message panel" role="alert">
+          <ShieldAlert size={16} /> {errorMessage}
+        </div>
+      )}
+
+      {activeTab === "capture" && (
+        <div className="panel page-stack">
+          <h2>{copy.captureHeading}</h2>
+          <p className="field-hint">
+            Capture 20–30 physical signature sheets back-to-back with real-time framing, blur, glare, skew, auto-capture, and SHA-256 duplicate checks.
+          </p>
+          <div className="button-row" style={{ alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minHeight: "44px" }}>
+              <input
+                type="checkbox"
+                checked={continuousCapture}
+                onChange={(e) => setContinuousCapture(e.target.checked)}
+              />
+              Continuous multi-sheet capture session
+            </label>
+            <button
+              type="button"
+              className="primary-button"
+              style={{ minHeight: "44px" }}
+              disabled={!authorization?.canCapture}
+              onClick={() => setCameraOpen(true)}
+            >
+              <Camera size={16} /> {copy.quickCaptureCta}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              style={{ minHeight: "44px" }}
+              disabled={busy || !stagedSheets.some((s) => s.status === "queued")}
+              onClick={() => void processAndUploadQueuedSheets()}
+            >
+              Upload &amp; Extract ({stagedSheets.filter((s) => s.status === "queued").length})
+            </button>
+          </div>
+          {cameraOpen && (
+            <DocumentCamera
+              continuousMode={continuousCapture}
+              autoCaptureDefault={false}
+              onCapture={(file) => void handleIngestFiles([{ file, sourceKind: "camera" }])}
+              onClose={() => setCameraOpen(false)}
+            />
+          )}
+        </div>
+      )}
+
+      {activeTab === "upload" && (
+        <div className="panel page-stack">
+          <h2>{copy.uploadHeading}</h2>
+          <label style={{ display: "block" }}>
+            <span>Select physical scan photos or multi-page PDF sheets (up to 50 MB per sheet):</span>
+            <input
+              type="file"
+              accept="image/*,.pdf,application/pdf"
+              multiple
+              style={{ display: "block", marginTop: "0.5rem", minHeight: "44px" }}
+              onChange={(e) => {
+                const chosen = Array.from(e.target.files ?? []).map((file) => ({ file, sourceKind: "upload" as const }));
+                void handleIngestFiles(chosen);
+              }}
+            />
+          </label>
+          <div className="button-row">
+            <button
+              type="button"
+              className="primary-button"
+              style={{ minHeight: "44px" }}
+              disabled={busy || !stagedSheets.some((s) => s.status === "queued" || s.status === "failed")}
+              onClick={() => void processAndUploadQueuedSheets()}
+            >
+              Start Resumable Upload + Multi-Pass Consensus OCR
+            </button>
+          </div>
+          {stagedSheets.length > 0 && (
+            <ul>
+              {stagedSheets.slice(0, 40).map((s) => (
+                <li key={s.localSheetId} style={{ marginBottom: "0.35rem" }}>
+                  <strong>{s.sourceFilename}</strong> ({s.sourceKind}) · Quality {s.quality.overallScore}% ({s.quality.status}) ·{" "}
+                  <code>{s.status}</code>
+                  {s.reconciledRows ? ` · ${s.reconciledRows.length} rows extracted` : ""}
+                  {s.detectedLayout ? ` · Layout: ${s.detectedLayout.layoutKind} (${s.detectedLayout.detectedScripts.join("/")})` : ""}
+                  {s.error ? ` — ${s.error}` : ""}{" "}
+                  {(s.status === "failed" || s.status === "needs_manual_transcription") && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => {
+                        setManualFallbackSheetId(s.serverSheetId ?? "");
+                        setActiveTab("manual");
+                      }}
+                    >
+                      Transcribe Manually
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {activeTab === "manual" && (
+        <form className="panel page-stack" onSubmit={(e) => void handleManualSubmit(e)}>
+          <h2>{copy.manualHeading}</h2>
+          {manualFallbackSheetId && (
+            <p className="field-hint">
+              Transcribing against preserved evidence sheet <code>{manualFallbackSheetId.slice(0, 8)}</code>.
+            </p>
+          )}
+          <label>
+            Supporter Full Name *
+            <input required value={manualName} onChange={(e) => setManualName(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
+          </label>
+          <label>
+            Mobile Number
+            <input type="tel" value={manualMobile} onChange={(e) => setManualMobile(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
+          </label>
+          <label>
+            Village / GP / Ward
+            <input value={manualVillage} onChange={(e) => setManualVillage(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
+          </label>
+          <label>
+            District
+            <input value={manualDistrict} onChange={(e) => setManualDistrict(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
+          </label>
+          <label>
+            State
+            <input value={manualState} onChange={(e) => setManualState(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
+          </label>
+          <label>
+            Collector Note (non-authoritative observation)
+            <input value={manualCollectorNote} onChange={(e) => setManualCollectorNote(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
+          </label>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", minHeight: "44px" }}>
+            <input
+              type="checkbox"
+              checked={manualConsentConfirmed}
+              onChange={(e) => setManualConsentConfirmed(e.target.checked)}
+            />
+            {copy.consentLabel}
+          </label>
+          <button type="submit" className="primary-button" style={{ minHeight: "44px" }} disabled={busy || !authorization?.canCapture}>
+            <CheckCircle2 size={16} /> Submit Manual Record
+          </button>
+        </form>
+      )}
+
+      {activeTab === "batches" && (
+        <div className="panel page-stack">
+          <h2>{copy.batchesHeading}</h2>
+          {batches.length === 0 ? (
+            <p className="field-hint">No server batches recorded for this campaign yet.</p>
+          ) : (
+            <ul>
+              {batches.map((b) => (
+                <li key={b.batch_id} style={{ marginBottom: "0.55rem" }}>
+                  <strong>Batch {b.batch_id.slice(0, 8)}</strong> ({b.capture_source}) · <code>{b.status}</code> · Sheets:{" "}
+                  {b.processed_sheets}/{b.total_sheets} · Approved: {b.approved_rows}/{b.total_rows}
+                  {b.failed_rows > 0 ? ` · Failed: ${b.failed_rows}` : ""}{" "}
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    style={{ minHeight: "40px" }}
+                    onClick={() => {
+                      setActiveBatchId(b.batch_id);
+                      setStatusMessage(`Resumed active batch ${b.batch_id.slice(0, 8)}.`);
+                    }}
+                  >
+                    {activeBatchId === b.batch_id ? "Active Batch" : "Resume Batch"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {activeTab === "review" && (
+        <div className="page-stack">
+          {!authorization?.canReview && (authorization?.operationalRole === "collector" || authorization?.operationalRole === "volunteer") ? (
+            <div className="panel" role="alert">
+              <strong>Review Queue Authorization Boundary</strong>
+              <p>{copy.roleBoundaryNotice}</p>
+            </div>
+          ) : (
+            <>
+              <div className="button-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                <strong>Paginated Server Exception Queue (Keyset Cursor, 25/page)</strong>
+                {!injectedReviewRows && (
+                  <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => void loadServerReviewPage(false)}>
+                    <RefreshCw size={16} /> Refresh Queue
+                  </button>
+                )}
+              </div>
+              <MobileEvidenceReview
+                rows={reviewRows}
+                canApprove={Boolean(authorization?.canApprove)}
+                busy={busy}
+                duplicatesByRowId={duplicatesByRowId}
+                translations={copy}
+                focusRowId={reviewFocusRowId}
+                initialFilter={reviewFilterOverride}
+                hasMore={hasMoreReviewRows}
+                onLoadMore={() => void loadServerReviewPage(true)}
+                onUpdateRowFields={(rowId, nextFields) => {
+                  let updatedRow: ServerReviewRowItem | undefined;
+                  setReviewRows((prev) =>
+                    prev.map((row) => {
+                      if (row.rowId !== rowId) return row;
+                      updatedRow = { ...row, extractedFields: nextFields };
+                      return updatedRow;
+                    })
+                  );
+                  if (updatedRow && authorization?.accountId && selectedScope) {
+                    const draftScope = {
+                      accountKey: authorization.accountId,
+                      workspaceId: selectedScope.workspaceId,
+                      campaignId: selectedScope.campaignId
+                    };
+                    const draft = buildOfflineReviewDraft(
+                      {
+                        id: rowId,
+                        campaignId: selectedScope.campaignId,
+                        fileName: updatedRow.sourceFilename,
+                        createdAt: updatedRow.createdAt,
+                        extractedText: "",
+                        status: "Needs review",
+                        reviewVersion: updatedRow.rowVersion,
+                        parsedSigner: {
+                          name: nextFields.name ?? "",
+                          email: "",
+                          phone: nextFields.mobile ?? "",
+                          whatsappNumber: "",
+                          telegramHandle: "",
+                          otpVerified: false,
+                          selectedAuthorityId: "",
+                          selectedAuthorityName: "",
+                          country: "India",
+                          state: nextFields.state ?? "",
+                          district: nextFields.district ?? "",
+                          block: "",
+                          panchayat: "",
+                          address: nextFields.village ?? "",
+                          postalCode: "",
+                          comment: ""
+                        }
+                      },
+                      {
+                        accountKey: authorization.accountId,
+                        workspaceId: selectedScope.workspaceId
+                      }
+                    );
+                    dirtyDraftsRef.current.set(rowId, draft);
+                    void writeOfflineReviewDrafts(
+                      draftScope,
+                      Array.from(dirtyDraftsRef.current.values()),
+                      new Set(dirtyDraftsRef.current.keys())
+                    );
+                  }
+                }}
+                onApproveRow={handleApproveRowDefault}
+                onBulkApproveRows={handleBulkApproveDefault}
+                onRejectRow={handleRejectRowDefault}
+                onCorrectAndRequeueRow={handleCorrectAndRequeueRow}
+              />
+            </>
+          )}
+        </div>
+      )}
+
+      {activeTab === "progress" && (
+        <OperationsCommandCenter
+          authorization={authorization}
+          batches={batches}
+          reviewRows={reviewRows}
+          stagedSheets={stagedSheets}
+          operationalSummary={operationalSummary}
+          activeQueueDepth={activeQueueDepth}
+          failedJobsCount={failedJobsCount}
+          layoutTemplates={layoutTemplates}
+          correctionRules={correctionRules}
+          capacityReport={capacityReport}
+          workerProgress={workerProgress}
+          language={language}
+          translations={copy}
+          busy={busy}
+          onRetryFailedJobs={() => void handleRetryFailed()}
+          onRunQueueWorker={() => void handleRunQueueWorker()}
+          onRunServerWorkerTick={() => void handleRunServerWorkerTick()}
+          onPauseQueueWorker={() => activeWorkerRef.current?.pause()}
+          onInterruptQueueWorker={() => activeWorkerAbortRef.current?.abort()}
+          onNavigateAlert={handleNavigateAlert}
+          onSaveCorrectionRule={async (rule) => {
+            if (!selectedScope) return;
+            setBusy(true);
+            try {
+              const res = await saveAdaptiveCorrectionRule(selectedScope.workspaceId, selectedScope.campaignId, rule);
+              setCorrectionRules((prev) => [res.rule, ...prev]);
+              setStatusMessage(`Saved non-PII correction rule: "${rule.sourcePattern}" → "${rule.replacementValue}".`);
+            } catch (err) {
+              setErrorMessage(err instanceof Error ? err.message : "Unable to save correction rule.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onConfirmAllocation={async (batchId, assignedReviewerUserId) => {
+            if (!selectedScope) return;
+            setBusy(true);
+            try {
+              await allocateFieldCollectionWork(selectedScope.workspaceId, selectedScope.campaignId, {
+                batchId,
+                assignedReviewerUserId
+              });
+              setStatusMessage(`Assigned batch ${batchId.slice(0, 8)} with human confirmation.`);
+              await loadAuthorizedPortal();
+            } catch (err) {
+              setErrorMessage(err instanceof Error ? err.message : "Work allocation failed.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+          onSaveLayoutTemplate={async (name, columnOrder) => {
+            if (!selectedScope) return;
+            setBusy(true);
+            try {
+              const columnMap = Object.fromEntries(columnOrder.map((col, idx) => [String(idx), col]));
+              await saveSheetLayoutTemplate(selectedScope.workspaceId, selectedScope.campaignId, {
+                templateName: name,
+                columnMap,
+                headerDefaults: {}
+              });
+              setStatusMessage(`Saved versioned layout template "${name}".`);
+              await loadAuthorizedPortal();
+            } catch (err) {
+              setErrorMessage(err instanceof Error ? err.message : "Unable to save layout template.");
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      )}
+    </section>
+  );
+}

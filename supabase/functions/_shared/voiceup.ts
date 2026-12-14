@@ -1,4 +1,10 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  decodeJwtSecurityClaims,
+  evaluateGovernanceSecurityPolicy,
+  type JwtSecurityClaims
+} from "./securityGovernancePolicy.ts";
+export { decodeJwtSecurityClaims, evaluateGovernanceSecurityPolicy, type JwtSecurityClaims };
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -159,6 +165,46 @@ export async function getWorkspaceRole(
   return data?.role ?? "";
 }
 
+export async function enforceRuntimeSecurityGovernance(
+  req: Request,
+  admin: ReturnType<typeof createAdminClient>,
+  customerSession?: { created_at?: string | null } | null
+): Promise<void> {
+  const unavailable = () => jsonResponse({
+    code: "governance_policy_unavailable",
+    error: "Unable to verify the current security policy."
+  }, 503);
+  let response;
+  try {
+    response = await admin.rpc("voiceup_governance_runtime_policy", { p_application: "campaignos" });
+  } catch {
+    throw unavailable();
+  }
+  const data = response?.data;
+  if (response?.error || !data || typeof data !== "object" || Array.isArray(data)
+      || (data.applicationId !== undefined && data.applicationId !== "campaignos")) throw unavailable();
+  const effective = data.effective;
+  if (!effective || typeof effective !== "object" || Array.isArray(effective)) throw unavailable();
+  const mfa = effective["security.mfa_required"];
+  const timeout = effective["security.session_timeout_minutes"];
+  // The RPC emits JSON null for an unconfigured key. A missing key indicates
+  // a partial/older policy and cannot establish a successful authorization.
+  if ((mfa != null && typeof mfa !== "boolean")
+      || (timeout != null && (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout < 0))) {
+    throw unavailable();
+  }
+  const verdict = evaluateGovernanceSecurityPolicy({
+    effectiveSettings: effective,
+    jwtClaims: decodeJwtSecurityClaims(req.headers.get("Authorization")),
+    hasCustomerSession: Boolean(customerSession),
+    customerSessionCreatedAt: customerSession?.created_at ?? null
+  });
+  if (!verdict.allowed) {
+    throw jsonResponse({ error: verdict.error, code: verdict.code }, verdict.status);
+  }
+  if (mfa === undefined || timeout === undefined) throw unavailable();
+}
+
 export async function validateCustomerSession(
   admin: ReturnType<typeof createAdminClient>,
   workspaceId: string,
@@ -166,18 +212,38 @@ export async function validateCustomerSession(
 ) {
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
-  const { data } = await admin
+  const { data, error } = await admin
     .from("voiceup_customer_sessions")
-    .select("id, workspace_id, role, campaign_id, expires_at, revoked_at")
+    .select("id, workspace_id, role, campaign_id, created_at, expires_at, revoked_at")
     .eq("workspace_id", workspaceId)
     .eq("token_hash", tokenHash)
     .maybeSingle();
-  if (!data || data.revoked_at) return null;
-  if (new Date(data.expires_at).getTime() <= Date.now()) return null;
+  if (error || !data || data.revoked_at) return null;
+  if (data.workspace_id !== workspaceId || data.role !== "organization_admin") return null;
+  if (typeof data.campaign_id !== "string" || !data.campaign_id.trim()) return null;
+  const expiry = new Date(data.expires_at).getTime();
+  if (!Number.isFinite(expiry) || expiry <= Date.now()) return null;
   return data;
 }
 
 export async function requireWorkspaceAccess(
+  req: Request,
+  admin: ReturnType<typeof createAdminClient>,
+  workspaceId: string,
+  customerSessionToken?: string
+) {
+  const access = await _requireWorkspaceAccessBase(req, admin, workspaceId, customerSessionToken);
+  await enforceRuntimeSecurityGovernance(
+    req,
+    admin,
+    access.authorizationRoute === "customer_session"
+      ? (access.customerSession as { created_at?: string | null } | null)
+      : null
+  );
+  return access;
+}
+
+async function _requireWorkspaceAccessBase(
   req: Request,
   admin: ReturnType<typeof createAdminClient>,
   workspaceId: string,
@@ -193,6 +259,8 @@ export async function requireWorkspaceAccess(
   return {
     user,
     platformAdmin,
+    authorizationRoute: platformAdmin ? "platform_admin" as const
+      : role ? "workspace_member" as const : "customer_session" as const,
     role: platformAdmin ? "platform_owner" : role || customerSession?.role || "",
     customerSession
   };
@@ -316,9 +384,10 @@ export async function commitWorkspaceStateAtomic(
     allowCreate?: boolean;
     actorUserId?: string | null;
     changeSource?: string;
+    authorization?: { route: string; role: string; customerSessionId: string | null };
   }
 ) {
-  const { data, error } = await admin.rpc("voiceup_commit_workspace_state_v2", {
+  const { data, error } = await admin.rpc(input.authorization ? "voiceup_cp2_commit_authorized_workspace" : "voiceup_commit_workspace_state_v2", {
     p_workspace_id: input.workspaceId,
     p_expected_updated_at: input.expectedUpdatedAt,
     p_base_state: input.baseState,
@@ -326,7 +395,9 @@ export async function commitWorkspaceStateAtomic(
     p_public_rows: buildPublicCampaignIndexRows(input.workspaceId, input.nextState),
     p_allow_create: input.allowCreate === true,
     p_actor_user_id: input.actorUserId ?? null,
-    p_change_source: input.changeSource ?? "workspace_save"
+    p_change_source: input.changeSource ?? "workspace_save",
+    ...(input.authorization ? { p_authorization_route: input.authorization.route,
+      p_expected_role: input.authorization.role, p_customer_session_id: input.authorization.customerSessionId } : {})
   });
   if (error) throw error;
   const result = data && typeof data === "object" && !Array.isArray(data)

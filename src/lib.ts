@@ -152,6 +152,8 @@ export function parseSignerFromText(text: string) {
     whatsappNumber: valueFor(["whatsapp", "whatsapp number"]),
     telegramHandle: valueFor(["telegram", "telegram handle"]),
     otpVerified: false,
+    phoneOwnershipVerified: false,
+    emailOwnershipVerified: false,
     selectedAuthorityId: "",
     selectedAuthorityName: "",
     country: valueFor(["country", "nation"]),

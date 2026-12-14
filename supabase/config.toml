@@ -5,3 +5,12 @@ project_id = "ravweavcfrpiykfgtmbf"
 
 [functions.voiceup-gaupoints-recovery]
 verify_jwt = false
+
+[functions.voiceup-auth-email]
+verify_jwt = false
+
+[functions.voiceup-account-password]
+verify_jwt = false
+
+[functions.voiceup-dependent-account]
+verify_jwt = false

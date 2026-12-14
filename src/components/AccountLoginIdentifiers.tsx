@@ -1,8 +1,12 @@
 import { useRef, useState, type FormEvent } from "react";
+import { useTranslation } from "../i18n/useTranslation";
 import {
   requestSecondarySupporterIdentifier,
-  verifySecondarySupporterIdentifier
+  requestSupporterIdentifierOtp,
+  verifySecondarySupporterIdentifier,
+  verifySupporterIdentifierOtp
 } from "../supporterAuth.ts";
+import { normalizeLoginIdentifier } from "../universalIdentity.ts";
 
 interface AccountLoginIdentifiersProps {
   authUserId: string;
@@ -12,9 +16,11 @@ interface AccountLoginIdentifiersProps {
 }
 
 export function AccountLoginIdentifiers({ authUserId, permanentAccountId, email, phone }: AccountLoginIdentifiersProps) {
+  const { t } = useTranslation();
   const [identifier, setIdentifier] = useState("");
   const [code, setCode] = useState("");
-  const [pending, setPending] = useState<string | null>(null);
+  const [updatedIdentifiers, setUpdatedIdentifiers] = useState<{ email?: string; phone?: string }>({});
+  const [pending, setPending] = useState<{ value: string; current?: string; step: "reauth" | "verify" | "current_email" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const inFlight = useRef(false);
@@ -29,26 +35,56 @@ export function AccountLoginIdentifiers({ authUserId, permanentAccountId, email,
     const principal = authUserId;
     try {
       if (pending) {
-        await verifySecondarySupporterIdentifier(pending, code, principal);
+        if (pending.step === "reauth" && pending.current) {
+          const identity = await verifySupporterIdentifierOtp(pending.current, code);
+          if (currentPrincipal.current !== principal || identity.id !== principal) throw new Error("account_changed");
+          await requestSecondarySupporterIdentifier(pending.value, principal, undefined, true);
+          if (currentPrincipal.current !== principal) return;
+          setPending({ ...pending, step: "verify" });
+          setCode("");
+          setMessage("account.enrollment.codeSent");
+          return;
+        }
+        const verified = await verifySecondarySupporterIdentifier(pending.value, code, principal, undefined, {
+          replaceExisting: Boolean(pending.current), currentEmailCode: pending.step === "current_email"
+        });
         if (currentPrincipal.current !== principal) return;
+        if (verified === "current_email_code_required") {
+          setPending({ ...pending, step: "current_email" });
+          setCode("");
+          setMessage("account.enrollment.currentEmailCode");
+          return;
+        }
         setPending(null);
+        const next = normalizeLoginIdentifier(pending.value);
+        if (next && next.kind !== "chosen_user_id") setUpdatedIdentifiers(values => ({ ...values, [next.kind]: next.value }));
         setIdentifier("");
         setCode("");
-        setMessage("Login ID verified. Both login IDs use your existing password. Refresh this page to see the updated account details.");
+        setMessage("account.enrollment.identifierVerified");
       } else {
-        const result = await requestSecondarySupporterIdentifier(identifier, principal);
+        const next = normalizeLoginIdentifier(identifier);
+        if (!next || next.kind === "chosen_user_id") throw new Error("invalid_identifier");
+        const current = updatedIdentifiers[next.kind] ?? (next.kind === "email" ? email : phone);
+        if (current && current !== next.value) {
+          await requestSupporterIdentifierOtp(current);
+          if (currentPrincipal.current !== principal) return;
+          setPending({ value: next.value, current, step: "reauth" });
+          setMessage("account.enrollment.confirmCurrent");
+          return;
+        }
+        const result = await requestSecondarySupporterIdentifier(next.value, principal);
         if (currentPrincipal.current !== principal) return;
         if (result === "already_verified") {
-          setMessage("This login ID is already verified on your account.");
+          setMessage("account.enrollment.identifierVerified");
         } else {
-          setPending(identifier.trim());
-          setMessage("Enter the expiring verification code sent to the login ID you are adding.");
+          setPending({ value: next.value, step: "verify" });
+          setMessage("account.enrollment.codeSent");
         }
       }
     } catch {
       if (currentPrincipal.current === principal) {
         setCode("");
-        setMessage("This login ID could not be linked. Check the code or use a different login ID. Your existing account and password remain available.");
+        setMessage("account.enrollment.linkFailed");
       }
     } finally {
       inFlight.current = false;
@@ -58,23 +94,23 @@ export function AccountLoginIdentifiers({ authUserId, permanentAccountId, email,
 
   return (
     <details className="account-state-card">
-      <summary>Account login IDs</summary>
-      {permanentAccountId && <p>Permanent account ID: {permanentAccountId}</p>}
-      {email && <p>Email: {email}</p>}
-      {phone && <p>Mobile: {phone}</p>}
-      <p>Add an email or mobile login ID to this account after verifying ownership.</p>
+      <summary>{t("account.enrollment.manageIdentifiers")}</summary>
+      {permanentAccountId && <p>{t("account.enrollment.permanentAccount")} <bdi>{permanentAccountId}</bdi></p>}
+      {(updatedIdentifiers.email ?? email) && <p>{t("account.login.email")} <bdi>{updatedIdentifiers.email ?? email}</bdi></p>}
+      {(updatedIdentifiers.phone ?? phone) && <p>{t("account.enrollment.mobile")} <bdi>{updatedIdentifiers.phone ?? phone}</bdi></p>}
+      <p>{t("account.enrollment.manageHelp")}</p>
       <form className="form-stack" onSubmit={submit} aria-busy={busy}>
         <label className="field">
-          <span className="label">Email or mobile (include country code)</span>
+          <span className="label">{t("account.enrollment.identifier")}</span>
           <input required autoComplete="off" value={identifier} readOnly={Boolean(pending)} disabled={busy} onChange={event => setIdentifier(event.target.value)} />
         </label>
         {pending && <label className="field">
-          <span className="label">Verification code</span>
+          <span className="label">{t("account.enrollment.code")}</span>
           <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" value={code} disabled={busy} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 10))} />
         </label>}
-        <button className="secondary-button" disabled={busy} type="submit">{busy ? "Working…" : pending ? "Verify login ID" : "Send verification code"}</button>
-        {pending && <button type="button" className="secondary-button" disabled={busy} onClick={() => { setPending(null); setCode(""); setMessage(""); }}>Use another login ID</button>}
-        {message && <p role="status" aria-live="polite">{message}</p>}
+        <button className="secondary-button" disabled={busy} type="submit">{t(busy ? "account.login.working" : pending ? "account.login.verifyOtp" : "account.enrollment.sendCode")}</button>
+        {pending && <button type="button" className="secondary-button" disabled={busy} onClick={() => { setPending(null); setCode(""); setMessage(""); }}>{t("account.enrollment.resendCode")}</button>}
+        {message && <p role="status" aria-live="polite">{t(message)}</p>}
       </form>
     </details>
   );

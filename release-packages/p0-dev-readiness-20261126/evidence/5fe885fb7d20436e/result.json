@@ -1,0 +1,7 @@
+﻿{
+    "failedAtUtc":  "2026-11-27T08:34:18.0916954Z",
+    "result":  "FAIL",
+    "projectRef":  "ravweavcfrpiykfgtmbf",
+    "runId":  "5fe885fb7d20436e",
+    "error":  "Certification SQL failed: 02_transactional_scenarios.sql (exit 1)"
+}

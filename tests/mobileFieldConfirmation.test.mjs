@@ -76,18 +76,62 @@ test("private scan paths are campaign/batch/scan scoped and contain no base64", 
   assert.equal(privateUploader.includes("getPublicUrl"), false);
 });
 
-test("consent defaults produce no confirmation queue item", () => {
+// Approved FC09/FC10 requirement alignment:
+// - Old pre-FC09/FC10 expectation: unconfigured campaign + no paperConsentRecorded created status="queued",
+//   and blocked entries returned [] rather than durable audit rows.
+// - Approved FC09/FC10 contract (FC09.1, FC10.4, FC10.7, FC10.12): require paperConsentRecorded=true,
+//   keep paid/unconfigured providers disabled by default (blocked_provider_disabled), and record
+//   unsendable durable outbox rows (blocked_no_consent / blocked_invalid_destination) instead of queuing.
+test("consent defaults produce no confirmation queue item and opt-out records no sendable item", () => {
   assert.deepEqual(queueFor(signer()), []);
-  assert.deepEqual(queueFor(signer({ noOngoingCommunications: true, smsConsent: true })), []);
+  const optedOut = queueFor(signer({ paperConsentRecorded: true, noOngoingCommunications: true, smsConsent: true }));
+  assert.equal(optedOut.filter((item) => item.status === "queued").length, 0);
+  assert.equal(optedOut.length, 1);
+  assert.equal(optedOut[0].status, "blocked_no_consent");
 });
 
-test("SMS consent creates one idempotent SMS queue item", () => {
-  const first = queueFor(signer({ smsConsent: true }));
+test("SMS consent respects disabled-by-default providers and creates one idempotent SMS queue item when enabled and configured", () => {
+  // Disabled by default: never queued when campaign/integrations have not enabled & configured SMS
+  const disabledResult = queueFor(signer({ paperConsentRecorded: true, smsConsent: true }));
+  assert.equal(disabledResult.length, 1);
+  assert.equal(disabledResult[0].status, "blocked_provider_disabled");
+
+  // Configured + consented: queued once and deduplicated cleanly on retry
+  let id = 0;
+  const enabledCampaign = {
+    ...campaign,
+    fieldCollectionCommunicationConfig: {
+      smsEnabled: true,
+      providerReadiness: { sms: true }
+    }
+  };
+  const integrations = { smsProvider: "MSG91", smsSenderId: "VOICEU" };
+  const consentedSigner = signer({ paperConsentRecorded: true, smsConsent: true });
+  const first = createConfirmationQueueItems({
+    workspaceId: "workspace-1",
+    campaign: enabledCampaign,
+    signer: consentedSigner,
+    currentQueue: [],
+    integrations,
+    createId: () => `queue-${++id}`,
+    now: "2026-07-16T00:00:00.000Z"
+  });
   assert.equal(first.length, 1);
   assert.equal(first[0].channel, "sms");
   assert.equal(first[0].status, "queued");
   assert.equal(first[0].destinationMasked.endsWith("3210"), true);
-  assert.deepEqual(queueFor(signer({ smsConsent: true }), first), []);
+  assert.deepEqual(
+    createConfirmationQueueItems({
+      workspaceId: "workspace-1",
+      campaign: enabledCampaign,
+      signer: consentedSigner,
+      currentQueue: first,
+      integrations,
+      createId: () => `queue-${++id}`,
+      now: "2026-07-16T00:00:00.000Z"
+    }),
+    []
+  );
 });
 
 test("WhatsApp consent creates one idempotent WhatsApp queue item", () => {
@@ -98,7 +142,10 @@ test("WhatsApp consent creates one idempotent WhatsApp queue item", () => {
 });
 
 test("invalid mobile creates no sendable queue item", () => {
-  assert.deepEqual(queueFor(signer({ phone: "123", smsConsent: true })), []);
+  const res = queueFor(signer({ phone: "123", paperConsentRecorded: true, smsConsent: true }));
+  assert.equal(res.filter((item) => item.status === "queued").length, 0);
+  assert.equal(res.length, 1);
+  assert.equal(res[0].status, "blocked_invalid_destination");
 });
 
 test("provider adapters are disabled and make no real provider call", async () => {

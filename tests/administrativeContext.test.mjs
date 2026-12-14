@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {administrativeContext as handle} from '../supabase/functions/_shared/administrativeContext.ts';
+const request = body => new Request('https://example.invalid',{method:'POST',body:JSON.stringify(body)});
+const admit = async scope => ({scope,accountId:'private',admission:'platform_owner'});
+for (const portal of ['platform','campaignos','engine']) test(`portal ${portal}`,async()=>{const r=await handle(request({portal}),admit,{});assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.deepEqual(await r.json(),{scope:portal==='platform'?{kind:'platform'}:{kind:'application',applicationId:portal},admission:'platform_owner'});});
+for (const body of [{portal:'other'},{portal:'platform',accountId:'forged'},null,[]]) test(`reject ${JSON.stringify(body)}`,async()=>assert.equal((await handle(request(body),()=>assert.fail('unexpected admission'),{})).status,400));
+for (const status of [401,403]) test(`denial ${status}`,async()=>assert.equal((await handle(request({portal:'engine'}),async()=>{throw new Response('private',{status});},{})).status,status));
+test('lookup failure sanitized',async()=>{const r=await handle(request({portal:'engine'}),async()=>{throw Error('private');},{});assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'authorization_unavailable'});});
+test('method rejected',async()=>assert.equal((await handle(new Request('https://example.invalid'),admit,{})).status,405));
+test('malformed JSON rejected',async()=>assert.equal((await handle(new Request('https://example.invalid',{method:'POST',body:'{'}),admit,{})).status,400));
+test('preflight',async()=>assert.equal((await handle(new Request('https://example.invalid',{method:'OPTIONS'}),admit,{})).status,204));

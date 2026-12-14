@@ -1,0 +1,22 @@
+# Adversarial Security & Data Protection Review Report
+
+Reviewed Scope: `20261213010000_fc15_20_scale_sheets_and_direct_access.sql`, `20261213020000_fc_operational_closure_and_ai.sql`, `supabase/functions/voiceup-field-collection/index.ts`, `src/fieldCollection/*`, `src/documentIntelligence/*`, `src/components/FieldCollectionRoute.tsx`.
+
+## Vulnerabilities Identified & Fixed During Master Closure Audit
+1. **Backlog-Induced Worker Deadlock Fixed (High)**: `voiceup_fc_queue_backpressure_status_v1` previously set `backpressureActive = true` whenever `queued + retry >= 50000`, causing `run_durable_worker_tick` to stop claiming jobs at backlog depths >= 50,000. Fixed by separating `admissionBackpressureActive` (ingestion cap only) from `processingThrottled` (active concurrent leases `>= 50` only).
+2. **Concurrent Phone Race Window Fixed (High)**: `voiceup_fc_approve_row_v1` previously held an advisory transaction lock only on `p_row_id`. Two concurrent transactions approving distinct rows sharing the same canonical mobile number under `READ COMMITTED` could both pass pre-insert duplicate queries before hitting unique constraint exceptions. Fixed by adding deterministic `pg_advisory_xact_lock(hashtext(ws || ':' || camp || ':phone:' || v_norm_phone))` and email advisory locks prior to duplicate queries.
+3. **Missing Jurisdiction & Reviewer Assignment Checks on Reject/Correct/Allocate Fixed (High)**:
+   - `voiceup_fc_reject_or_correct_row_v1` previously checked only `canReview`, allowing out-of-jurisdiction or unassigned reviewers to alter/reject rows. Added `voiceup_organise_path_contains` jurisdiction enforcement and `assigned_reviewer_user_id` verification.
+   - `voiceup_fc_allocate_work_v1` previously checked only `canAssign`. Added batch jurisdiction containment verification and synchronized `voiceup_field_collection_sheets.assigned_reviewer_user_id`.
+   - `voiceup_fc_approve_row_v1` now also enforces `assigned_reviewer_user_id` for reviewer actors.
+4. **Missing Cryptographic Integrity Check on Retrieved Private Evidence Fixed (Medium-High)**: Workers previously trusted HTTP 200 blobs without verifying size or hash. Added `verifyEvidenceBlobIntegrity` (`src/fieldCollection/evidenceIntegrity.ts`) enforcing exact `byte_size` and `SHA-256` match before OCR execution in both browser and unattended workers.
+5. **Stale Lease Owner Cleanup Fixed (Medium)**: `voiceup_fc_fail_job_v1` now clears `lease_owner = null` alongside `leased_until = null`.
+6. **Unattended OCR Worker Crash Trap Fixed (Medium)**: `tesseract.js` `createWorker` previously omitted `errorHandler`, risking unhandled process crash when offline `Worker` fetch errors occurred; added `errorHandler`, bounded timeout (`30s`), and startup `FC_TESSDATA_DIR` validation.
+
+## Security Control Verification Matrix
+- **Authentication & Session Expiry**: Edge Function requires valid JWT via `getUser(req)` except unattended worker actions authenticated by `x-fc-worker-secret` matching `FC_DURABLE_WORKER_SECRET` (`>= 16` chars). `FieldCollectionRoute.tsx` enforces reactive identity & logout invalidation.
+- **Tenant & Campaign Isolation**: Every SQL query filters by `(workspace_id, campaign_id)`; `voiceup_fc_actor_authorization` verifies campaign existence in `voiceup_campaign_identity_registry`. Edge worker endpoints verify `job_id` belongs to requested `(workspaceId, campaignId)`.
+- **Canonical Jurisdiction Containment**: Enforced consistently via `public.voiceup_organise_path_contains(actor_jur, target_jur)` across approve, reject/correct, upsert, allocate, list, and operational summary RPCs.
+- **RLS & RPC Privilege Boundaries**: All normalized Field Collection tables have `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY`, with `REVOKE ALL ... FROM PUBLIC, anon, authenticated`. Internal helper `voiceup_fc_apply_rows_core_v1` and service persistence RPC `voiceup_fc_service_persist_job_rows_v1` are revoked from `authenticated`. All RPCs set `search_path = pg_catalog, public`.
+- **Paper Consent & Digital Identity Separation**: `voiceup_fc_approve_row_v1` rejects missing `paperConsentRecorded = true` and unconditionally stores `otpVerified = false`, `digitalIdentityVerified = false`, `sourceType = 'paper_field_collection'`.
+- **Private Storage & Offline Encryption**: Inline `data:` URIs are blocked by DB check constraints and RPC validation; storage URLs are short-lived signed URLs (`300s`); offline browser drafts use per-account WebCrypto AES-GCM encryption and purge on logout.

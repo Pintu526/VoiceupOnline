@@ -20,6 +20,10 @@ function fakeRecoveryClient(overrides = {}) {
   let authCallback = () => {};
   const user = { id: "supporter-recovery-user", email: "supporter@example.com" };
   const client = {
+    functions: { invoke: async (name, input) => {
+      calls.reset.push({ name, body: input.body });
+      return overrides.reset ?? { data: { accepted: true }, error: null };
+    } },
     auth: {
       onAuthStateChange(callback) {
         authCallback = callback;
@@ -72,8 +76,9 @@ test("supporter recovery email uses the isolated localhost reset route", async (
     client
   );
   assert.deepEqual(calls.reset, [{
-    email: "supporter@example.com",
-    options: { redirectTo: "http://localhost:5173/supporter-reset-password.html" }
+    name: "voiceup-universal-identity",
+    body: { action: "request_existing_account_code", identifier: "supporter@example.com", recovery: true,
+      redirectTo: "http://localhost:5173/supporter-reset-password.html" }
   }]);
 });
 

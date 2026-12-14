@@ -1,0 +1,253 @@
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Layers, Plus, Settings2 } from "lucide-react";
+import { Button } from "../../businessOs/design/Primitives";
+import { OwnerPreview } from "./OwnerPreview";
+import { ConfirmAction } from "./ConfirmAction";
+import type { StudioApplication } from "../ui/Studio";
+import { isLocale, localeOptions, translate, type Locale } from "../ui/copy";
+import { translateOwner, type OwnerTranslate } from "./copy";
+import { availableModels, isModel, makeExperience, type BusinessDraft } from "./drafts";
+import { createDraftGate, deleteDraft, draftStorageKey, DraftConflict, readDrafts, type SavedDraft } from "./draftStore";
+import { modelHelp, modelIcon, modelLabel } from "./modelCopy";
+import { engineRoute } from "./routes";
+import "../../businessOs/design/tokens.css";
+import "../ui/studio.css";
+import "./owner.css";
+
+function StudioUnavailable({ application }: { application?: StudioApplication }) {
+  const t = translateOwner(application?.locale ?? "en");
+  return <div className="eo-guide">
+    <p role="alert">{t("studioUnavailable")}</p>
+    <Button variant="outline" onClick={() => location.reload()}>{t("reloadStudio")}</Button>
+  </div>;
+}
+
+function SetupUnavailable({ locale }: { locale: Locale }) {
+  const t = translateOwner(locale);
+  return <main className="eo-guide" id="engine-content">
+    <p role="alert">{t("setupUnavailable")}</p>
+    <Button variant="outline" onClick={() => location.reload()}>{t("reloadSetup")}</Button>
+  </main>;
+}
+
+const CreateApplication = lazy(() => import("./CreateApplication")
+  .then(({ CreateApplication }) => ({ default: CreateApplication }))
+  .catch(() => ({ default: SetupUnavailable })));
+const Studio = lazy(() => import("../ui/Studio")
+  .then(({ Studio }) => ({ default: Studio }))
+  .catch(() => ({ default: StudioUnavailable })));
+function AdminUnavailable({ t }: { t: OwnerTranslate }) {
+  return <main className="eo-guide" id="engine-content"><p role="alert">{t("adminUnavailable")}</p></main>;
+}
+const EngineAdmin = lazy(() => import("./EngineAdmin").catch(() => ({ default: AdminUnavailable })));
+const localeKey = "voiceup.engine.owner.locale.v1";
+
+function initialLocale(search: URLSearchParams): Locale {
+  const param = search.get("lang");
+  if (isLocale(param)) return param;
+  try {
+    const saved = localStorage.getItem(localeKey);
+    if (isLocale(saved)) return saved;
+  } catch { /* Keep an in-memory preference when storage is unavailable. */ }
+  return "en";
+}
+
+function Header({ locale, setLocale, t, showLanguage }: {
+  locale: Locale; setLocale: (locale: Locale) => void; t: OwnerTranslate; showLanguage: boolean;
+}) {
+  return (
+    <header className="eo-header">
+      <div className="eo-header-inner">
+        <a className="eo-brand" href="/engine" aria-label={t("home")}>
+          <span><Layers aria-hidden="true" size={22} /></span><strong>VoiceUp <b>Engine</b></strong>
+        </a>
+        <nav aria-label={t("home")}>
+          <a href="/engine/apps" aria-current={location.pathname === "/engine/apps" ? "page" : undefined}>{t("apps")}</a>
+          {showLanguage && <select aria-label={t("language")} value={locale} onChange={(event) => {
+            if (isLocale(event.target.value)) setLocale(event.target.value);
+          }}>
+            {localeOptions.map(([value, label]) => <option key={value} value={value} lang={value}>{label}</option>)}
+          </select>}
+        </nav>
+      </div>
+    </header>
+  );
+}
+
+function Home({ locale, t }: { locale: Locale; t: OwnerTranslate }) {
+  const sample: BusinessDraft = {
+    id: "00000000-0000-4000-8000-000000000000", idea: t("exampleIdea"), name: t("exampleName"),
+    model: "product", catalogue: true, bookings: false, offerings: [t("exampleFirst"), t("exampleSecond")]
+  };
+  return (
+    <main className="eo-home" id="engine-content">
+      <section className="eo-hero">
+        <div className="eo-hero-copy">
+          <h1>{t("hero")}</h1>
+          <p>{t("intro")}</p>
+          <a className="vu-button eo-primary" data-variant="primary" href="/engine/create">
+            {t("create")}<ArrowRight size={19} aria-hidden="true" />
+          </a>
+          <p className="eo-footnote">{t("liveBoundary")}</p>
+        </div>
+        <div className="eo-example engine-studio">
+          <span className="eo-example-label">{t("sample")}</span>
+          <OwnerPreview draft={sample} locale={locale} t={t} example />
+        </div>
+      </section>
+      <section className="eo-model-links" aria-label={t("featuresStep")}>
+        {availableModels.slice(0, 3).map(({ key: model }) => {
+          const Icon = modelIcon(model);
+          return <a key={model} href={`/engine/create?model=${model}`}>
+            <Icon size={23} aria-hidden="true" />
+            <span><strong>{modelLabel(model, t)}</strong><small>{t(modelHelp[model as keyof typeof modelHelp])}</small></span>
+            <ArrowRight size={17} aria-hidden="true" />
+          </a>;
+        })}
+      </section>
+      <footer className="eo-footer"><a href="/">VoiceUp</a><a href="/CampaignOS">CampaignOS</a></footer>
+    </main>
+  );
+}
+
+function Applications({ drafts, setDrafts, saved, t }: {
+  drafts: SavedDraft[]; setDrafts: (drafts: SavedDraft[]) => void; saved: boolean; t: OwnerTranslate;
+}) {
+  const [result, setResult] = useState<"deleted" | "storageError" | "deleteConflict">();
+  const [pendingDelete, setPendingDelete] = useState<SavedDraft>();
+  const [deleting, setDeleting] = useState(false);
+  const launch = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  return (
+    <main className="eo-guide eo-wide" id="engine-content">
+      <div className="eo-page-title">
+        <div><h1 ref={heading} tabIndex={-1}>{t("apps")}</h1><p className="eo-lede">{t("localOnly")}</p></div>
+        <a className="vu-button" data-variant="primary" href="/engine/create"><Plus size={18} aria-hidden="true" />{t("create")}</a>
+      </div>
+      {result === "storageError" || result === "deleteConflict" ? <>
+        <p role="alert">{t(result)}</p><Button variant="outline" onClick={() => location.reload()}>{t("refresh")}</Button>
+      </>
+        : (result || saved) && <p role="status">{t(result ?? "saved")}</p>}
+      {!drafts.length ? <p className="eo-empty">{t("noApps")}</p> : (
+        <ul className="eo-draft-list">
+          {drafts.map((draft) => {
+            const path = `/engine/apps/${draft.id}`;
+            const Icon = modelIcon(draft.model);
+            return <li key={draft.id}>
+              <div className="eo-draft-icon"><Icon size={22} aria-hidden="true" /></div>
+              <div className="eo-draft-summary"><h2>{draft.name}</h2><span>{modelLabel(draft.model, t)} · {t("draft")}</span></div>
+              <div className="eo-draft-actions">
+                <a className="vu-button" data-variant="outline" href={`${path}/preview`}>{t("preview")}</a>
+                <a className="vu-button" href={`${path}/edit`}>{t("edit")}</a>
+                <Button disabled={deleting} onClick={(event) => {
+                  launch.current = event.currentTarget;
+                  setPendingDelete(draft);
+                }}>{t("remove")}</Button>
+              </div>
+            </li>;
+          })}
+        </ul>
+      )}
+      {pendingDelete && <ConfirmAction title={t("remove")} message={`${pendingDelete.name} · ${t("confirmDelete")}`}
+        confirmLabel={t("remove")} t={t} cancelTarget={launch.current} fallback={heading.current}
+        onDismiss={() => setPendingDelete(undefined)} onConfirm={() => {
+          setDeleting(true);
+          void (async () => {
+            try {
+              setDrafts(await deleteDraft(localStorage, createDraftGate(navigator.locks), pendingDelete.id, pendingDelete.revision));
+              setResult("deleted");
+            } catch (failure) { setResult(failure instanceof DraftConflict ? "deleteConflict" : "storageError"); }
+            finally { setDeleting(false); }
+          })();
+        }} />}
+    </main>
+  );
+}
+
+export default function OwnerApplication() {
+  const search = new URLSearchParams(location.search);
+  const route = engineRoute(location.pathname);
+  const [locale, setLocale] = useState(() => initialLocale(search));
+  const [stored, setStored] = useState(() => {
+    try { return { drafts: readDrafts(localStorage), failed: false }; }
+    catch { return { drafts: [] as SavedDraft[], failed: true }; }
+  });
+  useEffect(() => {
+    if (route.view !== "apps") return;
+    const refresh = (event: StorageEvent) => {
+      if (event.key !== draftStorageKey && event.key !== null) return;
+      try { setStored({ drafts: readDrafts(localStorage), failed: false }); }
+      catch { setStored({ drafts: [], failed: true }); }
+    };
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, [route.view]);
+  const t = translateOwner(locale);
+  const requestedModel = search.get("model");
+  const draft = "id" in route ? stored.drafts.find(({ id }) => id === route.id) : undefined;
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    const url = new URL(location.href);
+    if (isLocale(url.searchParams.get("lang"))) {
+      url.searchParams.delete("lang");
+      history.replaceState(history.state, "", url);
+    }
+    document.title = `${draft?.name ?? t(route.view === "home" ? "home" : route.view === "apps" ? "apps" : route.view === "admin" ? "adminTitle" : "create")} | VoiceUp Engine`;
+    try { localStorage.setItem(localeKey, locale); } catch { /* The current selection stays active. */ }
+  }, [locale, route.view, draft?.name]);
+  let content;
+  if (route.view === "home") content = <Home locale={locale} t={t} />;
+  else if (route.view === "admin") {
+    content = <Suspense fallback={<main className="eo-guide" id="engine-content"><p role="status">{t("adminChecking")}</p></main>}>
+      <EngineAdmin t={t} />
+    </Suspense>;
+  }
+  else if (route.view === "create" || (route.view === "edit" && draft)) {
+    content = <Suspense fallback={<main className="eo-guide" id="engine-content"><p role="status">{t("loadingGuide")}</p></main>}>
+      <CreateApplication initial={draft} preferredModel={isModel(requestedModel) ? requestedModel : undefined} locale={locale} t={t} />
+    </Suspense>;
+  } else if (route.view === "apps" && !stored.failed) {
+    content = <Applications drafts={stored.drafts} setDrafts={(drafts) => setStored({ drafts, failed: false })}
+      saved={search.get("saved") === "1"} t={t} />;
+  } else if (draft && route.view === "preview") {
+    const path = `/engine/apps/${draft.id}`;
+    content = <main className="eo-guide eo-wide" id="engine-content">
+      <a className="eo-back" href="/engine/apps"><ArrowLeft size={17} aria-hidden="true" />{t("apps")}</a>
+      <div className="eo-page-title">
+        <h1>{draft.name}</h1><a className="vu-button" data-variant="outline" href={`${path}/edit`}>{t("edit")}</a>
+      </div>
+      <p className="eo-preview-notice">{t("liveBoundary")}</p>
+      <OwnerPreview draft={draft} locale={locale} t={t} />
+      <section className="eo-studio-entry">
+        <div><h2>{t("studio")}</h2><p>{t("studioHelp")}</p></div>
+        <a className="vu-button" data-variant="outline" href={`${path}/studio`}><Settings2 size={18} aria-hidden="true" />{t("studio")}</a>
+      </section>
+    </main>;
+  } else if (draft && route.view === "studio") {
+    const application = draft;
+    content = <>
+      <div className="eo-studio-return" id="engine-content" tabIndex={-1}>
+        <a href={`/engine/apps/${draft.id}/preview`}><ArrowLeft size={17} aria-hidden="true" />{t("preview")}</a>
+        <span>{t("liveBoundary")}</span>
+      </div>
+      <Suspense fallback={<p className="eo-guide" role="status">{t("loadingStudio")}</p>}><Studio key={draft.id} application={{
+        name: draft.name, locale, setLocale,
+        build: (language, edits) => makeExperience(application, language, edits)
+      }} /></Suspense>
+    </>;
+  } else {
+    content = <main className="eo-guide" id="engine-content">
+      <h1>{t(stored.failed ? "storageError" : "missing")}</h1>
+      <a className="vu-button" data-variant="primary" href={stored.failed ? "/engine" : "/engine/apps"}>
+        {t(stored.failed ? "home" : "returnToList")}
+      </a>
+    </main>;
+  }
+  return (
+    <div className="vu-design engine-owner" data-mode="light" lang={locale} dir="ltr">
+      <a className="eo-skip" href="#engine-content">{translate(locale)("skip")}</a>
+      <Header locale={locale} setLocale={setLocale} t={t} showLanguage={route.view !== "studio" || !draft} />
+      {content}
+    </div>
+  );
+}

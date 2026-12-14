@@ -79,8 +79,23 @@ function unique<T>(values: T[]): T[] {
 }
 
 function isAncestorPath(ancestor: string[], descendant: string[]): boolean {
-  return ancestor.length <= descendant.length
+  return ancestor.length > 0
+    && descendant.length > 0
+    && ancestor.length <= descendant.length
     && ancestor.every((value, index) => value === descendant[index]);
+}
+
+function hasConsistentJurisdictionShape(
+  jurisdiction: Pick<OrganizeJurisdiction, "level" | "path">
+): boolean {
+  return jurisdiction.path.length === jurisdictionRank[jurisdiction.level] + 1
+    && jurisdiction.path.every((entry) => entry.trim().length > 0);
+}
+
+function requirePositiveThreshold(value: number): void {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error("organize_qualification_threshold_invalid");
+  }
 }
 
 function baseApplicantReasons(applicant: OrganizeApplicantContext): string[] {
@@ -100,6 +115,7 @@ export function evaluateVolunteerEligibility(options: {
   requiredQualifiedDirectReferrals?: number;
 }): OrganizeEligibility {
   const requiredCount = options.requiredQualifiedDirectReferrals ?? 3;
+  requirePositiveThreshold(requiredCount);
   const qualifiedSupporters = unique(options.referrals
     .filter((referral) =>
       referral.referrerSupporterId === options.applicant.supporterId
@@ -126,6 +142,7 @@ export function evaluateCoordinatorEligibility(options: {
   requiredApprovedVolunteers?: number;
 }): OrganizeEligibility {
   const requiredCount = options.requiredApprovedVolunteers ?? 3;
+  requirePositiveThreshold(requiredCount);
   const approvedVolunteerIds = unique(options.volunteers
     .filter((assignment) =>
       assignment.sponsorSupporterId === options.applicant.supporterId
@@ -149,7 +166,8 @@ export function canInviteToJurisdiction(
   authority: Pick<OrganizeReviewerAuthority, "jurisdictionPath">,
   target: OrganizeJurisdiction
 ): boolean {
-  return isAncestorPath(authority.jurisdictionPath, target.path);
+  return hasConsistentJurisdictionShape(target)
+    && isAncestorPath(authority.jurisdictionPath, target.path);
 }
 
 export function reviewOrganizeApplication(options: {
@@ -161,6 +179,13 @@ export function reviewOrganizeApplication(options: {
 }): OrganizeApplication {
   if (options.application.status !== "pending") throw new Error("organize_application_not_pending");
   if (!options.reason.trim()) throw new Error("organize_review_reason_required");
+  if (
+    !hasConsistentJurisdictionShape(options.application.jurisdiction)
+    || !hasConsistentJurisdictionShape({
+      level: options.reviewer.jurisdictionLevel,
+      path: options.reviewer.jurisdictionPath
+    })
+  ) throw new Error("organize_jurisdiction_invalid");
   if (!canInviteToJurisdiction(options.reviewer, options.application.jurisdiction)) {
     throw new Error("organize_reviewer_outside_jurisdiction");
   }

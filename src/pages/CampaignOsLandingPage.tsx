@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   BadgeCheck,
@@ -12,11 +12,13 @@ import {
   HeartHandshake,
   LayoutDashboard,
   Megaphone,
+  Moon,
   Network,
   QrCode,
   ScanLine,
   ShieldCheck,
   Sparkles,
+  Sun,
   TrendingUp,
   UsersRound,
   type LucideIcon
@@ -34,6 +36,7 @@ import {
 import { campaignCapabilityAssessments } from "../campaignCompletion";
 import { GOUDHAN_CAMPAIGN_SLUG } from "../config/goudhanProduction";
 import { LanguageSwitcher, useTranslation } from "../i18n";
+import { civicInkCount, civicInkText } from "./civicInkCopy";
 
 const pillarIcons: Record<CampaignShowcaseTrack, LucideIcon> = {
   organize: UsersRound,
@@ -174,8 +177,9 @@ function moduleHref(moduleId: string, tab?: string, action?: string) {
   return tab ? `/app?tab=${tab}` : "";
 }
 
-export function CampaignOsLandingPage() {
-  const { language } = useTranslation();
+export function CampaignOsLandingPage({ theme, onToggleTheme }: { theme?: "light" | "dark"; onToggleTheme?: () => void } = {}) {
+  const { language, t } = useTranslation();
+  const reduceMotion = useReducedMotion();
   const [activeTrack, setActiveTrack] = useState<CampaignShowcaseTrack | "all">("all");
   const pillars = campaignShowcaseTracks.filter((track) => track.id !== "businessOs");
   const capabilityModules = [...campaignShowcaseModules, ...supplementalCapabilities];
@@ -185,7 +189,8 @@ export function CampaignOsLandingPage() {
     : capabilityModules.filter((module) => module.track === activeTrack);
 
   return (
-    <main className="campaignos-landing">
+    <main className="campaignos-landing civic-ink-campaignos">
+      <a className="civic-skip" href="#campaignos-main">{civicInkText(language, "skip")}</a>
       <header className="campaignos-nav">
         <a className="campaignos-brand" href="/" aria-label="VoiceUp Business OS home">
           <span><Megaphone size={20} /></span>
@@ -198,13 +203,18 @@ export function CampaignOsLandingPage() {
         </nav>
         <div className="campaignos-nav-actions">
           <LanguageSwitcher />
-          <a href="/">VoiceUp <ArrowRight size={14} /></a>
+          {onToggleTheme && (
+            <button className="civic-theme-toggle" type="button" onClick={onToggleTheme} aria-label={t("landing.nav.toggleTheme")}>
+              {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+            </button>
+          )}
+          <a href="/">VoiceUp <ArrowRight size={14} aria-hidden="true" /></a>
         </div>
       </header>
 
-      <section className="campaignos-hero">
+      <section className="campaignos-hero" id="campaignos-main" tabIndex={-1}>
         <div className="campaignos-hero-glow" aria-hidden="true" />
-        <motion.div className="campaignos-hero-copy" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.48 }}>
+        <motion.div className="campaignos-hero-copy" initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.48 }}>
           <span className="campaignos-kicker"><Sparkles size={15} /> VoiceUp Business OS</span>
           <h1>CampaignOS <em>{campaignOsText(language, "\u2014 From an Idea to a Movement.")}</em></h1>
           <p>{campaignOsText(language, "Plan, launch, mobilize and prove public campaigns from one governed command system\u2014connecting teams, supporters, field evidence, communications and growth.")}</p>
@@ -213,10 +223,17 @@ export function CampaignOsLandingPage() {
             <a href="/start">{campaignOsText(language, "Create Campaign")}</a>
             <a href="/account">{campaignOsText(language, "Supporter Account")}</a>
             <a href="/applications/campaign/act">{campaignOsText(language, "Campaign Admin")}</a>
+            <a href="/campaignOS/admin">
+              {language === "hi"
+                ? "CampaignOS \u092A\u094D\u0930\u0936\u093E\u0938\u0915"
+                : language === "or"
+                  ? "CampaignOS \u0B2A\u0B4D\u0B30\u0B36\u0B3E\u0B38\u0B15"
+                  : "CampaignOS Admin"}
+            </a>
           </div>
-          <p className="campaignos-access-note"><ShieldCheck size={15} /> Protected workspaces retain their existing identity, role, plan and campaign-scope checks.</p>
+          <p className="campaignos-access-note"><ShieldCheck size={15} aria-hidden="true" /> {campaignOsText(language, "Protected workspaces retain their existing identity, role, plan and campaign-scope checks.")}</p>
         </motion.div>
-        <motion.div className="campaignos-command-visual" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.55, delay: 0.08 }} aria-label={campaignOsText(language, "CampaignOS command system illustration")}>
+        <motion.div className="campaignos-command-visual" initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.55, delay: 0.08 }} role="group" aria-label={campaignOsText(language, "CampaignOS command system illustration")}>
           <div className="campaignos-visual-top"><span /><span /><span /><strong>{campaignOsText(language, "CAMPAIGN COMMAND CENTER")}</strong></div>
           <div className="campaignos-visual-core"><Megaphone size={30} /><strong>{campaignOsText(language, "One campaign.")}<br />{campaignOsText(language, "One operating picture.")}</strong></div>
           <div className="campaignos-visual-orbit">
@@ -259,9 +276,10 @@ export function CampaignOsLandingPage() {
           <p>{campaignShowcaseCopy.description[language]}</p>
         </div>
         <div className="campaignos-filters" role="group" aria-label={campaignOsText(language, "Filter capabilities by operating pillar")}>
-          <button className={activeTrack === "all" ? "active" : ""} type="button" onClick={() => setActiveTrack("all")}>{campaignOsText(language, "All capabilities")}</button>
-          {campaignShowcaseTracks.map((track) => <button className={activeTrack === track.id ? "active" : ""} key={track.id} type="button" onClick={() => setActiveTrack(track.id)}>{track.title[language]}</button>)}
+          <button className={activeTrack === "all" ? "active" : ""} type="button" aria-pressed={activeTrack === "all"} onClick={() => setActiveTrack("all")}>{campaignOsText(language, "All capabilities")}<span className="campaignos-filter-count">{capabilityModules.length}</span></button>
+          {campaignShowcaseTracks.map((track) => <button className={activeTrack === track.id ? "active" : ""} key={track.id} type="button" aria-pressed={activeTrack === track.id} onClick={() => setActiveTrack(track.id)}>{track.title[language]}<span className="campaignos-filter-count">{capabilityModules.filter((module) => module.track === track.id).length}</span></button>)}
         </div>
+        <p className="civic-sr-only" role="status">{civicInkCount(language, visibleModules.length)}</p>
         <div className="campaignos-capability-grid">
           {visibleModules.map((module, index) => {
             const actualStatus = assessmentById.get(module.id)?.actualStatus ?? module.status;
@@ -269,7 +287,7 @@ export function CampaignOsLandingPage() {
             const Icon = moduleIcons[module.id] ?? pillarIcons[module.track];
             const href = actualStatus === "notStarted" || actualStatus === "blocked" ? "" : moduleHref(module.id, module.tab, module.action);
             return (
-              <motion.article key={module.id} initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ delay: (index % 6) * 0.025 }}>
+              <motion.article key={module.id} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ delay: (index % 6) * 0.025 }}>
                 <div className="campaignos-capability-top"><span><Icon size={18} /></span><b className={`campaignos-status ${status.className}`}>{campaignOsText(language, status.label as "Operational" | "Development" | "Planned")}</b></div>
                 <small>{campaignShowcaseTracks.find((track) => track.id === module.track)?.title[language]} · {campaignReadinessLabels[actualStatus][language]}</small>
                 <h3>{module.title[language]}</h3>

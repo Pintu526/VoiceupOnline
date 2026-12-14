@@ -49,10 +49,16 @@ test("campaign context is exact, bounded, and cannot carry credentials or privil
 test("email OTP is existing-account-only, retains safe campaign context, and verifies confirmed identity", async () => {
   const calls = { request: [], verify: [], signOut: [] };
   const client = {
+    functions: {
+      async invoke(name, input) {
+        assert.equal(name, "voiceup-universal-identity");
+        calls.request.push(input.body);
+        return { data: { accepted: true }, error: null };
+      }
+    },
     auth: {
       async signInWithOtp(input) {
-        calls.request.push(input);
-        return { data: {}, error: null };
+        assert.fail("ordinary email login must use the generic Edge boundary");
       },
       async verifyOtp(input) {
         calls.verify.push(input);
@@ -76,9 +82,9 @@ test("email OTP is existing-account-only, retains safe campaign context, and ver
   };
   const returnPath = getCampaignLoginPath(context);
   await requestSupporterEmailOtp(" Owner@Example.COM ", returnPath, "http://localhost:5173", client);
-  assert.equal(calls.request[0].email, "owner@example.com");
-  assert.equal(calls.request[0].options.shouldCreateUser, false);
-  const redirect = new URL(calls.request[0].options.emailRedirectTo);
+  assert.equal(calls.request[0].identifier, "owner@example.com");
+  assert.equal(calls.request[0].action, "request_existing_account_code");
+  const redirect = new URL(calls.request[0].redirectTo);
   assert.equal(redirect.pathname, "/supporter-email-confirmed.html");
   assert.equal(redirect.searchParams.get("return_to"), returnPath);
   assert.doesNotMatch(redirect.toString(), /token|password|claim/iu);
@@ -134,6 +140,7 @@ test("same-campaign supporter and approved volunteer access outrank other roles"
   const destinations = getCampaignAuthorizedDestinations(value, context);
   assert.deepEqual(destinations.map((item) => item.campaignRoles), [
     ["supporter", "approved_volunteer"],
+    ["approved_volunteer"],
     ["admin"]
   ]);
   assert.equal(resolveCampaignAutomaticDestination(value, context)?.path, "/account/supporter/account-1");
@@ -145,13 +152,15 @@ test("coordinator routing requires both campaign binding and independent workspa
     role: "district_coordinator", status: "active", geography: null,
     campaignIds: ["campaign-1"], workspaceRole: "viewer", canOpenBusinessOs: true
   };
-  assert.deepEqual(getCampaignAuthorizedDestinations(manifest({ coordinatorBindings: [coordinator] }), context), []);
+  const operationalOnly = getCampaignAuthorizedDestinations(manifest({ coordinatorBindings: [coordinator] }), context);
+  assert.deepEqual(operationalOnly.map(item => item.kind), ["field_collection"]);
+  assert.equal(operationalOnly.some(item => item.path.startsWith("/app")), false);
 
   const authorized = manifest({
     coordinatorBindings: [coordinator],
     workspaceMemberships: [{ workspaceId: "ws-1", workspaceName: "One", role: "viewer", permissions: [], campaignAssignments: [] }]
   });
-  const [destination] = getCampaignAuthorizedDestinations(authorized, context);
+  const destination = getCampaignAuthorizedDestinations(authorized, context).find(item => item.kind === "coordinator");
   assert.equal(destination.kind, "coordinator");
   assert.equal(destination.path, "/app?campaign=save--river&campaignId=campaign-1");
 });
@@ -198,14 +207,14 @@ test("missing campaign access stays optional and the public page exposes context
   assert.match(inlineSource, /getCampaignLoginPath/);
   assert.match(inlineSource, /resolveCampaignSupporterDestination/);
   assert.match(inlineSource, /window\.open\(destination\.path, "_blank"/);
-  assert.match(inlineSource, /registerSupporterWithEmailForContext/);
+  assert.match(inlineSource, /<SupporterEnrollmentForm returnPath=\{returnPath\}/);
   assert.match(inlineSource, /initialRoute === "historical_signature"/);
   assert.match(inlineSource, /loadVoiceupAccessManifest/);
   assert.match(inlineSource, /requestSupporterEmailOtp/);
   assert.match(loginSource, /loadVoiceupAccessManifest/);
-  assert.match(loginSource, /requestSupporterEmailOtp/);
-  assert.match(loginSource, /registerSupporterWithEmailForContext/);
-  assert.match(loginSource, /\{true && \(/);
+  assert.match(loginSource, /requestSupporterIdentifierOtp\(email, returnPath\)/);
+  assert.match(loginSource, /<SupporterEnrollmentForm returnPath=\{returnPath\}/);
+  assert.match(loginSource, /role="tablist"/);
   assert.match(loginSource, /find\(\(destination\) => destination\.kind === "supporter"\)/);
   assert.doesNotMatch(loginSource, /resolveAutomaticDestination/);
   assert.match(loginSource, /type LoginMode = "sign_in" \| "register"/);

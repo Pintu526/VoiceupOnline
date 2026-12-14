@@ -50,7 +50,7 @@ test("inline auth reuses verified Supabase email auth, recovery, and authoritati
 test("campaign header account access opens the contextual account creation and login experience", () => {
   const loginPage = source("../src/pages/VoiceupLoginPage.tsx");
   assert.match(loginPage, /type LoginMode = "sign_in" \| "register"/);
-  assert.match(loginPage, /registerSupporterWithEmailForContext\(email, password, returnPath\)/);
+  assert.match(loginPage, /<SupporterEnrollmentForm returnPath=\{returnPath\}/);
   assert.match(loginPage, /readCampaignAuthContext\(window\.location\.search\)/);
   assert.doesNotMatch(loginPage, /submitPublicSignature|onSubmitMovementRequest|voiceup-public-signing/);
 });

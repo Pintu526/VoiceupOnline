@@ -32,6 +32,7 @@ import { GauPointsAdminPanel } from "../../growth/gauPoints/GauPointsAdminPanel"
 const MerchantDashboard = lazy(() => import("../../growth/merchant/components/MerchantDashboard"));
 
 interface GrowthDashboardTabProps {
+  executionScope?: { workspaceId: string; principalId: string };
   campaigns: Campaign[];
   activeCampaign: Campaign | undefined;
   organization: Organization;
@@ -82,6 +83,7 @@ function LeaderboardList({ entries }: { entries: LeaderboardEntry[] }) {
 }
 
 export function GrowthDashboardTab({
+  executionScope,
   campaigns,
   activeCampaign,
   organization,
@@ -91,7 +93,7 @@ export function GrowthDashboardTab({
   onGrowthRuntimeChange
 }: GrowthDashboardTabProps) {
   return (
-    <GrowthProvider input={{ campaigns, activeCampaign, organization, signers, campaignSigners }}>
+    <GrowthProvider input={{ executionScope, campaigns, activeCampaign, organization, signers, campaignSigners }}>
       <GrowthDashboardContent
         growthRuntime={growthRuntime}
         activeCampaign={activeCampaign}

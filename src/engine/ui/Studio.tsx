@@ -11,6 +11,7 @@ import { createHistory, recordChange, redoChange, undoChange } from "./editor";
 import { buildFixture, componentLabel, editableFields, fixtureViews, registry, type FixtureId } from "./previewFixtures";
 import { applyPropertyEdit, validatePropertyEdit, type PropertyOverrides } from "./propertyModel";
 import { PropertyInspector } from "./PropertyInspector";
+import type { PreviewExperience } from "./presentation";
 import "../../businessOs/design/tokens.css";
 import "./studio.css";
 
@@ -57,17 +58,31 @@ function canFocus(element: HTMLElement | null): element is HTMLElement {
     getComputedStyle(element).visibility === "visible" && !element.matches(":disabled"));
 }
 
-export function Studio() {
+export interface StudioApplication {
+  name: string;
+  locale: Locale;
+  setLocale(locale: Locale): void;
+  build(locale: Locale, edits: PropertyOverrides): PreviewExperience;
+}
+
+export function Studio({ application }: { application?: StudioApplication } = {}) {
   const mainId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const prefs = usePreferences();
+  const preferences = usePreferences();
+  const prefs = application
+    ? { ...preferences, locale: application.locale, setLanguage: application.setLocale }
+    : preferences;
+  const availableKeys = application ? [] : selectionKeys;
   const t = translate(prefs.locale);
-  const [app, setApp] = useState<FixtureId>("goudhan");
-  const [selected, setSelected] = useState(0);
+  const [app, setApp] = useState<FixtureId | "owner">(application ? "owner" : "goudhan");
+  const [selected, setSelected] = useState(() => {
+    const preview = application?.build(application.locale, {}).preview;
+    return preview?.ok ? Math.max(0, preview.pages[0].components.findIndex(({ key }) => editableFields[key]?.length)) : 0;
+  });
   const [viewport, setViewport] = useState<Viewport>("desktop");
   const [history, setHistory] = useState(() => ({
     goudhan: createHistory<PropertyOverrides>({}), topicwise: createHistory<PropertyOverrides>({}),
-    directory: createHistory<PropertyOverrides>({})
+    directory: createHistory<PropertyOverrides>({}), owner: createHistory<PropertyOverrides>({})
   }));
   const [revision, setRevision] = useState(0);
   const [modal, setModal] = useState<StudioView | null>(null);
@@ -122,7 +137,10 @@ export function Studio() {
     };
   }, [modal]);
 
-  const fixture = buildFixture(app, prefs.locale, history[app].present);
+  const experience = (edits: PropertyOverrides) => app === "owner"
+    ? application?.build(prefs.locale, edits)
+    : buildFixture(app, prefs.locale, edits);
+  const fixture = experience(history[app].present);
   if (!fixture) return <div className="vu-design"><p role="alert">{t("unavailable")}</p></div>;
   const page = fixture.preview.ok ? fixture.preview.pages[0] : undefined;
 
@@ -140,7 +158,7 @@ export function Studio() {
       editableFields[component.key] ?? [], component.props, field, value);
     if (!edit) return false;
     const next = applyPropertyEdit(history[app].present, edit);
-    if (!buildFixture(app, prefs.locale, next)?.preview.ok) return false;
+    if (!experience(next)?.preview.ok) return false;
     setHistory((current) => ({ ...current, [app]: recordChange(current[app], next) }));
     return true;
   }
@@ -150,9 +168,9 @@ export function Studio() {
   }
   const navigate = (
     <>
-      <nav className="engine-app-nav" aria-label={t("applications")}>
+      {availableKeys.length > 0 && <nav className="engine-app-nav" aria-label={t("applications")}>
         <h2>{t("applications")}</h2>
-        {selectionKeys.map((id) => {
+        {availableKeys.map((id) => {
           const Icon = fixtureViews[id].presentation.layout === "editorial" ? Package : BookOpen;
           return (
             <Button key={id} aria-pressed={id === app} onClick={() => selectApp(id)}>
@@ -162,7 +180,7 @@ export function Studio() {
             </Button>
           );
         })}
-      </nav>
+      </nav>}
       <section className="engine-lib" aria-label={t("components")}>
         <h2>{t("components")}</h2>
         {page?.components.map((component, index) => (
@@ -177,7 +195,7 @@ export function Studio() {
   const inspector = <PropertyInspector key={`${app}-${selected}-${prefs.locale}`} fixture={fixture} selected={selected}
     revision={revision} t={t} commit={editProperty} />;
   const commands = [
-    ...selectionKeys.map((id) => ({ label: fixtureViews[id].name, run: () => selectApp(id) })),
+    ...availableKeys.map((id) => ({ label: fixtureViews[id].name, run: () => selectApp(id) })),
     ...sizes.map(([size]) => ({ label: t(size), run: () => setViewport(size) })),
     ...(["light", "dark", "system"] as const).map((mode) => ({
       label: `${t("theme")} · ${t(mode)}`, run: () => prefs.setTheme(mode)

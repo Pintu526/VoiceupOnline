@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+import * as civicCopy from '../src/pages/civicInkCopy.ts';
+import * as civicUtils from '../src/pages/civicInkUtils.ts';
+import * as otpPolicy from '../src/onboardingOtpPolicy.ts';
+import * as foundation from '../src/onboardingF03.ts';
+import {createOnboardingOperationScope} from '../src/onboardingOperationScope.ts';
+
+// Actual component/event handlers; deterministic React/provider boundaries.
+// This is functional component evidence, not native Auth or browser certification.
+const code=ts.transpileModule(readFileSync(new URL('../src/pages/OnboardingWizard.tsx',import.meta.url),'utf8'),{
+  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}
+}).outputText;
+const draft={campaignName:'Safe fixture',campaignGoal:'Protect our community',businessName:'Fixture owner',email:'owner@example.test',mobileNumber:'',country:'India',language:'English'};
+const person={id:'owner-1',email:draft.email};
+const completion={userId:person.id,workspaceId:'fixture-w',tenantId:'fixture-t',restored:false,trialEndsAt:'2026-12-14',
+  organization:{id:'fixture-org'},campaign:{id:'fixture-c',title:'Fixture campaign',description:'Fixture description',slug:'fixture-c'},shareUrl:'',shortUrl:'',qrValue:''};
+const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
+async function settle(){for(let i=0;i<12;i++)await Promise.resolve();}
+function wizard({auth:authOverrides={},backend:backendOverrides={},onComplete=async()=>structuredClone(completion),storageDenied=false,policy={...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['email'],operationalChannels:['email'],verificationRequired:true}}={}){
+  const cells=[],effects=[],listeners=new Set(),timers=new Map(),calls=[];
+  let cursor=0,open=true,timerId=0;
+  const storage=new Map([['voiceup-onboarding-draft-v1',JSON.stringify(draft)]]);
+  const browser={localStorage:{getItem:k=>storage.get(k)??null,setItem(k,v){if(storageDenied)throw Error('storage denied');storage.set(k,v);},removeItem(k){if(storageDenied)throw Error('storage denied');storage.delete(k);}},
+    location:{pathname:'/start',search:'',origin:'http://localhost:5173'},screen:{width:390,height:844},
+    addEventListener(){},removeEventListener(){},setInterval(fn){timers.set(++timerId,fn);return timerId;},clearInterval(id){timers.delete(id);}};
+  const auth={getCurrentSupporterIdentity:async()=>person,verifySupporterEmailOtp:async()=>{calls.push('verify');return person;},
+    requestSupporterEmailOtp:async()=>{calls.push('send');},ensureSupporterOtpSession:async()=>{},...authOverrides};
+  const backend={getOnboardingOtpPolicy:async()=>policy,issueOnboardingEmailProof:async()=>{calls.push('proof');return'proof';},
+    requestCommunicationOtp:async()=>({challengeId:'challenge',resendAfterSeconds:30}),verifyCommunicationOtp:async()=>({verificationMethod:'phone_otp',phoneOwnershipVerified:true,verificationToken:'phone-proof'}),
+    subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);},...backendOverrides};
+  const jsx=(type,props)=>({type,props:props??{}});
+  const react={
+    useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],v=>{cells[i]=typeof v==='function'?v(cells[i]):v;}];},
+    useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
+    useMemo(fn,deps){const i=cursor++;if(!cells[i])cells[i]=fn();return cells[i];},
+    useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}
+  };
+  react.useLayoutEffect=react.useEffect;
+  const context=vm.createContext({exports:{},Error,HTMLElement:class {},window:browser,document:{referrer:''},navigator:{language:'en-IN',maxTouchPoints:0,userAgent:'fixture'},URLSearchParams,
+    require(name){
+      if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
+      if(name==='framer-motion')return{AnimatePresence:'animate',motion:new Proxy({},{get:(_,k)=>`motion.${k}`})};
+      if(name==='lucide-react')return new Proxy({},{get:(_,k)=>k});
+      if(name.includes('useTranslation'))return{useTranslation:()=>({t:k=>k})};
+      if(name==='./civicInkCopy')return civicCopy;
+      if(name==='./civicInkUtils')return civicUtils;
+      if(name.includes('onboardingOperationScope'))return{createOnboardingOperationScope};
+      if(name.includes('onboardingF03'))return foundation;if(name.includes('onboardingOtpPolicy'))return otpPolicy;
+      if(name.endsWith('/backend'))return backend;if(name.includes('supporterAuth'))return auth;
+      if(name.includes('utils/campaign'))return{getCampaignPublicUrl:(_o,c)=>`http://localhost:5173/c/${c.slug}`,getCampaignAdminUrl:(_o,c)=>`http://localhost:5173/admin/${c.slug}`};
+      if(name.includes('utils/referrals'))return{downloadQrPosterSvg(){}};if(name.includes('utils/qr'))return{downloadQrPng(){}};
+      if(name.includes('QrCodeGraphic'))return{QrCodeGraphic:'qr'};
+      throw Error(`Unexpected dependency ${name}`);
+    }});
+  vm.runInContext(code,context);
+  const close=()=>{open=false;};
+  const complete=async p=>{calls.push('complete');return onComplete(p);};
+  function render(){let tree;for(let i=0;i<6;i++){cursor=0;tree=context.exports.OnboardingWizard({open,onClose:close,onComplete:complete});if(!effects.length)return tree;for(const fn of effects.splice(0))fn();}throw Error('Unstable effects');}
+  function nodes(){const result=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;result.push(n);visit(n.props?.children);}visit(render());return result;}
+  function action(name){const n=nodes().find(n=>n.props?.onClick?.name===name);assert.ok(n,`Missing ${name}`);return n;}
+  const api={calls,storage,nodes,render,action,
+    async ready(){render();await settle();render();},
+    async brief(){const form=nodes().find(n=>n.type==='form');await form.props.onSubmit({preventDefault(){}});render();},
+    async send(){await action('sendOtp').props.onClick();render();},
+    code(value='12345678'){nodes().find(n=>n.type==='input'&&n.props.autoComplete==='one-time-code').props.onChange({target:{value}});render();},
+    verify(){return action('verifyOtp').props.onClick();},
+    setOpen(value){open=value;render();},
+    invalidate(reason){for(const listener of [...listeners])listener(reason);render();},
+    ticks(n){for(let i=0;i<n;i++){for(const fn of [...timers.values()])fn();render();}},
+    success(){return nodes().some(n=>n.props?.className==='onboarding-success');}
+  };
+  return api;
+}
+
+test('lease invalidation cannot let an old finalizer release a new request',()=>{
+  const s=createOnboardingOperationScope(),old=s.begin();assert.equal(s.begin(),null);s.invalidate();const current=s.begin();
+  assert.equal(s.isCurrent(old),false);assert.equal(s.finish(old),false);assert.equal(s.begin(),null);assert.equal(s.finish(current),true);
+});
+test('double verification executes Auth and provisioning once',async()=>{
+  const pending=deferred();const w=wizard({auth:{verifySupporterEmailOtp:async()=>{w.calls.push('verify');return pending.promise;}}});
+  await w.ready();await w.brief();await w.send();w.code();
+  const first=w.verify(),second=w.verify();await second;
+  assert.equal(w.action('verifyOtp').props.disabled,true);assert.equal(w.calls.filter(x=>x==='verify').length,1);
+  pending.resolve(person);await first;assert.equal(w.calls.filter(x=>x==='complete').length,1);assert.equal(w.success(),true);
+});
+test('closing and reopening discards a delayed send and cannot unlock a newer send',async()=>{
+  const old=deferred(),current=deferred();let calls=0;
+  const w=wizard({auth:{requestSupporterEmailOtp:async()=>++calls===1?old.promise:current.promise}});
+  await w.ready();await w.brief();const first=w.action('sendOtp').props.onClick();
+  w.setOpen(false);w.setOpen(true);await w.ready();await w.brief();const second=w.action('sendOtp').props.onClick();
+  old.resolve();await first;assert.equal(w.action('sendOtp').props.disabled,true);
+  current.resolve();await second;w.code();assert.equal(w.action('verifyOtp').props.disabled,false);
+});
+test('a delayed verification from a closed journey cannot issue proof or provision',async()=>{
+  const pending=deferred();const w=wizard({auth:{verifySupporterEmailOtp:async()=>pending.promise}});
+  await w.ready();await w.brief();await w.send();w.code();const verifying=w.verify();
+  w.setOpen(false);w.setOpen(true);await w.ready();pending.resolve(person);await verifying;
+  assert.equal(w.calls.includes('proof'),false);assert.equal(w.calls.includes('complete'),false);assert.equal(w.success(),false);
+});
+test('storage write denial does not turn a confirmed server result into failure',async()=>{
+  const w=wizard({storageDenied:true});await w.ready();await w.brief();await w.send();w.code();await w.verify();
+  assert.equal(w.success(),true);assert.equal(w.calls.filter(x=>x==='complete').length,1);
+});
+test('failed server callback remains recoverable through a fresh verification',async()=>{
+  let attempts=0;const w=wizard({onComplete:async()=>{if(++attempts===1)throw Error('temporary server failure');return structuredClone(completion);}});
+  await w.ready();await w.brief();await w.send();w.code();await w.verify();assert.equal(w.success(),false);
+  await w.send();w.code();await w.verify();assert.equal(w.success(),true);assert.equal(attempts,2);
+});
+test('account switching during completion withholds success and recovery hints',async()=>{
+  let identity=person;const w=wizard({auth:{getCurrentSupporterIdentity:async()=>identity},onComplete:async()=>{identity={...person,id:'other-account'};return structuredClone(completion);}});
+  await w.ready();await w.brief();await w.send();w.code();await w.verify();
+  assert.equal(w.success(),false);assert.equal(w.storage.has('voiceup-onboarding-session-v1'),false);
+});
+test('success is cleared when closed or when account/workspace authorization changes',async()=>{
+  for(const reason of ['authentication_changed','workspace_selection_changed','close']){
+    const w=wizard();await w.ready();await w.brief();await w.send();w.code();await w.verify();assert.equal(w.success(),true);
+    if(reason==='close'){w.setOpen(false);w.setOpen(true);await w.ready();}else w.invalidate(reason);
+    assert.equal(w.success(),false);assert.ok(w.nodes().some(n=>n.type==='form'));
+  }
+});
+test('optional OTP retains authenticated identity and records no fabricated OTP timestamp',async()=>{
+  let payload;const w=wizard({policy:{...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['email'],operationalChannels:['email'],verificationRequired:false},onComplete:async p=>{payload=p;return structuredClone(completion);}});
+  await w.ready();await w.brief();assert.equal(w.success(),true);assert.equal(payload.otpVerifiedAt,'');assert.equal(payload.otpVerificationToken,'');
+  assert.equal(w.calls.includes('verify'),false);
+});
+test('optional verification does not falsely block a verified account when no OTP channel is operational',async()=>{
+  const w=wizard({policy:{...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:[],operationalChannels:[],verificationRequired:false}});
+  await w.ready();assert.equal(w.nodes().some(n=>n.props.role==='alert'),false);await w.brief();assert.equal(w.success(),true);assert.equal(w.calls.includes('send'),false);assert.equal(w.calls.includes('verify'),false);
+});
+test('optional verification retries failed provisioning from the brief without requesting an OTP',async()=>{
+  let attempts=0;
+  const w=wizard({
+    policy:{...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:[],operationalChannels:[],verificationRequired:false},
+    onComplete:async()=>{if(++attempts===1)throw Error('Workspace temporarily unavailable');return structuredClone(completion);}
+  });
+  await w.ready();
+  await w.brief();
+  assert.equal(w.success(),false);
+  assert.ok(w.nodes().some(n=>n.props.role==='alert'&&n.props.children==='Workspace temporarily unavailable'));
+  await w.brief();
+  assert.equal(w.success(),true);
+  assert.equal(attempts,2);
+  assert.equal(w.calls.includes('send'),false);
+  assert.equal(w.calls.includes('verify'),false);
+});
+test('SMS verification remains a single selected channel and requires ownership evidence',async()=>{
+  for(const ownership of [true,false]){
+    let verificationCalls=0;
+    const w=wizard({policy:{...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['sms'],operationalChannels:['sms'],defaultChannel:'sms',verificationRequired:true},
+      backend:{verifyCommunicationOtp:async()=>{verificationCalls++;return{verificationMethod:ownership?'phone_otp':'screen',phoneOwnershipVerified:ownership,verificationToken:'phone-proof'};}}});
+    await w.ready();w.nodes().find(n=>n.type==='input'&&n.props.inputMode==='tel').props.onChange({target:{value:'+919876543210'}});
+    await w.brief();await w.send();w.code('123456');await w.verify();
+    assert.equal(verificationCalls,1);assert.equal(w.success(),ownership);assert.equal(w.calls.includes('proof'),false);
+    assert.equal(w.calls.includes('complete'),ownership);
+  }
+});
+test('changing the draft invalidates an optional-verification operation before provisioning',async()=>{
+  const pending=deferred();
+  const w=wizard({policy:{...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['email'],operationalChannels:['email'],verificationRequired:false},auth:{getCurrentSupporterIdentity:async()=>pending.promise}});
+  await w.ready();const first=w.nodes().find(n=>n.type==='form').props.onSubmit({preventDefault(){}});
+  w.nodes().find(n=>n.type==='input'&&n.props.type==='email').props.onChange({target:{value:'different@example.test'}});
+  pending.resolve(person);await first;assert.equal(w.calls.includes('complete'),false);assert.equal(w.success(),false);
+});

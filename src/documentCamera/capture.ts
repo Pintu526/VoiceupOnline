@@ -40,8 +40,25 @@ function reduceShadows(imageData: ImageData): void {
 export function perspectiveCorrectImageData(
   source: ImageData,
   corners: DocumentCorners,
-  maximumDimension = 1800
+  maximumDimension = 2400
 ): ImageData {
+  if (!Number.isInteger(maximumDimension) || maximumDimension < 2 || maximumDimension > 2400) {
+    throw new Error("Invalid document capture resolution.");
+  }
+  if (source.width < 2 || source.height < 2 || source.data.length !== source.width * source.height * 4) {
+    throw new Error("Invalid document source image.");
+  }
+  const polygon = [corners.topLeft, corners.topRight, corners.bottomRight, corners.bottomLeft];
+  if (polygon.some(point => !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+    point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1)) {
+    throw new Error("Invalid document corners.");
+  }
+  // Require a convex, clockwise quadrilateral in image coordinates.
+  for (let i = 0; i < polygon.length; i += 1) {
+    const a = polygon[i], b = polygon[(i + 1) % 4], c = polygon[(i + 2) % 4];
+    const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (cross <= 1e-8) throw new Error("Invalid document corners.");
+  }
   const points = {
     topLeft: { x: corners.topLeft.x * source.width, y: corners.topLeft.y * source.height },
     topRight: { x: corners.topRight.x * source.width, y: corners.topRight.y * source.height },
@@ -68,13 +85,25 @@ export function perspectiveCorrectImageData(
       const topY = points.topLeft.y + (points.topRight.y - points.topLeft.y) * horizontal;
       const bottomX = points.bottomLeft.x + (points.bottomRight.x - points.bottomLeft.x) * horizontal;
       const bottomY = points.bottomLeft.y + (points.bottomRight.y - points.bottomLeft.y) * horizontal;
-      const sourceX = clamp(Math.round(topX + (bottomX - topX) * vertical), 0, source.width - 1);
-      const sourceY = clamp(Math.round(topY + (bottomY - topY) * vertical), 0, source.height - 1);
-      const sourceOffset = (sourceY * source.width + sourceX) * 4;
+      // Interpolate neighbouring pixels instead of rounding away thin ink strokes.
+      const sourceX = clamp(topX + (bottomX - topX) * vertical, 0, source.width - 1);
+      const sourceY = clamp(topY + (bottomY - topY) * vertical, 0, source.height - 1);
+      const x0 = Math.floor(sourceX);
+      const y0 = Math.floor(sourceY);
+      const x1 = Math.min(x0 + 1, source.width - 1);
+      const y1 = Math.min(y0 + 1, source.height - 1);
+      const fx = sourceX - x0;
+      const fy = sourceY - y0;
+      const a = (y0 * source.width + x0) * 4;
+      const b = (y0 * source.width + x1) * 4;
+      const c = (y1 * source.width + x0) * 4;
+      const d = (y1 * source.width + x1) * 4;
       const outputOffset = (y * width + x) * 4;
-      output.data[outputOffset] = source.data[sourceOffset];
-      output.data[outputOffset + 1] = source.data[sourceOffset + 1];
-      output.data[outputOffset + 2] = source.data[sourceOffset + 2];
+      for (let channel = 0; channel < 3; channel += 1) {
+        const top = source.data[a + channel] * (1 - fx) + source.data[b + channel] * fx;
+        const bottom = source.data[c + channel] * (1 - fx) + source.data[d + channel] * fx;
+        output.data[outputOffset + channel] = top * (1 - fy) + bottom * fy;
+      }
       output.data[outputOffset + 3] = 255;
     }
   }
@@ -99,9 +128,11 @@ export async function captureCorrectedDocumentFrame(
   const outputCanvas = document.createElement("canvas");
   outputCanvas.width = corrected.width;
   outputCanvas.height = corrected.height;
-  outputCanvas.getContext("2d")?.putImageData(corrected, 0, 0);
+  const outputContext = outputCanvas.getContext("2d");
+  if (!outputContext) throw new Error("Corrected document canvas is unavailable.");
+  outputContext.putImageData(corrected, 0, 0);
   const blob = await new Promise<Blob | null>((resolve) => outputCanvas.toBlob(resolve, "image/jpeg", 0.92));
-  if (!blob) throw new Error("Unable to encode the corrected document image.");
+  if (!blob || blob.size === 0 || blob.type !== "image/jpeg") throw new Error("Unable to encode the corrected document image.");
   return new File([blob], `voiceup-document-${Date.now()}.jpg`, {
     type: "image/jpeg",
     lastModified: Date.now()

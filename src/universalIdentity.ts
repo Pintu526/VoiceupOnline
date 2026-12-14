@@ -40,6 +40,12 @@ export function normalizeEmailIdentifier(value: string): string {
   return value.trim().toLowerCase();
 }
 
+// Account IDs use the existing permanent UUID, not a second identifier registry.
+export function normalizeAccountId(value: string): string | null {
+  const normalized = value.trim().toLowerCase();
+  return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(normalized) ? normalized : null;
+}
+
 export function normalizePhoneIdentifier(value: string): string {
   const trimmed = value.trim();
   if (!/^\+?[0-9][0-9 ().-]*$/.test(trimmed)) return "";
@@ -100,6 +106,13 @@ export function resolveCampaignVerificationPolicy(
 export function isPackageBFutureIdentityContract(
   value: PackageBFutureIdentityContract
 ): boolean {
+  // This validates a data contract, not authentication or authorization. Chosen
+  // IDs must never turn a dependent into an ordinary, approval-free account.
+  if (value.chosenUserId !== undefined && (
+    !value.chosenUserId || normalizeChosenUserId(value.chosenUserId) !== value.chosenUserId ||
+    !value.referrerAccountId?.trim() || value.referrerAssociationPermanent !== true ||
+    !["pending", "approved", "rejected"].includes(value.referrerApprovalStatus)
+  )) return false;
   if ((value.referrerApprovalStatus === "pending" || value.referrerApprovalStatus === "rejected")) {
     return !value.promotionEligible && !value.gauPointsEligible && !value.certificateDownloadEligible;
   }

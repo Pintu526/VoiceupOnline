@@ -1,5 +1,7 @@
 import { selectVerifiedVoiceupWorkspace } from "./workspaceSelectionLifecycle.ts";
 import { getSupporterAuthClient } from "./supporterAuth.ts";
+import { normalizeAccountId } from "./universalIdentity.ts";
+import { canPreviewDeferredCampaignOperations } from "./entitlements/campaignModuleReadiness.ts";
 import {
   getCampaignWorkspacePath,
   type CampaignAuthContext
@@ -74,6 +76,7 @@ export interface VoiceupAccessManifest {
   volunteerAssignments: VolunteerAssignmentAccess[];
   coordinatorBindings: CoordinatorBindingAccess[];
   workspaceMemberships: WorkspaceMembershipAccess[];
+  fieldCollectionScopes?: Array<{ workspaceId: string; campaignId: string }>;
   hasAuthorizedAccess: boolean;
 }
 
@@ -186,8 +189,8 @@ function parseManifest(value: unknown): VoiceupAccessManifest | null {
   const userId = stringValue(value.user.id);
   const email = stringValue(value.user.email);
   const phone = stringValue(value.user.phone);
-  const permanentAccountId = stringValue(value.user.permanentAccountId);
-  if (!userId || (!email && !phone)) return null;
+  const permanentAccountId = normalizeAccountId(stringValue(value.user.permanentAccountId));
+  if (!userId || (!email && !phone && !permanentAccountId)) return null;
 
   const supporterOwnerships = records(value.supporterOwnerships).map((row) => ({
     accountId: stringValue(row.accountId),
@@ -202,7 +205,8 @@ function parseManifest(value: unknown): VoiceupAccessManifest | null {
     claimedAt: stringValue(row.claimedAt)
   })).filter((row) => row.accountId && row.workspaceId && row.campaignId && row.supporterId);
 
-  const volunteerAssignments = records(value.volunteerAssignments).map((row) => ({
+  const volunteerAssignments = records(value.volunteerAssignments)
+    .filter((row) => row.status === "approved" || row.status === "assigned").map((row) => ({
     requestId: stringValue(row.requestId),
     accountId: stringValue(row.accountId),
     workspaceId: stringValue(row.workspaceId),
@@ -214,7 +218,7 @@ function parseManifest(value: unknown): VoiceupAccessManifest | null {
     approvedAt: stringValue(row.approvedAt)
   })).filter((row) => row.requestId && row.accountId && row.workspaceId && row.supporterId);
 
-  const coordinatorBindings = records(value.coordinatorBindings).map((row) => {
+  const coordinatorBindings = records(value.coordinatorBindings).filter((row) => row.status === "active").map((row) => {
     const geography = isRecord(row.geography) ? {
       id: stringValue(row.geography.id),
       level: stringValue(row.geography.level),
@@ -330,6 +334,27 @@ export async function loadVoiceupAccessManifest(
   return manifest;
 }
 
+export async function loadAccountEntryAccessManifest(
+  client = rpcClient(),
+  discoverScopes = async () => {
+    const { listOperationalFieldCampaigns } = await import("./fieldCollection/portalClient.ts");
+    return listOperationalFieldCampaigns();
+  }
+): Promise<VoiceupAccessManifest> {
+  const manifest = await loadVoiceupAccessManifest(client);
+  if (!canPreviewDeferredCampaignOperations()) return manifest;
+  // Keep account entry usable if the optional operational service is unavailable.
+  const result = await discoverScopes().catch(() => null);
+  if (result?.verifiedScopeContract !== 1 || result.actorUserId !== manifest.user.id) return manifest;
+  const scopes = records(result.campaigns).map((scope) => ({
+    workspaceId: stringValue(scope.workspaceId),
+    campaignId: stringValue(scope.campaignId)
+  })).filter((scope) => scope.workspaceId && scope.campaignId);
+  return scopes.length
+    ? { ...manifest, fieldCollectionScopes: scopes, hasAuthorizedAccess: true }
+    : manifest;
+}
+
 export async function loadOwnedSupporterDashboard(
   accountId: string,
   client = rpcClient()
@@ -416,9 +441,10 @@ export async function updateOwnedSupporterProfile(
 
 export interface AccessDestination {
   id: string;
-  kind: "platform" | "workspace" | "campaign_admin" | "supporter" | "coordinator";
+  kind: "platform" | "workspace" | "campaign_admin" | "supporter" | "coordinator" | "field_collection";
   path: string;
   workspaceId?: string;
+  campaignId?: string;
   title: string;
   detail: string;
 }
@@ -469,7 +495,9 @@ export function getAuthorizedDestinations(manifest: VoiceupAccessManifest): Acce
   }
 
   for (const supporter of manifest.supporterOwnerships) {
-    const isVolunteer = manifest.volunteerAssignments.some((assignment) => assignment.accountId === supporter.accountId);
+    const isVolunteer = manifest.volunteerAssignments.some((assignment) => assignment.accountId === supporter.accountId
+      && assignment.workspaceId === supporter.workspaceId && assignment.campaignId === supporter.campaignId
+      && (assignment.status === "approved" || assignment.status === "assigned"));
     destinations.push({
       id: `supporter:${supporter.accountId}`,
       kind: "supporter",
@@ -497,9 +525,39 @@ export function getAuthorizedDestinations(manifest: VoiceupAccessManifest): Acce
     });
   }
 
+  destinations.push(...getOperationalFieldDestinations(manifest));
   return destinations.filter((destination, index, all) =>
     all.findIndex((candidate) => candidate.id === destination.id) === index
   );
+}
+
+// Operational access is independent of workspace-administrator access. The
+// portal rechecks the native principal and assignment on the server.
+function getOperationalFieldDestinations(manifest: VoiceupAccessManifest): AccessDestination[] {
+  if (!canPreviewDeferredCampaignOperations()) return [];
+  const scopes = new Map<string, { workspaceId: string; campaignId: string }>();
+  const add = (workspaceId: string, campaignId: string) => {
+    if (workspaceId && campaignId) scopes.set(JSON.stringify([workspaceId, campaignId]), { workspaceId, campaignId });
+  };
+  for (const item of manifest.volunteerAssignments) {
+    if (item.status === "approved" || item.status === "assigned") add(item.workspaceId, item.campaignId);
+  }
+  for (const item of manifest.coordinatorBindings) {
+    if (item.status === "active") for (const campaignId of item.campaignIds) add(item.workspaceId, campaignId);
+  }
+  for (const item of manifest.fieldCollectionScopes ?? []) add(item.workspaceId, item.campaignId);
+  return [...scopes.values()].map(({ workspaceId, campaignId }) => ({
+    id: `field-collection:${JSON.stringify([workspaceId, campaignId])}`,
+    kind: "field_collection" as const,
+    path: `/field-collection?workspaceId=${encodeURIComponent(workspaceId)}&campaignId=${encodeURIComponent(campaignId)}`,
+    workspaceId, campaignId,
+    title: "Field Collection Portal", detail: `${workspaceId} · ${campaignId}`
+  }));
+}
+
+export function getDestinationWorkspaceSelection(destination: AccessDestination): string | undefined {
+  // A Collector/Coordinator destination must never select an administrative workspace.
+  return destination.kind === "field_collection" ? undefined : destination.workspaceId;
 }
 
 export function resolveAutomaticDestination(manifest: VoiceupAccessManifest): AccessDestination | null {
@@ -531,6 +589,7 @@ export function getCampaignAuthorizedDestinations(
     ) continue;
     const approvedVolunteer = manifest.volunteerAssignments.some((assignment) =>
       assignment.accountId === supporter.accountId
+      && assignment.workspaceId === supporter.workspaceId
       && assignment.campaignId === context.campaignId
       && (assignment.status === "approved" || assignment.status === "assigned")
     );
@@ -587,6 +646,15 @@ export function getCampaignAuthorizedDestinations(
     }
   }
 
+  for (const destination of getOperationalFieldDestinations(manifest)) {
+    if (destination.campaignId !== context.campaignId) continue;
+    const roles: CampaignAccessRole[] = [];
+    if (manifest.volunteerAssignments.some((a) => a.workspaceId === destination.workspaceId
+      && a.campaignId === context.campaignId && (a.status === "approved" || a.status === "assigned"))) roles.push("approved_volunteer");
+    if (manifest.coordinatorBindings.some((c) => c.workspaceId === destination.workspaceId
+      && c.status === "active" && c.campaignIds.includes(context.campaignId))) roles.push("coordinator");
+    destinations.push({ ...destination, campaignRoles: roles, priority: 1 });
+  }
   return destinations.sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
 }
 

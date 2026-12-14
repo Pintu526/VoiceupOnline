@@ -12,6 +12,7 @@ import {
 } from "../_shared/voiceup.ts";
 import { isValidOtpIdentifier, normalizeOtpIdentifier } from "../_shared/otpProvider.ts";
 import { resolveOnboardingOtpPolicy } from "../_shared/otpPolicy.ts";
+import { isAuthenticatedOnboardingIdentity } from "../../../src/onboardingF03.ts";
 
 function createId(prefix: string) {
   const bytes = new Uint8Array(6);
@@ -60,12 +61,26 @@ function inferCategory(text: string) {
   return "Civic";
 }
 
-function buildPublicUrl(slug: string) {
-  const origin = Deno.env.get("VOICEUP_PUBLIC_ORIGIN") || "https://voiceup.in";
+function resolvePublicOrigin() {
+  const configured = (Deno.env.get("VOICEUP_PUBLIC_ORIGIN") ?? "").trim();
+  if (configured) {
+    try {
+      const parsed = new URL(configured);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") return parsed.origin;
+    } catch {
+      // Fall through to an environment-safe default.
+    }
+  }
+  return (Deno.env.get("VOICEUP_ENVIRONMENT") ?? "").trim().toLowerCase() === "production"
+    ? "https://voiceup.live"
+    : "http://localhost:5173";
+}
+
+function buildPublicUrl(origin: string, slug: string) {
   return `${origin.replace(/\/$/, "")}/c/${slug}`;
 }
 
-function buildState(payload: any, workspaceId: string, existingSlugs: string[], verifiedUserId: string) {
+function buildState(payload: any, workspaceId: string, existingSlugs: string[], verifiedUserId: string, publicOrigin: string) {
   const campaignId = createId("cmp");
   const userId = verifiedUserId;
   const tenantId = createId("tenant");
@@ -150,8 +165,8 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     datesLockedBySaas: false,
     maxSignersAllowed: Math.min(goal, 100),
     maxScansAllowed: 10,
-    shareUrl: buildPublicUrl(slug),
-    adminUrl: `${buildPublicUrl(slug)}/admin`,
+    shareUrl: buildPublicUrl(publicOrigin, slug),
+    adminUrl: `${buildPublicUrl(publicOrigin, slug)}/admin`,
     adminEmail: ownerEmail,
     adminPasscode: createSecureToken("camp").slice(0, 18),
     qrLabel: "VOICEUP-GLOBAL-TRIAL",
@@ -269,11 +284,24 @@ Deno.serve(async (req) => {
       whatsapp: false
     };
     const policy = await resolveOnboardingOtpPolicy(admin, providerReadiness);
-    const channel = payload?.otpChannel === "sms"
+    const requestedChannel = payload?.otpChannel === "sms"
       ? "sms"
       : payload?.otpChannel === "whatsapp" ? "whatsapp" : "email";
-    if (!policy.enabledChannels.includes(channel) || !policy.operationalChannels.includes(channel)) {
+    const channel = policy.verificationRequired
+      ? requestedChannel
+      : policy.operationalChannels.includes(requestedChannel) ? requestedChannel : policy.defaultChannel;
+    if (policy.verificationRequired &&
+      (!policy.enabledChannels.includes(channel) || !policy.operationalChannels.includes(channel))) {
       return jsonResponse({ error: "This verification channel is not permitted.", code: "otp_channel_disabled" }, 403);
+    }
+    const ownershipIdentifier = channel === "email"
+      ? String(payload?.email ?? "")
+      : String(payload?.mobileNumber ?? "");
+    if (!isAuthenticatedOnboardingIdentity(caller, channel, ownershipIdentifier)) {
+      return jsonResponse({
+        error: "A verified account identity is required.",
+        code: "onboarding_identity_required"
+      }, 401);
     }
 
     let proofHash = "";
@@ -287,6 +315,29 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: "Creator email does not match authenticated identity.", code: "email_mismatch" }, 403);
       }
       proofHash = await sha256Hex(`email:${normalizedEmail}`);
+      if (policy.verificationRequired) {
+        const verificationToken = String(payload?.otpVerificationToken ?? "").trim();
+        if (!verificationToken) {
+          return jsonResponse({ error: "Fresh email verification is required.", code: "email_verification_required" }, 403);
+        }
+        const { data: consumedProof, error: consumeError } = await admin.rpc(
+          "voiceup_consume_onboarding_email_proof",
+          {
+            p_workspace_id: `onboarding:${caller.id}`,
+            p_identifier_hash: await sha256Hex(`email:${normalizedEmail}`),
+            p_verification_token_hash: await sha256Hex(verificationToken),
+            p_auth_user_id: caller.id,
+            p_auth_email_hash: await sha256Hex(normalizedEmail)
+          }
+        );
+        if (consumeError) throw consumeError;
+        if (consumedProof?.status !== "redeemed") {
+          return jsonResponse({
+            error: "Email verification is expired, mismatched, or already used. Request a fresh code.",
+            code: "email_verification_invalid"
+          }, 403);
+        }
+      }
     } else {
       const verificationToken = String(payload?.otpVerificationToken ?? "").trim();
       const identifier = normalizeOtpIdentifier(
@@ -294,28 +345,32 @@ Deno.serve(async (req) => {
         String(payload?.mobileNumber ?? ""),
         String(payload?.country ?? "")
       );
-      if (!verificationToken || !isValidOtpIdentifier(channel, identifier)) {
+      if (policy.verificationRequired && (!verificationToken || !isValidOtpIdentifier(channel, identifier))) {
         return jsonResponse({ error: `Fresh ${channel} verification is required.`, code: `${channel}_verification_required` }, 403);
       }
       const onboardingWorkspaceId = `onboarding:${caller.id}`;
-      proofHash = await sha256Hex(`${onboardingWorkspaceId}:${identifier}`);
-      identityHash = await sha256Hex(`${channel}:${identifier}`);
-      const { data: consumedChallengeId, error: consumeError } = await admin.rpc(
-        "voiceup_consume_onboarding_otp_v2",
-        {
-          p_workspace_id: onboardingWorkspaceId,
-          p_identifier_hash: proofHash,
-          p_verification_token_hash: await sha256Hex(verificationToken),
-          p_user_id: caller.id,
-          p_channel: channel
+      if (policy.verificationRequired) {
+        proofHash = await sha256Hex(`${onboardingWorkspaceId}:${identifier}`);
+        identityHash = await sha256Hex(`${channel}:${identifier}`);
+        const { data: consumedChallengeId, error: consumeError } = await admin.rpc(
+          "voiceup_consume_onboarding_otp_v2",
+          {
+            p_workspace_id: onboardingWorkspaceId,
+            p_identifier_hash: proofHash,
+            p_verification_token_hash: await sha256Hex(verificationToken),
+            p_user_id: caller.id,
+            p_channel: channel
+          }
+        );
+        if (consumeError) throw consumeError;
+        if (!consumedChallengeId) {
+          return jsonResponse({
+            error: `${channel === "sms" ? "SMS" : "WhatsApp"} verification is expired, mismatched, or already used. Request a new code.`,
+            code: `${channel}_verification_invalid`
+          }, 403);
         }
-      );
-      if (consumeError) throw consumeError;
-      if (!consumedChallengeId) {
-        return jsonResponse({
-          error: `${channel === "sms" ? "SMS" : "WhatsApp"} verification is expired, mismatched, or already used. Request a new code.`,
-          code: `${channel}_verification_invalid`
-        }, 403);
+      } else {
+        proofHash = await sha256Hex(`onboarding:${caller.id}:optional:${channel}`);
       }
     }
 
@@ -340,6 +395,7 @@ Deno.serve(async (req) => {
         .select("workspace_id")
         .eq("channel", channel)
         .eq("identifier_hash", identityHash)
+        .eq("user_id", caller.id)
         .order("last_used_at", { ascending: false })
         .limit(20);
       if (bindingReadError) throw bindingReadError;
@@ -348,26 +404,47 @@ Deno.serve(async (req) => {
     for (const restorationWorkspaceId of restorationWorkspaceIds) {
       const state = await readWorkspace(admin, restorationWorkspaceId);
       if (!state?.organization || !Array.isArray(state.campaigns) || !state.campaigns[0]) continue;
-      if (
-        restorationWorkspaceId === bootstrapWorkspaceId
-        && (!Array.isArray(state.users) || !state.users.some((user: any) => user?.id === caller.id))
-      ) continue;
-      const { data: currentMembership, error: currentMembershipError } = await admin
+      const readMembership = () => admin
         .from("voiceup_workspace_members")
-        .select("id")
+        .select("role,active")
         .eq("workspace_id", restorationWorkspaceId)
         .eq("user_id", caller.id)
-        .eq("active", true)
         .maybeSingle();
+      let { data: currentMembership, error: currentMembershipError } = await readMembership();
       if (currentMembershipError) throw currentMembershipError;
-      if (!currentMembership) {
-        const { error: restoreBindError } = await admin.from("voiceup_workspace_members").upsert({
-          workspace_id: restorationWorkspaceId,
-          user_id: caller.id,
-          role: "workspace_admin",
-          active: true
-        }, { onConflict: "workspace_id,user_id" });
-        if (restoreBindError) throw restoreBindError;
+      if (!currentMembership && restorationWorkspaceId === bootstrapWorkspaceId) {
+        // Recover only a first workspace whose server-written creation history
+        // proves this authenticated principal created its initial campaign.
+        const { data: creation, error: creationError } = await admin
+          .from("voiceup_campaign_configuration_history")
+          .select("id")
+          .eq("workspace_id", restorationWorkspaceId)
+          .eq("campaign_id", state.campaigns[0].id)
+          .eq("version", 1)
+          .eq("change_source", "campaign_created")
+          .eq("actor_user_id", caller.id)
+          .maybeSingle();
+        if (creationError) throw creationError;
+        if (creation) {
+          const { error: restoreBindError } = await admin.from("voiceup_workspace_members").upsert({
+            workspace_id: restorationWorkspaceId,
+            user_id: caller.id,
+            role: "workspace_admin",
+            active: true
+          }, { onConflict: "workspace_id,user_id", ignoreDuplicates: true });
+          if (restoreBindError) throw restoreBindError;
+          const refreshed = await readMembership();
+          if (refreshed.error) throw refreshed.error;
+          currentMembership = refreshed.data;
+        }
+      }
+      // Never promote, reactivate or issue an administrator session to a
+      // lower-privilege member merely because an OTP binding exists.
+      if (currentMembership?.role !== "workspace_admin" || currentMembership.active !== true) {
+        if (restorationWorkspaceId === bootstrapWorkspaceId) {
+          return jsonResponse({ error: "Workspace recovery is not authorized.", code: "workspace_recovery_forbidden" }, 403);
+        }
+        continue;
       }
       const campaign = state.campaigns[0];
       if (identityHash) {
@@ -410,7 +487,8 @@ Deno.serve(async (req) => {
       payload,
       workspaceId,
       (existingSlugRows.data ?? []).map((item: any) => item.normalized_slug),
-      caller.id
+      caller.id,
+      resolvePublicOrigin()
     );
     await commitWorkspaceStateAtomic(admin, {
       workspaceId,
@@ -426,8 +504,18 @@ Deno.serve(async (req) => {
       user_id: caller.id,
       role: "workspace_admin",
       active: true
-    }, { onConflict: "workspace_id,user_id" });
+    }, { onConflict: "workspace_id,user_id", ignoreDuplicates: true });
     if (bindError) throw bindError;
+    const { data: createdMembership, error: createdMembershipError } = await admin
+      .from("voiceup_workspace_members")
+      .select("role,active")
+      .eq("workspace_id", workspaceId)
+      .eq("user_id", caller.id)
+      .maybeSingle();
+    if (createdMembershipError) throw createdMembershipError;
+    if (createdMembership?.role !== "workspace_admin" || createdMembership.active !== true) {
+      return jsonResponse({ error: "Workspace access is not authorized.", code: "workspace_recovery_forbidden" }, 403);
+    }
     if (identityHash) {
       const { error: identityBindError } = await admin.from("voiceup_otp_identity_bindings").upsert({
         channel,

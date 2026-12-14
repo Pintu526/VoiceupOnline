@@ -1,0 +1,7 @@
+﻿{
+    "failedAtUtc":  "2026-11-27T08:46:28.9994978Z",
+    "result":  "FAIL",
+    "projectRef":  "ravweavcfrpiykfgtmbf",
+    "runId":  "baf4651973564cb9",
+    "error":  "Certification SQL failed: 05_service_role_runtime.sql (exit 1)"
+}

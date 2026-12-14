@@ -1,0 +1,1046 @@
+Duration: 35s
+Command exited with code 0.
+
+Command output:
+✔ access manifest is derived only from auth.uid and accepts no caller scope (3.971ms)
+✔ manifest returns approved volunteers but never pending requests (0.9275ms)
+✔ coordinator bindings never create workspace privilege (0.6849ms)
+✔ supporter dashboard enforces owner mapping before reading canonical profile (1.628ms)
+✔ client loads every authoritative role class and routes a single supporter directly (7.1539ms)
+✔ multi-role users receive a switcher while single workspace admins route directly (1.1305ms)
+✔ campaign admin destinations require active server-returned resource assignment (0.672ms)
+✔ coordinator identity without workspace membership is visible but never elevated (1.2559ms)
+✔ no-role accounts receive no destination (0.4923ms)
+✔ expired and unauthenticated sessions fail closed (4.8047ms)
+✔ owner dashboard RPC receives only the opaque account id and rejects malformed routes (4.7077ms)
+✔ optional profile update sends only sanitized fields with owner account and retry id (3.9588ms)
+✔ supporter dashboard keeps location hierarchy read-only and exposes no profile update action (2.082ms)
+✔ campaign handoff is short-lived, exact-context, token-free, and single-use (5.7202ms)
+✔ login and account routes are exact and do not trust role URL parameters (0.9993ms)
+✔ claim UI keeps signing and account email separate and redirects only after confirmed link (4.2523ms)
+✔ good uploaded image and valid labelled OCR are accepted without camera fallback (259.6189ms)
+✔ poor uploaded image with unusable extraction recommends the document camera (80.1651ms)
+✔ camera quality status requires detection, quality, and a steady frame (75.8662ms)
+✔ browser camera keeps capture disabled until quality is green (0.924ms)
+✔ camera compatibility prefers the rear camera (2.9113ms)
+✔ desktop, Android, iOS, and Firefox can fall back to the default camera (1.5182ms)
+✔ camera acquisition failure never leaks a browser-specific error (4.7234ms)
+✔ camera output is corrected and enters the existing OCR pipeline (3.0352ms)
+✔ the final OCR attempt covers all required variants and selects one scored result (0.7652ms)
+✔ poor OCR displays the exact recommendation and an Open Camera action (2.3552ms)
+✔ valid skewed document remains capturable (9.3817ms)
+✔ nonfinite and out-of-frame corners rejected (1.8077ms)
+✔ crossed and collapsed corners rejected (1.6479ms)
+✔ invalid resolution cannot allocate unbounded output (0.8471ms)
+✔ empty or malformed source rejected (0.8601ms)
+✔ capture retains resolution up to 2400 pixels (90.7357ms)
+✔ large capture remains bounded (33.6098ms)
+✔ fractional sampling retains intermediate ink intensity (1.4644ms)
+✔ missing output canvas fails rather than returning blank scan (3.1779ms)
+✔ equivalent Indian phone formats share a canonical key (5.0341ms)
+✔ invalid or ambiguous phones cannot become canonical matches (1.3171ms)
+✔ review duplicate suggestion uses canonical non-null keys and campaign fence (3.0217ms)
+✔ empty fields fill without confirmation; identical and missing values do not change (4.0194ms)
+✔ conflicting values require explicit confirmation (0.6035ms)
+✔ imports multilingual fields without inventing missing values (11.0379ms)
+✔ rejects extra authority and consent fields (2.7624ms)
+✔ rejects malformed, oversized, empty and non-string inputs (3.5276ms)
+✔ AI import only fills empty review fields and explains preservation (14.8286ms)
+✔ prompt uses only supported fields and prohibits guessing and consent inference (5.4122ms)
+✔ review UI exposes a selectable read-only prompt (3.6688ms)
+✔ isolated extreme pixels do not suppress useful ink contrast (6.1827ms)
+✔ uniform and near-uniform pages are not amplified (5.0934ms)
+✔ sparse ink on uniform paper is retained (1.7317ms)
+✔ existing callers retain local Tesseract by default (12.2839ms)
+✔ explicit provider is passed through the existing variant analysis (0.9488ms)
+✔ transparent background becomes white paper (17.03ms)
+✔ semi-transparent ink is composited on white (1.4088ms)
+✔ opaque grayscale and color remain unchanged (1.5163ms)
+✔ all OCR variants retain independent output and reuse one grayscale conversion (19.4702ms)
+✔ small JPEG and PNG preserve original bytes and avoid re-encoding (12.7421ms)
+✔ large rotated capture scales, swaps dimensions and paints white before drawing (2.7124ms)
+✔ missing canvas or failed encoding rejects rather than silently ignoring rotation (4.4247ms)
+✔ invalid rotation rejects (7.873ms)
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.609Z',
+  providerId: 'primary-offline',
+  providerName: 'Primary Offline OCR',
+  languages: [ 'eng', 'hin', 'ori' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.633Z',
+  providerId: 'primary-offline'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.634Z',
+  succeeded: false,
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.635Z',
+  providerId: 'primary-offline',
+  providerName: 'Primary Offline OCR',
+  languages: [ 'eng' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.635Z',
+  providerId: 'primary-offline'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.636Z',
+  succeeded: false,
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: 'Fallback OCR engine triggered',
+  timestamp: '2026-12-13T12:04:17.637Z',
+  application: 'voiceup',
+  providerId: 'primary-offline',
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.640Z',
+  providerId: 'fallback-local',
+  providerName: 'Fallback Local OCR',
+  languages: [ 'eng', 'hin', 'ori' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.641Z',
+  providerId: 'fallback-local'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.642Z',
+  succeeded: true
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '6. Raw OCR text (first 500 characters)',
+  timestamp: '2026-12-13T12:04:17.692Z',
+  rawText: 'Name: Ramesh Behera\n' +
+    'Mobile: 9876543211\n' +
+    'Village: Pipili\n' +
+    'District: Puri\n' +
+    'State: Odisha',
+  rawTextLength: 83
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '7. OCR confidence',
+  timestamp: '2026-12-13T12:04:17.693Z',
+  confidence: 91
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: '8-9. Parsed fields and extraction reasons',
+  timestamp: '2026-12-13T12:04:17.693Z',
+  fields: {
+    name: {
+      value: 'Ramesh Behera',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique valid name found beside a supported label.'
+    },
+    mobile: {
+      value: '9876543211',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique valid Indian mobile found beside a supported label.'
+    },
+    village: {
+      value: 'Pipili',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique village found beside a supported label.'
+    },
+    district: {
+      value: 'Puri',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique district matched maintained reference data.'
+    },
+    state: {
+      value: 'Odisha',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique value found beside a supported state label.'
+    }
+  },
+  warnings: []
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: 'Best OCR variant selected',
+  timestamp: '2026-12-13T12:04:17.698Z',
+  imageQuality: {
+    width: 0,
+    height: 0,
+    blurScore: 0,
+    brightness: 0,
+    brightnessScore: 0,
+    contrast: 0,
+    contrastScore: 0,
+    resolutionScore: 0,
+    pageCoverage: 0,
+    pageInsideFrame: false,
+    documentDetected: false,
+    skewDegrees: 0,
+    glareRatio: 0,
+    overallScore: 0,
+    status: 'document_not_detected',
+    warnings: [ 'Browser image analysis is unavailable.' ]
+  },
+  selectedVariant: 'original',
+  candidateScores: [
+    {
+      variantId: 'original',
+      score: 97,
+      validMobile: true,
+      labelledName: true,
+      usefulTextRatio: 0.932,
+      garbageRatio: 0,
+      providerConfidence: 91
+    }
+  ],
+  cameraRecommended: true,
+  cameraRecommendationReasons: [
+    'Overall document quality is below the reliable extraction threshold.'
+  ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-voiceup',
+  stage: 'Multi-engine candidate evaluated',
+  timestamp: '2026-12-13T12:04:17.699Z',
+  application: 'voiceup',
+  providerId: 'fallback-local',
+  topScore: 97
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.701Z',
+  providerId: 'primary-offline',
+  providerName: 'Primary Offline OCR',
+  languages: [ 'eng', 'hin', 'ori' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.702Z',
+  providerId: 'primary-offline'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.702Z',
+  succeeded: false,
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.702Z',
+  providerId: 'primary-offline',
+  providerName: 'Primary Offline OCR',
+  languages: [ 'eng' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.702Z',
+  providerId: 'primary-offline'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.703Z',
+  succeeded: false,
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: 'Fallback OCR engine triggered',
+  timestamp: '2026-12-13T12:04:17.703Z',
+  application: 'topicwise',
+  providerId: 'primary-offline',
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.705Z',
+  providerId: 'fallback-local',
+  providerName: 'Fallback Local OCR',
+  languages: [ 'eng', 'hin', 'ori' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.705Z',
+  providerId: 'fallback-local'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.705Z',
+  succeeded: true
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '6. Raw OCR text (first 500 characters)',
+  timestamp: '2026-12-13T12:04:17.713Z',
+  rawText: 'Name: Ramesh Behera\n' +
+    'Mobile: 9876543211\n' +
+    'Village: Pipili\n' +
+    'District: Puri\n' +
+    'State: Odisha',
+  rawTextLength: 83
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '7. OCR confidence',
+  timestamp: '2026-12-13T12:04:17.713Z',
+  confidence: 91
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: '8-9. Parsed fields and extraction reasons',
+  timestamp: '2026-12-13T12:04:17.714Z',
+  fields: {
+    name: {
+      value: 'Ramesh Behera',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique valid name found beside a supported label.'
+    },
+    mobile: {
+      value: '9876543211',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique valid Indian mobile found beside a supported label.'
+    },
+    village: {
+      value: 'Pipili',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique village found beside a supported label.'
+    },
+    district: {
+      value: 'Puri',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique district matched maintained reference data.'
+    },
+    state: {
+      value: 'Odisha',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique value found beside a supported state label.'
+    }
+  },
+  warnings: []
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: 'Best OCR variant selected',
+  timestamp: '2026-12-13T12:04:17.714Z',
+  imageQuality: {
+    width: 0,
+    height: 0,
+    blurScore: 0,
+    brightness: 0,
+    brightnessScore: 0,
+    contrast: 0,
+    contrastScore: 0,
+    resolutionScore: 0,
+    pageCoverage: 0,
+    pageInsideFrame: false,
+    documentDetected: false,
+    skewDegrees: 0,
+    glareRatio: 0,
+    overallScore: 0,
+    status: 'document_not_detected',
+    warnings: [ 'Browser image analysis is unavailable.' ]
+  },
+  selectedVariant: 'original',
+  candidateScores: [
+    {
+      variantId: 'original',
+      score: 97,
+      validMobile: true,
+      labelledName: true,
+      usefulTextRatio: 0.932,
+      garbageRatio: 0,
+      providerConfidence: 91
+    }
+  ],
+  cameraRecommended: true,
+  cameraRecommendationReasons: [
+    'Overall document quality is below the reliable extraction threshold.'
+  ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-topicwise',
+  stage: 'Multi-engine candidate evaluated',
+  timestamp: '2026-12-13T12:04:17.715Z',
+  application: 'topicwise',
+  providerId: 'fallback-local',
+  topScore: 97
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.716Z',
+  providerId: 'primary-offline',
+  providerName: 'Primary Offline OCR',
+  languages: [ 'eng', 'hin', 'ori' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.716Z',
+  providerId: 'primary-offline'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.717Z',
+  succeeded: false,
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.717Z',
+  providerId: 'primary-offline',
+  providerName: 'Primary Offline OCR',
+  languages: [ 'eng' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.717Z',
+  providerId: 'primary-offline'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.717Z',
+  succeeded: false,
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: 'Fallback OCR engine triggered',
+  timestamp: '2026-12-13T12:04:17.717Z',
+  application: 'goudhan',
+  providerId: 'primary-offline',
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.719Z',
+  providerId: 'fallback-local',
+  providerName: 'Fallback Local OCR',
+  languages: [ 'eng', 'hin', 'ori' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.719Z',
+  providerId: 'fallback-local'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.719Z',
+  succeeded: true
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '6. Raw OCR text (first 500 characters)',
+  timestamp: '2026-12-13T12:04:17.725Z',
+  rawText: 'Name: Ramesh Behera\n' +
+    'Mobile: 9876543211\n' +
+    'Village: Pipili\n' +
+    'District: Puri\n' +
+    'State: Odisha',
+  rawTextLength: 83
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '7. OCR confidence',
+  timestamp: '2026-12-13T12:04:17.725Z',
+  confidence: 91
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: '8-9. Parsed fields and extraction reasons',
+  timestamp: '2026-12-13T12:04:17.725Z',
+  fields: {
+    name: {
+      value: 'Ramesh Behera',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique valid name found beside a supported label.'
+    },
+    mobile: {
+      value: '9876543211',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique valid Indian mobile found beside a supported label.'
+    },
+    village: {
+      value: 'Pipili',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique village found beside a supported label.'
+    },
+    district: {
+      value: 'Puri',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique district matched maintained reference data.'
+    },
+    state: {
+      value: 'Odisha',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique value found beside a supported state label.'
+    }
+  },
+  warnings: []
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: 'Best OCR variant selected',
+  timestamp: '2026-12-13T12:04:17.726Z',
+  imageQuality: {
+    width: 0,
+    height: 0,
+    blurScore: 0,
+    brightness: 0,
+    brightnessScore: 0,
+    contrast: 0,
+    contrastScore: 0,
+    resolutionScore: 0,
+    pageCoverage: 0,
+    pageInsideFrame: false,
+    documentDetected: false,
+    skewDegrees: 0,
+    glareRatio: 0,
+    overallScore: 0,
+    status: 'document_not_detected',
+    warnings: [ 'Browser image analysis is unavailable.' ]
+  },
+  selectedVariant: 'original',
+  candidateScores: [
+    {
+      variantId: 'original',
+      score: 97,
+      validMobile: true,
+      labelledName: true,
+      usefulTextRatio: 0.932,
+      garbageRatio: 0,
+      providerConfidence: 91
+    }
+  ],
+  cameraRecommended: true,
+  cameraRecommendationReasons: [
+    'Overall document quality is below the reliable extraction threshold.'
+  ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-goudhan',
+  stage: 'Multi-engine candidate evaluated',
+  timestamp: '2026-12-13T12:04:17.727Z',
+  application: 'goudhan',
+  providerId: 'fallback-local',
+  topScore: 97
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.730Z',
+  providerId: 'primary-offline',
+  providerName: 'Primary Offline OCR',
+  languages: [ 'eng', 'hin', 'ori' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.730Z',
+  providerId: 'primary-offline'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.730Z',
+  succeeded: false,
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.731Z',
+  providerId: 'primary-offline',
+  providerName: 'Primary Offline OCR',
+  languages: [ 'eng' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.731Z',
+  providerId: 'primary-offline'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.731Z',
+  succeeded: false,
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: 'Fallback OCR engine triggered',
+  timestamp: '2026-12-13T12:04:17.731Z',
+  application: 'engine',
+  providerId: 'primary-offline',
+  error: 'Primary engine unavailable'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:17.733Z',
+  providerId: 'fallback-local',
+  providerName: 'Fallback Local OCR',
+  languages: [ 'eng', 'hin', 'ori' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:17.734Z',
+  providerId: 'fallback-local'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:17.734Z',
+  succeeded: true
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '6. Raw OCR text (first 500 characters)',
+  timestamp: '2026-12-13T12:04:17.739Z',
+  rawText: 'Name: Ramesh Behera\n' +
+    'Mobile: 9876543211\n' +
+    'Village: Pipili\n' +
+    'District: Puri\n' +
+    'State: Odisha',
+  rawTextLength: 83
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '7. OCR confidence',
+  timestamp: '2026-12-13T12:04:17.739Z',
+  confidence: 91
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: '8-9. Parsed fields and extraction reasons',
+  timestamp: '2026-12-13T12:04:17.740Z',
+  fields: {
+    name: {
+      value: 'Ramesh Behera',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique valid name found beside a supported label.'
+    },
+    mobile: {
+      value: '9876543211',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique valid Indian mobile found beside a supported label.'
+    },
+    village: {
+      value: 'Pipili',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique village found beside a supported label.'
+    },
+    district: {
+      value: 'Puri',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique district matched maintained reference data.'
+    },
+    state: {
+      value: 'Odisha',
+      confidence: 97,
+      source: 'labelled',
+      reason: 'Unique value found beside a supported state label.'
+    }
+  },
+  warnings: []
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: 'Best OCR variant selected',
+  timestamp: '2026-12-13T12:04:17.740Z',
+  imageQuality: {
+    width: 0,
+    height: 0,
+    blurScore: 0,
+    brightness: 0,
+    brightnessScore: 0,
+    contrast: 0,
+    contrastScore: 0,
+    resolutionScore: 0,
+    pageCoverage: 0,
+    pageInsideFrame: false,
+    documentDetected: false,
+    skewDegrees: 0,
+    glareRatio: 0,
+    overallScore: 0,
+    status: 'document_not_detected',
+    warnings: [ 'Browser image analysis is unavailable.' ]
+  },
+  selectedVariant: 'original',
+  candidateScores: [
+    {
+      variantId: 'original',
+      score: 97,
+      validMobile: true,
+      labelledName: true,
+      usefulTextRatio: 0.932,
+      garbageRatio: 0,
+      providerConfidence: 91
+    }
+  ],
+  cameraRecommended: true,
+  cameraRecommendationReasons: [
+    'Overall document quality is below the reliable extraction threshold.'
+  ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-engine',
+  stage: 'Multi-engine candidate evaluated',
+  timestamp: '2026-12-13T12:04:17.740Z',
+  application: 'engine',
+  providerId: 'fallback-local',
+  topScore: 97
+}
+✔ FC01: preprocessDocumentImage enforces rotation & deskew bounds cleanly (9.0335ms)
+✔ FC03 & FC05: normalizes Hindi/Odia numerals and mixed-language OCR labels and reuses multi-engine Document Intelligence (26809.0223ms)
+✔ FC04: free ChatGPT/Gemini single and batch JSON import enforces schema, 30-row cap, and conflict preview (5.5238ms)
+✔ FC02 & FC13: offline drafts strip unsafe base64 evidence and never overwrite newer server review revisions (59.9425ms)
+✔ FC11: campaign auth context safely carries valid vupac activation tokens across login without open redirects (12.8932ms)
+✔ FC12 & FC14: builds scoped Collector/Volunteer/Coordinator/Admin dashboards, audit slices, pagination, and EN/HI/OR parity (5.3888ms)
+✔ FC01-FC14 integrated UI & routing checks (ScansTab, AppShell, PublicCampaignPage, VoiceupLoginPage) (11.6511ms)
+✔ canonical mobile duplicate detection blocks equivalent formats in the same campaign only (27.9579ms)
+✔ client-supplied accountId/verifiedAccountId/dependentAccountId never establish verified identity, while server-resolved CP1 evidence blocks duplicates (7.6822ms)
+✔ multiple verified identifiers on the same account do not falsely conflict when one matches (2.6054ms)
+✔ verified email duplicate detection blocks verified campaign emails without blocking unverified OCR emails (1.1528ms)
+✔ conflicting verified identities are blocked without merging accounts or transferring ownership (1.6185ms)
+✔ OCR-extracted contact details and review payloads strip injected ownership/verification claims (48.6503ms)
+✔ single and batch approval flows protect against duplicate and conflicting identities equally (18.9953ms)
+✔ App and ScansTab enforce sanitized paper fields, review payloads, and verified-only UI duplicate cues (13.1409ms)
+✔ FC07.2 SQL migration enforces surgical corrections 1-5 and preserves CP1 workflows (15.4216ms)
+✔ review item integrity trigger blocks forging historical_link_uncertain while preserving historical recovery (7.2422ms)
+✔ verified email account resolution symmetrically checks campaign-scoped dependent participations (2.8504ms)
+✔ every successfully approved batch record retains its supporter across reloads and concurrent approvals (14.6075ms)
+✔ repeated approval, retries, and double-clicks never create duplicate supporters (3.1237ms)
+✔ partial failures keep failed and FC07.2 blocked duplicate records unapproved and allow safe targeted retry (7.3884ms)
+✔ mergeBatchRowOutcomes preserves non-retried outcomes and updates retried ones (1.3637ms)
+✔ FC08 localized paper batch copy covers English, Hindi, and Odia (12.3823ms)
+✔ reconcileWorkspaceSaveBaseline preserves pending local edits and concurrent remote changes via three-way merge (30.8526ms)
+✔ reconcileWorkspaceSaveBaseline aborts stale snapshot on workspace switch and prevents autosave races (4.5561ms)
+✔ App, ScansTab, backend, and FC08 SQL migration wire atomic outcomes, three-way baseline sync, and transactional metrics (26.0491ms)
+✔ Part A: executeCoordinatedApprovalReconciliation uses live client state including concurrent edits during async approval and snapshot read (33.9571ms)
+✔ Part A: overlapping approval synchronizations serialize and changed editing context rejects reconciliation (8.1112ms)
+✔ FC09 structured paper consent builds deterministic version, source, and deduplicated append-only history (4.7363ms)
+✔ FC09 configurable campaign consent policy blocks missing attribution, disallowed channel opt-in, and version mismatch (4.7435ms)
+✔ FC09 strips unsafe inline base64/URL fallbacks and client-forged reviewer attribution (4.6607ms)
+✔ FC09 localized labels support English, Hindi, and Odia (1.0247ms)
+✔ FC09 canonical jurisdiction enforces dataset and canonicalNodeId containment rather than name labels (1.2314ms)
+✔ FC09 SQL migration, backend, App, CampaignsTab, and ScansTab enforce surgical security closures 1-4 (14.4078ms)
+✔ Residual FC09: client rejects malformed/conflicting collector UUID claims while preserving human collector badge IDs (5.9114ms)
+✔ FC10: disabled paid providers remain disabled by default and never mark unconfigured channels queued (4.4894ms)
+✔ FC10: queue creation enforces consent, skips duplicate/rejected signers, deduplicates per channel, and supports retry (12.5498ms)
+✔ FC10: renders campaign-specific multilingual templates (en/hi/or) and environment-correct activation URLs without re-signing (4.8771ms)
+✔ Residual FC09 & FC10 SQL migration, backend, App, CampaignsTab, ScansTab, and PublicCampaignPage contracts verify end-to-end (22.8786ms)
+✔ FC-A & FC19 SQL/Edge: direct Collector & Coordinator access works without campaign_admin and uses keyset cursor pagination (10.5455ms)
+✔ FC15: ingestion splits multi-page PDFs without silent drops and blocks duplicate SHA-256 images (74.6258ms)
+✔ FC16 & FC17: Indic digits, multi-row extraction, missing-serial detection, and multi-engine OCR consensus (88.6874ms)
+✔ FC18: exception triage filters review conflicts, missing gaps, and pending rows accurately (1.4685ms)
+✔ FC19 & FC20: 100M capacity model & synthetic multilingual benchmark harness execute deterministically (606.5427ms)
+✔ FC11 defects 1 & 4: VoiceupLoginPage & claim flow block redirect on failed/unconfirmed claim across locales and preserve dependent path (21.0719ms)
+✔ FC11 defects 2 & 3: SQL claim RPC revalidates live CP1 ownership and verifies persisted link (5.4ms)
+✔ FC12 defects 5-9: Strict server-backed role & jurisdiction isolation blocks escalation and cross-scope leakage (37.9231ms)
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:18.606Z',
+  providerId: 'primary-test-failing',
+  providerName: 'Failing Primary',
+  languages: [ 'eng', 'hin', 'ori' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:18.613Z',
+  providerId: 'primary-test-failing'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:18.614Z',
+  succeeded: false,
+  error: 'Primary engine crashed'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:18.614Z',
+  providerId: 'primary-test-failing',
+  providerName: 'Failing Primary',
+  languages: [ 'eng' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:18.614Z',
+  providerId: 'primary-test-failing'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:18.615Z',
+  succeeded: false,
+  error: 'Primary engine crashed'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: 'Fallback OCR engine triggered',
+  timestamp: '2026-12-13T12:04:18.615Z',
+  application: 'voiceup',
+  providerId: 'primary-test-failing',
+  error: 'Primary engine crashed'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '3. OCR engine name',
+  timestamp: '2026-12-13T12:04:18.618Z',
+  providerId: 'secondary-test-fallback',
+  providerName: 'Secondary Fallback',
+  languages: [ 'eng', 'hin', 'ori' ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '4. OCR execution started',
+  timestamp: '2026-12-13T12:04:18.618Z',
+  providerId: 'secondary-test-fallback'
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '5. OCR execution completed',
+  timestamp: '2026-12-13T12:04:18.619Z',
+  succeeded: true
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '6. Raw OCR text (first 500 characters)',
+  timestamp: '2026-12-13T12:04:18.645Z',
+  rawText: 'Name: Ramesh Das\nMobile: 9876543210\nDistrict: Cuttack\nState: Odisha',
+  rawTextLength: 67
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '7. OCR confidence',
+  timestamp: '2026-12-13T12:04:18.645Z',
+  confidence: 0.88
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: '8-9. Parsed fields and extraction reasons',
+  timestamp: '2026-12-13T12:04:18.646Z',
+  fields: {
+    name: {
+      value: 'Ramesh Das',
+      confidence: 86,
+      source: 'labelled',
+      reason: 'Unique valid name found beside a supported label.'
+    },
+    mobile: {
+      value: '9876543210',
+      confidence: 86,
+      source: 'labelled',
+      reason: 'Unique valid Indian mobile found beside a supported label.'
+    },
+    village: {
+      value: '',
+      confidence: 0,
+      source: 'none',
+      reason: 'No unambiguous candidate found.'
+    },
+    district: {
+      value: 'Cuttack',
+      confidence: 86,
+      source: 'labelled',
+      reason: 'Unique district matched maintained reference data.'
+    },
+    state: {
+      value: 'Odisha',
+      confidence: 86,
+      source: 'labelled',
+      reason: 'Unique value found beside a supported state label.'
+    }
+  },
+  warnings: [
+    'village requires human verification because no unambiguous value was extracted.'
+  ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: 'Best OCR variant selected',
+  timestamp: '2026-12-13T12:04:18.649Z',
+  imageQuality: {
+    width: 0,
+    height: 0,
+    blurScore: 0,
+    brightness: 0,
+    brightnessScore: 0,
+    contrast: 0,
+    contrastScore: 0,
+    resolutionScore: 0,
+    pageCoverage: 0,
+    pageInsideFrame: false,
+    documentDetected: false,
+    skewDegrees: 0,
+    glareRatio: 0,
+    overallScore: 0,
+    status: 'document_not_detected',
+    warnings: [ 'Browser image analysis is unavailable.' ]
+  },
+  selectedVariant: 'original',
+  candidateScores: [
+    {
+      variantId: 'original',
+      score: 79,
+      validMobile: true,
+      labelledName: true,
+      usefulTextRatio: 0.932,
+      garbageRatio: 0,
+      providerConfidence: 0.88
+    }
+  ],
+  cameraRecommended: true,
+  cameraRecommendationReasons: [
+    'Overall document quality is below the reliable extraction threshold.'
+  ]
+}
+[BUSINESS OS DOCUMENT INTELLIGENCE] {
+  diagnosticId: 'diag-multi-1',
+  stage: 'Multi-engine candidate evaluated',
+  timestamp: '2026-12-13T12:04:18.650Z',
+  application: 'voiceup',
+  providerId: 'secondary-test-fallback',
+  topScore: 79
+}
+✔ FC02 & FC13 defects 10-16: Encrypted dirty-only drafts, cross-account isolation, logout purge, storage quota error, and SHA-256 upload recovery (101.8695ms)
+✔ FC03 defects 17-19: Multi-engine OCR chain executes configured fallback cleanly and keeps paid providers disabled by default (25260.9817ms)
+✔ FC14 defect 20: pgTAP certification file executes real PostgreSQL fixture assertions without commented scenarios (3.2927ms)
+✔ Phase A2 & FC-R04: PDF ingestion preserves proven multi-page scans + original PDF evidence and blocks unproven/encrypted PDFs (94.6431ms)
+✔ Phase A3: DurableQueueWorker executes bounded concurrency, retries with backoff, and handles dead-letter failures (9.0095ms)
+✔ Phase C1-C3: AI Smart Capture guidance, multilingual layout understanding, and consensus normalization work accurately (132.8314ms)
+✔ Phase C4-C10: Copilot, Duplicate Intelligence, Adaptive Rules, Quality Supervisor, Allocation, Advisor & Multilingual Assistant (51.2975ms)
+✔ Phase A1, A4 & FC-R01..FC-R06 SQL/Edge/pgTAP contracts: Persistence receipts, lease expiry, RBAC ownership, PDF storage & native concurrency (22.364ms)
+✔ P0-1: Non-DOM rendered/text PDF blocks explicitly without synthetic substitution and routes to manual recovery (26.9385ms)
+✔ P0-2 & P0-3: Zero-row OCR routes to manual review and worker cannot complete a job if row persistence fails (8.6167ms)
+✔ Phase A3+: Worker startup, heartbeat, mid-run interruption, lease recovery, and full completion (51.8419ms)
+✔ Phase A4+ (Unit Simulation): Batch approval rollback logic and idempotent supporter creation (5.1659ms)
+✔ FC-R01: Partial row saves, duplicate row indexes, immutable count inflation & unacknowledged 0-row fallback all fail explicitly (4.595ms)
+✔ FC-R06: Headless durable queue runner enforces backpressure, stale-lease rejection & non-browser completion (64.152ms)
+✔ Mission #5 & #3: Cryptographic evidence integrity verification & non-browser unattended worker execution (2330.2639ms)
+✔ Mission #4 & #7: SQL backlog separation (admission vs processing throttling), phone advisory locks & reviewer/coordinator RBAC hardening (6.796ms)
+✔ FC-01 is an ordered forward-only migration (119.3668ms)
+✔ FC-01 replaces only approve_voiceup_scan_review_item (7.5849ms)
+✔ FC-01 changes only the supporter INSERT column/value mapping (1.2707ms)
+✔ replacement preserves signature, SECURITY DEFINER and hardened search path (0.773ms)
+✔ replacement preserves locks, idempotency and compatibility-trigger handoff (8.8048ms)
+✔ CREATE OR REPLACE preserves existing ownership and grants (5.8036ms)
+✔ the frozen Field Collection migration remains byte-for-byte unchanged (3.1722ms)
+✔ PostgreSQL regression executes approval, mapping and idempotent retry assertions (3.207ms)
+✔ Indian phone normalization canonicalizes +91, 91, spaces and dashes (28.7761ms)
+✔ invalid Indian phones stay unverified and preserve their raw value (0.6125ms)
+✔ Unicode name normalization preserves display spelling and normalizes comparison only (5.4702ms)
+✔ supporter identity prioritizes verified phone, then verified email (7.1781ms)
+✔ name-only identity remains source-row scoped instead of becoming a confirmed person duplicate (4.0817ms)
+✔ upload, source-row and approval identities are deterministic and scope-sensitive (7.9383ms)
+✔ normalized schema owns reviews, supporters, approval ledger and audit without deleting workspace JSON (0.9802ms)
+✔ database constraints enforce one approval, supporter and source row (7.1986ms)
+✔ approval RPC authenticates and authorizes the exact workspace campaign (0.8126ms)
+✔ single approval is one transaction with a workspace lock and supporter-before-review ordering (4.0785ms)
+✔ identical retry and already-approved review return the existing supporter (3.1228ms)
+✔ validation, consent, stale version and supporter failure cannot mark review approved (1.8518ms)
+✔ same source and same-campaign normalized phone block while another campaign remains independent (2.9037ms)
+✔ stale workspace writes are reconciled by a database trigger for every writer (0.4922ms)
+✔ compatibility backfill is rerunnable and links only one unambiguous historical supporter (1.1384ms)
+✔ structured outcomes produce exact independent batch totals (10.4105ms)
+✔ client approval uses the RPC per row and only reconciles server-authoritative results (6.124ms)
+✔ batch integration uses independent single-row transactions and authoritative batch audit (12.9229ms)
+✔ upload, OCR, review creation, public signing and authentication remain isolated (16.9924ms)
+✔ direct route accepts only exact path and a complete, single scope pair (18.5795ms)
+✔ a volunteer link uses its own workspace even when a foreign supporter ownership is first (3.7356ms)
+✔ pending, rejected and revoked operational rows never become approved during parsing (4.7824ms)
+✔ active coordinator can reach operational portal without acquiring administrative workspace authority (0.9333ms)
+✔ a volunteer assignment does not label another workspace or campaign ownership as approved volunteer (4.9375ms)
+✔ same scope deduplicates, distinct scopes remain separate and URLs encode identifiers (1.5319ms)
+✔ anonymous and invalid-link visitors never mount the operational portal (36.1303ms)
+✔ account changes synchronously withhold old portal and reject delayed old identity (24.5365ms)
+✔ changing requested campaign remounts the portal scope without selecting an administrative workspace (4.629ms)
+✔ logout invalidation unmounts the portal even before native sign-out completes (10.6191ms)
+✔ failed identity lookup shows retry and never falls back to retained portal state (8.7035ms)
+✔ logout privacy cleanup failure hides portal and does not falsely redirect to login (12.1622ms)
+✔ confirmed logout clears private recovery once before redirecting (9.5808ms)
+✔ provider-backed permanent Account ID scopes portal recovery cleanup (4.8037ms)
+✔ capture validation rejects non-images and images over 12 MB (9.0602ms)
+✔ mobile capture prefers the rear camera, preserves gallery choice, and uses 44px controls (6.8349ms)
+✔ private scan paths are campaign/batch/scan scoped and contain no base64 (4.2403ms)
+✔ consent defaults produce no confirmation queue item and opt-out records no sendable item (14.0175ms)
+✔ SMS consent respects disabled-by-default providers and creates one idempotent SMS queue item when enabled and configured (8.0112ms)
+✔ WhatsApp consent creates one idempotent WhatsApp queue item (0.8088ms)
+✔ invalid mobile creates no sendable queue item (2.3565ms)
+✔ provider adapters are disabled and make no real provider call (4.9191ms)
+✔ confirmation URL is a backend token format and exposes no supporter or phone data (1.4494ms)
+✔ paper supporters remain pending confirmation and duplicates are suppressed (6.0449ms)
+✔ diagnostic IDs correlate preprocessing, OCR, extraction, and Human Verify mapping (18.9171ms)
+✔ all requested stages surround existing Field Collection boundaries (6.2134ms)
+✔ provider-specific Tesseract logic is absent from UI integration (3.8582ms)
+ℹ tests 176
+ℹ suites 0
+ℹ pass 176
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 32044.1258

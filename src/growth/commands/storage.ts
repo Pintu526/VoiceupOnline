@@ -17,8 +17,52 @@ const EMPTY_STORE: GrowthExecutionStore = {
   challenges: {}
 };
 
-export function createExecutionStoreKey(campaignId: string) {
-  return `growth-execution-store:${campaignId}`;
+export function normalizeExecutionScopeSegment(value: string | undefined, fallback: string): string {
+  // Encode delimiters and Unicode without folding distinct scopes into the same key.
+  return encodeURIComponent(String(value ?? "").trim() || fallback);
+}
+
+/**
+ * R10: Execution storage is strictly scoped by workspace, verified account, and campaign.
+ * Sensitive growth execution state, certificates, and logs are purged on logout or account switch.
+ */
+export function createExecutionStoreKey(
+  campaignId: string,
+  accountKey = "guest",
+  workspaceId = "default"
+) {
+  const safeWorkspace = normalizeExecutionScopeSegment(workspaceId, "default");
+  const safeAccount = normalizeExecutionScopeSegment(accountKey, "guest");
+  const safeCampaign = normalizeExecutionScopeSegment(campaignId, "campaign");
+  return `growth-execution-store:v2:${safeWorkspace}:${safeAccount}:${safeCampaign}`;
+}
+
+export function purgeGrowthExecutionStorage(storage?: Storage | null): number {
+  const targets: Storage[] = storage ? [storage] : [];
+  if (!storage && typeof window !== "undefined") {
+    for (const kind of ["localStorage", "sessionStorage"] as const) {
+      try { targets.push(window[kind]); } catch { /* This storage may be blocked. */ }
+    }
+  }
+  let removed = 0;
+  for (const target of targets) {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < target.length; i += 1) {
+        const key = target.key(i);
+        if (key && key.startsWith("growth-execution-store:")) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        target.removeItem(key);
+        removed += 1;
+      }
+    } catch {
+      // Ignore storage access errors cleanly
+    }
+  }
+  return removed;
 }
 
 export function createEmptyExecutionStore(): GrowthExecutionStore {

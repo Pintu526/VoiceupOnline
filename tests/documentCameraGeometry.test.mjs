@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { perspectiveCorrectImageData } from '../src/documentCamera/capture.ts';
+globalThis.ImageData = class { constructor(width,height) { this.width=width; this.height=height; this.data=new Uint8ClampedArray(width*height*4); } };
+const corners = {topLeft:{x:0,y:0},topRight:{x:1,y:0},bottomLeft:{x:0,y:1},bottomRight:{x:1,y:1}};
+const image = new ImageData(20,20);
+test('valid skewed document remains capturable',()=>assert.ok(perspectiveCorrectImageData(image,{...corners,topLeft:{x:.1,y:.2}}).width>2));
+test('nonfinite and out-of-frame corners rejected',()=>{for(const x of [NaN,Infinity,-.1,1.1]) assert.throws(()=>perspectiveCorrectImageData(image,{...corners,topLeft:{x,y:0}}),/Invalid document corners/);});
+test('crossed and collapsed corners rejected',()=>{assert.throws(()=>perspectiveCorrectImageData(image,{...corners,topRight:corners.bottomRight,bottomRight:corners.topRight}),/Invalid document corners/);assert.throws(()=>perspectiveCorrectImageData(image,{...corners,topRight:corners.topLeft}),/Invalid document corners/);});
+test('invalid resolution cannot allocate unbounded output',()=>{for(const n of [NaN,Infinity,0,2401,2.5]) assert.throws(()=>perspectiveCorrectImageData(image,corners,n),/Invalid document capture resolution/);});
+test('empty or malformed source rejected',()=>{assert.throws(()=>perspectiveCorrectImageData(new ImageData(0,0),corners),/Invalid document source/);assert.throws(()=>perspectiveCorrectImageData({width:20,height:20,data:new Uint8ClampedArray(4)},corners),/Invalid document source/);});

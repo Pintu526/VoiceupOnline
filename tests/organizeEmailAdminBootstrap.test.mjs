@@ -12,6 +12,13 @@ test('email onboarding requires server-verified Supabase email identity', () => 
   assert.match(edge, /email_mismatch/);
   assert.match(edge, /channel === "email"/);
 });
+
+test('email onboarding consumes a fresh purpose-bound proof instead of trusting confirmation age', () => {
+  assert.match(edge, /Fresh email verification is required/);
+  assert.match(edge, /email_verification_invalid/);
+  assert.match(edge, /voiceup_consume_onboarding_email_proof/);
+  assert.match(edge, /p_verification_token_hash: await sha256Hex\(verificationToken\)/);
+});
 test('initial admin role uses canonical workspace membership and Auth user', () => {
   assert.match(edge, /from\("voiceup_workspace_members"\)\.upsert\(/);
   assert.match(edge, /role: "workspace_admin"/);

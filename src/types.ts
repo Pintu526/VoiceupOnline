@@ -1,12 +1,86 @@
 import type { CampaignGrowthConfiguration } from "./growth/configuration";
 import type { PersistedLocationReference } from "./businessOs/location/persistence/PersistedLocationReference.ts";
 import type { CampaignStudioPolicy } from "./campaignStudio/policy.ts";
+import type { AuthorityIntelligence } from "./businessOs/authorityIntelligence.ts";
 
 export type SignatureSource = "online" | "scan" | "field";
 
 export type VerificationStatus = "verified" | "pending" | "duplicate" | "rejected";
 
 export type PublicSigningConsentSource = "public_web";
+
+export type ConsentCaptureSource = PublicSigningConsentSource | "paper_field_collection";
+
+export type PaperCollectorVerificationStatus =
+  | "reported_unverified"
+  | "reviewer_attested_collector_assignment"
+  | "verified_authenticated_collector"
+  | "verified_active_assignment";
+
+export interface FieldCollectionCommunicationTemplates {
+  sms?: string;
+  whatsapp?: string;
+  emailSubject?: string;
+  emailBody?: string;
+}
+
+export interface FieldCollectionCommunicationConfig {
+  emailEnabled?: boolean;
+  smsEnabled?: boolean;
+  whatsappEnabled?: boolean;
+  providerReadiness?: {
+    email?: boolean;
+    sms?: boolean;
+    whatsapp?: boolean;
+  };
+  activationLinkEnabled?: boolean;
+  templates?: Partial<Record<"en" | "hi" | "or", FieldCollectionCommunicationTemplates>>;
+}
+
+export interface FieldCollectionConsentConfig {
+  requireExplicitPaperConsent: boolean;
+  requireConsentPurpose: boolean;
+  requireCollectorAttribution: boolean;
+  requireVerifiedCollector?: boolean;
+  allowSmsOptIn: boolean;
+  allowWhatsappOptIn: boolean;
+  requireConsentVersionMatch?: boolean;
+  paperConsentTextSnapshot?: string;
+}
+
+export interface PaperConsentHistoryEntry {
+  consentVersion: string;
+  consentSource: "paper_field_collection";
+  consentPurpose?: string;
+  paperConsentRecorded: boolean;
+  smsConsent: boolean;
+  whatsappConsent: boolean;
+  noOngoingCommunications: boolean;
+  recordedAt: string;
+  serverRecordedAt?: string;
+  reportedCaptureAt?: string;
+  recordedBy?: string;
+  verifiedActorUserId?: string;
+  collectorId?: string;
+  collectorName?: string;
+  collectorVerificationStatus?: PaperCollectorVerificationStatus;
+  action: "captured" | "updated" | "approved";
+}
+
+export interface PaperCollectorAttribution {
+  verificationStatus: PaperCollectorVerificationStatus;
+  authenticatedCollector?: boolean;
+  proofBasis?: string;
+  reportedCollectorId?: string;
+  reportedCollectorName?: string;
+  verifiedCollectorAccountId?: string;
+  verifiedCollectorAssignmentId?: string;
+  verifiedCollectorCoordinatorId?: string;
+  verifiedCollectorUserId?: string;
+  verifiedRole?: string;
+  verifiedSource?: "organise_role_assignment" | "coordinator_campaign" | "workspace_resource_member";
+  verifiedAt?: string;
+}
 
 export interface PublicSigningConsentEvidence {
   accepted: true;
@@ -187,18 +261,21 @@ export type SupporterConfirmationStatus =
   | "expired"
   | "suppressed";
 
-export type ConfirmationChannel = "sms" | "whatsapp";
+export type ConfirmationChannel = "sms" | "whatsapp" | "email";
 
 export type ConfirmationQueueStatus =
   | "queued"
   | "blocked_no_consent"
+  | "blocked_provider_disabled"
+  | "blocked_invalid_destination"
   | "blocked_invalid_mobile"
   | "ready"
   | "sending"
   | "sent"
   | "delivered"
   | "failed"
-  | "suppressed";
+  | "suppressed"
+  | "cancelled";
 
 export type CampaignCategory =
   | "Civic"
@@ -351,6 +428,7 @@ export type CampaignContentLanguage = "en" | "hi" | "or";
 export type CampaignLocalizedContentMap =
   Partial<Record<CampaignContentLanguage, CampaignLocalizedContent>>;
 export interface Campaign {
+  objectives?: string;
   /** Optional language-specific content; absent on legacy campaigns. */
   localizedContent?: CampaignLocalizedContentMap;
   /** Versioned CampaignOS behavior policy; absent campaigns retain their legacy behavior. */
@@ -388,6 +466,10 @@ export interface Campaign {
   goal: number;
   status: "Draft" | "Published" | "Paused" | "Closed";
   consentText: string;
+  /** Configurable mandatory paper consent requirements for Field Collection. */
+  fieldCollectionConsentConfig?: FieldCollectionConsentConfig;
+  /** Configurable Field Collection supporter communications & activation links (disabled by default). */
+  fieldCollectionCommunicationConfig?: FieldCollectionCommunicationConfig;
   /** Campaign Admin opt-in. Missing means disabled. Server enforces independently. */
   smsOtpEnabled?: boolean;
   /** Campaign-level screen challenge policy; missing retains legacy policy during migration. */
@@ -437,6 +519,8 @@ export interface Signer {
   verificationMethod?: "phone_otp" | "email_otp" | "whatsapp_otp" | "screen_otp" | "direct";
   phoneOwnershipVerified?: boolean;
   emailOwnershipVerified?: boolean;
+  accountId?: string;
+  dependentAccountId?: string;
   selectedAuthorityId: string;
   selectedAuthorityName: string;
   country?: string;
@@ -464,7 +548,19 @@ export interface Signer {
   sourceBatchId?: string;
   collectorId?: string;
   collectorName?: string;
+  collectorAccountId?: string;
+  collectorAssignmentId?: string;
+  collectorCoordinatorId?: string;
+  collectorVerificationStatus?: PaperCollectorVerificationStatus;
+  collectorAttribution?: PaperCollectorAttribution;
+  verifiedCollectorAccountId?: string;
+  verifiedCollectorUserId?: string;
+  existingAccountRecognized?: boolean;
+  activatedAt?: string;
+  requiresReSigning?: boolean;
   capturedAt?: string;
+  reportedCaptureAt?: string;
+  serverRecordedAt?: string;
   paperConsentRecorded?: boolean;
   smsConsent?: boolean;
   whatsappConsent?: boolean;
@@ -472,6 +568,9 @@ export interface Signer {
   consentPurpose?: string;
   consentCapturedAt?: string;
   consentCapturedBy?: string;
+  verifiedReviewerUserId?: string;
+  reviewedAt?: string;
+  capturedByUserId?: string;
   confirmationStatus?: SupporterConfirmationStatus;
   approvalKey?: string;
   sourceRowFingerprint?: string;
@@ -479,10 +578,17 @@ export interface Signer {
   consentTextSnapshot?: string;
   consentVersion?: string;
   consentAcceptedAt?: string;
-  consentSource?: PublicSigningConsentSource;
+  consentSource?: ConsentCaptureSource;
   consentCampaignId?: string;
   consentWorkspaceId?: string;
-  consentEvidence?: PublicSigningConsentEvidence;
+  consentEvidence?: PublicSigningConsentEvidence | (Omit<PublicSigningConsentEvidence, "source"> & {
+    source: ConsentCaptureSource;
+    collectorId?: string;
+    collectorName?: string;
+    capturedByUserId?: string;
+    reviewedByUserId?: string;
+  });
+  consentHistory?: PaperConsentHistoryEntry[];
   profilePhotoPath?: string;
   profilePhotoUpdatedAt?: string;
   supportSubmittedAt?: string;
@@ -510,14 +616,24 @@ export interface ConfirmationQueueItem {
   workspaceId: string;
   campaignId: string;
   supporterId: string;
+  reviewItemId?: string;
   channel: ConfirmationChannel;
   templateKey: "paper_support_confirmation";
+  locale?: "en" | "hi" | "or";
   destinationMasked: string;
   status: ConfirmationQueueStatus;
   attemptCount: number;
+  maxAttempts?: number;
+  providerReady?: boolean;
+  existingAccountRecognized?: boolean;
+  consentVersion?: string;
+  renderedSubject?: string;
+  renderedPreview?: string;
   createdAt: string;
+  updatedAt?: string;
   sentAt?: string;
   failedAt?: string;
+  lastErrorCode?: string;
   failureReason?: string;
   providerMessageId?: string;
 }
@@ -527,6 +643,9 @@ export interface ScanCaptureMetadata {
   sourceBatchId: string;
   collectorId: string;
   collectorName: string;
+  collectorAccountId?: string;
+  collectorAssignmentId?: string;
+  collectorCoordinatorId?: string;
   capturedAt: string;
   paperConsentRecorded: boolean;
   smsConsent: boolean;
@@ -535,6 +654,10 @@ export interface ScanCaptureMetadata {
   consentPurpose: string;
   consentCapturedAt?: string;
   consentCapturedBy?: string;
+  consentVersion?: string;
+  consentTextSnapshot?: string;
+  consentSource?: "paper_field_collection";
+  capturedByUserId?: string;
 }
 
 export interface AuthorityRule {
@@ -557,6 +680,7 @@ export interface AuthorityRule {
   confidence: number;
   /** Additive jurisdiction identity; legacy labels remain available to older readers. */
   jurisdictionLocationReference?: PersistedLocationReference | null;
+  intelligence?: AuthorityIntelligence;
 }
 
 export interface Organization {
@@ -684,14 +808,26 @@ export interface ScanReviewItem {
   fileName: string;
   fileUrl?: string;
   extractedText: string;
-  parsedSigner: Omit<Signer, "id" | "campaignId" | "source" | "status" | "signedAt">;
+  parsedSigner: Omit<
+    Signer,
+    "id" | "campaignId" | "source" | "status" | "signedAt" | "accountId" | "dependentAccountId"
+  >;
   status: "Needs review" | "Approved" | "Rejected";
   createdAt: string;
   filePath?: string;
   sourceBatchId?: string;
   collectorId?: string;
   collectorName?: string;
+  collectorAccountId?: string;
+  collectorAssignmentId?: string;
+  collectorCoordinatorId?: string;
+  collectorVerificationStatus?: PaperCollectorVerificationStatus;
+  collectorAttribution?: PaperCollectorAttribution;
+  verifiedCollectorAccountId?: string;
+  verifiedCollectorUserId?: string;
   capturedAt?: string;
+  reportedCaptureAt?: string;
+  serverRecordedAt?: string;
   paperConsentRecorded?: boolean;
   smsConsent?: boolean;
   whatsappConsent?: boolean;
@@ -699,6 +835,13 @@ export interface ScanReviewItem {
   consentPurpose?: string;
   consentCapturedAt?: string;
   consentCapturedBy?: string;
+  consentVersion?: string;
+  consentTextSnapshot?: string;
+  consentSource?: "paper_field_collection";
+  consentHistory?: PaperConsentHistoryEntry[];
+  capturedByUserId?: string;
+  reviewedByUserId?: string;
+  reviewedAt?: string;
   uploadFingerprint?: string;
   sourceRowFingerprint?: string;
   approvalKey?: string;

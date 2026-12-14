@@ -77,11 +77,19 @@ test("supporter registration requests email confirmation without creating an act
 
 test("email OTP account creation is explicit and existing-account login remains the default", async () => {
   const requests = [];
-  const client = { auth: { signInWithOtp: async (payload) => { requests.push(payload); return { error: null }; } } };
+  const genericRequests = [];
+  const client = {
+    auth: { signInWithOtp: async (payload) => { requests.push(payload); return { error: null }; } },
+    functions: { invoke: async (name, input) => { genericRequests.push([name, input]); return { error: null }; } }
+  };
   await requestSupporterEmailOtp("new@example.com", "/login", "https://voiceup.test", client);
   await requestSupporterEmailOtp("new@example.com", "/login", "https://voiceup.test", client, true);
-  assert.equal(requests[0].options.shouldCreateUser, false);
-  assert.equal(requests[1].options.shouldCreateUser, true);
+  assert.equal(genericRequests.length, 1);
+  assert.equal(genericRequests[0][0], "voiceup-universal-identity");
+  assert.equal(genericRequests[0][1].body.action, "request_existing_account_code");
+  assert.equal(genericRequests[0][1].body.identifier, "new@example.com");
+  assert.equal(requests.length, 1, "ordinary login must never bypass the generic request boundary");
+  assert.equal(requests[0].options.shouldCreateUser, true, "explicit onboarding enrollment keeps its existing provider contract");
 });
 
 test("registration fails closed when Supabase email confirmation is disabled", async () => {

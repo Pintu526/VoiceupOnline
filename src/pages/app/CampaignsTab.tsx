@@ -1,4 +1,10 @@
+import { isBackendConfigured } from "../../backend";
+import { CampaignStudioRevisionEditor } from "./CampaignStudioRevisionEditor";
+import { AuthorityIntelligenceEditor } from "../../components/AuthorityIntelligenceEditor";
+import { OdishaAuthorityDiscoveryPanel } from "../../components/OdishaAuthorityDiscoveryPanel";
 import { CampaignNotificationSettingsPanel } from "../../components/CampaignNotificationSettingsPanel";
+import { paperReviewCopy, resolveCampaignPaperConsentPolicy } from "../../paperScanCapture";
+import { resolveCampaignCommunicationPolicy } from "../../confirmationQueue";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Archive,
@@ -121,6 +127,7 @@ interface CampaignsTabProps {
   setCsvUploadMessage: React.Dispatch<React.SetStateAction<string>>;
   onSaveCampaign: (event: FormEvent) => void;
   onPublishCampaign: () => void;
+  onStudioCampaignPublished: (campaignId: string) => void;
   onCloneCampaign: () => void;
   onArchiveCampaign: () => void;
   onOpenAiCopilot: () => void;
@@ -265,6 +272,7 @@ export function CampaignsTab({
   setCsvUploadMessage,
   onSaveCampaign,
   onPublishCampaign,
+  onStudioCampaignPublished,
   onCloneCampaign,
   onArchiveCampaign,
   onOpenAiCopilot,
@@ -282,8 +290,14 @@ export function CampaignsTab({
   campaignEntitlements,
   onNavigateToUpgrade
 }: CampaignsTabProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [activeStep, setActiveStep] = useState(0);
+  const [revisionCampaignId, setRevisionCampaignId] = useState<string | null>(null);
+  useEffect(() => {
+    if (campaignFormMode === "create") setRevisionCampaignId(null);
+  }, [campaignFormMode]);
+  const revisionEditorOpen = Boolean(activeCampaign && (revisionCampaignId === activeCampaign.id
+    || (revisionCampaignId === null && activeCampaign.status === "Draft")));
   const [openAuthorityJurisdiction, setOpenAuthorityJurisdiction] = useState<string | null>(null);
   const [authorityJurisdictionDraft, setAuthorityJurisdictionDraft] = useState<{
     key: string;
@@ -445,6 +459,10 @@ export function CampaignsTab({
   const selectedAuthority = effectiveCampaignDraft
     ? formatAuthorityDisplay(getAppealAuthority(effectiveCampaignDraft, authorities))
     : "";
+  const eligibleAuthorities = effectiveCampaignDraft ? getAuthorityOptionsForCampaign(effectiveCampaignDraft, authorities) : [];
+  const savedAuthorityId = campaignDraft?.selectedAuthorityId;
+  const showSavedAuthority = Boolean(savedAuthorityId && !eligibleAuthorities.some(authority => authority.id === savedAuthorityId));
+  const savedAuthorityName = authorities.find(authority => authority.id === savedAuthorityId)?.name;
   const progress = ((activeStep + 1) / wizardSteps.length) * 100;
   const selectedTemplate = templates.find((template) => template.id === selectedTemplateId);
   useEffect(() => {
@@ -771,7 +789,17 @@ export function CampaignsTab({
             </span>
           </div>
         )}
-        {campaignDraft ? (
+        {campaignFormMode === "edit" && activeCampaign?.id && isBackendConfigured && (
+          <button type="button" className="button secondary"
+            aria-expanded={revisionEditorOpen}
+            onClick={() => setRevisionCampaignId(revisionEditorOpen ? "" : activeCampaign.id)}>
+            {t(revisionEditorOpen ? "cp2Studio.close" : "cp2Studio.heading")}
+          </button>
+        )}
+        {campaignFormMode === "edit" && activeCampaign && isBackendConfigured && revisionEditorOpen ? (
+          <CampaignStudioRevisionEditor key={activeCampaign.id} campaignId={activeCampaign.id}
+            onPublished={onStudioCampaignPublished} />
+        ) : campaignDraft ? (
           <form className="campaign-wizard" onSubmit={onSaveCampaign}>
             <div className="campaign-wizard-progress" aria-label={t("campaignAdmin.studio.progressAria")}>
               {wizardSteps.map((step, index) => (
@@ -973,7 +1001,8 @@ export function CampaignsTab({
                           onChange={(e) => setCampaignDraft({ ...campaignDraft!, selectedAuthorityId: e.target.value })}
                         >
                           <option value="">{t("campaignAdmin.options.selectAuthority")}</option>
-                          {authorities.map((authority) => (
+                          {showSavedAuthority && <option value={savedAuthorityId} disabled>{savedAuthorityName || t("cp2Studio.savedAuthority")}</option>}
+                          {eligibleAuthorities.map((authority) => (
                             <option key={authority.id} value={authority.id}>
                               {authority.name}
                             </option>
@@ -1819,7 +1848,8 @@ export function CampaignsTab({
                     }
                   >
                     <option value="">{t("campaignAdmin.options.defaultAuthority")}</option>
-                    {getAuthorityOptionsForCampaign(effectiveCampaignDraft, authorities).map((authority) => (
+                    {showSavedAuthority && <option value={savedAuthorityId} disabled>{savedAuthorityName || t("cp2Studio.savedAuthority")}</option>}
+                    {eligibleAuthorities.map((authority) => (
                       <option key={authority.id} value={authority.id}>
                         {authority.position ? `${authority.position} - ` : ""}
                         {authority.name}
@@ -1990,6 +2020,88 @@ export function CampaignsTab({
                     }
                   />
                 </Field>
+
+                {(() => {
+                  const policy = resolveCampaignPaperConsentPolicy(campaignDraft);
+                  const copy = paperReviewCopy[language];
+                  const updatePolicy = (patch: Partial<typeof policy>) =>
+                    setCampaignDraft({
+                      ...campaignDraft,
+                      fieldCollectionConsentConfig: {
+                        requireExplicitPaperConsent: policy.requireExplicitPaperConsent,
+                        requireConsentPurpose: policy.requireConsentPurpose,
+                        requireCollectorAttribution: policy.requireCollectorAttribution,
+                        requireVerifiedCollector: policy.requireVerifiedCollector,
+                        allowSmsOptIn: policy.allowSmsOptIn,
+                        allowWhatsappOptIn: policy.allowWhatsappOptIn,
+                        requireConsentVersionMatch: policy.requireConsentVersionMatch,
+                        ...patch
+                      }
+                    });
+                  return (
+                    <div className="wide scan-consent-card">
+                      <strong>{copy.consentPolicyHeading}</strong>
+                      <small className="helper-text">
+                        {copy.consentVersionLabel}: <code>{policy.consentVersion}</code>
+                      </small>
+                      <label><input type="checkbox" checked={policy.requireExplicitPaperConsent} onChange={(e) => updatePolicy({ requireExplicitPaperConsent: e.target.checked })} /> {copy.requireConsentLabel}</label>
+                      <label><input type="checkbox" checked={policy.requireConsentPurpose} onChange={(e) => updatePolicy({ requireConsentPurpose: e.target.checked })} /> {copy.requirePurposeLabel}</label>
+                      <label><input type="checkbox" checked={policy.requireCollectorAttribution} onChange={(e) => updatePolicy({ requireCollectorAttribution: e.target.checked })} /> {copy.requireCollectorLabel}</label>
+                      <label><input type="checkbox" checked={policy.requireVerifiedCollector === true} onChange={(e) => updatePolicy({ requireVerifiedCollector: e.target.checked })} /> {copy.requireVerifiedCollectorLabel}</label>
+                      <label><input type="checkbox" checked={policy.allowSmsOptIn} onChange={(e) => updatePolicy({ allowSmsOptIn: e.target.checked })} /> {copy.allowSmsOptInLabel}</label>
+                      <label><input type="checkbox" checked={policy.allowWhatsappOptIn} onChange={(e) => updatePolicy({ allowWhatsappOptIn: e.target.checked })} /> {copy.allowWhatsappOptInLabel}</label>
+                    </div>
+                  );
+                })()}
+
+                {(() => {
+                  const commPolicy = resolveCampaignCommunicationPolicy(campaignDraft);
+                  const copy = paperReviewCopy[language];
+                  const tplLang = language;
+                  const currentTpls = campaignDraft.fieldCollectionCommunicationConfig?.templates ?? {};
+                  const activeTpl = currentTpls[tplLang] ?? {};
+                  const updateComm = (patch: Partial<NonNullable<typeof campaignDraft.fieldCollectionCommunicationConfig>>) =>
+                    setCampaignDraft({
+                      ...campaignDraft,
+                      fieldCollectionCommunicationConfig: {
+                        ...campaignDraft.fieldCollectionCommunicationConfig,
+                        ...patch
+                      }
+                    });
+                  const updateTemplateField = (field: "sms" | "whatsapp" | "emailSubject" | "emailBody", value: string) =>
+                    updateComm({
+                      templates: {
+                        ...currentTpls,
+                        [tplLang]: {
+                          ...activeTpl,
+                          [field]: value
+                        }
+                      }
+                    });
+                  return (
+                    <div className="wide scan-consent-card">
+                      <strong>{copy.commPolicyHeading}</strong>
+                      <small className="helper-text">{copy.commDisabledDefaultNotice}</small>
+                      <label><input type="checkbox" checked={commPolicy.emailEnabled} onChange={(e) => updateComm({ emailEnabled: e.target.checked })} /> {copy.enableEmailConfirmLabel}</label>
+                      <label><input type="checkbox" checked={commPolicy.smsEnabled} disabled={campaignDraft.fieldCollectionConsentConfig?.allowSmsOptIn === false} onChange={(e) => updateComm({ smsEnabled: e.target.checked })} /> {copy.enableSmsConfirmLabel}</label>
+                      <label><input type="checkbox" checked={commPolicy.whatsappEnabled} disabled={campaignDraft.fieldCollectionConsentConfig?.allowWhatsappOptIn === false} onChange={(e) => updateComm({ whatsappEnabled: e.target.checked })} /> {copy.enableWhatsappConfirmLabel}</label>
+                      <div className="form-grid compact">
+                        <Field label={`${copy.emailSubjectTemplateLabel} (${tplLang.toUpperCase()})`}>
+                          <input value={activeTpl.emailSubject ?? ""} placeholder="{campaignName}" onChange={(e) => updateTemplateField("emailSubject", e.target.value)} />
+                        </Field>
+                        <Field label={`${copy.smsTemplateLabel} (${tplLang.toUpperCase()})`}>
+                          <input value={activeTpl.sms ?? ""} placeholder="{campaignName} — {confirmationUrl}" onChange={(e) => updateTemplateField("sms", e.target.value)} />
+                        </Field>
+                        <Field label={`${copy.whatsappTemplateLabel} (${tplLang.toUpperCase()})`}>
+                          <input value={activeTpl.whatsapp ?? ""} placeholder="{campaignName} — {confirmationUrl}" onChange={(e) => updateTemplateField("whatsapp", e.target.value)} />
+                        </Field>
+                        <Field label={`${copy.emailBodyTemplateLabel} (${tplLang.toUpperCase()})`}>
+                          <input value={activeTpl.emailBody ?? ""} placeholder="{campaignName} — {confirmationUrl}" onChange={(e) => updateTemplateField("emailBody", e.target.value)} />
+                        </Field>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="wide media-editor">
                   <div>
@@ -2643,9 +2755,11 @@ export function CampaignsTab({
                 {t("campaignAdmin.actions.next")} <ChevronRight size={18} />
               </button>
               <button className="primary-button" type="submit">
-                <Save size={18} /> {t(campaignFormMode === "create" ? "campaignAdmin.studio.createNew" : "campaignAdmin.actions.update")}
+                <Save size={18} /> {t(campaignFormMode === "create"
+                  ? isBackendConfigured ? "cp2Studio.save" : "campaignAdmin.studio.createNew"
+                  : "campaignAdmin.actions.update")}
               </button>
-              {campaignFormMode === "create" && (
+              {campaignFormMode === "create" && !isBackendConfigured && (
                 <button className="secondary-button" type="button" onClick={onPublishCampaign}>
                   <Rocket size={18} /> {t("campaignAdmin.actions.publishCurrent")}
                 </button>
@@ -2661,6 +2775,11 @@ export function CampaignsTab({
       </Panel>
 
       <Panel title={t("campaignAdmin.authority.rules")} icon={<Landmark />}>
+        {isBackendConfigured && activeCampaign && authorityWorkspaceId && (
+          <OdishaAuthorityDiscoveryPanel key={JSON.stringify([authorityWorkspaceId, activeCampaign.id, activeCampaign.title,
+            activeCampaign.objectives, activeCampaign.description, activeCampaign.appealContent, activeCampaign.locationReference])}
+            campaign={activeCampaign} workspaceId={authorityWorkspaceId} authorities={authorities} setAuthorities={setAuthorities} />
+        )}
         <button className="secondary-button" type="button" disabled={hasAuthorityPlaceholder} onClick={onAddAuthorityRule}>
           <Plus size={18} /> {t("campaignAdmin.authority.addRule")}
         </button>
@@ -2697,6 +2816,14 @@ export function CampaignsTab({
                     )
                   )
                 }
+              />
+              <AuthorityIntelligenceEditor
+                key={JSON.stringify([authorityWorkspaceId, authority.intelligence, authority.position, authority.department, authority.email, authority.phone, authority.address])}
+                authority={authority}
+                onApply={(next, expected) => {
+                  if (getCurrentWorkspaceId() !== authorityWorkspaceId) return;
+                  setAuthorities(current => current.map(item => item === expected ? next : item));
+                }}
               />
               <div className="wide">
                 <p className="helper-text">{[authority.state, authority.district, authority.block, authority.panchayat].filter(Boolean).join(" / ") || "No jurisdiction selected"}</p>

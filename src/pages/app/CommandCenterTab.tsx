@@ -56,6 +56,9 @@ interface CommandCenterTabProps {
   blockTotals: Record<string, number>;
   panchayatTotals: Record<string, number>;
   onOpenCampaigns: () => void;
+  onOpenPlan: () => void;
+  onOpenAct?: () => void;
+  onOpenOrganise?: () => void;
   onOpenFieldCollection: () => void;
   onOpenEngagement: () => void;
   onOpenAuthorities: () => void;
@@ -99,7 +102,7 @@ function FrameworkLinkCard({
       <span className="vboss-card-status">{status}</span>
       <strong>{title}</strong>
       <p>{description}</p>
-      <small>{viewLabel}<ArrowRight size={14} /></small>
+      <small>{viewLabel}</small>
     </button>
   );
 }
@@ -129,6 +132,9 @@ export function CommandCenterTab({
   metrics,
   authorityMatch,
   onOpenCampaigns,
+  onOpenPlan,
+  onOpenAct,
+  onOpenOrganise,
   onOpenFieldCollection,
   onOpenEngagement,
   onOpenAuthorities,
@@ -149,10 +155,10 @@ export function CommandCenterTab({
     value === null ? campaignCompletionLabels.notAssessed[language] : `${value}%`;
   const campaignScanItems = activeCampaign
     ? scanItems.filter((item) => item.campaignId === activeCampaign.id)
-    : scanItems;
+    : [];
   const pendingScans = campaignScanItems.filter((item) => item.status === "Needs review").length;
   const verifiedSupporters = campaignSigners.filter(
-    (signer) => signer.status === "verified" || signer.otpVerified
+    (signer) => activeCampaign && signer.campaignId === activeCampaign.id && signer.status === "verified"
   ).length;
   const communicationProviderReady =
     integrations.whatsappProvider !== "Not configured" ||
@@ -292,7 +298,6 @@ export function CommandCenterTab({
         <div className="vboss-command-heading">
           <div>
             <span className="eyebrow">{t("framework.command.eyebrow")}</span>
-            <h2>{t("framework.command.title")}</h2>
             <p>{t("framework.command.description")}</p>
           </div>
         </div>
@@ -331,7 +336,11 @@ export function CommandCenterTab({
           <MovementDashboardCard icon={<BellRing />} title={t("framework.command.movement.activity")} value={lastActivity} detail={t("framework.command.movement.activityDetail")} />
         </div>
         <div className="button-row vboss-command-actions">
-          <button className="secondary-button" type="button" onClick={onOpenCampaigns}>{t("framework.command.quickActions.plan")}</button>
+          {onOpenOrganise && (
+            <button className="secondary-button" type="button" onClick={onOpenOrganise}>{t("framework.nav.organize")}</button>
+          )}
+          <button className="secondary-button" type="button" onClick={onOpenPlan}>{t("framework.command.quickActions.plan")}</button>
+          {onOpenAct && <button className="secondary-button" type="button" onClick={onOpenAct}>{t("framework.nav.act")}</button>}
           <button className="secondary-button" type="button" onClick={onOpenProve}>{t("framework.command.quickActions.prove")}</button>
           <button className="secondary-button" type="button" onClick={onOpenFund}>{t("framework.command.quickActions.fund")}</button>
         </div>

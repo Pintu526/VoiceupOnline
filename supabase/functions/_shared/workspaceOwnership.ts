@@ -198,6 +198,110 @@ export function validateCampaignAdminWorkspaceChange(input: {
   }
 }
 
+const CAMPAIGN_SCOPED_COLLECTIONS = [
+  "campaigns",
+  "signers",
+  "scanItems",
+  "auditLogs",
+  "media",
+  "campaignMedia",
+  "supporterMedia"
+] as const;
+
+function sanitizeOrganizationForCampaignScope(organization: unknown): unknown {
+  if (!isRecord(organization)) return null;
+  // Delegates need feature limits, branding and geography. New organization
+  // fields must remain server-only until specifically reviewed for this scope.
+  const visible: JsonRecord = { ownerEmail: "", billingEmail: "", paymentReference: "" };
+  for (const key of [
+    "id", "name", "plan", "subscriptionStatus", "trialEndsAt", "monthlySignatureLimit",
+    "monthlyScanLimit", "monthlyMessageLimit", "bonusSignatureCredits", "bonusScanCredits",
+    "bonusMessageCredits", "customBranding", "customDomain", "seats", "campaignDurationDays",
+    "supporterCountEstimate", "enabledFeatureKeys", "locationGovernance", "bonusStorageMb",
+    "bonusOperatorSeats", "bonusSmsCredits", "bonusWhatsappCredits", "bonusOcrPages", "bonusAiCredits"
+  ]) {
+    if (Object.prototype.hasOwnProperty.call(organization, key)) visible[key] = organization[key];
+  }
+  return visible;
+}
+
+/**
+ * R01: Server-side campaign-scoped workspace projection.
+ * Filters campaigns, signers, scans, audits, and media to ONLY the caller's live
+ * authorized campaigns and masks workspace-level billing/owner PII.
+ * Must be applied to BOTH `state` and `baseState` on load and save responses.
+ */
+export function projectWorkspaceStateForAssignedCampaigns(
+  state: unknown,
+  assignedCampaignIds: ReadonlySet<string>
+): JsonRecord {
+  const source = isRecord(state) ? state : {};
+  const projected: JsonRecord = {};
+  for (const key of Object.keys(source)) {
+    if (key === "organization") {
+      projected[key] = sanitizeOrganizationForCampaignScope(source[key]);
+      continue;
+    }
+    if ((CAMPAIGN_SCOPED_COLLECTIONS as readonly string[]).includes(key)) {
+      const items = records(source[key]);
+      projected[key] = items.filter((entry) => {
+        const campaignId = String(entry.campaignId ?? (key === "campaigns" ? entry.id : "") ?? "").trim();
+        return Boolean(campaignId && assignedCampaignIds.has(campaignId));
+      });
+      continue;
+    }
+    projected[key] = source[key];
+  }
+  return projected;
+}
+
+/**
+ * R01: Reconstructs the full authoritative server document from a delegated caller's
+ * campaign-scoped save payload, preserving every hidden/unassigned campaign's data
+ * byte-for-byte from `authoritativeState`. Rejects any mutation outside assigned scope.
+ */
+export function reconstructFullWorkspaceStateFromScopedProjection(input: {
+  authoritativeState: unknown;
+  scopedRequestedState: unknown;
+  assignedCampaignIds: ReadonlySet<string>;
+}): JsonRecord {
+  if (input.assignedCampaignIds.size === 0) {
+    throw new WorkspaceOwnershipError("campaign_admin_assignment_required");
+  }
+  const authoritative = isRecord(input.authoritativeState) ? input.authoritativeState : {};
+  const requested = isRecord(input.scopedRequestedState) ? input.scopedRequestedState : {};
+  const projectedAuthoritative = projectWorkspaceStateForAssignedCampaigns(authoritative, input.assignedCampaignIds);
+
+  // Guard all non-collection keys (including masked organization & global settings)
+  for (const key of new Set([...Object.keys(projectedAuthoritative), ...Object.keys(requested)])) {
+    if ((CAMPAIGN_SCOPED_COLLECTIONS as readonly string[]).includes(key)) continue;
+    if (!workspaceStatesEqual(projectedAuthoritative[key], requested[key])) {
+      throw new WorkspaceOwnershipError("campaign_admin_scope_forbidden");
+    }
+  }
+
+  const reconstructed: JsonRecord = { ...authoritative };
+  for (const key of CAMPAIGN_SCOPED_COLLECTIONS) {
+    const serverEntries = records(authoritative[key]);
+    const requestedEntries = records(requested[key]);
+    for (const entry of requestedEntries) {
+      const campaignId = String(entry.campaignId ?? (key === "campaigns" ? entry.id : "") ?? "").trim();
+      if (!campaignId || !input.assignedCampaignIds.has(campaignId)) {
+        throw new WorkspaceOwnershipError("campaign_admin_scope_forbidden");
+      }
+    }
+    if (!Array.isArray(authoritative[key]) && requestedEntries.length === 0) {
+      continue;
+    }
+    const preservedHidden = serverEntries.filter((entry) => {
+      const campaignId = String(entry.campaignId ?? (key === "campaigns" ? entry.id : "") ?? "").trim();
+      return !campaignId || !input.assignedCampaignIds.has(campaignId);
+    });
+    reconstructed[key] = [...preservedHidden, ...requestedEntries];
+  }
+  return reconstructed;
+}
+
 export function collectForeignCampaignOwnership(
   rows: Array<{ id?: unknown; data?: unknown }>,
   targetWorkspaceId: string

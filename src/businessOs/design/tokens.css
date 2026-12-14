@@ -1,16 +1,18 @@
 .vu-design {
   --vu-space-1: .25rem; --vu-space-2: .5rem; --vu-space-3: .75rem; --vu-space-4: 1rem;
   --vu-space-6: 1.5rem; --vu-space-8: 2rem; --vu-space-12: 3rem; --vu-space-16: 4rem;
-  --vu-radius-control: .5rem; --vu-radius-panel: .75rem; --vu-radius-dialog: 1rem;
+  --vu-radius-control: .625rem; --vu-radius-panel: .875rem; --vu-radius-dialog: .875rem;
   --vu-motion-fast: 120ms; --vu-motion-panel: 180ms; --vu-motion-overlay: 240ms;
   --vu-type-small: .8125rem; --vu-type-body: 1rem; --vu-type-section: 1.25rem; --vu-type-title: 1.75rem;
-  --vu-canvas: #f5f8f6; --vu-surface: #fff; --vu-raised: #eaf1ed;
-  --vu-text: #15251d; --vu-muted: #4a6053; --vu-divider: #d7e3da; --vu-control: #697f73;
-  --vu-accent: #166347; --vu-hover: #0c4e35; --vu-pressed: #093b29; --vu-on-accent: #fff;
-  --vu-focus: #7045ba; --vu-success: #1a603c; --vu-success-bg: #e8f5ec;
-  --vu-warning: #774a09; --vu-warning-bg: #fff4d9; --vu-error: #982e36; --vu-error-bg: #fcebed;
+  --vu-canvas: #F7F6F3; --vu-surface: #FFFFFF; --vu-raised: #F1F2F5;
+  --vu-text: #0F172A; --vu-muted: #475467; --vu-divider: #E3E5EA; --vu-control: #8A94A6;
+  --vu-accent: #123A8C; --vu-hover: #0E2F73; --vu-pressed: #0B2559; --vu-on-accent: #fff;
+  --vu-focus: #123A8C; --vu-success: #047857; --vu-success-bg: #E7F6EF;
+  --vu-warning: #B45309; --vu-warning-bg: #FEF3E2; --vu-error: #C62828; --vu-error-bg: #FDECEC;
   --vu-info: #254e85; --vu-info-bg: #eaf2fc;
   --vu-shadow-small: 0 4px 12px #00000014; --vu-shadow-float: 0 16px 40px #00000026;
+  /* Civic Ink: accent remains the existing primary-action contract. */
+  --vu-brand-signal: #F28C28; --vu-on-brand-signal: #0F172A;
   color-scheme: light;
   font-family: "Inter", ui-sans-serif, system-ui, "Segoe UI", "Nirmala UI", sans-serif;
   color: var(--vu-text);
@@ -19,25 +21,26 @@
   line-height: 1.625;
 }
 .vu-design[data-mode="dark"] {
-  --vu-canvas: #101914; --vu-surface: #18251e; --vu-raised: #213129;
-  --vu-text: #f2f8f3; --vu-muted: #b2c7b9; --vu-divider: #354639; --vu-control: #829d8d;
-  --vu-accent: #8ee3b7; --vu-hover: #a6edc7; --vu-pressed: #6ccb9c; --vu-on-accent: #09271a;
-  --vu-focus: #cbb1ff; --vu-success: #9fe2b6; --vu-success-bg: #193b28;
-  --vu-warning: #ffda86; --vu-warning-bg: #3d3018; --vu-error: #ffbabd; --vu-error-bg: #44252b;
+  --vu-canvas: #0B1220; --vu-surface: #111A2C; --vu-raised: #172238;
+  --vu-text: #F1F5F9; --vu-muted: #A8B3C7; --vu-divider: #243049; --vu-control: #8A97AD;
+  --vu-accent: #8FB0FF; --vu-hover: #A9C2FF; --vu-pressed: #C2D3FF; --vu-on-accent: #0B1220;
+  --vu-focus: #8FB0FF; --vu-success: #4ADE80; --vu-success-bg: #0F2B22;
+  --vu-warning: #F5B04C; --vu-warning-bg: #33260F; --vu-error: #FCA5A5; --vu-error-bg: #3A1717;
   --vu-info: #bddaff; --vu-info-bg: #22364f; --vu-shadow-float: 0 16px 40px #0008;
   color-scheme: dark;
 }
 .vu-design:lang(hi) { font-family: "Noto Sans Devanagari", "Nirmala UI", system-ui, sans-serif; }
 .vu-design:lang(or) { font-family: "Noto Sans Oriya", "Nirmala UI", system-ui, sans-serif; }
 .vu-design *, .vu-design *::before, .vu-design *::after { box-sizing: border-box; }
-.vu-design :is(button, input, select) { font: inherit; }
-.vu-design :is(button, input, select, a):focus-visible { outline: 2px solid var(--vu-focus); outline-offset: 2px; }
+.vu-design :is(button, input, select, textarea) { font: inherit; }
+.vu-design :is(button, input, select, textarea, a):focus-visible { outline: 2px solid var(--vu-focus); outline-offset: 2px; }
 .vu-design .vu-button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--vu-space-2);
   min-block-size: 2.75rem; min-inline-size: 2.75rem; padding: .4rem .75rem;
   border: 1px solid transparent; border-radius: var(--vu-radius-control);
   background: transparent; color: var(--vu-text); cursor: pointer;
-  font-size: .875rem; font-weight: 600; text-align: center; line-height: 1.45;
+  font-size: .9375rem; font-weight: 600; text-align: center; line-height: 1.45;
+  max-inline-size: 100%; overflow-wrap: anywhere;
   transition: background var(--vu-motion-fast);
 }
 .vu-design .vu-button:hover:not(:disabled) { background: var(--vu-raised); }
@@ -50,8 +53,9 @@
   color: var(--vu-text); background: var(--vu-surface); border: 1px solid var(--vu-control);
   border-radius: var(--vu-radius-dialog); box-shadow: var(--vu-shadow-float);
   inline-size: min(30rem, calc(100% - 2rem)); padding: var(--vu-space-4);
+  max-block-size: 85vh; max-block-size: 85dvh; overflow: auto; overscroll-behavior: contain;
 }
-.vu-design .vu-modal::backdrop { background: #0a1813a0; }
+.vu-design .vu-modal::backdrop { background: #0f172a80; }
 .vu-design .vu-modal-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .vu-design .vu-modal-heading h2 { font-size: var(--vu-type-section); margin: 0; }
 .vu-design .vu-modal[data-variant="drawer"] {
@@ -66,6 +70,31 @@
   inline-size: .8em; block-size: .8em; flex: none;
   border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
 }
-.vu-design .vu-field label { display: block; font-weight: 650; }
+.vu-design .vu-field { min-inline-size: 0; }
+.vu-design .vu-field label { display: block; font-size: var(--vu-type-small); font-weight: 600; overflow-wrap: anywhere; }
 .vu-design .vu-field p { margin: .35rem 0 0; }
 .vu-design .vu-field [role="alert"] { color: var(--vu-error); }
+
+/* Shared component refinement: preserve existing variants and dialog behavior. */
+.vu-design .vu-modal-heading h2 { min-inline-size: 0; overflow-wrap: anywhere; }
+.vu-design .vu-modal-close { flex: none; }
+.vu-design .vu-field p { font-size: var(--vu-type-small); overflow-wrap: anywhere; }
+.vu-design .vu-field p:not([role="alert"]) { color: var(--vu-muted); }
+.vu-design .vu-field :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]):not([type="hidden"]), select, textarea) {
+  min-block-size: 2.75rem; max-inline-size: 100%;
+}
+.vu-design .vu-field [aria-invalid="true"] { border-color: var(--vu-error); }
+@media (max-width: 767px), (pointer: coarse) {
+  .vu-design .vu-field :is(input, select, textarea) { font-size: max(1rem, var(--vu-type-body)); }
+}
+@media (max-width: 767px) {
+  .vu-design .vu-modal:not([data-variant="drawer"]) {
+    margin: auto auto 0; inline-size: 100%; max-inline-size: 100%;
+    max-block-size: 92vh; max-block-size: 92dvh;
+    border-end-start-radius: 0; border-end-end-radius: 0;
+    border-start-start-radius: 1.25rem; border-start-end-radius: 1.25rem;
+    padding-block-end: max(1rem, env(safe-area-inset-bottom, 0px));
+    padding-inline-start: max(1rem, env(safe-area-inset-left, 0px));
+    padding-inline-end: max(1rem, env(safe-area-inset-right, 0px));
+  }
+}

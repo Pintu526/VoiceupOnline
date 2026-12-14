@@ -132,13 +132,13 @@ export function getAuthorityOptionsForCampaign(
 ): AuthorityRule[] {
   const level = campaign.authorityTargetLevel ?? "district";
   return authorities.filter((authority) => {
+    if (authority.level !== "any" && authority.level !== level) return false;
+    if (authority.category !== "Any" && authority.category !== campaign.category) return false;
     const canonicalMatch = canonicalScopeMatches(
       authority.jurisdictionLocationReference,
       campaign.locationReference
     );
     if (canonicalMatch !== undefined) return canonicalMatch;
-    if (authority.level !== "any" && authority.level !== level) return false;
-    if (authority.category !== "Any" && authority.category !== campaign.category) return false;
     if (authority.panchayat && authority.panchayat !== campaign.panchayat) return false;
     if (authority.block && authority.block !== campaign.block) return false;
     if (

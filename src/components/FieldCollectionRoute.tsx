@@ -1,0 +1,88 @@
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useTranslation } from "../i18n/useTranslation";
+import { getCurrentSupporterIdentity, logoutSupporter } from "../supporterAuth.ts";
+import { subscribeWorkspaceEditingContextInvalidation } from "../backend";
+import { clearAccountFieldCollectionRecovery } from "../fieldCollectionRecovery";
+import type { FieldCollectionRoute as RequestedRoute } from "../utils/routing";
+
+const Portal = lazy(() => import("../fieldCollection/FieldCollectionPortal.tsx")
+  .then(module => ({ default: module.FieldCollectionPortal })));
+
+// Core-owned route boundary. URL scope is a request; the FC server remains the
+// authority for assignments, geography, capture, review and approval permissions.
+export function FieldCollectionRoute({ route }: { route: RequestedRoute }) {
+  const { t } = useTranslation();
+  const [principal, setPrincipal] = useState<string | null>();
+  const [generation, setGeneration] = useState(0);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const requestRef = useRef(0);
+  const signingOut = useRef(false);
+
+  useEffect(() => {
+    let mounted = true;
+    async function check() {
+      const request = ++requestRef.current;
+      setPrincipal(undefined);
+      setGeneration(current => current + 1);
+      setError(false);
+      if (signingOut.current) return;
+      try {
+        const identity = await getCurrentSupporterIdentity();
+        if (mounted && request === requestRef.current) setPrincipal(identity?.id ?? null);
+      } catch {
+        if (mounted && request === requestRef.current) setError(true);
+      }
+    }
+    void check();
+    const unsubscribe = subscribeWorkspaceEditingContextInvalidation(reason => {
+      if (reason === "logout") {
+        requestRef.current += 1;
+        setPrincipal(null);
+        setGeneration(current => current + 1);
+        setError(false);
+      } else if (reason === "authentication_changed") void check();
+    });
+    return () => { mounted = false; requestRef.current += 1; unsubscribe(); };
+  }, [retry]);
+
+  async function signOut() {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    const request = ++requestRef.current;
+    setPrincipal(undefined);
+    setError(false);
+    try {
+      const identity = await getCurrentSupporterIdentity();
+      if (!identity || identity.id !== principal || request !== requestRef.current) throw new Error("account_changed");
+      await clearAccountFieldCollectionRecovery(identity.permanentAccountId ? { accountKey: identity.permanentAccountId } : undefined);
+      if (request !== requestRef.current) throw new Error("account_changed");
+      await logoutSupporter();
+      if (await getCurrentSupporterIdentity()) throw new Error("sign_out_not_confirmed");
+      window.location.assign("/login");
+    } catch {
+      setError(true);
+    } finally {
+      signingOut.current = false;
+    }
+  }
+
+  return <main>
+    <nav className="account-card-actions" aria-label={t("fieldCollectionAccess.navigation")}>
+      <a className="secondary-link-button" href="/account">{t("fieldCollectionAccess.account")}</a>
+      <a className="secondary-link-button" href="/login">{t("fieldCollectionAccess.signIn")}</a>
+    </nav>
+    {route.invalid
+      ? <section role="alert"><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.invalidScope")}</p><a href="/field-collection">{t("fieldCollectionAccess.chooseCampaign")}</a></section>
+      : error
+        ? <section role="alert"><p>{t("fieldCollectionAccess.checkFailed")}</p><button type="button" onClick={() => setRetry(value => value + 1)}>{t("fieldCollectionAccess.retry")}</button></section>
+        : principal === undefined
+          ? <p role="status">{t("fieldCollectionAccess.checking")}</p>
+          : !principal
+            ? <section><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.signInRequired")}</p></section>
+            : <Suspense fallback={<p role="status">{t("fieldCollectionAccess.checking")}</p>}>
+              <Portal key={JSON.stringify([principal, generation, route.initialWorkspaceId ?? null, route.initialCampaignId ?? null])} initialWorkspaceId={route.initialWorkspaceId}
+                initialCampaignId={route.initialCampaignId} onSignOut={signOut} />
+            </Suspense>}
+  </main>;
+}

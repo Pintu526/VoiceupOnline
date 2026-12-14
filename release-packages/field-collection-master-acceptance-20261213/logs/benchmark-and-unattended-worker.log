@@ -1,0 +1,92 @@
+{
+  "benchmark": "COMPLETE",
+  "measuredBacklogDeadlockChecks": [
+    {
+      "queued": 49989,
+      "activeLeased": 10,
+      "admissionBackpressureActive": false,
+      "processingThrottled": false,
+      "recommendedWorkerLimit": 10
+    },
+    {
+      "queued": 49999,
+      "activeLeased": 10,
+      "admissionBackpressureActive": true,
+      "processingThrottled": false,
+      "recommendedWorkerLimit": 10
+    },
+    {
+      "queued": 50000,
+      "activeLeased": 10,
+      "admissionBackpressureActive": true,
+      "processingThrottled": false,
+      "recommendedWorkerLimit": 10
+    },
+    {
+      "queued": 100000,
+      "activeLeased": 10,
+      "admissionBackpressureActive": true,
+      "processingThrottled": false,
+      "recommendedWorkerLimit": 10
+    },
+    {
+      "queued": 250000,
+      "activeLeased": 10,
+      "admissionBackpressureActive": true,
+      "processingThrottled": false,
+      "recommendedWorkerLimit": 10
+    }
+  ],
+  "measuredUnattendedWorkerRun": {
+    "progress": {
+      "workerId": "fc-unattended-8540",
+      "running": false,
+      "paused": false,
+      "interrupted": false,
+      "claimedCount": 1,
+      "succeededCount": 1,
+      "retriedCount": 0,
+      "deadLetterCount": 0,
+      "activeCount": 0
+    },
+    "backpressureObserved": false,
+    "telemetry": {
+      "workerId": "fc-unattended-8540",
+      "elapsedMs": 786.76,
+      "rssMb": 86.15,
+      "heapUsedMb": 14.22,
+      "cpuUserMs": 187,
+      "cpuSystemMs": 0,
+      "sheetsProcessed": 1,
+      "sheetsPerMinute": 76.26
+    }
+  },
+  "measuredConsensus5000Rows": {
+    "sheets": 500,
+    "rowsExtracted": 5000,
+    "missingSerialsDetected": 500,
+    "needsReviewRouted": 1000,
+    "elapsedMs": 375.4,
+    "rowsPerSecond": 13319.22,
+    "cpuUserMs": 312,
+    "rssMb": 76.02
+  },
+  "syntheticOcrScenariosPassed": 4,
+  "physicalHandwrittenOcrAccuracyStatus": "BLOCKED (requires offline tessdata eng/hin/ori packs + authorized anonymized physical photographs)",
+  "scale100MAnalyticalProjection": {
+    "targetSignatures": 100000000,
+    "estimatedSheets": 5000000,
+    "estimatedEvidenceStorageGb": 1335.14,
+    "estimatedRowIndexStorageGb": 93.13,
+    "estimatedExceptionRows": 18000000,
+    "dailyReviewCapacityRows": 720000,
+    "daysToClearHumanReview": 25,
+    "singleWorkerOcrHours": 4861.1,
+    "distributedOcrWallHours": 76,
+    "workspaceJsonAntiBloatBytesSavedPerMillionRowsMb": 1400,
+    "backpressureSafe": true,
+    "warnings": [
+      "Partition voiceup_field_collection_rows by (workspace_id, campaign_id) or range/hash at >50M rows."
+    ]
+  }
+}

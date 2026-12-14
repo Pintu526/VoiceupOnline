@@ -1,21 +1,14 @@
 import { foundationAccent, resolveAccentTheme, type AccentTheme } from "../../businessOs/design/theme.ts";
 import { composeBlueprintPreview } from "../preview.ts";
 import type { Blueprint, ComponentContract, ContractKey, EngineContracts } from "../contracts.ts";
+import { businessContracts, ownerPins } from "../businessRegistry.ts";
 import { createEngineRegistry } from "../registry.ts";
 import { fixtureContracts, goudhanProductFixture, topicwiseServiceFixture } from "../fixtures.ts";
 import { hasOwn } from "../validation.ts";
 import { translate, type CopyKey, type Locale } from "./copy.ts";
+import { palettes } from "./businessPresentation.ts";
 import type { PropertyOverrides } from "./propertyModel.ts";
 import { validatePresentation, type PreviewExperience } from "./presentation.ts";
-
-const indigo: AccentTheme = {
-  light: { fill: "#47388C", hover: "#372973", pressed: "#30245C", onFill: "#FFFFFF" },
-  dark: { fill: "#C8BBFF", hover: "#DDD3FF", pressed: "#B4A2F2", onFill: "#21143F" }
-};
-const ochre: AccentTheme = {
-  light: { fill: "#6C4722", hover: "#57381C", pressed: "#412914", onFill: "#FFFFFF" },
-  dark: { fill: "#F0C689", hover: "#F8D8A6", pressed: "#E0AD66", onFill: "#2E1D0E" }
-};
 
 const baseContracts: EngineContracts = fixtureContracts as EngineContracts;
 const syntheticCatalogue: ComponentContract = {
@@ -49,13 +42,13 @@ type FixtureMetadata = Omit<PreviewExperience, "preview" | "appearance"> & {
 };
 export const fixtureViews = {
   goudhan: {
-    name: "Goudhan", type: "store", blueprint: goudhanProductFixture, accent: ochre,
+    name: "Goudhan", type: "store", blueprint: goudhanProductFixture, accent: palettes.ochre,
     presentation: { layout: "editorial", artwork: "ritual", navigation: ["collection", "about"] },
     headline: "goudTitle", description: "goudHelp", browse: "browseProducts", section: "featured",
     sampleTitles: ["incense", "lamp"], catalogue: { symbols: ["leaf", "lamp"] }
   },
   topicwise: {
-    name: "TopicWise", type: "school", blueprint: topicwiseServiceFixture, accent: indigo,
+    name: "TopicWise", type: "school", blueprint: topicwiseServiceFixture, accent: palettes.indigo,
     presentation: { layout: "directory", artwork: "study", navigation: ["lessons", "about"] },
     headline: "topicTitle", description: "topicHelp", browse: "browseLessons", section: "availableLessons",
     sampleTitles: ["algebra", "reading"], catalogue: { symbols: ["book"], minutes: [45, 30] }
@@ -70,11 +63,12 @@ export const fixtureViews = {
 
 export type FixtureId = keyof typeof fixtureViews;
 export const registry = createEngineRegistry({
-  ...baseContracts, components: [...baseContracts.components, syntheticCatalogue]
+  ...businessContracts, components: [...businessContracts.components, syntheticCatalogue]
 });
 
 export const editableFields: Readonly<Partial<Record<ContractKey, readonly string[]>>> = {
   "catalog.cards@1.0.0": ["columns"],
+  [ownerPins.showcaseComponent]: ["columns"],
   "catalog.cards@1.1.0": ["columns", "itemLimit", "marker", "showSubtitle", "subtitle"]
 };
 
@@ -107,6 +101,7 @@ export function buildFixture(id: FixtureId, locale: Locale, edits: PropertyOverr
 }
 
 const componentLabels: Readonly<Partial<Record<ContractKey, CopyKey>>> = {
+  [ownerPins.showcaseComponent]: "catalogComponent", [ownerPins.bookingComponent]: "booking", [ownerPins.shellComponent]: "overview",
   "catalog.cards@1.0.0": "catalogComponent", "catalog.cards@1.1.0": "catalogComponent",
   "booking.request-button@1.0.0": "booking"
 };

@@ -102,3 +102,47 @@ test("coordinator approval requires an ancestor jurisdiction and higher authorit
   assert.equal(approved.reviewedBy, "state-admin");
   assert.equal(canInviteToJurisdiction({ jurisdictionPath: ["india", "odisha"] }, jurisdiction), true);
 });
+
+test("review authority fails closed for empty or internally inconsistent jurisdictions", () => {
+  const application = {
+    id: "application-2",
+    campaignId: "campaign-1",
+    applicantSupporterId: applicant.supporterId,
+    kind: "coordinator",
+    jurisdiction,
+    status: "pending",
+    evidenceIds: ["assignment-1", "assignment-2", "assignment-3"],
+    createdAt: "2026-12-04T00:00:00.000Z"
+  };
+
+  assert.equal(canInviteToJurisdiction({ jurisdictionPath: [] }, jurisdiction), false);
+  assert.equal(canInviteToJurisdiction(
+    { jurisdictionPath: ["india"] },
+    { ...jurisdiction, level: "state" }
+  ), false);
+  assert.throws(() => reviewOrganizeApplication({
+    application,
+    reviewer: {
+      reviewerId: "forged-level",
+      canReviewVolunteers: true,
+      canReviewCoordinators: true,
+      jurisdictionPath: ["india", "odisha", "khordha"],
+      jurisdictionLevel: "country"
+    },
+    decision: "approved",
+    reason: "Claims country authority with a district path"
+  }), /organize_jurisdiction_invalid/);
+});
+
+test("qualification thresholds cannot be disabled by invalid overrides", () => {
+  assert.throws(() => evaluateVolunteerEligibility({
+    applicant,
+    referrals: [],
+    requiredQualifiedDirectReferrals: 0
+  }), /organize_qualification_threshold_invalid/);
+  assert.throws(() => evaluateCoordinatorEligibility({
+    applicant,
+    volunteers: [],
+    requiredApprovedVolunteers: Number.NaN
+  }), /organize_qualification_threshold_invalid/);
+});

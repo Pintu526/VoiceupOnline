@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Search } from "lucide-react";
+import { useTranslation } from "../i18n";
 
 interface CommandItem {
   label: string;
@@ -22,17 +23,21 @@ export function CommandPalette({
   setQuery,
   items
 }: CommandPaletteProps) {
+  const { t, language } = useTranslation();
+  const search = language === "hi" ? "कार्यक्षेत्र खोजें" : language === "or" ? "କାର୍ଯ୍ୟକ୍ଷେତ୍ର ଖୋଜନ୍ତୁ" : "Search workspace";
+  const empty = language === "hi" ? "कोई परिणाम नहीं मिला।" : language === "or" ? "କୌଣସି ଫଳାଫଳ ମିଳିଲା ନାହିଁ।" : "No results found.";
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="command-overlay" />
-        <Dialog.Content className="command-dialog" aria-label="Command palette">
+        <Dialog.Content className="command-dialog" aria-describedby={undefined}>
+          <Dialog.Title className="civic-sr-only">{t("settings.shell.commandPalette")}</Dialog.Title>
           <div className="command-search">
-            <Search size={18} />
+            <Search size={18} aria-hidden="true" />
             <input
               autoFocus
-              aria-label="Search commands"
-              placeholder="Search campaigns, pages, actions..."
+              aria-label={search}
+              placeholder={search}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
@@ -40,7 +45,7 @@ export function CommandPalette({
           </div>
           <div className="command-list">
             {items.length === 0 ? (
-              <div className="command-empty">No results found.</div>
+              <div className="command-empty" role="status">{empty}</div>
             ) : (
               items.slice(0, 9).map((item) => (
                 <button
@@ -53,7 +58,7 @@ export function CommandPalette({
                   }}
                 >
                   <span>{item.label}</span>
-                  <small>{item.detail}</small>
+                  {item.detail && <small>{item.detail}</small>}
                 </button>
               ))
             )}

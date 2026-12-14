@@ -1,0 +1,163 @@
+﻿===== P0 PROTECTED BASELINE =====
+DEV PROJECT: ravweavcfrpiykfgtmbf
+TIMESTAMP: 20261126-214915
+SQL SHA256: 7C9AA2BFDFB70880FCC07EFEF5E8CF9F9966CF963973BF687FB9D89915C2F8B8
+EXIT CODE: 0
+Initialising login role...
+[
+  {
+    "entity": "audit_logs",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "auth.audit_log_entries",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "auth.users",
+    "fingerprint": "1c80fc2908adb131b85560511eb62014",
+    "row_count": 7
+  },
+  {
+    "entity": "campaigns",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "storage.objects",
+    "fingerprint": "42b9170b65fb78a469b4769b42463846",
+    "row_count": 4
+  },
+  {
+    "entity": "vboss_resource_location_audit",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "vboss_resource_location_configurations",
+    "fingerprint": "ab356fcf42745fb21a05407ed3f31b4d",
+    "row_count": 1
+  },
+  {
+    "entity": "vboss_resource_location_paths",
+    "fingerprint": "3c5b0a8a2bb9f77431c91079e7e003d2",
+    "row_count": 56608
+  },
+  {
+    "entity": "voiceup_campaign_certificate_settings",
+    "fingerprint": "36bfee2728714c320aee47fa30ab61b7",
+    "row_count": 1
+  },
+  {
+    "entity": "voiceup_campaign_certificate_templates",
+    "fingerprint": "4f16e29cbb616c8dbafe41d157ada236",
+    "row_count": 21
+  },
+  {
+    "entity": "voiceup_certificate_audit",
+    "fingerprint": "637dfc88175721889e488b511324544a",
+    "row_count": 144
+  },
+  {
+    "entity": "voiceup_coordinator_campaigns",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "voiceup_coordinator_referrals",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "voiceup_coordinators",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "voiceup_field_collection_audit",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "voiceup_gp_campaign_configuration",
+    "fingerprint": "c3d9825c867cb883a038fe903f8a124e",
+    "row_count": 1
+  },
+  {
+    "entity": "voiceup_gp_ledger",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "voiceup_gp_wallets",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "voiceup_participation_certificates",
+    "fingerprint": "0be21fb70d5672315c29bd5c0f754ac3",
+    "row_count": 7
+  },
+  {
+    "entity": "voiceup_participation_request_audit",
+    "fingerprint": "e076e328b128a52e8bdfe454abd09610",
+    "row_count": 2
+  },
+  {
+    "entity": "voiceup_participation_requests",
+    "fingerprint": "8b7f2310dec63bdf0cd333142513abac",
+    "row_count": 2
+  },
+  {
+    "entity": "voiceup_public_campaign_index",
+    "fingerprint": "bf09ca1f9b814e330522b08beab59036",
+    "row_count": 2
+  },
+  {
+    "entity": "voiceup_scan_approval_ledger",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "voiceup_scan_review_items",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "voiceup_scan_supporters",
+    "fingerprint": "d41d8cd98f00b204e9800998ecf8427e",
+    "row_count": 0
+  },
+  {
+    "entity": "voiceup_supporter_accounts",
+    "fingerprint": "98bf63f7337fc7c05703c19a7129cd0e",
+    "row_count": 7
+  },
+  {
+    "entity": "voiceup_supporter_media",
+    "fingerprint": "152cbf07a92247e0385f1d1618ba4dff",
+    "row_count": 4
+  },
+  {
+    "entity": "voiceup_workspace_members",
+    "fingerprint": "95c284e93236a0e1899a1a3abbdf19d4",
+    "row_count": 3
+  },
+  {
+    "entity": "voiceup_workspaces",
+    "fingerprint": "3c75a45b12df61b3023f1591969d497e",
+    "row_count": 2
+  },
+  {
+    "entity": "workspace_resource_members",
+    "fingerprint": "40d94a94f5a436fba1bee2210a3274e2",
+    "row_count": 1
+  }
+]
+EVIDENCE DIRECTORY: D:\VoiceupOnline-ReleaseCandidates\VOICEUP-CONSOLIDATION-20261122\release-packages\p0-dev-readiness-20261126\evidence\p0-resume-20261126-214915
+Database modification: NO
+Production access: NO
+Deployment: NO
+Codex required: NO

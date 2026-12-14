@@ -63,7 +63,11 @@ insert into public.voiceup_workspaces (id, data)
 values (
   'fc01-regression-workspace',
   jsonb_build_object(
-    'campaigns', jsonb_build_array(jsonb_build_object('id', 'fc01-regression-campaign')),
+    'organization', jsonb_build_object('id', 'fc01-regression-workspace', 'name', 'FC01 regression'),
+    'campaigns', jsonb_build_array(jsonb_build_object(
+      'id', 'fc01-regression-campaign', 'slug', 'fc01-regression-campaign',
+      'title', 'FC01 regression', 'status', 'Published'
+    )),
     'scanItems', '[]'::jsonb,
     'signers', '[]'::jsonb,
     'auditLogs', '[]'::jsonb
@@ -162,9 +166,10 @@ select public.approve_voiceup_scan_review_item(
   jsonb_build_object(
     'name', '  FC One  ',
     'email', ' FC01@Example.Test ',
-    'phone', '+91 98765-43210'
+    'phone', '+91 98765-43210',
+    'collectorName', 'Fixture collector'
   ),
-  jsonb_build_object('paperConsentRecorded', true)
+  jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support')
 ) as result
 from fc01_inputs inputs;
 
@@ -191,7 +196,7 @@ select is(
    where review_item_id = 'fc01-regression-review'),
   public.voiceup_identity_key(
     'voiceup-supporter-phone-v1',
-    array['fc01-regression-workspace', 'fc01-regression-campaign', '9876543210']
+    array['fc01-regression-workspace', 'fc01-regression-campaign', '+919876543210']
   ),
   'supporter identity is inserted into the supporter_identity_key column'
 );
@@ -213,7 +218,7 @@ select is(
 select is(
   (select normalized_phone from public.voiceup_scan_supporters
    where review_item_id = 'fc01-regression-review'),
-  '9876543210',
+  '+919876543210',
   'normalized phone is inserted into normalized_phone'
 );
 
@@ -258,9 +263,10 @@ select public.approve_voiceup_scan_review_item(
   jsonb_build_object(
     'name', '  FC One  ',
     'email', ' FC01@Example.Test ',
-    'phone', '+91 98765-43210'
+    'phone', '+91 98765-43210',
+    'collectorName', 'Fixture collector'
   ),
-  jsonb_build_object('paperConsentRecorded', true)
+  jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support')
 ) as result
 from fc01_inputs inputs;
 

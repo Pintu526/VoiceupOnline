@@ -1,0 +1,16 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {resolveAdministrativeSession as resolve} from '../supabase/functions/_shared/administrativeSession.ts';
+const app = {kind:'application',applicationId:'campaignos'};
+const platform = {kind:'platform'};
+const row = {account_id:'a',application_id:'campaignos',role:'application_admin',status:'active',expires_at:null};
+const deps = {verifiedUser:async()=>({id:'a'}),isPlatformOwner:async()=>false,lookupAssignment:async()=>row};
+test('application session exact scope',async()=>assert.deepEqual(await resolve(app,deps),{accountId:'a',scope:app,admission:'application_admin'}));
+test('no global escalation',async()=>assert.rejects(resolve(platform,deps),e=>e.status===403));
+test('cross product denied',async()=>assert.rejects(resolve({...app,applicationId:'engine'},deps),e=>e.status===403));
+test('owner global',async()=>assert.equal((await resolve(platform,{...deps,isPlatformOwner:async()=>true})).admission,'platform_owner'));
+test('owner product scope stays product',async()=>assert.deepEqual((await resolve(app,{...deps,isPlatformOwner:async()=>true,lookupAssignment:async()=>{throw Error('unexpected')}})).scope,app));
+test('anonymous owner denied',async()=>assert.rejects(resolve(platform,{...deps,verifiedUser:async()=>({id:'a',is_anonymous:true}),isPlatformOwner:async()=>true}),e=>e.status===401));
+test('revocation checked on next request',async()=>{let current=row;const d={...deps,lookupAssignment:async()=>current};await resolve(app,d);current={...row,status:'revoked'};await assert.rejects(resolve(app,d),e=>e.status===403);});
+test('owner lookup failure denies',async()=>assert.rejects(resolve(app,{...deps,isPlatformOwner:async()=>{throw Error('lookup failed')}}),/lookup failed/));
+test('invalid product denied even for owner',async()=>assert.rejects(resolve({...app,applicationId:'../admin'},{...deps,isPlatformOwner:async()=>true}),e=>e.status===403));

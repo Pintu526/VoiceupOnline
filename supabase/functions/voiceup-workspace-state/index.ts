@@ -19,11 +19,70 @@ import {
 } from "../_shared/workspaceLocationReferences.ts";
 import {
   collectForeignCampaignOwnership,
+  projectWorkspaceStateForAssignedCampaigns,
+  reconstructFullWorkspaceStateFromScopedProjection,
   validateCampaignAdminWorkspaceChange,
   validateWorkspaceStateOwnership,
   WorkspaceOwnershipError,
   type ForeignCampaignOwnership
 } from "../_shared/workspaceOwnership.ts";
+
+async function resolveScopedCampaignIds(
+  admin: ReturnType<typeof createAdminClient>,
+  workspaceId: string,
+  access: {
+    user: { id: string } | null;
+    platformAdmin: boolean;
+    authorizationRoute: "platform_admin" | "workspace_member" | "customer_session";
+    role: string;
+    customerSession: { campaign_id?: string | null } | null;
+  },
+  workspaceState: unknown
+): Promise<ReadonlySet<string> | null> {
+  if (access.platformAdmin || access.role === "platform_owner" || access.role === "workspace_admin") {
+    return null;
+  }
+  if (access.authorizationRoute === "customer_session") {
+    const scopedCampaignId = String(access.customerSession?.campaign_id ?? "").trim();
+    return scopedCampaignId ? new Set([scopedCampaignId]) : new Set();
+  }
+  if (!access.user?.id) {
+    return new Set();
+  }
+  const nowMs = Date.now();
+  const { data: assignments, error } = await admin
+    .from("workspace_resource_members")
+    .select("resource_id, cp2_expires_at, revoked_at, cp2_jurisdiction")
+    .eq("workspace_id", workspaceId)
+    .eq("user_id", access.user.id)
+    .eq("application_key", "voiceup")
+    .eq("role", "campaign_admin")
+    .eq("resource_type", "campaign")
+    .eq("active", true)
+    .is("revoked_at", null);
+  if (error) throw new Error("campaign_assignment_lookup_failed");
+
+  const campaigns = getCampaigns(workspaceState);
+  const allowed = new Set<string>();
+  for (const assignment of assignments ?? []) {
+    const campaignId = String(assignment.resource_id ?? "").trim();
+    if (!campaignId) continue;
+    if (assignment.revoked_at) continue;
+    if (assignment.cp2_expires_at && Date.parse(String(assignment.cp2_expires_at)) <= nowMs) {
+      continue;
+    }
+    if (assignment.cp2_jurisdiction) {
+      const targetCampaign = campaigns.find((c: { id?: unknown } | null | undefined) => c?.id === campaignId);
+      const { data: covered, error: jurError } = await admin.rpc("voiceup_cp2_jurisdiction_covers", {
+        p_jurisdiction: assignment.cp2_jurisdiction,
+        p_location: targetCampaign?.locationReference ?? null
+      });
+      if (jurError || covered !== true) continue;
+    }
+    allowed.add(campaignId);
+  }
+  return allowed;
+}
 
 function validateStateChange(previousState: any, nextState: any) {
   const organization = nextState?.organization;
@@ -68,7 +127,8 @@ async function saveVersionedWorkspace(
   expectedUpdatedAt: string | null,
   foreignOwnership: ForeignCampaignOwnership,
   campaignAdminAssignments: ReadonlySet<string> | null,
-  actorUserId: string | null
+  actorUserId: string | null,
+  authorization: { route: string; role: string; customerSessionId: string | null }
 ) {
   const snapshot = await readVersionedWorkspace(admin, workspaceId);
   if (snapshot.updatedAt !== expectedUpdatedAt) {
@@ -128,6 +188,7 @@ async function saveVersionedWorkspace(
       baseState,
       nextState: merged.state,
       actorUserId,
+      authorization,
       changeSource: "workspace_save"
     });
   } catch (error) {
@@ -184,9 +245,17 @@ Deno.serve(async (req) => {
 
     if (action === "load") {
       const snapshot = await readVersionedWorkspace(admin, workspaceId);
+      const scopedCampaignIds = await resolveScopedCampaignIds(admin, workspaceId, access, snapshot.state);
+      const projectedState = scopedCampaignIds !== null
+        ? projectWorkspaceStateForAssignedCampaigns(snapshot.state, scopedCampaignIds)
+        : snapshot.state;
       return jsonResponse({
-        state: snapshot.state,
-        baseState: snapshot.state ?? {},
+        state: projectedState,
+        baseState: projectedState ?? {},
+        authorizationScope: JSON.stringify([access.authorizationRoute, access.role,
+          scopedCampaignIds === null ? null : [...scopedCampaignIds].sort()]),
+        authorizationExpiresAt: access.authorizationRoute === "customer_session"
+          ? access.customerSession?.expires_at ?? null : null,
         updatedAt: snapshot.updatedAt
       });
     }
@@ -257,36 +326,47 @@ Deno.serve(async (req) => {
       if (workspaceRowsError) throw new Error("workspace_ownership_lookup_failed");
       const foreignOwnership = collectForeignCampaignOwnership(workspaceRows ?? [], workspaceId);
 
-      let campaignAdminAssignments: ReadonlySet<string> | null = null;
-      if (access.role === "campaign_admin") {
-        if (!access.user?.id) {
-          throw new WorkspaceOwnershipError("campaign_admin_assignment_required");
-        }
-        const { data: assignments, error: assignmentsError } = await admin
-          .from("workspace_resource_members")
-          .select("resource_id")
-          .eq("workspace_id", workspaceId)
-          .eq("user_id", access.user.id)
-          .eq("application_key", "voiceup")
-          .eq("role", "campaign_admin")
-          .eq("resource_type", "campaign")
-          .eq("active", true);
-        if (assignmentsError) throw new Error("campaign_assignment_lookup_failed");
-        campaignAdminAssignments = new Set(
-          (assignments ?? []).map((assignment) => String(assignment.resource_id ?? "")).filter(Boolean)
-        );
+      const currentSnapshot = await readVersionedWorkspace(admin, workspaceId);
+      const scopedCampaignIds = await resolveScopedCampaignIds(admin, workspaceId, access, currentSnapshot.state);
+      if (access.role === "campaign_admin" && (!scopedCampaignIds || scopedCampaignIds.size === 0)) {
+        throw new WorkspaceOwnershipError("campaign_admin_assignment_required");
       }
+
+      let effectiveRequestedState = preparedState;
+      let effectiveBaseState = baseState as Record<string, unknown>;
+      if (scopedCampaignIds !== null) {
+        const expectedProjectedBase = projectWorkspaceStateForAssignedCampaigns(currentSnapshot.state, scopedCampaignIds);
+        if (!workspaceStatesEqual(expectedProjectedBase, baseState)) {
+          return jsonResponse({
+            error: "Workspace baseline does not match the loaded version. Reload before saving.",
+            code: "workspace_state_conflict",
+            retryable: true
+          }, 409);
+        }
+        effectiveRequestedState = reconstructFullWorkspaceStateFromScopedProjection({
+          authoritativeState: currentSnapshot.state,
+          scopedRequestedState: preparedState,
+          assignedCampaignIds: scopedCampaignIds
+        });
+        effectiveBaseState = (currentSnapshot.state ?? {}) as Record<string, unknown>;
+      }
+
       const saved = await saveVersionedWorkspace(
         admin,
         workspaceId,
-        preparedState,
-        baseState,
+        effectiveRequestedState,
+        effectiveBaseState,
         expectedUpdatedAt,
         foreignOwnership,
-        campaignAdminAssignments,
-        access.user?.id ?? null
+        access.role === "campaign_admin" ? scopedCampaignIds : null,
+        access.user?.id ?? null,
+        { route: access.authorizationRoute, role: access.role,
+          customerSessionId: access.authorizationRoute === "customer_session" ? access.customerSession?.id ?? null : null }
       );
-      return jsonResponse({ ok: true, state: saved.state, updatedAt: saved.updatedAt });
+      const returnedState = scopedCampaignIds !== null
+        ? projectWorkspaceStateForAssignedCampaigns(saved.state, scopedCampaignIds)
+        : saved.state;
+      return jsonResponse({ ok: true, state: returnedState, updatedAt: saved.updatedAt });
     }
 
     return jsonResponse({ error: "Unsupported workspace action." }, 400);

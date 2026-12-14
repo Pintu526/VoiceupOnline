@@ -1,15 +1,16 @@
 import { hasOwn } from "../validation.ts";
-import { ArrowDown, BookOpen, GraduationCap, LampDesk, Leaf, Sprout } from "lucide-react";
+import { ArrowDown, BookOpen, Boxes, BriefcaseBusiness, GraduationCap, LampDesk, Leaf, Package, Sprout, UsersRound, Wrench } from "lucide-react";
 import { useId, type ComponentType, type CSSProperties } from "react";
 import { Button } from "../../businessOs/design/Primitives";
 import type { ColorMode } from "../../businessOs/design/theme";
 import type { Locale, Translate } from "./copy";
+import { ownerPins } from "../businessRegistry";
 import type { ContractKey } from "../contracts";
 import type { PreviewComponent, PreviewExperience } from "./presentation";
 
 export type Viewport = "desktop" | "tablet" | "mobile";
-const artwork = { ritual: Sprout, study: GraduationCap } as const;
-const icons = { leaf: Leaf, lamp: LampDesk, book: BookOpen } as const;
+const artwork = { ritual: Sprout, study: GraduationCap, workshop: Wrench, exchange: Boxes, team: UsersRound, workspace: BriefcaseBusiness } as const;
+const icons = { leaf: Leaf, lamp: LampDesk, book: BookOpen, tool: Wrench, package: Package, people: UsersRound } as const;
 
 interface RenderProps {
   component: PreviewComponent;
@@ -68,6 +69,8 @@ function DisabledBooking({ component, selected, t }: RenderProps) {
 const renderers: Readonly<Partial<Record<ContractKey, ComponentType<RenderProps>>>> = Object.freeze({
   "catalog.cards@1.0.0": Catalogue,
   "catalog.cards@1.1.0": Catalogue,
+  [ownerPins.showcaseComponent]: Catalogue,
+  [ownerPins.bookingComponent]: DisabledBooking,
   "booking.request-button@1.0.0": DisabledBooking
 });
 
@@ -79,6 +82,7 @@ export function Canvas({ fixture, locale, mode, viewport, selected, t }: {
   if (!fixture.preview.ok) return <p role="alert">{t("unavailable")}</p>;
   const page = fixture.preview.pages[0];
   const firstCatalogue = page.components.findIndex(({ key }) => renderers[key] === Catalogue);
+  const header = page.components.findIndex(({ key }) => key === ownerPins.shellComponent);
   const palette = fixture.appearance.theme[mode];
   const tokens = {
     "--vu-accent": palette.fill, "--vu-hover": palette.hover,
@@ -98,18 +102,18 @@ export function Canvas({ fixture, locale, mode, viewport, selected, t }: {
         <header className="engine-customer-header">
           <b><Art size={18} aria-hidden="true" />{fixture.name}</b>
           <nav aria-label={fixture.name}>
-            {fixture.presentation.navigation.map((key) => (
+            {fixture.presentation.navigation.filter((key) => key === "about" || firstCatalogue >= 0).map((key) => (
               <a key={key} href={key === "about" ? `#${infoId}` : `#${catalogueId}`}>{t(key)}</a>
             ))}
           </nav>
         </header>
         <div className="engine-customer-content">
-          <section className="engine-customer-hero">
+          <section className="engine-customer-hero" data-selected={header >= 0 && selected === header}>
             <div>
-              <h2>{t(fixture.headline)}</h2>
-              <p>{t(fixture.description)}</p>
-              <a className="vu-button" data-variant="primary" href={`#${catalogueId}`}>
-                {t(fixture.browse)}<ArrowDown size={15} aria-hidden="true" />
+              <h2>{fixture.content?.headline ?? t(fixture.headline)}</h2>
+              <p>{fixture.content?.description ?? t(fixture.description)}</p>
+              <a className="vu-button" data-variant="primary" href={`#${firstCatalogue >= 0 ? catalogueId : infoId}`}>
+                {t(firstCatalogue >= 0 ? fixture.browse : "about")}<ArrowDown size={15} aria-hidden="true" />
               </a>
             </div>
             <div className="engine-art" data-art={fixture.presentation.artwork} aria-hidden="true">
@@ -118,6 +122,7 @@ export function Canvas({ fixture, locale, mode, viewport, selected, t }: {
             </div>
           </section>
           {page.components.map((component, index) => {
+            if (component.key === ownerPins.shellComponent) return null;
             const Render = hasOwn(renderers, component.key) ? renderers[component.key] : undefined;
             return Render
               ? <Render key={index} component={component} fixture={fixture} locale={locale}

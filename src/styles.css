@@ -15929,3 +15929,293 @@ button.secondary-link-button {
     overflow-wrap: anywhere;
   }
 }
+
+.business-os-product-hierarchy .business-os-product .business-application-directory {
+  padding: 1.2rem 0; margin: 0; max-width: none;
+}
+.business-os-product-hierarchy .business-os-product .business-os-section-heading a {
+  display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; font-weight: 700;
+}
+.business-os-product-hierarchy .business-os-product .business-os-section-heading h3 {
+  font-size: clamp(1.35rem, 3vw, 2rem); margin: 0;
+}
+
+/* UX-P02B: Civic Ink compatibility for the existing administration shell.
+   Public campaign skins and Engine primitives retain their own contracts. */
+.app-shell > .main {
+  --civic-control-border: #8a94a6;
+  --civic-muted: #475467;
+  --civic-tab-active: #eaf0ff;
+  --civic-tab-ink: #123a8c;
+  --civic-focus: #123a8c;
+}
+:root[data-theme="dark"] .app-shell > .main {
+  --civic-control-border: #8a97ad;
+  --civic-muted: #a8b3c7;
+  --civic-tab-active: #1b2a4d;
+  --civic-tab-ink: #8fb0ff;
+  --civic-focus: #8fb0ff;
+}
+.app-shell > .main .panel {
+  min-width: 0;
+  border-radius: 14px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.app-shell > .main .panel > header,
+.app-shell > .main .panel > header > div {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.app-shell > .main .panel > header h2 {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.app-shell > .main .panel-icon { flex-shrink: 0; }
+.app-shell > .main .panel-body { min-width: 0; }
+.app-shell > .main .field { min-width: 0; gap: 8px; }
+.app-shell > .main .field > .label {
+  color: var(--civic-muted);
+  font-size: .875rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.app-shell > .main .field :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="color"]):not([type="file"]), select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 10px;
+  border-color: var(--civic-control-border);
+}
+.app-shell > .main .section-tabs {
+  min-width: 0;
+  box-shadow: none;
+  gap: 4px;
+  padding: 4px;
+}
+.app-shell > .main .section-tabs button {
+  min-height: 44px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--civic-muted);
+}
+.app-shell > .main .section-tabs button:is(.active, [aria-selected="true"], :hover) {
+  background: var(--civic-tab-active);
+  color: var(--civic-tab-ink);
+}
+.app-shell > .main :is(.primary-button, .secondary-button, .danger-button) {
+  min-height: 40px;
+  max-width: 100%;
+  border-radius: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.app-shell > .main .primary-button {
+  background: var(--primary);
+  box-shadow: none;
+}
+.app-shell > .main :is(.primary-button, .secondary-button, .danger-button):hover {
+  transform: none;
+  box-shadow: none;
+}
+.app-shell > .main :is(.primary-button, .secondary-button, .danger-button, .section-tabs button, .field input, .field select, .field textarea):focus-visible {
+  outline: 2px solid var(--civic-focus);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .app-shell > .main :is(.primary-button, .secondary-button, .danger-button) { min-height: 44px; }
+  .app-shell > .main .field :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="color"]):not([type="file"]), select, textarea) {
+    min-height: 44px;
+    font-size: max(16px, 1rem);
+  }
+}
+
+/* UX-P03A: compact campaign administration chrome; retain existing navigation. */
+.app-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+.app-shell > .sidebar {
+  background: #14263d;
+  gap: 16px;
+  padding: 16px;
+  padding-top: max(16px, env(safe-area-inset-top, 0px));
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+}
+.app-shell > .sidebar .nav { gap: 4px; }
+.app-shell > .sidebar .nav button {
+  position: relative;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transform: none;
+}
+.app-shell > .sidebar .nav button svg { flex-shrink: 0; }
+.app-shell > .sidebar .nav button.active::before {
+  content: "";
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 6px;
+  background: #f28c28;
+}
+.app-shell > .sidebar .nav button:focus-visible {
+  outline: 2px solid #8fb0ff;
+  outline-offset: -2px;
+}
+.app-shell > .sidebar .nav-section-label {
+  color: #b8c5d6;
+  font-size: 12px;
+  letter-spacing: normal;
+  text-transform: none;
+  margin: 12px 12px 4px;
+}
+.app-shell > .sidebar .sidebar-card { padding: 12px; overflow-wrap: anywhere; }
+.app-shell > .main > .topbar {
+  background: var(--panel-solid);
+  backdrop-filter: none;
+  box-shadow: none;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+}
+.app-shell > .main > .topbar .topbar-context { min-width: 0; overflow-wrap: anywhere; }
+.app-shell > .main > .topbar .campaign-switcher-trigger { padding: 6px 10px; min-height: 44px; }
+.app-shell > .main > .topbar .campaign-switcher-trigger span,
+.app-shell > .main > .topbar .campaign-admin-session-context dt {
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+@media (min-width: 1101px) {
+  .app-shell { grid-template-columns: 232px minmax(0, 1fr); }
+  .app-shell > .main { padding: 16px 24px; }
+  .app-shell > .main > .topbar { flex-wrap: wrap; }
+  .app-shell > .main > .topbar .topbar-context { flex: 1 1 240px; }
+  .app-shell > .main > .topbar > .button-row { flex-wrap: wrap; min-width: 0; }
+}
+@media (max-width: 1100px) {
+  .app-shell > .main > .topbar { gap: 8px; padding: 8px; }
+  .app-shell > .sidebar.mobile-nav-open { padding-inline: 16px; }
+  .app-shell > .main > .topbar .campaign-admin-session-context dd {
+    max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 720px) {
+  .app-shell > .main { padding: 12px; }
+  /* Keep the full action header reachable without consuming the viewport on scroll. */
+  .app-shell > .main > .topbar { position: static; max-height: none; overflow: visible; }
+}
+@media (pointer: coarse) {
+  .app-shell > .sidebar .nav button { min-height: 44px; }
+}
+
+/* UX-P03B: compact command center, preserve all metrics and actions. */
+.app-shell > .sidebar .nav button { padding-block: 6px; }
+.app-shell > .sidebar .nav button.active { background: #304158; box-shadow: none; }
+.app-shell > .main > .topbar .campaign-switcher-trigger {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+.app-shell > .main > .topbar .campaign-switcher-trigger > span { grid-column: 2; grid-row: 1; font-weight: 600; }
+.app-shell > .main > .topbar .campaign-switcher-trigger > strong { grid-column: 1; grid-row: 1; min-width: 0; }
+.app-shell > .main > .topbar .campaign-switcher-trigger > small { grid-column: 1 / -1; font-size: 12px; }
+.app-shell > .main > .operation-safety-banner { gap: 8px; line-height: 1.45; font-size: 14px; }
+.app-shell > .main > .operation-safety-banner > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.command-center .vboss-command-heading .eyebrow { text-transform: none; letter-spacing: normal; font-weight: 600; }
+.command-center .vboss-overview-strip { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
+.command-center .vboss-overview-strip :is(span, strong),
+.command-center .movement-dashboard-card :is(span, strong, small) { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.command-center .vboss-overview-strip span { font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: normal; }
+.command-center .vboss-command-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.command-center .vboss-command-card { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: start; gap: 4px 8px; min-height: 0; padding: 10px; background: var(--panel-solid); }
+.command-center .vboss-command-card > .vboss-card-icon { grid-row: 1 / span 3; }
+.command-center .vboss-command-card > strong { grid-column: 2; grid-row: 1; padding: 0; margin: 0; overflow-wrap: anywhere; }
+.command-center .vboss-command-card > p { grid-column: 2 / -1; grid-row: 2; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.command-center .vboss-command-card > small { grid-column: 2 / -1; grid-row: 3; margin: 0; font-weight: 600; }
+.command-center .vboss-command-card > .vboss-card-status { position: static; grid-column: 3; grid-row: 1; max-width: 100%; white-space: normal; overflow-wrap: anywhere; font-size: 12px; font-weight: 600; background: var(--panel-solid); color: var(--text-soft); border: 1px solid var(--border); }
+.command-center .vboss-command-card:hover, .command-center .vboss-command-card:focus-visible { transform: none; box-shadow: none; }
+.command-center .vboss-command-card:focus-visible { outline: 2px solid var(--civic-focus); outline-offset: 2px; }
+@media (max-width: 560px) {
+  .app-shell > .main > .topbar .campaign-switcher-trigger { grid-template-columns: minmax(0, 1fr); }
+  .app-shell > .main > .topbar .campaign-switcher-trigger > span { grid-column: 1; grid-row: 2; }
+  .command-center .vboss-command-card { grid-template-columns: 28px minmax(0, 1fr); }
+  .command-center .vboss-command-card > .vboss-card-status { grid-column: 2; grid-row: 4; justify-self: start; }
+}
+
+/* UX-P03B.1: balanced overview, compact chrome; retain every metric. */
+.command-center .vboss-overview-strip {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.command-center .vboss-overview-strip > div {
+  grid-column: span 2;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.command-center .vboss-overview-strip > div:first-child { grid-column: span 7; }
+.command-center .vboss-overview-strip > div:nth-child(2) { grid-column: span 3; }
+.command-center > .panel { padding: 12px; }
+.command-center > .panel .panel-body { gap: 8px; min-width: 0; }
+.command-center .vboss-command-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.app-shell > .sidebar { gap: 12px; scrollbar-width: thin; }
+.app-shell > .sidebar .nav { gap: 2px; }
+.app-shell > .sidebar .nav button { min-height: 40px; padding-block: 4px; }
+.app-shell > .sidebar .nav-section-label { margin-block: 8px 2px; }
+.app-shell > .main > .topbar .topbar-context { gap: 2px; }
+.app-shell > .main > .topbar .topbar-context > .eyebrow { font-size: 11px; letter-spacing: normal; text-transform: none; }
+.app-shell > .main > .topbar .campaign-switcher-trigger { border-color: transparent; padding: 2px 6px; }
+.app-shell > .main > .topbar .campaign-switcher-trigger:hover { border-color: var(--border-strong); }
+.app-shell > .main > .topbar .campaign-switcher-trigger:focus-visible { outline: 2px solid var(--civic-focus); outline-offset: 2px; }
+@media (max-width: 900px) {
+  .command-center .vboss-overview-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .command-center .vboss-overview-strip > div { grid-column: span 1; }
+  .command-center .vboss-overview-strip > div:first-child { grid-column: 1 / -1; }
+  .command-center .vboss-overview-strip > div:nth-child(2) { grid-column: span 1; }
+}
+@media (max-width: 560px) {
+  .command-center .vboss-command-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (pointer: coarse) {
+  .app-shell > .sidebar .nav button { min-height: 44px; }
+}
+
+/* UX-P03C: mobile shell and primary navigation; existing permissions and actions retained. */
+.campaign-mobile-primary, .campaign-mobile-backdrop { display: none; }
+@media (max-width: 720px) {
+  .app-shell > .main { padding: 10px 10px calc(112px + env(safe-area-inset-bottom, 0px)); }
+  .app-shell > .main > .topbar { gap: 4px 8px; padding: 6px 8px; margin-bottom: 8px; }
+  .app-shell > .main > .topbar .campaign-switcher-trigger { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; text-align: start; }
+  .app-shell > .main > .topbar .campaign-switcher-trigger > span { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; }
+  .app-shell > .main > .topbar .campaign-switcher-trigger > strong { font-size: 15px; white-space: normal; overflow-wrap: anywhere; }
+  .app-shell > .main > .topbar .campaign-switcher-trigger > small { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .app-shell > .main > .operation-safety-banner { padding: 8px 10px !important; margin-bottom: 8px !important; gap: 4px 8px; }
+  .app-shell > .main > .operation-safety-banner > div { gap: 2px 8px; }
+  .app-shell > .main > .operation-safety-banner > button { min-height: 44px; }
+  .command-center > .panel { padding: 10px; }
+  .command-center .vboss-overview-strip { gap: 6px; }
+  .command-center .vboss-overview-strip > div { padding: 7px 8px; }
+  .command-center .vboss-overview-strip strong { font-size: 16px; }
+  .app-shell > .campaign-mobile-primary { position: fixed; inset: auto 0 0; z-index: 45; display: flex; align-items: stretch; background: #14263d; color: #fff; padding: 4px max(4px, env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-left, 0px)); box-shadow: 0 -2px 12px #0002; }
+  .campaign-mobile-primary > button { flex: 1 1 0; min-width: 0; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px 2px; background: transparent; border: 0; border-radius: 8px; color: #e2e8f0; font-size: 11px; line-height: 1.35; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+  .campaign-mobile-primary > button svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .campaign-mobile-primary > button.active, .campaign-mobile-primary > button[aria-current="page"], .campaign-mobile-primary > button[aria-expanded="true"] { color: #ffd19e; background: #304158; }
+  .campaign-mobile-primary > button:focus-visible { outline: 2px solid #8fb0ff; outline-offset: -2px; }
+  .app-shell:focus-within > .campaign-mobile-primary { scroll-margin-bottom: 80px; }
+}
+@media (max-width: 1100px) {
+  .app-shell > .campaign-mobile-backdrop { display: block; position: fixed; inset: 0; z-index: 79; border: 0; background: rgba(15,23,42,.55); }
+  .app-shell > .sidebar.mobile-nav-open { width: min(340px, 86vw); overscroll-behavior: contain; }
+  .app-shell > .sidebar .nav button { min-height: 44px; }
+}

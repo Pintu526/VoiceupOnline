@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "../i18n";
 import {
   loadPlatformCampaignCatalog,
   type PlatformCampaignCatalog,
@@ -16,6 +17,7 @@ export function PlatformCampaignCatalogPanel({
   refreshRevision,
   onManageCampaign
 }: PlatformCampaignCatalogPanelProps) {
+  const { t } = useTranslation(); const tx = (key: string) => t("cp2Functional." + key);
   const [catalog, setCatalog] = useState<PlatformCampaignCatalog | null>(null);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -35,7 +37,7 @@ export function PlatformCampaignCatalogPanel({
         if (active) setCatalog(result);
       })
       .catch(() => {
-        if (active) setError("Unable to load the authorized campaign catalog.");
+        if (active) setError("catalogueLoadFailed");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -51,7 +53,7 @@ export function PlatformCampaignCatalogPanel({
     try {
       await onManageCampaign(entry);
     } catch {
-      setManageError("Campaign access could not be verified.");
+      setManageError("catalogueAccessFailed");
     } finally {
       setManagingIdentity((current) => current === identity ? "" : current);
     }
@@ -69,47 +71,47 @@ export function PlatformCampaignCatalogPanel({
   );
 
   return (
-    <section aria-label="Platform campaign catalog">
+    <section aria-label={tx("catalogue")}>
       <header>
-        <h2>All campaigns</h2>
-        <p>Platform-wide campaign inventory across organizations.</p>
-        {catalog && <p>Total campaigns: {catalog.campaignCount}</p>}
+        <h2>{tx("allCampaigns")}</h2>
+        <p>{tx("catalogueHelp")}</p>
+        {catalog && <p>{tx("totalCampaigns")}: {catalog.campaignCount}</p>}
         <button
           type="button"
           disabled={loading}
           onClick={() => setRevision((value) => value + 1)}
         >
-          Refresh campaigns
+          {tx("refreshCampaigns")}
         </button>
       </header>
 
-      {loading && <p role="status">Loading campaigns...</p>}
-      {error && <p role="alert">{error}</p>}
-      {manageError && <p role="alert">{manageError}</p>}
+      {loading && <p role="status">{tx("loadingCampaigns")}</p>}
+      {error && <p role="alert">{tx(error)}</p>}
+      {manageError && <p role="alert">{tx(manageError)}</p>}
 
       {!loading && !error && catalog && (
         <>
           <label>
-            Search campaigns
+            {tx("searchCampaigns")}
             <input
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Campaign, organization or status"
+              placeholder={tx("searchPlaceholder")}
             />
           </label>
 
-          <p>{campaigns.length} campaigns found</p>
+          <p>{tx("campaignsFound")}: {campaigns.length}</p>
 
           <div style={{ overflowX: "auto" }}>
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Campaign</th>
-                  <th scope="col">Organization</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Public page</th>
-                  <th scope="col">Administration</th>
+                  <th scope="col">{tx("campaign")}</th>
+                  <th scope="col">{tx("organization")}</th>
+                  <th scope="col">{tx("status")}</th>
+                  <th scope="col">{tx("publicPage")}</th>
+                  <th scope="col">{tx("administration")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -117,7 +119,7 @@ export function PlatformCampaignCatalogPanel({
                   <tr key={JSON.stringify([entry.workspaceId, entry.campaignId])}>
                     <td>{entry.campaignTitle}</td>
                     <td>{entry.workspaceName}</td>
-                    <td>{entry.campaignStatus}</td>
+                    <td>{t("campaignAdmin.status." + entry.campaignStatus.toLowerCase())}</td>
                     <td>
                       {entry.campaignStatus.toLowerCase() === "published"
                         && entry.campaignSlug.trim() ? (
@@ -126,9 +128,9 @@ export function PlatformCampaignCatalogPanel({
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          View public page
+                          {tx("viewPublicPage")}
                         </a>
-                      ) : "Not published"}
+                      ) : tx("notPublished")}
                     </td>
                     <td>
                       <button
@@ -137,8 +139,8 @@ export function PlatformCampaignCatalogPanel({
                         onClick={() => void manageCampaign(entry)}
                       >
                         {managingIdentity === JSON.stringify([entry.workspaceId, entry.campaignId])
-                          ? "Verifying access..."
-                          : "Manage campaign"}
+                          ? tx("verifyingAccess")
+                          : tx("manageCampaign")}
                       </button>
                     </td>
                   </tr>
@@ -147,7 +149,7 @@ export function PlatformCampaignCatalogPanel({
             </table>
           </div>
 
-          {campaigns.length === 0 && <p>No matching campaigns.</p>}
+          {campaigns.length === 0 && <p>{tx("noMatchingCampaigns")}</p>}
         </>
       )}
     </section>

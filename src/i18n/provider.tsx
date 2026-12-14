@@ -2,13 +2,19 @@ import { createContext, useCallback, useEffect, useMemo, useState, type ReactNod
 import en from "./locales/en.json";
 import hi from "./locales/hi.json";
 import or from "./locales/or.json";
+import { campaignStudioEditorTranslations } from "./campaignStudioEditorTranslations";
+import { campaignStudioFunctionalTranslations } from "./campaignStudioFunctionalTranslations";
 
 export const supportedLanguages = ["en", "hi", "or"] as const;
 export type Language = (typeof supportedLanguages)[number];
 
 type TranslationTree = { [key: string]: string | TranslationTree };
 
-const translations: Record<Language, TranslationTree> = { en, hi, or };
+const translations: Record<Language, TranslationTree> = {
+  en: { ...en, cp2Studio: campaignStudioEditorTranslations.en, cp2Functional: campaignStudioFunctionalTranslations.en },
+  hi: { ...hi, cp2Studio: campaignStudioEditorTranslations.hi, cp2Functional: campaignStudioFunctionalTranslations.hi },
+  or: { ...or, cp2Studio: campaignStudioEditorTranslations.or, cp2Functional: campaignStudioFunctionalTranslations.or }
+};
 const languageStorageKey = "voiceup-language";
 
 export interface TranslationContextValue {

@@ -1,5 +1,5 @@
-import { motion } from "framer-motion";
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   ArrowRight,
   Building2,
@@ -17,6 +17,8 @@ import {
   UsersRound
 } from "lucide-react";
 import heroImage from "../assets/voiceup-global-hero.jpg";
+import { civicInkText } from "./civicInkCopy";
+import { scrollToTopSafely } from "./civicInkUtils";
 import { LanguageSwitcher, useTranslation } from "../i18n";
 import {
   OnboardingWizard,
@@ -78,26 +80,43 @@ export function MarketingHomePage({
   onCompleteOnboarding
 }: MarketingHomePageProps) {
   const { language, t } = useTranslation();
+  const isVoiceUpHome = window.location.pathname === "/";
+  const portfolioName = language === "hi" ? "Engine ऐप पोर्टफोलियो" : language === "or" ? "Engine ଆପ୍ ପୋର୍ଟଫୋଲିଓ" : "Engine application portfolio";
+  const portfolioHelp = language === "hi" ? "मौजूदा ऐप और उनकी उपलब्धता देखें।" : language === "or" ? "ବର୍ତ୍ତମାନର ଆପ୍ ଓ ସେଗୁଡ଼ିକର ଉପଲବ୍ଧତା ଦେଖନ୍ତୁ।" : "Explore the existing applications and their availability.";
+  const engineEntry = language === "hi" ? "Engine खोलें" : language === "or" ? "Engine ଖୋଲନ୍ତୁ" : "Open Engine";
   const [signInOpen, setSignInOpen] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const signInMenuRef = useRef<HTMLDivElement | null>(null);
+  const signInTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const mainTargetRef = useRef<HTMLElement | null>(null);
+  const focusMainOnRender = useRef(false);
+  const reduceMotion = useReducedMotion();
   const [landingView, setLandingView] = useState<LandingView>(() => getLandingViewFromPath(window.location.pathname));
   const [activeApplicationKey, setActiveApplicationKey] = useState<MarketingApplicationKey>(() => getApplicationKeyFromPath(window.location.pathname));
 
   const signInEntries = [
-    { key: "workspaceAdmin", href: "/app", helpKey: "workspaceAdminHelp" },
-    { key: "platformAdmin", href: "/admin", helpKey: "platformAdminHelp" }
+    { key: "supporter", href: "/login", label: civicInkText(language, "supporterSignIn") },
+    { key: "workspaceAdmin", href: "/app", label: t("landing.signIn.workspaceAdmin") },
+    { key: "platformAdmin", href: "/admin", label: t("landing.signIn.platformAdmin") }
   ] as const;
 
   function navigateLanding(targetPath: string, view: LandingView, applicationKey?: MarketingApplicationKey) {
     window.history.pushState({}, "", targetPath);
+    focusMainOnRender.current = true;
     setLandingView(view);
     if (applicationKey) setActiveApplicationKey(applicationKey);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    scrollToTopSafely();
   }
+
+  useLayoutEffect(() => {
+    if (!focusMainOnRender.current) return;
+    focusMainOnRender.current = false;
+    mainTargetRef.current?.focus({ preventScroll: true });
+  }, [activeApplicationKey, landingView]);
 
   useEffect(() => {
     const onPopState = () => {
+      focusMainOnRender.current = true;
       const view = getLandingViewFromPath(window.location.pathname);
       setLandingView(view);
       setActiveApplicationKey(getApplicationKeyFromPath(window.location.pathname));
@@ -117,14 +136,9 @@ export function MarketingHomePage({
     const closeOnOutside = (event: MouseEvent) => {
       if (!signInMenuRef.current?.contains(event.target as Node)) setSignInOpen(false);
     };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSignInOpen(false);
-    };
     document.addEventListener("mousedown", closeOnOutside);
-    document.addEventListener("keydown", closeOnEscape);
     return () => {
       document.removeEventListener("mousedown", closeOnOutside);
-      document.removeEventListener("keydown", closeOnEscape);
     };
   }, []);
 
@@ -188,7 +202,8 @@ export function MarketingHomePage({
         </span>
       </a>
       <nav className="global-nav-links" aria-label={t("landing.nav.sectionsAria")}>
-        <a href="/applications">{t("landing.saas.applications.title")}</a>
+        {isVoiceUpHome ? <a href="#voiceup-engine">VoiceUp Engine</a>
+          : <a href="/applications">{t("landing.saas.applications.title")}</a>}
         <a href="/applications/campaign/team">{t("landing.saas.actions.organize")}</a>
         <a href="/applications/campaign/act">{t("landing.saas.actions.act")}</a>
       </nav>
@@ -203,26 +218,32 @@ export function MarketingHomePage({
         >
           {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
         </button>
-        <div className="landing-signin-menu" ref={signInMenuRef}>
+        <div
+          className="landing-signin-menu"
+          ref={signInMenuRef}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && signInOpen) {
+              event.stopPropagation();
+              setSignInOpen(false);
+              signInTriggerRef.current?.focus();
+            }
+          }}
+        >
           <button
             type="button"
             className="landing-signin-trigger"
-            aria-haspopup="menu"
+            ref={signInTriggerRef}
+            aria-controls="landing-signin-links"
             aria-expanded={signInOpen}
             onClick={() => setSignInOpen((current) => !current)}
           >
-            {t("landing.signIn.title")} <ChevronDown size={16} />
+            {t("landing.signIn.title")} <ChevronDown size={16} aria-hidden="true" />
           </button>
           {signInOpen && (
-            <div className="landing-signin-dropdown" role="menu" aria-label={t("landing.signIn.title")}>
+            <div className="landing-signin-dropdown" id="landing-signin-links">
               {signInEntries.map((entry) => (
-                <a
-                  key={entry.key}
-                  href={entry.href}
-                  role="menuitem"
-                  onClick={() => setSignInOpen(false)}
-                >
-                  {t(`landing.signIn.${entry.key}`)}
+                <a key={entry.key} href={entry.href} onClick={() => setSignInOpen(false)}>
+                  {entry.label}
                 </a>
               ))}
             </div>
@@ -234,8 +255,10 @@ export function MarketingHomePage({
 
   if (landingView !== "landing") {
     return (
-      <main className="marketing-home global-landing">
+      <main className="marketing-home global-landing civic-ink-home">
+        <a className="civic-skip" href="#landing-main">{civicInkText(language, "skip")}</a>
         {publicHeader}
+        <section id="landing-main" tabIndex={-1} ref={mainTargetRef} className="civic-main-target">
         <MarketingApplicationGateways
           page={landingView === "applications" ? "applications" : landingView}
           applications={businessOsApplications}
@@ -250,10 +273,11 @@ export function MarketingHomePage({
           t={t}
           heroImageUrl={heroImage}
         />
+        </section>
         <button
           type="button"
           className={`back-to-top-button ${showBackToTop ? "is-visible" : ""}`}
-          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+          onClick={scrollToTopSafely}
           aria-label={t("landing.gateways.backToTop")}
         >
           ↑
@@ -263,10 +287,11 @@ export function MarketingHomePage({
   }
 
   return (
-    <main className="marketing-home global-landing">
+    <main className="marketing-home global-landing civic-ink-home">
+      <a className="civic-skip" href="#top">{civicInkText(language, "skip")}</a>
       {publicHeader}
 
-      <section className="global-hero business-os-hero" id="top">
+      <section className="global-hero business-os-hero" id="top" tabIndex={-1} ref={mainTargetRef}>
         <div className="business-os-hero-ambient" aria-hidden="true">
           <span />
           <span />
@@ -274,7 +299,7 @@ export function MarketingHomePage({
         </div>
         <motion.div
           className="global-hero-content"
-          initial={{ opacity: 0, y: 16 }}
+          initial={reduceMotion ? false : { opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
         >
@@ -292,23 +317,46 @@ export function MarketingHomePage({
             <a className="business-os-hero-primary" href="/CampaignOS">
               {t("landing.businessOs.directory.openWorkspace")} <ArrowRight size={17} />
             </a>
-            <a href="/applications">{t("landing.businessOs.directory.exploreApplications")}</a>
+            {isVoiceUpHome ? <a href="#voiceup-engine">VoiceUp Engine <ArrowRight size={17} aria-hidden="true" /></a>
+              : <a href="/applications">{t("landing.businessOs.directory.exploreApplications")}</a>}
             <a href="/admin">{t("landing.businessOs.directory.adminEntry")}</a>
           </div>
           <BusinessOsHeroCards t={t} />
         </motion.div>
       </section>
 
-      <BusinessApplicationDirectory applications={landingApplications} t={t} />
-      <BusinessOsLifecycle t={t} />
-      <BusinessApplicationCarousel
-        applications={landingApplications}
-        campaignImageUrl={heroImage}
-        t={t}
-        onOrganise={organizeApplication}
-        onLearnMore={(applicationKey) => scrollToApplication(applicationKey, `application_carousel_${applicationKey}`)}
-        onStart={startApplication}
-      />
+      {isVoiceUpHome ? <div className="business-os-product-hierarchy" aria-label="VoiceUp Business OS">
+        <section className="business-os-section business-os-product" aria-labelledby="voiceup-campaignos-title">
+          <div className="business-os-section-heading">
+            <h2 id="voiceup-campaignos-title">CampaignOS</h2>
+            <p>{t("landing.businessOs.hero.lines.organise")}</p>
+            <a href="/CampaignOS">{t("landing.businessOs.directory.openWorkspace")} <ArrowRight size={17} aria-hidden="true" /></a>
+          </div>
+        </section>
+        <section id="voiceup-engine" className="business-os-section business-os-product" aria-labelledby="voiceup-engine-title">
+          <div className="business-os-section-heading">
+            <h2 id="voiceup-engine-title">VoiceUp Engine</h2>
+            <a href={`/engine?lang=${language}`}>{engineEntry} <ArrowRight size={17} aria-hidden="true" /></a>
+          </div>
+          <BusinessApplicationDirectory
+            applications={landingApplications.filter(({ key }) => key !== "campaign" && key !== "voiceup")}
+            t={t} portfolio={{ title: portfolioName, description: portfolioHelp }}
+          />
+          <a href="/applications">{t("landing.businessOs.directory.exploreApplications")}</a>
+        </section>
+      </div> : <>
+        <BusinessApplicationDirectory applications={landingApplications} t={t} />
+        <BusinessOsLifecycle t={t} />
+        <BusinessApplicationCarousel
+          applications={landingApplications}
+          campaignImageUrl={heroImage}
+          t={t}
+          onOrganise={organizeApplication}
+          onLearnMore={(applicationKey) => scrollToApplication(applicationKey, `application_carousel_${applicationKey}`)}
+          onStart={startApplication}
+        />
+      </>}
+      {isVoiceUpHome && <BusinessOsLifecycle t={t} />}
       <SharedPlatformServices t={t} />
 
       <footer className="marketing-footer global-footer">
@@ -326,7 +374,7 @@ export function MarketingHomePage({
       <button
         type="button"
         className={`back-to-top-button ${showBackToTop ? "is-visible" : ""}`}
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+        onClick={scrollToTopSafely}
         aria-label={t("landing.gateways.backToTop")}
       >
         ↑

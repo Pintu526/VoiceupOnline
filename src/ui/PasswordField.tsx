@@ -12,6 +12,8 @@ interface PasswordFieldProps {
   hideLabel?: string;
   required?: boolean;
   disabled?: boolean;
+  minLength?: number;
+  maxLength?: number;
 }
 
 export function PasswordField({
@@ -24,7 +26,9 @@ export function PasswordField({
   showLabel = "Show password",
   hideLabel = "Hide password",
   required = false,
-  disabled = false
+  disabled = false,
+  minLength,
+  maxLength
 }: PasswordFieldProps) {
   const [isVisible, setIsVisible] = useState(false);
 
@@ -38,6 +42,8 @@ export function PasswordField({
         autoComplete={autoComplete}
         required={required}
         disabled={disabled}
+        minLength={minLength}
+        maxLength={maxLength}
         value={value}
         onChange={onChange}
       />

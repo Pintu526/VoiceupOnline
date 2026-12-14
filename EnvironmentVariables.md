@@ -14,6 +14,22 @@ Supabase anon key used by `src/backend.ts`.
 
 Workspace row ID in the `voiceup_workspaces` table. Defaults to `default` when unset.
 
+## Onboarding Campaign URLs
+
+`VOICEUP_PUBLIC_ORIGIN`
+
+Trusted server-side public application origin used by `voiceup-trial-onboarding`
+when generating campaign share and admin URLs. Configure this to the exact
+development, preview, or production application origin. When it is unset,
+non-production onboarding uses `http://localhost:5173`; production uses
+`https://voiceup.live`. Never use a browser-supplied origin as a server trust
+boundary.
+
+`VOICEUP_ENVIRONMENT`
+
+Set to `production` for production Edge deployments. Other values use the
+environment-safe local fallback when `VOICEUP_PUBLIC_ORIGIN` is unset.
+
 ## GSAA Public Signing Screen Verification
 
 `VITE_VOICEUP_SHOW_OTP`

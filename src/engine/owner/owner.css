@@ -1,0 +1,198 @@
+@font-face {
+  font-family: "Engine Devanagari"; src: url("/fonts/NotoSansDevanagari.ttf") format("truetype"); font-display: swap;
+}
+@font-face {
+  font-family: "Engine Odia"; src: url("/fonts/NotoSansOriya.ttf") format("truetype"); font-display: swap;
+}
+body:has(> #root > .engine-owner) { margin: 0; }
+.engine-owner {
+  --eo-paper: #f7f7ef; --eo-line: #cfd8cd; --eo-forest: #14382c; --eo-lime: #e4efb6;
+  background: var(--eo-paper); color: var(--vu-text); min-block-size: 100dvh;
+}
+.engine-owner:lang(hi) { font-family: "Engine Devanagari", "Nirmala UI", sans-serif; }
+.engine-owner:lang(or) { font-family: "Engine Odia", "Nirmala UI", sans-serif; }
+.engine-owner :is(a,button,textarea,input,select):focus-visible,
+.engine-owner [tabindex="-1"]:focus-visible { outline: 2px solid var(--vu-focus); outline-offset: 3px; }
+.engine-owner a { color: inherit; text-underline-offset: .18em; }
+.engine-owner .vu-button { text-decoration: none; }
+.engine-owner :is(h1,h2,h3,p) { overflow-wrap: anywhere; }
+.engine-owner .eo-header { border-block-end: 1px solid var(--eo-line); background: #fcfcf6; }
+.engine-owner .eo-header-inner {
+  max-inline-size: 88rem; margin-inline: auto; padding: .75rem clamp(1.1rem, 5vw, 4rem);
+  display: flex; justify-content: space-between; align-items: center; gap: .7rem; flex-wrap: wrap;
+}
+.engine-owner .eo-brand, .engine-owner .eo-header nav, .engine-owner .eo-back { display: inline-flex; align-items: center; gap: .7rem; }
+.engine-owner .eo-brand { text-decoration: none; min-block-size: 2.75rem; }
+.engine-owner .eo-brand span {
+  display: grid; place-items: center; background: var(--eo-forest); color: #edf4d3;
+  border-radius: .72rem; inline-size: 2.65rem; block-size: 2.65rem;
+}
+.engine-owner .eo-brand b { color: var(--vu-accent); font-weight: 550; }
+.engine-owner .eo-header nav { flex-wrap: wrap; max-inline-size: 100%; }
+.engine-owner .eo-header nav a { font-weight: 650; font-size: .95rem; text-decoration: none; padding: .55rem .25rem; }
+.engine-owner .eo-header nav a:hover { text-decoration: underline; }
+.engine-owner .eo-header select {
+  color: var(--vu-text); background: #fcfcf6; border: 1px solid var(--vu-control);
+  border-radius: .5rem; min-block-size: 2.75rem; padding-inline: .45rem;
+}
+.engine-owner .eo-home {
+  max-inline-size: 88rem; margin-inline: auto; padding-inline: clamp(1.1rem, 5vw, 4rem);
+}
+.engine-owner .eo-hero {
+  display: grid; grid-template-columns: minmax(0, .83fr) minmax(0, 1.17fr); align-items: center;
+  min-block-size: 32rem; gap: clamp(1.2rem, 4vw, 4rem); padding-block: clamp(2rem, 5vw, 4rem);
+}
+.engine-owner .eo-hero h1 {
+  color: var(--eo-forest); font-family: Georgia, serif; font-size: clamp(3.1rem, 5.7vw, 6rem); line-height: .99;
+  font-weight: 500; letter-spacing: -.075em; margin: 0 0 1.2rem;
+}
+.engine-owner:lang(hi) .eo-hero h1, .engine-owner:lang(or) .eo-hero h1 {
+  font-family: inherit; letter-spacing: -.025em; line-height: 1.18; font-size: clamp(2.3rem, 4.7vw, 4.75rem);
+}
+.engine-owner .eo-hero-copy > p { color: #40564a; max-inline-size: 34rem; font-size: clamp(1rem, 1.35vw, 1.17rem); }
+.engine-owner .eo-hero-copy > .eo-footnote { font-size: .86rem; margin-block: 1rem 0; }
+.engine-owner .eo-primary { min-block-size: 3.25rem; margin-block-start: .65rem; padding-inline: 1.15rem; font-size: 1rem; }
+.engine-owner .eo-example {
+  min-block-size: 0; padding: clamp(.85rem, 2.5vw, 2.2rem); border-radius: clamp(1.15rem, 2.2vw, 2rem);
+  background: radial-gradient(ellipse at 87% 13%, #486747 0%, transparent 49%), var(--eo-forest);
+  box-shadow: 0 18px 40px #1533271c; min-inline-size: 0;
+}
+.engine-owner .eo-example-label {
+  color: #ecf3ce; font-size: .86rem; font-weight: 650; display: block; margin: 0 0 .75rem;
+}
+.engine-owner .eo-example .engine-preview-frame,
+.engine-owner .eo-preview .engine-preview-frame,
+.engine-owner .eo-guide .engine-preview-frame { box-shadow: none; }
+.engine-owner .eo-example .engine-customer-hero { min-block-size: 0; }
+.engine-owner .eo-example h2 { font-size: clamp(1.45rem, 2.5vw, 2.6rem); }
+.engine-owner .eo-example .engine-art { min-block-size: 7rem; }
+.engine-owner .eo-example .engine-art-medallion { color: #25452e; }
+.engine-owner .eo-model-links {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); border-block: 1px solid var(--eo-line);
+}
+.engine-owner .eo-model-links a {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .75rem; padding: 1.05rem;
+  text-decoration: none;
+}
+.engine-owner .eo-model-links a + a { border-inline-start: 1px solid var(--eo-line); }
+.engine-owner .eo-model-links a:hover { background: #eaf0df; }
+.engine-owner .eo-model-links svg { color: var(--vu-accent); }
+.engine-owner .eo-model-links small, .engine-owner .eo-model-choices small { display: block; color: var(--vu-muted); }
+.engine-owner .eo-footer { display: flex; flex-wrap: wrap; gap: 1.3rem; padding-block: 1.5rem; font-size: .9rem; }
+.engine-owner .eo-guide {
+  max-inline-size: 48rem; margin-inline: auto; padding: clamp(1.25rem, 4vw, 3.25rem) clamp(1.1rem, 4vw, 3rem) 3rem;
+}
+.engine-owner .eo-guide.eo-wide { max-inline-size: 74rem; }
+.engine-owner .eo-guide h1 { margin: .2rem 0 .5rem; font-size: clamp(2rem, 4.5vw, 3.6rem); line-height: 1.11; letter-spacing: -.045em; color: var(--eo-forest); }
+.engine-owner :is(.eo-lede,.eo-studio-entry p) { margin: 0; color: var(--vu-muted); }
+.engine-owner .eo-form { margin-block-start: 1.6rem; }
+.engine-owner .eo-steps {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 0; margin: 0 0 1.7rem; list-style: none;
+}
+.engine-owner .eo-steps li { padding: .45rem .25rem; color: var(--vu-muted); border-block-start: 2px solid var(--eo-line); font-size: .85rem; }
+.engine-owner .eo-steps li[aria-current="step"] { color: var(--vu-accent); border-color: var(--vu-accent); font-weight: 750; }
+.engine-owner .eo-steps li[data-done="true"] { border-color: #6d986f; }
+.engine-owner .eo-steps span { display: block; font-variant-numeric: tabular-nums; }
+.engine-owner .eo-form .vu-field + .vu-field { margin-block-start: 1.15rem; }
+.engine-owner .eo-form :is(input[type="text"],textarea) {
+  display: block; inline-size: 100%; margin-block-start: .35rem; background: #fcfcf6; color: var(--vu-text);
+  border: 1px solid var(--vu-control); border-radius: .72rem; font: inherit; padding: .75rem;
+}
+.engine-owner .eo-form textarea { resize: vertical; }
+.engine-owner .eo-form :is(input,textarea)::placeholder { color: var(--vu-muted); }
+.engine-owner .eo-form fieldset { border: 0; padding: 0; min-inline-size: 0; margin: 0; }
+.engine-owner .eo-model-choices { display: grid; gap: .5rem; }
+.engine-owner .eo-model-choices label {
+  display: grid; align-items: center; grid-template-columns: auto auto 1fr; gap: .75rem;
+  border: 1px solid var(--eo-line); background: #fcfcf6; border-radius: .65rem; padding: .7rem .8rem; cursor: pointer;
+}
+.engine-owner .eo-model-choices label:has(:checked) { border-color: var(--vu-accent); background: #edf3e1; }
+.engine-owner .eo-form input:is([type="radio"],[type="checkbox"]) { inline-size: 1.25rem; block-size: 1.25rem; accent-color: var(--vu-accent); }
+.engine-owner .eo-form .eo-features { margin-block-start: 1rem; }
+.engine-owner .eo-features legend { font-weight: 700; }
+.engine-owner .eo-features label { display: flex; align-items: center; gap: .55rem; min-block-size: 2.75rem; }
+.engine-owner :is(.eo-form-actions,.eo-page-title,.eo-studio-entry,.eo-draft-actions) {
+  display: flex; align-items: center; gap: .75rem; flex-wrap: wrap;
+}
+.engine-owner .eo-form-actions { margin-block-start: 1.3rem; }
+.engine-owner .eo-form-actions .vu-button { min-block-size: 3rem; }
+.engine-owner :is(.eo-page-title,.eo-studio-entry) { justify-content: space-between; }
+.engine-owner .eo-preview-notice { color: #534312; background: #f7efc9; padding: .65rem .9rem; border-radius: .45rem; width: fit-content; }
+.engine-owner .eo-error { color: var(--vu-error); }
+.engine-owner .eo-studio-entry { border-block-start: 1px solid var(--eo-line); margin-block-start: 1.5rem; padding-block: 1.15rem; }
+.engine-owner .eo-studio-entry h2 { font-size: 1.2rem; margin: 0; }
+.engine-owner .eo-studio-return { padding: .65rem clamp(1rem,4vw,3rem); display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.engine-owner .eo-studio-return a { display: inline-flex; align-items: center; gap: .4rem; }
+.engine-owner .eo-studio-return span { color: var(--vu-muted); }
+.engine-owner .eo-empty { padding: 1.2rem; background: #eff2e7; border-radius: .6rem; }
+.engine-owner .eo-draft-list { padding: 0; margin-block: 1.4rem; list-style: none; }
+.engine-owner .eo-draft-list li {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: .75rem; align-items: center;
+  border-block-start: 1px solid var(--eo-line); padding-block: 1rem;
+}
+.engine-owner .eo-draft-icon { background: #e6efd9; color: var(--eo-forest); border-radius: .65rem; padding: .6rem; display: grid; place-items: center; }
+.engine-owner .eo-draft-summary h2 { margin: 0; font-size: 1.13rem; }
+.engine-owner .eo-draft-summary span { color: var(--vu-muted); font-size: .9rem; }
+.engine-owner .eo-draft-actions { gap: .25rem; }
+.engine-owner .eo-visually-hidden { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.engine-owner .eo-skip { position: absolute; inset-inline-start: .5rem; inset-block-start: .5rem; transform: translateY(-150%); background: #fff; padding: .4rem; z-index: 2; }
+.engine-owner .eo-skip:focus { transform: none; }
+@media (max-width: 900px) {
+  .engine-owner .eo-hero { grid-template-columns: minmax(0,1fr); min-block-size: 0; }
+  .engine-owner .eo-model-links { grid-template-columns: 1fr; }
+  .engine-owner .eo-model-links a + a { border-inline-start: 0; border-block-start: 1px solid var(--eo-line); }
+  .engine-owner .eo-draft-list li { grid-template-columns: auto minmax(0,1fr); }
+  .engine-owner .eo-draft-actions { grid-column: 1 / -1; }
+}
+@media (max-width: 550px) {
+  .engine-owner .eo-steps li { font-size: .75rem; overflow-wrap: anywhere; }
+  .engine-owner .eo-preview .engine-customer-hero, .engine-owner .eo-guide .engine-customer-hero,
+  .engine-owner .eo-example .engine-customer-hero { grid-template-columns: minmax(0,1fr); }
+  .engine-owner .eo-example nav, .engine-owner .eo-guide .engine-customer-header { flex-wrap: wrap; }
+}
+.engine-owner .eo-preview :is(h1,h2,h3,p,ul) { margin: 0; }
+.engine-owner .eo-preview .engine-customer-hero p { margin: .55rem 0 .8rem; }
+.engine-owner .eo-preview .engine-customer-header b { min-inline-size: 0; overflow-wrap: anywhere; }
+.engine-owner .eo-summary {
+  list-style: none; padding: 0; margin: 0 0 .75rem !important; display: flex; gap: .45rem; flex-wrap: wrap;
+}
+.engine-owner .eo-summary li {
+  background: #e6efd9; color: #294530; border-radius: .4rem; padding: .25rem .6rem; font-size: .86rem;
+}
+.engine-owner .eo-header a[aria-current="page"] { color: var(--vu-accent); text-decoration: underline; }
+.engine-owner .eo-guide-title { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .4rem; }
+.engine-owner .eo-guide-title > button { color: var(--vu-muted); }
+.engine-owner .eo-steps li:has(> button) { padding: 0; }
+.engine-owner .eo-steps button {
+  display: block; inline-size: 100%; min-block-size: 2.75rem; padding: .45rem .25rem; text-align: start;
+  border: 0; background: transparent; color: inherit; cursor: pointer; overflow-wrap: anywhere;
+}
+.engine-owner .eo-steps button:hover { background: #edf3e1; color: var(--vu-text); }
+.engine-owner .eo-resumed { border-inline-start: .2rem solid var(--vu-accent); padding-inline-start: .7rem; }
+.engine-owner :is(.eo-guide-note,.eo-features p) { color: var(--vu-muted); font-size: .88rem; }
+.engine-owner .eo-features p { margin-block: .25rem .45rem; }
+.engine-owner .eo-review-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: -.5rem .95rem; }
+.engine-owner .eo-review-actions .vu-button { border-color: var(--eo-line); }
+.engine-owner .eo-review-actions .vu-button:hover { border-color: var(--vu-control); }
+.engine-owner .vu-modal .eo-form-actions { justify-content: flex-end; }
+.engine-owner .eo-steps li[aria-current="step"] > span { color: var(--vu-accent); }
+.engine-owner :is(.eo-more-models,.eo-discovery,.eo-branding) {
+  margin-block-start: .8rem; border-top: 1px solid var(--eo-line);
+}
+.engine-owner :is(.eo-more-models,.eo-discovery,.eo-branding) summary {
+  padding: .65rem .25rem; font-weight: 650; cursor: pointer;
+}
+.engine-owner :is(.eo-more-models,.eo-discovery,.eo-branding) summary:focus-visible {
+  outline: 2px solid var(--vu-focus); outline-offset: 2px;
+}
+.engine-owner .eo-more-models label + label { margin-top: .4rem; }
+.engine-owner .eo-discovery ul { list-style: none; padding: 0; }
+.engine-owner .eo-discovery li + li { border-top: 1px solid var(--eo-line); }
+.engine-owner .eo-discovery li summary span { margin-inline-start: .6rem; color: var(--vu-muted); font-size: .88rem; }
+.engine-owner .eo-discovery dl { display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); gap: .4rem; }
+.engine-owner .eo-discovery dl dd { margin: 0; overflow-wrap: anywhere; }
+.engine-owner .eo-branding select {
+  display: block; min-block-size: 2.75rem; max-inline-size: 100%;
+  background: var(--vu-surface); color: var(--vu-text); border: 1px solid var(--vu-control);
+  border-radius: var(--vu-radius-control); padding: .35rem;
+}

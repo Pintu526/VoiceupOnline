@@ -1,0 +1,1228 @@
+diff --git a/src/accountAccess.ts b/src/accountAccess.ts
+index 3b06993..d7f951f 100644
+--- a/src/accountAccess.ts
++++ b/src/accountAccess.ts
+@@ -68,7 +68,7 @@ export interface WorkspaceMembershipAccess {
+ 
+ export interface VoiceupAccessManifest {
+   schemaVersion: 1;
+-  user: { id: string; email: string };
++  user: { id: string; email: string; phone?: string; permanentAccountId?: string };
+   platformAdmin: boolean;
+   supporterOwnerships: SupporterOwnershipAccess[];
+   volunteerAssignments: VolunteerAssignmentAccess[];
+@@ -185,7 +185,9 @@ function parseManifest(value: unknown): VoiceupAccessManifest | null {
+   if (!isRecord(value) || value.schemaVersion !== 1 || !isRecord(value.user)) return null;
+   const userId = stringValue(value.user.id);
+   const email = stringValue(value.user.email);
+-  if (!userId || !email) return null;
++  const phone = stringValue(value.user.phone);
++  const permanentAccountId = stringValue(value.user.permanentAccountId);
++  if (!userId || (!email && !phone)) return null;
+ 
+   const supporterOwnerships = records(value.supporterOwnerships).map((row) => ({
+     accountId: stringValue(row.accountId),
+@@ -251,7 +253,12 @@ function parseManifest(value: unknown): VoiceupAccessManifest | null {
+ 
+   return {
+     schemaVersion: 1,
+-    user: { id: userId, email },
++    user: {
++      id: userId,
++      email,
++      ...(phone ? { phone } : {}),
++      ...(permanentAccountId ? { permanentAccountId } : {})
++    },
+     platformAdmin: value.platformAdmin === true,
+     supporterOwnerships,
+     volunteerAssignments,
+diff --git a/src/components/AccountLoginIdentifiers.tsx b/src/components/AccountLoginIdentifiers.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/AccountLoginIdentifiers.tsx
+@@ -0,0 +1,81 @@
++import { useRef, useState, type FormEvent } from "react";
++import {
++  requestSecondarySupporterIdentifier,
++  verifySecondarySupporterIdentifier
++} from "../supporterAuth.ts";
++
++interface AccountLoginIdentifiersProps {
++  authUserId: string;
++  permanentAccountId?: string;
++  email: string;
++  phone?: string;
++}
++
++export function AccountLoginIdentifiers({ authUserId, permanentAccountId, email, phone }: AccountLoginIdentifiersProps) {
++  const [identifier, setIdentifier] = useState("");
++  const [code, setCode] = useState("");
++  const [pending, setPending] = useState<string | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [message, setMessage] = useState("");
++  const inFlight = useRef(false);
++  const currentPrincipal = useRef(authUserId);
++  currentPrincipal.current = authUserId;
++
++  async function submit(event: FormEvent) {
++    event.preventDefault();
++    if (inFlight.current) return;
++    inFlight.current = true;
++    setBusy(true);
++    const principal = authUserId;
++    try {
++      if (pending) {
++        await verifySecondarySupporterIdentifier(pending, code, principal);
++        if (currentPrincipal.current !== principal) return;
++        setPending(null);
++        setIdentifier("");
++        setCode("");
++        setMessage("Login ID verified. Both login IDs use your existing password. Refresh this page to see the updated account details.");
++      } else {
++        const result = await requestSecondarySupporterIdentifier(identifier, principal);
++        if (currentPrincipal.current !== principal) return;
++        if (result === "already_verified") {
++          setMessage("This login ID is already verified on your account.");
++        } else {
++          setPending(identifier.trim());
++          setMessage("Enter the expiring verification code sent to the login ID you are adding.");
++        }
++      }
++    } catch {
++      if (currentPrincipal.current === principal) {
++        setCode("");
++        setMessage("This login ID could not be linked. Check the code or use a different login ID. Your existing account and password remain available.");
++      }
++    } finally {
++      inFlight.current = false;
++      if (currentPrincipal.current === principal) setBusy(false);
++    }
++  }
++
++  return (
++    <details className="account-state-card">
++      <summary>Account login IDs</summary>
++      {permanentAccountId && <p>Permanent account ID: {permanentAccountId}</p>}
++      {email && <p>Email: {email}</p>}
++      {phone && <p>Mobile: {phone}</p>}
++      <p>Add an email or mobile login ID to this account after verifying ownership.</p>
++      <form className="form-stack" onSubmit={submit} aria-busy={busy}>
++        <label className="field">
++          <span className="label">Email or mobile (include country code)</span>
++          <input required autoComplete="off" value={identifier} readOnly={Boolean(pending)} disabled={busy} onChange={event => setIdentifier(event.target.value)} />
++        </label>
++        {pending && <label className="field">
++          <span className="label">Verification code</span>
++          <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" value={code} disabled={busy} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 10))} />
++        </label>}
++        <button className="secondary-button" disabled={busy} type="submit">{busy ? "Working…" : pending ? "Verify login ID" : "Send verification code"}</button>
++        {pending && <button type="button" className="secondary-button" disabled={busy} onClick={() => { setPending(null); setCode(""); setMessage(""); }}>Use another login ID</button>}
++        {message && <p role="status" aria-live="polite">{message}</p>}
++      </form>
++    </details>
++  );
++}
+diff --git a/src/components/CampaignInlineAuthPanel.tsx b/src/components/CampaignInlineAuthPanel.tsx
+index e66517f..5412ff4 100644
+--- a/src/components/CampaignInlineAuthPanel.tsx
++++ b/src/components/CampaignInlineAuthPanel.tsx
+@@ -19,12 +19,16 @@ import { useTranslation } from "../i18n/useTranslation";
+ import {
+   getCurrentSupporterIdentity,
+   getSupporterAuthClient,
++  loginSupporterWithIdentifier,
+   loginSupporterWithEmail,
+   registerSupporterWithEmailForContext,
+   logoutSupporter,
++  requestSupporterIdentifierOtp,
+   requestSupporterEmailOtp,
++  requestSupporterMobilePasswordRecovery,
+   requestSupporterPasswordRecovery,
+   SupporterAuthError,
++  verifySupporterIdentifierOtp,
+   verifySupporterEmailOtp,
+   verifySupporterSignupOtp
+ } from "../supporterAuth.ts";
+@@ -189,7 +193,7 @@ export function CampaignInlineAuthPanel({
+       try {
+         const identity = await getCurrentSupporterIdentity();
+         if (!isCurrent() || !identity) return;
+-        setEmail(identity.email);
++        setEmail(identity.primaryIdentifier ?? identity.email ?? identity.phone ?? "");
+         setBusy(true);
+         await finishRoutingWithTimeout(identity, isCurrent);
+       } catch {
+@@ -257,17 +261,22 @@ export function CampaignInlineAuthPanel({
+       let verifiedIdentity: { id: string; email: string };
+       if (method === "email_otp") {
+         if (!otpSent) {
+-          await requestSupporterEmailOtp(email, returnPath);
++          if (email.includes("@")) await requestSupporterEmailOtp(email, returnPath);
++          else await requestSupporterIdentifierOtp(email, returnPath);
+           setOtpSent(true);
+           setMessage(t("account.login.otpSent"));
+           return;
+         }
+         setMessage(t("account.login.verifyingOtp"));
+-        verifiedIdentity = await verifySupporterEmailOtp(email, otp);
++        verifiedIdentity = email.includes("@")
++          ? await verifySupporterEmailOtp(email, otp)
++          : await verifySupporterIdentifierOtp(email, otp);
+         setOtp("");
+       } else {
+         setMessage(t("account.login.checking"));
+-        verifiedIdentity = await loginSupporterWithEmail(email, password);
++        verifiedIdentity = email.includes("@")
++          ? await loginSupporterWithEmail(email, password)
++          : await loginSupporterWithIdentifier(email, password);
+         setPassword("");
+       }
+       // Do not silently route a different shared-session principal if another
+@@ -290,7 +299,7 @@ export function CampaignInlineAuthPanel({
+   }
+ 
+   async function recoverPassword() {
+-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
++    if (!email.trim()) {
+       setIsError(true);
+       setMessage(t("account.login.enterEmail"));
+       return;
+@@ -298,7 +307,8 @@ export function CampaignInlineAuthPanel({
+     setBusy(true);
+     setIsError(false);
+     try {
+-      await requestSupporterPasswordRecovery(email);
++      if (email.includes("@")) await requestSupporterPasswordRecovery(email);
++      else await requestSupporterMobilePasswordRecovery(email);
+       setRecovering(true);
+       setMessage("");
+     } catch {
+@@ -377,13 +387,13 @@ export function CampaignInlineAuthPanel({
+               <KeyRound size={16} aria-hidden="true" /> {t("account.login.passwordMethod")}
+             </button>
+             <button type="button" aria-pressed={method === "email_otp"} onClick={() => { setMethod("email_otp"); setMessage(""); }}>
+-              <Mail size={16} aria-hidden="true" /> {t("account.login.emailOtpMethod")}
++              <Mail size={16} aria-hidden="true" /> {email && !email.includes("@") ? "SMS code" : t("account.login.emailOtpMethod")}
+             </button>
+           </div>}
+           <form className="form-stack campaign-inline-auth-form" onSubmit={submit} aria-busy={busy}>
+             <label className="field" htmlFor="campaign-account-email">
+-              <span className="label">{t("account.login.email")}</span>
+-              <input id="campaign-account-email" type="email" autoComplete="email" required value={email} onChange={(event) => { setEmail(event.target.value); setOtpSent(false); setOtp(""); }} />
++              <span className="label">{creatingAccount ? t("account.login.email") : "Email or mobile User ID"}</span>
++              <input id="campaign-account-email" type={creatingAccount ? "email" : "text"} autoComplete="username" required value={email} onChange={(event) => { setEmail(event.target.value); setOtpSent(false); setOtp(""); }} />
+             </label>
+             {!activationPending && (creatingAccount || method === "password") && (
+               <label className="field" htmlFor="campaign-account-password">
+@@ -414,7 +424,7 @@ export function CampaignInlineAuthPanel({
+             )}
+             {(activationPending || (!creatingAccount && method === "email_otp" && otpSent)) && (
+               <label className="field" htmlFor="campaign-account-otp">
+-                <span className="label">{t("account.login.emailOtp")}</span>
++                <span className="label">{email.includes("@") ? t("account.login.emailOtp") : "SMS verification code"}</span>
+                 <input id="campaign-account-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 10))} />
+               </label>
+             )}
+diff --git a/src/pages/PublicCampaignPage.tsx b/src/pages/PublicCampaignPage.tsx
+index 953914f..6fded7b 100644
+--- a/src/pages/PublicCampaignPage.tsx
++++ b/src/pages/PublicCampaignPage.tsx
+@@ -1238,6 +1238,7 @@ export function PublicCampaignPage({
+   const [verifyingOtp, setVerifyingOtp] = useState(false);
+   const [submitting, setSubmitting] = useState(false);
+   const [enrollAccount, setEnrollAccount] = useState(!supporterSession);
++  const [enrollmentPhone, setEnrollmentPhone] = useState("");
+   const [emailLoginAvailable, setEmailLoginAvailable] = useState(true);
+   const [mobileLoginAvailable, setMobileLoginAvailable] = useState(true);
+   const [activateByEmail, setActivateByEmail] = useState(true);
+@@ -2009,7 +2010,9 @@ export function PublicCampaignPage({
+     const enrollmentSnapshot = {
+       fullName: publicForm.name,
+       email: publicForm.email,
+-      phone: publicForm.phone,
++      phone: enrollmentPhone || (premiumPresentation && /^\d{10}$/.test(publicForm.phone)
++        ? `+91${publicForm.phone}`
++        : publicForm.phone),
+       enableEmailLogin: emailLoginAvailable,
+       enablePhoneLogin: mobileLoginAvailable,
+       activationChannels: [
+@@ -2020,11 +2023,11 @@ export function PublicCampaignPage({
+     if (enrollAccount && (
+       (!emailLoginAvailable && !mobileLoginAvailable) ||
+       (emailLoginAvailable && !publicForm.email.trim()) ||
+-      (mobileLoginAvailable && !publicForm.phone.trim()) ||
++      (mobileLoginAvailable && !/^\+[1-9][0-9 ().-]{7,}$/.test(enrollmentSnapshot.phone.trim())) ||
+       (!activateByEmail && !activateBySms)
+     )) {
+       event.preventDefault();
+-      setEnrollmentMessage("Choose at least one available login ID and activation method.");
++      setEnrollmentMessage("Choose an available login ID and activation method. Include the country code for mobile login, for example +91.");
+       return;
+     }
+     setSubmitting(true);
+@@ -3456,7 +3459,7 @@ export function PublicCampaignPage({
+                 </Field>
+               )}
+               <div className="wizard-actions">
+-                <button className="secondary-button" type="button" onClick={() => setWizardStep("otp")}>{t("public.back")}</button>
++                <button className="secondary-button" type="button" onClick={() => setWizardStep(directParticipation ? "phone" : "otp")}>{t("public.back")}</button>
+                 {!detailsRequired && (
+                   <button className="secondary-button" type="button" onClick={() => setWizardStep("address")}>{copy.addOptionalDetails}</button>
+                 )}
+@@ -3644,10 +3647,20 @@ export function PublicCampaignPage({
+                         <input type="checkbox" checked={mobileLoginAvailable} onChange={(event) => { setMobileLoginAvailable(event.target.checked); if (!event.target.checked) setActivateBySms(false); }} />
+                         Mobile number available for login
+                       </label>
++                      {mobileLoginAvailable && (
++                        <Field label="Mobile login ID (with country code)">
++                          <input type="tel" autoComplete="tel" required value={enrollmentPhone || (premiumPresentation && /^\d{10}$/.test(publicForm.phone) ? `+91${publicForm.phone}` : publicForm.phone)} onChange={(event) => setEnrollmentPhone(event.target.value)} placeholder="+91 98765 43210" />
++                        </Field>
++                      )}
+                       <label className="check-row">
+                         <input type="checkbox" checked={emailLoginAvailable} onChange={(event) => { setEmailLoginAvailable(event.target.checked); if (!event.target.checked) setActivateByEmail(false); }} />
+                         Email address available for login
+                       </label>
++                      {emailLoginAvailable && (
++                        <Field label="Email login ID">
++                          <input type="email" autoComplete="email" required value={publicForm.email} onChange={(event) => setPublicForm({ ...publicForm, email: event.target.value })} />
++                        </Field>
++                      )}
+                       <p>Verify your login ID first. New accounts create a password after verification.</p>
+                       <strong>Activation credentials</strong>
+                       <label className="check-row"><input type="checkbox" checked={activateBySms} disabled={!mobileLoginAvailable} onChange={(event) => setActivateBySms(event.target.checked)} /> Send expiring SMS activation code</label>
+diff --git a/src/pages/VoiceupAccountPage.tsx b/src/pages/VoiceupAccountPage.tsx
+index a57cff2..b051415 100644
+--- a/src/pages/VoiceupAccountPage.tsx
++++ b/src/pages/VoiceupAccountPage.tsx
+@@ -24,6 +24,7 @@ import {
+ } from "../accountAccess.ts";
+ import { getCurrentSupporterIdentity, logoutSupporter } from "../supporterAuth.ts";
+ import { SupporterDashboardV2 } from "./SupporterDashboardV2";
++import { AccountLoginIdentifiers } from "../components/AccountLoginIdentifiers";
+ 
+ interface VoiceupAccountPageProps {
+   supporterAccountId?: string;
+@@ -129,13 +130,21 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
+         </a>
+         <div className="account-header-actions">
+           <LanguageSwitcher />
+-          <span className="account-identity">{manifest.user.email}</span>
++          <span className="account-identity">{manifest.user.email || manifest.user.phone}</span>
+           <button className="secondary-button" type="button" onClick={() => void signOut()}>
+             <LogOut size={16} /> {t("account.dashboard.signOut")}
+           </button>
+         </div>
+       </header>
+ 
++      <AccountLoginIdentifiers
++        key={manifest.user.id}
++        authUserId={manifest.user.id}
++        permanentAccountId={manifest.user.permanentAccountId}
++        email={manifest.user.email}
++        phone={manifest.user.phone}
++      />
++
+       {dashboard ? (
+         <SupporterDashboardV2
+           key={dashboard.account.accountId}
+diff --git a/src/pages/VoiceupLoginPage.tsx b/src/pages/VoiceupLoginPage.tsx
+index b1c4eb2..492f194 100644
+--- a/src/pages/VoiceupLoginPage.tsx
++++ b/src/pages/VoiceupLoginPage.tsx
+@@ -12,6 +12,7 @@ import {
+   registerSupporterWithEmailForContext,
+   requestSupporterEmailOtp,
+   requestSupporterIdentifierOtp,
++  requestSupporterMobilePasswordRecovery,
+   requestSupporterPasswordRecovery,
+   SupporterAuthError,
+   verifySupporterEmailOtp,
+@@ -225,7 +226,8 @@ export function VoiceupLoginPage() {
+     setBusy(true);
+     setIsError(false);
+     try {
+-      await requestSupporterPasswordRecovery(email);
++      if (email.includes("@")) await requestSupporterPasswordRecovery(email);
++      else await requestSupporterMobilePasswordRecovery(email);
+       setRecovering(true);
+       setMessage("");
+     } catch {
+@@ -325,7 +327,7 @@ export function VoiceupLoginPage() {
+               {recovering ? <EmailCodePasswordRecovery email={email.trim()} onClose={() => { setRecovering(false); setMessage(""); }} /> : <>
+               {!signupOtpPending && <div className="account-login-methods" role="group" aria-label={t("account.login.signInMethod")}>
+                   <button type="button" aria-pressed={signInMethod === "password"} onClick={() => { setSignInMethod("password"); setOtpSent(false); setMessage(""); }}><KeyRound size={16} /> {t("account.login.passwordMethod")}</button>
+-                  <button type="button" aria-pressed={signInMethod === "email_otp"} onClick={() => { setSignInMethod("email_otp"); setMessage(""); }}><Mail size={16} /> {t("account.login.emailOtpMethod")}</button>
++                  <button type="button" aria-pressed={signInMethod === "email_otp"} onClick={() => { setSignInMethod("email_otp"); setMessage(""); }}><Mail size={16} /> {email && !email.includes("@") ? "SMS code" : t("account.login.emailOtpMethod")}</button>
+               </div>}
+               <form className="form-stack login-form" onSubmit={mode === "sign_in" ? signIn : register} aria-busy={busy}>
+                 <label className="field" htmlFor="voiceup-account-email">
+@@ -356,7 +358,7 @@ export function VoiceupLoginPage() {
+                 )}
+                 {(signupOtpPending || (signInMethod === "email_otp" && otpSent)) && (
+                   <label className="field" htmlFor="voiceup-account-otp">
+-                    <span className="label">{t("account.login.emailOtp")}</span>
++                    <span className="label">{email.includes("@") ? t("account.login.emailOtp") : "SMS verification code"}</span>
+                     <input id="voiceup-account-otp" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,10}" required value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 10))} />
+                   </label>
+                 )}
+diff --git a/src/supporterAuth.ts b/src/supporterAuth.ts
+index 699cc11..3b79b25 100644
+--- a/src/supporterAuth.ts
++++ b/src/supporterAuth.ts
+@@ -333,7 +333,10 @@ export async function beginUniversalSupporterEnrollment(
+   const channels = Array.from(new Set(input.activationChannels)).filter(
+     (channel): channel is "email" | "sms" => channel === "email" || channel === "sms"
+   );
+-  if (!fullName || (!email && !phone) || channels.length === 0 ||
++  if (!fullName || fullName.length > 160 ||
++      (input.enableEmailLogin && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
++      email.length > 254 || (input.enablePhoneLogin && !phone) ||
++      (!email && !phone) || channels.length === 0 ||
+       (channels.includes("email") && !email) || (channels.includes("sms") && !phone)) {
+     throw new SupporterAuthError("supporter_identifier_invalid");
+   }
+@@ -523,18 +526,18 @@ export async function requestSecondarySupporterIdentifier(
+     return "already_verified";
+   }
+ 
+-  const { data: updated, error: updateError } =
+-    await client.auth.updateUser(
+-      normalized.kind === "email"
+-        ? { email: normalized.value }
+-        : { phone: normalized.value }
+-    );
+-
+-  if (updateError || updated.user?.id !== expectedAuthUserId) {
++  const { data: updated, error: updateError } = await client.functions.invoke<{ status?: string }>(
++    "voiceup-universal-identity", {
++      body: { action: "begin_identifier_link", identifier: normalized.value, expectedAuthUserId }
++    }
++  );
++  const { data: after, error: afterError } = await client.auth.getUser();
++  if (updateError || afterError || after.user?.id !== expectedAuthUserId ||
++      (updated?.status !== "verification_required" && updated?.status !== "already_verified")) {
+     throw new SupporterAuthError("supporter_otp_request_failed");
+   }
+ 
+-  return "verification_required";
++  return updated.status;
+ }
+ 
+ export async function verifySecondarySupporterIdentifier(
+@@ -571,21 +574,13 @@ export async function verifySecondarySupporterIdentifier(
+     throw new SupporterAuthError("supporter_enrollment_unavailable");
+   }
+ 
+-  const { error } = await client.auth.verifyOtp(
+-    normalized.kind === "email"
+-      ? {
+-          email: normalized.value,
+-          token: token.trim(),
+-          type: "email_change"
+-        }
+-      : {
+-          phone: normalized.value,
+-          token: token.trim(),
+-          type: "phone_change"
+-        }
++  const { data: verified, error } = await client.functions.invoke<{ status?: string }>(
++    "voiceup-universal-identity", {
++      body: { action: "verify_identifier_link", identifier: normalized.value, code: token.trim(), expectedAuthUserId }
++    }
+   );
+ 
+-  if (error) {
++  if (error || verified?.status !== "verified") {
+     throw new SupporterAuthError("supporter_otp_verification_failed");
+   }
+ 
+@@ -781,7 +776,7 @@ export async function completeSupporterMobilePasswordRecovery(
+   client = getSupporterAuthClient()
+ ): Promise<void> {
+   const normalizedPhone = normalizePhoneIdentifier(phone);
+-  if (!normalizedPhone || !/^\d{6,10}$/.test(token.trim()) || newPassword.length < 12) {
++  if (!normalizedPhone || !/^\d{6,10}$/.test(token.trim()) || newPassword.length < 12 || newPassword.length > 128) {
+     throw new SupporterAuthError("supporter_recovery_verification_failed");
+   }
+   const { data, error } = await client.auth.verifyOtp({
+@@ -789,13 +784,13 @@ export async function completeSupporterMobilePasswordRecovery(
+     token: token.trim(),
+     type: "sms"
+   });
+-  if (error || !data.session || !data.user?.id ||
++  if (error || !data.session || !data.user?.id || !data.user.phone_confirmed_at ||
+       normalizePhoneIdentifier(data.user.phone ?? "") !== normalizedPhone) {
+     throw new SupporterAuthError("supporter_recovery_verification_failed");
+   }
+   try {
+     const { data: verified, error: verifyError } = await client.auth.getUser();
+-    if (verifyError || verified.user?.id !== data.user.id ||
++    if (verifyError || verified.user?.id !== data.user.id || !verified.user?.phone_confirmed_at ||
+         normalizePhoneIdentifier(verified.user.phone ?? "") !== normalizedPhone) {
+       throw new SupporterAuthError("supporter_recovery_verification_failed");
+     }
+diff --git a/supabase/functions/voiceup-universal-identity/index.ts b/supabase/functions/voiceup-universal-identity/index.ts
+index dd37f20..7cd0ca5 100644
+--- a/supabase/functions/voiceup-universal-identity/index.ts
++++ b/supabase/functions/voiceup-universal-identity/index.ts
+@@ -7,6 +7,9 @@ import {
+ } from "../_shared/voiceup.ts";
+ import {
+   genericEnrollmentResponse,
++  normalizeEnrollmentEmail,
++  normalizeEnrollmentPhone,
++  parseIdentifierLinkRequest,
+   validateEnrollmentRequest
+ } from "./logic.ts";
+ 
+@@ -16,6 +19,54 @@ Deno.serve(async (req) => {
+ 
+   const body = await parseJson(req);
+ 
++  if (body?.action === "begin_identifier_link" || body?.action === "verify_identifier_link") {
++    try {
++      const link = parseIdentifierLinkRequest(body);
++      if (!link) return jsonResponse({ error: "Check the login ID." }, 400);
++      const auth = createUserClient(req).auth;
++      const { data: current, error: currentError } = await auth.getUser();
++      const user = current.user;
++      if (currentError || !user || user.id !== link.expectedAuthUserId ||
++          !(user.email_confirmed_at || user.phone_confirmed_at)) {
++        return jsonResponse({ error: "Authentication required." }, 401);
++      }
++      const normalize = link.kind === "email" ? normalizeEnrollmentEmail : normalizeEnrollmentPhone;
++      const existing = normalize(user[link.kind]);
++      const confirmed = link.kind === "email" ? user.email_confirmed_at : user.phone_confirmed_at;
++      if (existing && existing !== link.value) return jsonResponse({ error: "Login ID cannot be linked." }, 409);
++      if (body.action === "begin_identifier_link") {
++        if (existing === link.value && confirmed) return jsonResponse({ status: "already_verified" });
++        const url = Deno.env.get("SUPABASE_URL");
++        const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
++        if (!url || !anonKey) throw new Error("Auth unavailable");
++        const response = await fetch(`${url}/auth/v1/user`, {
++          method: "PUT",
++          headers: { Authorization: req.headers.get("Authorization") ?? "", apikey: anonKey, "Content-Type": "application/json" },
++          body: JSON.stringify({ [link.kind]: link.value }),
++          signal: AbortSignal.timeout(15_000)
++        });
++        if (!response.ok) return jsonResponse({ error: "Login ID cannot be linked." }, 409);
++        const updated = await response.json();
++        if (updated.id !== link.expectedAuthUserId) return jsonResponse({ error: "Login ID cannot be linked." }, 409);
++        return jsonResponse({ status: "verification_required" });
++      }
++      const code = typeof body.code === "string" ? body.code.trim() : "";
++      if (!/^\d{6,10}$/.test(code)) return jsonResponse({ error: "Invalid verification code." }, 400);
++      const { data: verified, error: verifyError } = await auth.verifyOtp(link.kind === "email"
++        ? { email: link.value, token: code, type: "email_change" }
++        : { phone: link.value, token: code, type: "phone_change" });
++      const verifiedUser = verified.user;
++      if (verifyError || !verifiedUser || verifiedUser.id !== link.expectedAuthUserId ||
++          normalize(verifiedUser[link.kind]) !== link.value ||
++          !(link.kind === "email" ? verifiedUser.email_confirmed_at : verifiedUser.phone_confirmed_at)) {
++        return jsonResponse({ error: "Login ID verification failed." }, 409);
++      }
++      return jsonResponse({ status: "verified" });
++    } catch {
++      return jsonResponse({ error: "Login ID verification unavailable." }, 503);
++    }
++  }
++
+   if (
+     body?.action === "finalize_enrollment_password" ||
+     body?.action === "get_enrollment_status"
+diff --git a/supabase/functions/voiceup-universal-identity/logic.ts b/supabase/functions/voiceup-universal-identity/logic.ts
+index c604218..a5c8b0d 100644
+--- a/supabase/functions/voiceup-universal-identity/logic.ts
++++ b/supabase/functions/voiceup-universal-identity/logic.ts
+@@ -1,5 +1,16 @@
+ export type ActivationChannel = "email" | "sms";
+ 
++export function parseIdentifierLinkRequest(body: Record<string, unknown>): {
++  kind: "email" | "phone";
++  value: string;
++  expectedAuthUserId: string;
++} | null {
++  if (typeof body.expectedAuthUserId !== "string" || !body.expectedAuthUserId || typeof body.identifier !== "string") return null;
++  const kind = body.identifier.includes("@") ? "email" : "phone";
++  const value = kind === "email" ? normalizeEnrollmentEmail(body.identifier) : normalizeEnrollmentPhone(body.identifier);
++  return value ? { kind, value, expectedAuthUserId: body.expectedAuthUserId } : null;
++}
++
+ export interface EnrollmentRequest {
+   fullName: string;
+   email: string | null;
+diff --git a/supabase/migrations/20261207030000_package_a_mobile_account_access.sql b/supabase/migrations/20261207030000_package_a_mobile_account_access.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/20261207030000_package_a_mobile_account_access.sql
+@@ -0,0 +1,93 @@
++begin;
++
++create or replace function public.voiceup_has_confirmed_login_identifier(p_user_id uuid)
++returns boolean language sql stable security definer
++set search_path = pg_catalog, public
++as $function$
++  select exists (
++    select 1 from auth.users users
++    where users.id = p_user_id and users.deleted_at is null
++      and (
++        (users.email_confirmed_at is not null and nullif(btrim(users.email), '') is not null)
++        or (users.phone_confirmed_at is not null and nullif(btrim(users.phone), '') is not null)
++      )
++  );
++$function$;
++revoke all on function public.voiceup_has_confirmed_login_identifier(uuid)
++  from public, anon, authenticated;
++
++do $account_access$
++declare
++  function_oid regprocedure;
++  definition text;
++  original_guard text;
++  replacement_guard text := $guard$if not found or not public.voiceup_has_confirmed_login_identifier(v_actor_id) then$guard$;
++begin
++  function_oid := to_regprocedure('public.voiceup_get_access_manifest()');
++  if function_oid is null then raise exception 'Package A requires the existing access manifest'; end if;
++  definition := pg_get_functiondef(function_oid);
++  original_guard := $guard$if not found or v_actor_email = '' or v_email_confirmed_at is null then$guard$;
++  if (length(definition) - length(replace(definition, original_guard, ''))) <> length(original_guard) then
++    raise exception 'Package A manifest confirmation guard changed; review before applying';
++  end if;
++  definition := replace(definition, original_guard, replacement_guard);
++  original_guard := $guard$'user', jsonb_build_object('id', v_actor_id, 'email', v_actor_email),$guard$;
++  if (length(definition) - length(replace(definition, original_guard, ''))) <> length(original_guard) then
++    raise exception 'Package A manifest identity shape changed; review before applying';
++  end if;
++  definition := replace(definition, original_guard, $guard$
++    'user', jsonb_build_object(
++      'id', v_actor_id,
++      'email', (select case when users.email_confirmed_at is not null then lower(btrim(users.email)) else '' end from auth.users users where users.id = v_actor_id),
++      'phone', (select case when users.phone_confirmed_at is not null then public.voiceup_normalize_universal_identifier('phone', users.phone) end from auth.users users where users.id = v_actor_id),
++      'permanentAccountId', (select account.account_id from public.voiceup_accounts account where account.auth_user_id = v_actor_id)
++    ),$guard$);
++  execute definition;
++
++  function_oid := to_regprocedure('public.voiceup_read_owned_supporter_dashboard(uuid)');
++  if function_oid is null then raise exception 'Package A requires the existing owner dashboard'; end if;
++  definition := pg_get_functiondef(function_oid);
++  original_guard := $guard$if not found or v_email_confirmed_at is null then$guard$;
++  if (length(definition) - length(replace(definition, original_guard, ''))) <> length(original_guard) then
++    raise exception 'Package A dashboard confirmation guard changed; review before applying';
++  end if;
++  execute replace(definition, original_guard, replacement_guard);
++end;
++$account_access$;
++
++insert into public.voiceup_account_supporter_links (
++  account_id, workspace_id, campaign_id, supporter_id,
++  historical_campaign_slug, linked_at, linked_by_auth_user_id
++)
++select account.account_id, ownership.workspace_id, ownership.campaign_id,
++  ownership.supporter_id, campaign.item ->> 'slug', ownership.claimed_at,
++  ownership.auth_user_id
++from public.voiceup_supporter_accounts ownership
++join public.voiceup_accounts account on account.auth_user_id = ownership.auth_user_id
++join public.voiceup_workspaces workspace on workspace.id = ownership.workspace_id
++cross join lateral (
++  select item from jsonb_array_elements(coalesce(workspace.data -> 'campaigns', '[]'::jsonb)) item
++  where item ->> 'id' = ownership.campaign_id
++  limit 1
++) campaign
++where nullif(btrim(campaign.item ->> 'slug'), '') is not null
++on conflict do nothing;
++
++do $historical_owner_consistency$
++begin
++  if exists (
++    select 1 from public.voiceup_account_supporter_links link
++    join public.voiceup_supporter_accounts ownership
++      on ownership.workspace_id = link.workspace_id
++      and ownership.campaign_id = link.campaign_id
++      and ownership.supporter_id = link.supporter_id
++    join public.voiceup_accounts account on account.account_id = link.account_id
++    where account.auth_user_id <> ownership.auth_user_id
++  ) then
++    raise exception 'Package A historical owner conflict; manual resolution required';
++  end if;
++end;
++$historical_owner_consistency$;
++
++notify pgrst, 'reload schema';
++commit;
+diff --git a/tests/universalIdentityPackageA.test.mjs b/tests/universalIdentityPackageA.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/universalIdentityPackageA.test.mjs
+@@ -0,0 +1,302 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import { readFileSync } from "node:fs";
++import vm from "node:vm";
++import ts from "typescript";
++import { webcrypto } from "node:crypto";
++import { fileURLToPath } from "node:url";
++import {
++  beginUniversalSupporterEnrollment,
++  completeSupporterMobilePasswordRecovery,
++  finalizeUniversalSupporterPassword,
++  getCurrentSupporterIdentity,
++  loginSupporterWithIdentifier,
++  requestSecondarySupporterIdentifier,
++  requestSupporterIdentifierOtp,
++  verifySecondarySupporterIdentifier,
++  verifySupporterIdentifierOtp
++} from "../src/supporterAuth.ts";
++import { loadVoiceupAccessManifest, resolveCampaignSupporterDestination } from "../src/accountAccess.ts";
++import { normalizeLoginIdentifier, resolveCampaignVerificationPolicy, isPackageBFutureIdentityContract } from "../src/universalIdentity.ts";
++import { validateEnrollmentRequest, genericEnrollmentResponse, normalizeEnrollmentEmail, normalizeEnrollmentPhone, parseIdentifierLinkRequest } from "../supabase/functions/voiceup-universal-identity/logic.ts";
++
++const confirmedAt = "2026-12-07T00:00:00Z";
++const owner = { id: "owner", email: "owner@example.test", email_confirmed_at: confirmedAt, phone: "+919876543210", phone_confirmed_at: confirmedAt };
++
++function authClient(user = owner) {
++  const calls = [];
++  const client = {
++    calls,
++    auth: {
++      getUser: async () => ({ data: { user }, error: null }),
++      signInWithPassword: async input => { calls.push(["password", input]); return { data: { user, session: {} }, error: null }; },
++      signInWithOtp: async input => { calls.push(["otp", input]); return { data: {}, error: null }; },
++      verifyOtp: async input => { calls.push(["verify", input]); return { data: { user, session: {} }, error: null }; },
++      updateUser: async input => { calls.push(["update", input]); return { data: { user }, error: null }; },
++      signOut: async options => { calls.push(["signOut", options]); return { error: null }; }
++    },
++    functions: { invoke: async (name, input) => {
++      calls.push([name, input.body]);
++      const status = input.body.action === "begin_identifier_link" ? "verification_required" : input.body.action === "verify_identifier_link" ? "verified" : undefined;
++      return { data: { accepted: true, status }, error: null };
++    } }
++  };
++  return client;
++}
++
++test("email and mobile password login use one Supabase principal and unchanged password", async () => {
++  const client = authClient();
++  const email = await loginSupporterWithIdentifier(" OWNER@EXAMPLE.TEST ", "same-password", client);
++  const mobile = await loginSupporterWithIdentifier("+91 (98765) 43210", "same-password", client);
++  assert.equal(email.id, mobile.id);
++  assert.deepEqual(client.calls, [
++    ["password", { email: "owner@example.test", password: "same-password" }],
++    ["password", { phone: "+919876543210", password: "same-password" }]
++  ]);
++});
++
++test("identifier-specific confirmation is required even if the other identifier is verified", async () => {
++  for (const [identifier, user] of [
++    [owner.email, { ...owner, email_confirmed_at: null }],
++    [owner.phone, { ...owner, phone_confirmed_at: null }],
++    ["other@example.test", owner]
++  ]) {
++    const client = authClient(user);
++    await assert.rejects(loginSupporterWithIdentifier(identifier, "password", client), /supporter_email_not_confirmed/);
++    assert.deepEqual(client.calls.at(-1), ["signOut", { scope: "local" }]);
++  }
++});
++
++test("mobile-only and email-only enrollment normalize identifiers and transmit no password", async () => {
++  for (const phoneOnly of [true, false]) {
++    const client = authClient();
++    const result = await beginUniversalSupporterEnrollment({
++      fullName: " Account Owner ", email: " OWNER@EXAMPLE.TEST ", phone: "+91 98765 43210",
++      enableEmailLogin: !phoneOnly, enablePhoneLogin: phoneOnly,
++      activationChannels: phoneOnly ? ["sms"] : ["email"]
++    }, client);
++    const payload = client.calls[0][1];
++    assert.equal(payload.fullName, "Account Owner");
++    assert.equal(payload.email, phoneOnly ? null : "owner@example.test");
++    assert.equal(payload.phone, phoneOnly ? "+919876543210" : null);
++    assert.equal("password" in payload, false);
++    assert.equal(result.status, "activation_pending");
++    assert.equal(validateEnrollmentRequest(payload).valid, true);
++  }
++});
++
++test("invalid enrollment fails before invoking a public endpoint", async () => {
++  const client = authClient();
++  const input = { fullName: "Owner", email: "invalid", enableEmailLogin: true, enablePhoneLogin: false, activationChannels: ["email"] };
++  await assert.rejects(beginUniversalSupporterEnrollment(input, client), /supporter_identifier_invalid/);
++  assert.equal(validateEnrollmentRequest({ ...input, action: "begin_enrollment" }).valid, false);
++  assert.deepEqual(client.calls, []);
++});
++
++test("secondary identifier conflicts and stale principals cannot update account identifiers", async () => {
++  const client = authClient();
++  await assert.rejects(requestSecondarySupporterIdentifier("other@example.test", owner.id, client));
++  await assert.rejects(requestSecondarySupporterIdentifier(owner.phone, "different-user", client));
++  await assert.rejects(verifySecondarySupporterIdentifier(owner.phone, "123456", "different-user", client));
++  assert.deepEqual(client.calls, []);
++});
++
++test("secondary mobile verification checks the principal again after provider verification", async () => {
++  const client = authClient({ ...owner, phone: undefined, phone_confirmed_at: null });
++  assert.equal(await requestSecondarySupporterIdentifier(owner.phone, owner.id, client), "verification_required");
++  assert.deepEqual(client.calls, [["voiceup-universal-identity", { action: "begin_identifier_link", identifier: owner.phone, expectedAuthUserId: owner.id }]]);
++  let reads = 0;
++  client.auth.getUser = async () => ({ data: { user: ++reads === 1 ? { ...owner, phone: undefined } : { ...owner, id: "switched-user" } }, error: null });
++  await assert.rejects(verifySecondarySupporterIdentifier(owner.phone, "123456", owner.id, client), /supporter_otp_verification_failed/);
++  assert.equal(client.calls.at(-1)[1].action, "verify_identifier_link");
++  assert.equal(client.calls.some(([kind]) => kind === "update" || kind === "verify"), false);
++});
++
++test("mobile OTP login never creates an account and rejects wrong returned ownership", async () => {
++  const client = authClient();
++  await requestSupporterIdentifierOtp(owner.phone, "/login", "https://voiceup.test", client);
++  assert.deepEqual(client.calls[0], ["otp", { phone: owner.phone, options: { channel: "sms", shouldCreateUser: false } }]);
++  await assert.rejects(verifySupporterIdentifierOtp("+919000000000", "123456", client), /supporter_otp_verification_failed/);
++});
++
++test("mobile reset requires confirmed phone and a stable principal before password update", async () => {
++  const unconfirmed = authClient({ ...owner, phone_confirmed_at: null });
++  await assert.rejects(completeSupporterMobilePasswordRecovery(owner.phone, "123456", "new-secure-password", unconfirmed));
++  assert.equal(unconfirmed.calls.some(([kind]) => kind === "update"), false);
++  const switched = authClient();
++  switched.auth.getUser = async () => ({ data: { user: { ...owner, id: "other" } }, error: null });
++  await assert.rejects(completeSupporterMobilePasswordRecovery(owner.phone, "123456", "new-secure-password", switched));
++  assert.equal(switched.calls.some(([kind]) => kind === "update"), false);
++  const valid = authClient();
++  await completeSupporterMobilePasswordRecovery(owner.phone, "123456", "new-secure-password", valid);
++  assert.deepEqual(valid.calls.at(-2), ["update", { password: "new-secure-password" }]);
++  assert.deepEqual(valid.calls.at(-1), ["signOut", { scope: "local" }]);
++});
++
++test("permanent password finalization rejects principal switches before calling the server", async () => {
++  const client = authClient();
++  await assert.rejects(finalizeUniversalSupporterPassword("new-secure-password", "other", client));
++  assert.deepEqual(client.calls, []);
++});
++
++test("mobile-only account manifest preserves exact campaign ownership and permanent identity", async () => {
++  const data = {
++    schemaVersion: 1, user: { id: owner.id, email: "", phone: owner.phone, permanentAccountId: "permanent-account" },
++    platformAdmin: false, hasAuthorizedAccess: true,
++    supporterOwnerships: [{ accountId: "historical-link", workspaceId: "tenant-a", campaignId: "campaign-a", supporterId: "historical-supporter", campaignSlug: "campaign-a" }]
++  };
++  const manifest = await loadVoiceupAccessManifest({ rpc: async () => ({ data, error: null }) });
++  assert.equal(manifest.user.permanentAccountId, "permanent-account");
++  assert.equal(manifest.user.phone, owner.phone);
++  assert.equal(resolveCampaignSupporterDestination(manifest, { campaignId: "campaign-a", campaignSlug: "campaign-a" })?.path, "/account/supporter/historical-link");
++  assert.equal(resolveCampaignSupporterDestination(manifest, { campaignId: "campaign-b", campaignSlug: "campaign-b" }), null);
++  assert.equal((await getCurrentSupporterIdentity(authClient({ id: owner.id, phone: owner.phone, phone_confirmed_at: confirmedAt }))).id, owner.id);
++});
++
++test("all four campaign verification combinations preserve truthful direct and screen evidence", () => {
++  for (const [screen, sms, methods] of [[false, false, []], [true, false, ["screen_otp"]], [false, true, ["phone_otp"]], [true, true, ["screen_otp", "phone_otp"]]]) {
++    const policy = resolveCampaignVerificationPolicy({ screenOtpEnabled: screen, smsOtpEnabled: sms });
++    assert.deepEqual(policy.selectableMethods, methods);
++    assert.equal(policy.direct, !screen && !sms);
++  }
++  assert.equal(resolveCampaignVerificationPolicy({}).direct, false);
++  assert.equal(normalizeLoginIdentifier("not-a-phone12345678")?.kind, "chosen_user_id");
++  assert.equal(isPackageBFutureIdentityContract({ referrerApprovalStatus: "pending", profileCompletionStatus: "complete", promotionEligible: true, gauPointsEligible: false, certificateDownloadEligible: false }), false);
++});
++
++function enrollmentHandler({ conflict = false, deliveryFailure = false, verifiedUser = null, reserve = true } = {}) {
++  const calls = [];
++  let handler;
++  const admin = {
++    auth: { admin: {
++      createUser: async input => { calls.push(["create", input]); return { data: { user: conflict ? null : { id: owner.id } }, error: conflict ? { code: "exists" } : null }; },
++      getUserById: async () => ({ data: { user: verifiedUser }, error: null }),
++      updateUserById: async (id, input) => { calls.push(["finalize", id, input]); return { error: null }; }
++    } },
++    rpc: async (name, input) => { calls.push([name, input]); return { data: typeof reserve === "function" ? reserve() : reserve, error: null }; }
++  };
++  const auth = {
++    getUser: async () => ({ data: { user: verifiedUser }, error: null }),
++    verifyOtp: async input => { calls.push(["verify-linked", input]); return { data: { user: verifiedUser }, error: null }; },
++    signInWithOtp: async input => { calls.push(["send", input]); return { error: deliveryFailure ? { code: "delivery" } : null }; }
++  };
++  const source = readFileSync(new URL("../supabase/functions/voiceup-universal-identity/index.ts", import.meta.url), "utf8").replace(/import\s*\{[\s\S]*?\}\s*from\s*"[^"]+";/g, "");
++  const context = vm.createContext({
++    Deno: { serve: callback => { handler = callback; }, env: { get: key => key === "SUPABASE_URL" ? "https://local-auth.test" : "test-key" } },
++    createAdminClient: () => admin, createUserClient: () => ({ auth }),
++    parseJson: req => req.json(), corsHeaders: {},
++    jsonResponse: (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
++    validateEnrollmentRequest, genericEnrollmentResponse, normalizeEnrollmentEmail, normalizeEnrollmentPhone, parseIdentifierLinkRequest,
++    fetch: async (url, input) => { calls.push(["auth-update", url, input]); return new Response(JSON.stringify({ id: verifiedUser?.id }), { status: 200 }); },
++    AbortSignal, Response, crypto: webcrypto, atob, console: { info() {}, warn() {}, error() {} }
++  });
++  vm.runInContext(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText, context);
++  return { calls, request: (body, claims) => handler(new Request("https://local.test", {
++    method: "POST", body: JSON.stringify(body),
++    headers: claims ? { Authorization: `Bearer header.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.signature` } : {}
++  })) };
++}
++
++test("public enrollment gives identical responses for new, conflicting, and delivery-failed accounts", async () => {
++  const body = { action: "begin_enrollment", fullName: "Owner", email: owner.email, phone: owner.phone, activationChannels: ["email", "sms"], supporterId: "untrusted-supporter" };
++  const responses = [];
++  for (const options of [{}, { conflict: true }, { deliveryFailure: true }]) {
++    const endpoint = enrollmentHandler(options);
++    const response = await endpoint.request(body);
++    assert.equal(response.status, 202);
++    responses.push(await response.text());
++    assert.equal(endpoint.calls.some(([kind]) => kind === "finalize" || kind === "voiceup_bind_account_enrollment_context"), false);
++    assert.equal("phone" in endpoint.calls[0][1], false);
++    assert.equal(endpoint.calls.filter(([kind]) => kind === "send").length, 1);
++  }
++  assert.equal(new Set(responses).size, 1);
++});
++
++test("unauthenticated password finalization cannot reserve or update passwords", async () => {
++  const endpoint = enrollmentHandler();
++  const response = await endpoint.request({ action: "finalize_enrollment_password", expectedAuthUserId: owner.id, password: "new-secure-password" });
++  assert.equal(response.status, 401);
++  assert.deepEqual(endpoint.calls, []);
++});
++
++test("existing accounts keep their password after fresh OTP authentication", async () => {
++  const endpoint = enrollmentHandler({ verifiedUser: owner });
++  const response = await endpoint.request({ action: "finalize_enrollment_password", expectedAuthUserId: owner.id, password: "replacement-password" }, {
++    sub: owner.id, amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }]
++  });
++  assert.equal(response.status, 200);
++  assert.equal((await response.json()).status, "existing_account_authenticated");
++  assert.deepEqual(endpoint.calls, []);
++});
++
++test("stale, mismatched, and password-only authentication cannot finalize enrollment", async () => {
++  const pendingUser = { ...owner, app_metadata: { voiceup_enrollment_pending: true } };
++  for (const claims of [
++    { sub: owner.id, amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) - 301 }] },
++    { sub: "other-user", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] },
++    { sub: owner.id, amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) }] }
++  ]) {
++    const endpoint = enrollmentHandler({ verifiedUser: pendingUser });
++    const response = await endpoint.request({ action: "finalize_enrollment_password", expectedAuthUserId: owner.id, password: "new-secure-password" }, claims);
++    assert.equal(response.status, 401);
++    assert.deepEqual(endpoint.calls, []);
++  }
++});
++
++test("only the winning server reservation may set an enrollment password", async () => {
++  let reservations = 0;
++  const endpoint = enrollmentHandler({
++    verifiedUser: { ...owner, app_metadata: { voiceup_enrollment_pending: true } },
++    reserve: () => ++reservations === 1
++  });
++  const request = { action: "finalize_enrollment_password", expectedAuthUserId: owner.id, password: "new-secure-password" };
++  const claims = { sub: owner.id, amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] };
++  const responses = await Promise.all([endpoint.request(request, claims), endpoint.request(request, claims)]);
++  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
++  assert.equal(endpoint.calls.filter(([kind]) => kind === "finalize").length, 1);
++  assert.equal(endpoint.calls.find(([kind]) => kind === "finalize")[2].app_metadata.voiceup_enrollment_pending, false);
++});
++
++test("server binds secondary identifier changes to the expected bearer principal", async () => {
++  const endpoint = enrollmentHandler({ verifiedUser: { ...owner, phone: "", phone_confirmed_at: null } });
++  const body = { action: "begin_identifier_link", identifier: owner.phone, expectedAuthUserId: "switched-account" };
++  assert.equal((await endpoint.request(body)).status, 401);
++  assert.deepEqual(endpoint.calls, []);
++  body.expectedAuthUserId = owner.id;
++  assert.equal((await endpoint.request(body)).status, 200);
++  const update = endpoint.calls.find(([kind]) => kind === "auth-update");
++  assert.equal(update[1], "https://local-auth.test/auth/v1/user");
++  assert.deepEqual(JSON.parse(update[2].body), { phone: owner.phone });
++  assert.equal(endpoint.calls.some(([kind]) => kind === "finalize"), false);
++});
++
++test("server refuses identifier replacement and verifies secondary identity without changing password", async () => {
++  const endpoint = enrollmentHandler({ verifiedUser: owner });
++  assert.equal((await endpoint.request({ action: "begin_identifier_link", identifier: "another@example.test", expectedAuthUserId: owner.id })).status, 409);
++  assert.deepEqual(endpoint.calls, []);
++  const verified = await endpoint.request({ action: "verify_identifier_link", identifier: owner.phone, expectedAuthUserId: owner.id, code: "123456" });
++  assert.equal(verified.status, 200);
++  assert.equal((await verified.json()).status, "verified");
++  assert.equal(endpoint.calls[0][1].type, "phone_change");
++  assert.equal(endpoint.calls.some(([kind]) => kind === "finalize" || kind === "auth-update"), false);
++});
++
++test("universal identity Edge source typechecks against the installed Supabase SDK offline", () => {
++  const workspace = fileURLToPath(new URL("../", import.meta.url)).replaceAll("\\", "/");
++  const entry = fileURLToPath(new URL("../supabase/functions/voiceup-universal-identity/index.ts", import.meta.url)).replaceAll("\\", "/");
++  const shim = `${workspace}tests/package-a-deno-globals.virtual.d.ts`;
++  const options = { noEmit: true, strict: true, skipLibCheck: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, allowImportingTsExtensions: true, lib: ["lib.es2022.d.ts", "lib.dom.d.ts"] };
++  const host = ts.createCompilerHost(options);
++  const getSourceFile = host.getSourceFile.bind(host);
++  host.getSourceFile = (name, languageVersion, onError, shouldCreateNewSourceFile) => name === shim
++    ? ts.createSourceFile(name, "declare const Deno: { env: { get(key: string): string | undefined }; serve(handler: (request: Request) => Response | Promise<Response>): void };", languageVersion)
++    : getSourceFile(name, languageVersion, onError, shouldCreateNewSourceFile);
++  host.resolveModuleNames = (modules, containingFile) => modules.map(name =>
++    ts.resolveModuleName(name === "https://esm.sh/@supabase/supabase-js@2" ? "@supabase/supabase-js" : name, containingFile, options, ts.sys).resolvedModule
++  );
++  const program = ts.createProgram([entry, shim], options, host);
++  const diagnostics = ts.getPreEmitDiagnostics(program);
++  assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
++    getCanonicalFileName: name => name, getCurrentDirectory: () => workspace, getNewLine: () => "\n"
++  }));
++});
+diff --git a/tests/packageAMobileAccessMigration.test.mjs b/tests/packageAMobileAccessMigration.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/packageAMobileAccessMigration.test.mjs
+@@ -0,0 +1,35 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import { readFileSync } from "node:fs";
++
++const original = readFileSync(new URL("../supabase/migrations/20261029010000_account_access_manifest_and_supporter_dashboard.sql", import.meta.url), "utf8");
++const migration = readFileSync(new URL("../supabase/migrations/20261207030000_package_a_mobile_account_access.sql", import.meta.url), "utf8");
++
++test("forward access migration targets the installed guards exactly once and retains owner predicates", () => {
++  const guards = [
++    "if not found or v_actor_email = '' or v_email_confirmed_at is null then",
++    "if not found or v_email_confirmed_at is null then",
++    "'user', jsonb_build_object('id', v_actor_id, 'email', v_actor_email),"
++  ];
++  for (const guard of guards) {
++    assert.equal(original.split(guard).length - 1, 1);
++    assert.equal(migration.includes(guard), true);
++  }
++  const patched = original.replace(guards[0], "if not found or not public.voiceup_has_confirmed_login_identifier(v_actor_id) then")
++    .replace(guards[1], "if not found or not public.voiceup_has_confirmed_login_identifier(v_actor_id) then");
++  assert.equal(patched.includes("account.auth_user_id = v_actor_id"), true);
++  assert.equal(patched.includes("account.id = p_account_id"), true);
++  assert.equal(patched.includes("assignment.user_id = v_actor_id"), true);
++  assert.equal(patched.includes("and member.active"), true);
++  assert.match(migration, /raise exception 'Package A .*guard changed/);
++});
++
++test("historical identity bridge copies only established owner mappings without mutation of benefits", () => {
++  assert.match(migration, /from public\.voiceup_supporter_accounts ownership/);
++  assert.match(migration, /account\.auth_user_id = ownership\.auth_user_id/);
++  assert.match(migration, /workspace\.id = ownership\.workspace_id/);
++  assert.match(migration, /item ->> 'id' = ownership\.campaign_id/);
++  assert.match(migration, /account\.auth_user_id <> ownership\.auth_user_id/);
++  assert.doesNotMatch(migration, /\b(?:update|delete from|truncate|drop table)\s+public\.(?:voiceup_supporter_accounts|voiceup_workspaces|voiceup_gp_|voiceup_supporter_benefit)/i);
++  assert.doesNotMatch(migration, /grant\s+(?:insert|update|delete|all)\b/i);
++});
+diff --git a/docs/PACKAGE_A_CONTINUATION_CHECKPOINT.md b/docs/PACKAGE_A_CONTINUATION_CHECKPOINT.md
+new file mode 100644
+--- /dev/null
++++ b/docs/PACKAGE_A_CONTINUATION_CHECKPOINT.md
+@@ -0,0 +1,87 @@
++# Package A continuation checkpoint
++
++Updated: 2026-12-07 (Asia/Calcutta).
++
++## Baseline and safety
++
++- Authoritative workspace: `D:\VoiceupOnline-ReleaseCandidates\VOICEUP-CONSOLIDATION-20261122`.
++- Branch: `release/campaignos-launch-preparation-20261116`.
++- HEAD: `7f8fb85daa2d4b3e051cd0546d874e70f5f50674`.
++- Supabase DEV: `ravweavcfrpiykfgtmbf`, verified from config and URL only.
++- Resume snapshot: `C:\Users\debas\AppData\Local\Temp\VoiceUp-PackageA-resume-dd62147e3793474cbf01a02e188bcab8`.
++- Snapshot contains the pre-resume tracked patch, untracked files, status, and HEAD.
++- Existing A187.47–A187.70 corrections are preserved as current source; earlier temporary-workspace changes must not replace them.
++- Preserve parked Paper Signature files (`src/paperScanCapture.ts`, `src/scanApproval.ts`, `src/pages/app/ScansTab.tsx`, `tests/paperSignatureWorkflow.test.mjs`) and all TopicWise code.
++- No database execution, production access, new workspace, commit, push, deployment, or paid credits.
++
++## Completed before resume
++
++- Supabase native email/mobile login helpers; server-owned permanent account and identifier registry.
++- Public enrollment establishes ownership before creating the permanent password; existing passwords remain unchanged.
++- Secondary login ID linking checks the expected authenticated principal before and after provider verification.
++- Fresh-signing ownership grants preserve historical supporter IDs and reject already-owned participation.
++- Screen/SMS/direct policy, direct retry correction, and future Package B contracts exist.
++- Existing broader Campaign Studio, ORGANIZE, GROW, and REDEEM foundations remain in place.
++
++## Completed in this resumed execution
++
++- A1: email and mobile login share native Supabase credentials; campaign-inline login now accepts both identifiers and retains email and Google paths.
++- A1: authenticated account page supports verified secondary email/mobile linking. The Edge verifies the expected principal before requesting changes through Supabase Auth, using the exact request bearer token; browser session races cannot retarget a link request.
++- A1: prepared an additive migration exposing the permanent account ID and confirmed mobile in the existing manifest, accepting either confirmed identifier in owner dashboard access, and bridging only previously established historical ownership mappings. No identifier matches create historical ownership.
++- A2: integrated enrollment now exposes editable email and mobile login fields during review, including country-code handling for the existing Indian phone presentation. Mobile-only and email-only enrollment remain independent of campaign phone-ownership evidence.
++- A2: mobile recovery is wired into both login entry points and requires a confirmed matching phone plus stable principal before changing the password.
++- A2: ownership-first password finalization remains intact. Existing accounts keep their passwords; conflicting identifiers never merge.
++- A3: existing screen/SMS/direct policies and step order are retained. Back navigation from the direct-signing profile no longer opens an unavailable OTP step.
++- A4: existing chosen-ID, referrer-approval, permanent-association, and eligibility contracts are retained; Package B workflows are not implemented.
++- Prior ORGANIZE/GROW/REDEEM/Studio corrections and all existing parked Paper Signature files are preserved. The visible original comprehensive request in this conversation is Package A (A1–A4); unrelated business workflows were not inferred from historical audit documents.
++
++## Tests
++
++- Focused baseline: 55/55 passed (supporter auth/ownership/claims, screen/SMS policy, Studio runtime, ORGANIZE/GROW governance, forward governance migration contracts).
++- Baseline TypeScript: passed.
++- Targeted auth/race/identity retest: 38/38 passed.
++- Final Package A behavioral, migration-contract, and offline Edge compiler checks: 21/21 passed. Edge compilation uses the installed Supabase SDK with in-memory Deno globals and performs no network or database operations.
++- Existing `npm run validate`: exit 0; 1,393 tests, 1,385 passed, 8 skipped, 0 failed; TypeScript passed; Vite build passed (12.27 seconds).
++- The offline Edge compiler test was added while full validation was running and was separately executed with all 21 Package A checks afterward. Counts above are not additive because tests overlap.
++- Build retains the existing large-chunk warning; no test or compiler settings were weakened.
++- Incremental patch reverse check: passed. Packaging verifies all four parked Paper Signature files against the resume snapshot.
++- SQL execution, real provider delivery, browser end-to-end testing, and database concurrency/RLS certification were not performed. The safety fence prohibits database execution and production access. Mocked concurrent reservation tests do not constitute database concurrency certification.
++
++## Changed files in this resumed execution
++
++- `src/components/CampaignInlineAuthPanel.tsx`
++- `src/components/AccountLoginIdentifiers.tsx` (new)
++- `src/accountAccess.ts`
++- `src/pages/PublicCampaignPage.tsx` (extends existing uncommitted corrections)
++- `src/pages/VoiceupAccountPage.tsx`
++- `src/pages/VoiceupLoginPage.tsx`
++- `src/supporterAuth.ts`
++- `supabase/functions/voiceup-universal-identity/index.ts`
++- `supabase/functions/voiceup-universal-identity/logic.ts`
++- `supabase/migrations/20261207030000_package_a_mobile_account_access.sql` (new, prepared only)
++- `tests/universalIdentityPackageA.test.mjs` (new)
++- `tests/packageAMobileAccessMigration.test.mjs` (new)
++- `scripts/package-a-handoff.mjs` (new)
++- `docs/PACKAGE_A_CONTINUATION_CHECKPOINT.md`
++
++## Remaining requirements and operational certification
++
++- Review and execute migrations only after new explicit database authority; none were executed here. Historical migrations were not modified.
++- Certify real SMS/email activation and dual-ID login with the configured DEV providers, Google OAuth, exact tenant RLS, concurrent duplicate signing, and earned-benefit/history retention against the migrated database.
++- Perform browser acceptance of the six-step screen/SMS journey and direct journey, including optional account enrollment and account switching.
++- Existing eight skipped integration tests require their configured environments. They are not reported as passed.
++- No further Package A source implementation task is identified by the completed local checks. The comprehensive feature is not certified as deployed or database-tested.
++
++## Reversible handoff
++
++- Patch: `release-packages/package-a-resume-20261207/package-a-resume.patch`.
++- File list and hashes: `release-packages/package-a-resume-20261207/manifest.json`.
++- Reversal instructions: `release-packages/package-a-resume-20261207/RESTORE.txt`.
++- Full validation evidence: `release-packages/package-a-resume-20261207/validation.log`.
++- Patch is incremental relative to the resume snapshot, including its pre-existing uncommitted corrections. It excludes pre-existing unrelated changes, parked Paper Signature files, TopicWise, and credentials.
++
++## Next exact task
++
++After explicit authority to run database/provider acceptance, review the prepared `20261207030000_package_a_mobile_account_access.sql` together with the existing Package A migrations, then certify the existing owner manifest/dashboard using a mobile-only authenticated account. Do not recreate accounts, transfer phone ownership, or modify historical migrations. Until that authority exists, preserve this source handoff.
++
++Status: local source implementation and validation completed; database/provider/browser certification pending. Production modified: NO. Database modified: NO. Deployment triggered: NO. No commits or pushes.
+diff --git a/scripts/package-a-handoff.mjs b/scripts/package-a-handoff.mjs
+new file mode 100644
+--- /dev/null
++++ b/scripts/package-a-handoff.mjs
+@@ -0,0 +1,133 @@
++import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
++import { join, resolve, dirname } from "node:path";
++import { spawnSync } from "node:child_process";
++import { createHash } from "node:crypto";
++
++const workspace = resolve(import.meta.dirname, "..");
++const snapshot = resolve(process.argv[2] ?? "");
++const output = resolve(process.argv[3] ?? join(workspace, "release-packages/package-a-resume-20261207"));
++const relativeOutput = output.slice(workspace.length + 1);
++if (!process.argv[2] || !output.startsWith(`${workspace}\\`) || !relativeOutput.startsWith("release-packages\\")) {
++  throw new Error("Provide a resume snapshot and an output under this workspace's release-packages directory.");
++}
++const normalize = value => value.replace(/\r\n/g, "\n");
++const baselinePatch = normalize(readFileSync(join(snapshot, "tracked.patch"), "utf8"));
++const baselineHead = readFileSync(join(snapshot, "HEAD.txt"), "utf8").replace(/^\uFEFF/, "").trim();
++
++function git(args, cwd = workspace) {
++  return spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
++}
++
++if (git(["rev-parse", "HEAD"]).stdout.trim() !== baselineHead) throw new Error("HEAD changed since the resume snapshot.");
++const sections = new Map(baselinePatch.split(/(?=^diff --git )/m).filter(Boolean).map(section => {
++  const match = section.match(/^diff --git a\/(.+) b\/\1\n/);
++  if (!match) throw new Error("Unsupported snapshot patch path.");
++  return [match[1], section];
++}));
++
++function baselineText(path) {
++  const untracked = join(snapshot, "untracked", path);
++  if (existsSync(untracked)) return normalize(readFileSync(untracked, "utf8"));
++  const original = git(["show", `${baselineHead}:${path}`]);
++  if (original.status !== 0) return null;
++  const text = normalize(original.stdout);
++  const section = sections.get(path);
++  if (!section) return text;
++  const lines = text.split("\n");
++  if (text.endsWith("\n")) lines.pop();
++  const result = [];
++  let cursor = 0;
++  const patchLines = section.split("\n");
++  for (let index = 0; index < patchLines.length; index++) {
++    const header = patchLines[index].match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
++    if (!header) continue;
++    const start = Number(header[1]) === 0 ? 0 : Number(header[1]) - 1;
++    if (start < cursor) throw new Error(`Overlapping snapshot hunks: ${path}`);
++    result.push(...lines.slice(cursor, start));
++    cursor = start;
++    let oldCount = 0;
++    let newCount = 0;
++    while (index + 1 < patchLines.length && !patchLines[index + 1].startsWith("@@")) {
++      const line = patchLines[++index];
++      if (line.startsWith("\\")) continue;
++      if (line === "") break;
++      const prefix = line[0];
++      if (![" ", "-", "+"].includes(prefix)) throw new Error(`Unsupported snapshot hunk: ${path}`);
++      if (prefix !== "+") {
++        if (lines[cursor] !== line.slice(1)) throw new Error(`Snapshot hunk mismatch: ${path}:${cursor + 1}`);
++        cursor++;
++        oldCount++;
++      }
++      if (prefix !== "-") {
++        result.push(line.slice(1));
++        newCount++;
++      }
++    }
++    if (oldCount !== Number(header[2] ?? 1) || newCount !== Number(header[4] ?? 1)) {
++      throw new Error(`Snapshot hunk line count mismatch: ${path}`);
++    }
++    if (patchLines[index + 1]?.startsWith("@@")) continue;
++  }
++  result.push(...lines.slice(cursor));
++  return `${result.join("\n")}\n`;
++}
++
++const protectedPaths = ["src/paperScanCapture.ts", "src/scanApproval.ts", "src/pages/app/ScansTab.tsx", "tests/paperSignatureWorkflow.test.mjs"];
++const protectedHashes = {};
++for (const path of protectedPaths) {
++  const baseline = baselineText(path);
++  const current = readFileSync(join(workspace, path));
++  if (baseline === null || normalize(current.toString("utf8")) !== baseline) throw new Error(`Parked file changed since resume: ${path}`);
++  protectedHashes[path] = createHash("sha256").update(current).digest("hex");
++}
++
++const paths = [
++  "src/accountAccess.ts", "src/components/AccountLoginIdentifiers.tsx", "src/components/CampaignInlineAuthPanel.tsx",
++  "src/pages/PublicCampaignPage.tsx", "src/pages/VoiceupAccountPage.tsx", "src/pages/VoiceupLoginPage.tsx", "src/supporterAuth.ts",
++  "supabase/functions/voiceup-universal-identity/index.ts",
++  "supabase/functions/voiceup-universal-identity/logic.ts",
++  "supabase/migrations/20261207030000_package_a_mobile_account_access.sql",
++  "tests/universalIdentityPackageA.test.mjs", "tests/packageAMobileAccessMigration.test.mjs",
++  "docs/PACKAGE_A_CONTINUATION_CHECKPOINT.md", "scripts/package-a-handoff.mjs"
++];
++mkdirSync(output, { recursive: true });
++let combinedPatch = "";
++const files = [];
++for (const path of paths) {
++  if (/topicwise|paper/i.test(path)) throw new Error("Protected content cannot enter the resumed patch.");
++  const before = baselineText(path);
++  const after = normalize(readFileSync(join(workspace, path), "utf8"));
++  if (before === after) continue;
++  const afterPath = join(output, "after", path);
++  mkdirSync(dirname(afterPath), { recursive: true });
++  writeFileSync(afterPath, after);
++  if (before === null) {
++    const lines = after.split("\n");
++    if (after.endsWith("\n")) lines.pop();
++    combinedPatch += `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map(line => `+${line}`).join("\n")}\n`;
++  } else {
++    const beforePath = join(output, "before", path);
++    mkdirSync(dirname(beforePath), { recursive: true });
++    writeFileSync(beforePath, before);
++    const diff = git(["diff", "--no-index", "--binary", "--", `before/${path}`, `after/${path}`], output);
++    if (diff.status !== 1) throw new Error(`Could not package ${path}: ${diff.stderr}`);
++    combinedPatch += diff.stdout.replaceAll("a/before/", "a/").replaceAll("b/after/", "b/");
++  }
++  files.push({ path, existedBeforeResume: before !== null, beforeSha256: before === null ? null : createHash("sha256").update(before).digest("hex"), afterSha256: createHash("sha256").update(after).digest("hex") });
++}
++const patchPath = join(output, "package-a-resume.patch");
++writeFileSync(patchPath, combinedPatch);
++const reverseCheck = git(["apply", "--reverse", "--check", "--", patchPath]);
++if (reverseCheck.status !== 0) throw new Error(`Incremental patch reverse check failed: ${reverseCheck.stderr}`);
++writeFileSync(join(output, "manifest.json"), JSON.stringify({ baselineHead, snapshot, files, protectedHashes, reverseCheck: "passed", normalization: "Git text patches use LF", databaseExecuted: false, deployed: false }, null, 2) + "\n");
++writeFileSync(join(output, "RESTORE.txt"), [
++  "This patch includes only changes made during the resumed Package A execution.",
++  "The before/ copies reconstruct the resume baseline, including prior uncommitted corrections.",
++  "No environment files or credentials are included. SQL is prepared only.",
++  "Before reversing, preserve any edits made after this handoff and review the patch.",
++  `From ${workspace}:`,
++  `git apply --reverse --check \"${patchPath}\"`,
++  `git apply --reverse \"${patchPath}\"`,
++  "The reverse check was executed; the reversal itself was not executed."
++].join("\n") + "\n");
++console.log(JSON.stringify({ patchPath, changedFiles: files.length, reverseCheck: "passed", protectedFilesUnchanged: protectedPaths }, null, 2));

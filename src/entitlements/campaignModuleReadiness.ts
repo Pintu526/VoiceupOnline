@@ -17,3 +17,10 @@ export function isCampaignModuleAvailable(
 ): boolean {
   return entitled && CAMPAIGN_MODULE_READINESS[module];
 }
+// The initial release excludes the new Act workspace and Field Collection portal.
+// Development builds retain the existing workflows for isolated acceptance.
+export function canPreviewDeferredCampaignOperations(
+  productionBuild = import.meta.env?.PROD === true
+): boolean {
+  return !productionBuild;
+}

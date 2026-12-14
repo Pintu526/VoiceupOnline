@@ -112,6 +112,21 @@ test("reporting tree preserves parent-child hierarchy and deterministic ordering
   assert.deepEqual(roots[0].children.map((node) => node.coordinator.id), ["district", "state"]);
 });
 
+test("reporting tree preserves every coordinator once when persisted hierarchy data is cyclic", () => {
+  const roots = buildCoordinatorTree([
+    coordinator("cycle-b", { fullName: "Cycle B", reportsToCoordinatorId: "cycle-a" }),
+    coordinator("child", { fullName: "Child", reportsToCoordinatorId: "root" }),
+    coordinator("cycle-a", { fullName: "Cycle A", reportsToCoordinatorId: "cycle-b" }),
+    coordinator("root", { fullName: "Root" })
+  ]);
+  const flatten = (nodes) => nodes.flatMap((node) => [node.coordinator.id, ...flatten(node.children)]);
+  const renderedIds = flatten(roots);
+
+  assert.deepEqual([...renderedIds].sort(), ["child", "cycle-a", "cycle-b", "root"]);
+  assert.equal(new Set(renderedIds).size, 4);
+  assert.deepEqual(roots.map((node) => node.coordinator.id), ["cycle-a", "cycle-b", "root"]);
+});
+
 test("search and dashboard metrics operate on persisted network rows", () => {
   const rows = [
     coordinator("one", { fullName: "Asha Das", email: "asha@example.org" }),
@@ -129,6 +144,29 @@ test("search and dashboard metrics operate on persisted network rows", () => {
     mobileVerified: 1,
     linkedToCampaign: 1,
     geographyCoverage: 2,
+    referralLinks: 1
+  });
+});
+
+test("dashboard metrics exclude orphan campaign and referral rows", () => {
+  const rows = [coordinator("one"), coordinator("two")];
+  assert.deepEqual(getCoordinatorDashboardMetrics(
+    rows,
+    [
+      { coordinatorId: "one", campaignId: "campaign-1", assignedAt: "2026-07-20T00:00:00.000Z" },
+      { coordinatorId: "missing", campaignId: "campaign-2", assignedAt: "2026-07-20T00:00:00.000Z" }
+    ],
+    [
+      { id: "valid", inviterCoordinatorId: "one", referredCoordinatorId: "two", referralCode: "VC-one", status: "accepted" },
+      { id: "missing-inviter", inviterCoordinatorId: "missing", referredCoordinatorId: "two", referralCode: "VC-missing", status: "accepted" },
+      { id: "missing-referred", inviterCoordinatorId: "one", referredCoordinatorId: "missing", referralCode: "VC-one", status: "accepted" }
+    ]
+  ), {
+    total: 2,
+    active: 2,
+    mobileVerified: 2,
+    linkedToCampaign: 1,
+    geographyCoverage: 1,
     referralLinks: 1
   });
 });

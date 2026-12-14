@@ -86,6 +86,57 @@ export function isCallerAuthorizedToProvision(input: {
   return input.isPlatformAdmin || input.callerWorkspaceRole === "workspace_admin" || input.callerWorkspaceRole === "platform_owner";
 }
 
+const VALID_PROVISIONING_ROLES = new Set([
+  "platform_owner",
+  "workspace_admin",
+  "campaign_admin",
+  "field_officer",
+  "viewer"
+]);
+
+export type RoleTransitionAuthorization =
+  | { allowed: true }
+  | { allowed: false; code: "unauthorized" | "platform_privilege_required" | "invalid_role"; reason: string };
+
+/**
+ * Enforces strict separation between platform-level provisioning and
+ * application/workspace resource provisioning. Workspace administrators may NEVER
+ * grant platform_owner or elevate across platform boundaries.
+ */
+export function authorizeProvisioningRoleTransition(input: {
+  isPlatformAdmin: boolean;
+  callerWorkspaceRole: string;
+  targetRole: string;
+  applicationKey: string;
+  resourceType: string;
+}): RoleTransitionAuthorization {
+  if (!VALID_PROVISIONING_ROLES.has(input.targetRole)) {
+    return {
+      allowed: false,
+      code: "invalid_role",
+      reason: `Unsupported provisioning role: ${input.targetRole}.`
+    };
+  }
+  if (input.targetRole === "platform_owner") {
+    if (!input.isPlatformAdmin || input.resourceType === "campaign") {
+      return {
+        allowed: false,
+        code: "platform_privilege_required",
+        reason: "Only authorized platform owners may assign platform-level privileges outside campaign scope."
+      };
+    }
+    return { allowed: true };
+  }
+  if (input.isPlatformAdmin || input.callerWorkspaceRole === "workspace_admin") {
+    return { allowed: true };
+  }
+  return {
+    allowed: false,
+    code: "unauthorized",
+    reason: "You are not authorized to provision workspace or resource members."
+  };
+}
+
 export type AuthUserDecision =
   | { action: "create" }
   | { action: "reuse"; userId: string }
@@ -100,7 +151,15 @@ export type AuthUserDecision =
 export function decideAuthUserProvisioning(input: {
   existingUserId: string | null;
   existingUserIsPlatformOwnerElsewhere: boolean;
+  email?: string;
 }): AuthUserDecision {
+  const email = (input.email ?? "").trim().toLowerCase();
+  if (email && (/\.invalid$/i.test(email) || /@([a-z0-9-]+\.)*voiceup\.internal$/i.test(email))) {
+    return {
+      action: "conflict",
+      reason: "Internal or dependent aliases cannot be provisioned as personal administrative accounts."
+    };
+  }
   if (!input.existingUserId) return { action: "create" };
   if (input.existingUserIsPlatformOwnerElsewhere) {
     return {

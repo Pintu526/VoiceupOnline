@@ -1,0 +1,55 @@
+{
+  "name": "voiceup-online",
+  "version": "0.1.0",
+  "description": "SaaS campaign management MVP for publishing campaigns, collecting signatures, scanning hard copies, routing authorities, and reporting status.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "validate": "npm run test && npm run typecheck && npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Pintu526/VoiceupOnline.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/Pintu526/VoiceupOnline/issues"
+  },
+  "homepage": "https://github.com/Pintu526/VoiceupOnline#readme",
+  "dependencies": {
+    "@emotion/is-prop-valid": "^1.4.0",
+    "@radix-ui/react-dialog": "^1.1.17",
+    "@radix-ui/react-toast": "^1.2.17",
+    "@supabase/supabase-js": "^2.108.2",
+    "@tailwindcss/vite": "^4.3.1",
+    "framer-motion": "^12.42.0",
+    "jspdf": "^4.2.1",
+    "lucide-react": "^1.21.0",
+    "pdfjs-dist": "^6.5.438",
+    "qrcode": "^1.5.4",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "tailwindcss": "^4.3.1",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.2",
+    "typescript": "^6.0.3",
+    "vite": "8.1.6"
+  },
+  "overrides": {
+    "nanoid": "3.3.18",
+    "postcss": "8.5.23",
+    "source-map-js": "1.2.2",
+    "dompurify": "3.5.0"
+  }
+}

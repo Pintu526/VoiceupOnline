@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
   Activity,
   AlertCircle,
@@ -22,6 +22,11 @@ import {
 } from "lucide-react";
 import type { Campaign } from "../../types";
 import type { LocationDeletions, LocationOverrides, LocationWithPin } from "../../geography";
+import { getCurrentWorkspaceId } from "../../backend";
+import { getVoiceupSupabaseClient } from "../../voiceupSupabaseClient";
+import { createSupabaseRoleManagementService, type RoleEligibilitySnapshotResult, type RoleManagementSnapshot } from "../../businessOs/roles/supabaseRoleService";
+import { RoleApplicantStatus, RoleReviewerDecision } from "../../businessOs/roles/RoleApplicationComponents";
+import type { RoleApplication, RoleApplicationStatus } from "../../businessOs/roles/types";
 import {
   changeCoordinatorStatus,
   invokeWorkspaceLocationCatalog,
@@ -73,7 +78,7 @@ interface CoordinatorNetworkTabProps {
   locationDeletions: LocationDeletions;
 }
 
-type CoordinatorView = "dashboard" | "directory" | "profile" | "tree" | "activity";
+type CoordinatorView = "dashboard" | "directory" | "profile" | "tree" | "activity" | "roles";
 
 interface LifecycleWizardState {
   action: CoordinatorLifecycleAction;
@@ -87,7 +92,7 @@ interface LifecycleWizardState {
   error: string;
 }
 
-const coordinatorViews: Exclude<CoordinatorView, "profile">[] = ["dashboard", "directory", "tree", "activity"];
+const coordinatorViews: Exclude<CoordinatorView, "profile">[] = ["dashboard", "directory", "roles", "tree", "activity"];
 
 const roleLabels: Record<CoordinatorRole, string> = {
   national_coordinator: "National Coordinator",
@@ -1416,6 +1421,14 @@ export function CoordinatorNetworkTab({
         </div>
       )}
 
+      {view === "roles" && (
+        <OrganiseRoleGovernancePanel
+          key={JSON.stringify([getCurrentWorkspaceId(), activeCampaign?.id ?? null])}
+          activeCampaign={activeCampaign}
+          language={(language === "hi" || language === "or" ? language : "en")}
+        />
+      )}
+
       {view === "tree" && (
         <div className="coordinator-view-panel" id="coordinator-tree-panel" role="tabpanel">
           <Panel title="Reporting hierarchy" icon={<GitBranch />}>
@@ -1459,5 +1472,357 @@ export function CoordinatorNetworkTab({
         </button>
       )}
     </section>
+  );
+}
+
+function OrganiseRoleGovernancePanel({
+  activeCampaign,
+  language
+}: {
+  activeCampaign?: Campaign;
+  language: "en" | "hi" | "or";
+}) {
+  const { t } = useTranslation();
+  const [roleSnapshot, setRoleSnapshot] = useState<RoleManagementSnapshot | null>(null);
+  const [eligibility, setEligibility] = useState<(RoleEligibilitySnapshotResult & { invitationId?: string }) | null>(null);
+  const [targetRole, setTargetRole] = useState<"volunteer" | "coordinator">("volunteer");
+  const [invitationId, setInvitationId] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const roleService = useMemo(() => {
+    const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+    const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+    if (!url || !key) return null;
+    return createSupabaseRoleManagementService(getVoiceupSupabaseClient(url, key));
+  }, []);
+
+  const campaignId = activeCampaign?.id ?? "";
+  const workspaceId = getCurrentWorkspaceId() || "default";
+  const scope = JSON.stringify([workspaceId, campaignId, targetRole]);
+  const currentView = useRef({ scope });
+  const snapshotRequest = useRef(0);
+  const qualificationRequest = useRef(0);
+  const applicationSubmission = useRef<object | null>(null);
+  const availableInvitations = (roleSnapshot?.invitations ?? []).filter(item =>
+    item.workspace_id === workspaceId && item.campaign_id === campaignId && item.role_id === targetRole
+    && item.status === "accepted" && !item.revoked_at && !item.consumed_by_application_id
+    && typeof item.invitation_id === "string" && typeof item.jurisdiction_id === "string"
+    && Array.isArray(item.jurisdiction_path) && item.jurisdiction_path.length > 0
+    && item.jurisdiction_path.every(part => typeof part === "string" && part.trim())
+    && typeof item.expires_at === "string" && Date.parse(item.expires_at) > Date.now()
+  );
+  if (currentView.current.scope !== scope) currentView.current = { scope };
+  useEffect(() => () => { currentView.current = { scope }; }, []);
+
+  async function refreshRoles() {
+    if (!roleService || !campaignId) return;
+    const origin = currentView.current;
+    const request = ++snapshotRequest.current;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const next = await roleService.loadSnapshot(workspaceId, campaignId);
+      if (currentView.current !== origin || snapshotRequest.current !== request) return;
+      setRoleSnapshot(next);
+    } catch (err) {
+      if (currentView.current !== origin || snapshotRequest.current !== request) return;
+      setErrorMessage(err instanceof Error ? err.message : "Unable to load Organise role governance state.");
+    } finally {
+      if (currentView.current === origin && snapshotRequest.current === request) setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    setRoleSnapshot(null);
+    setEligibility(null);
+    setInvitationId("");
+    setStatusMessage("");
+    setErrorMessage("");
+    void refreshRoles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [campaignId, workspaceId, targetRole]);
+
+  async function evaluateQualification() {
+    if (!roleService || !activeCampaign) return;
+    const origin = currentView.current;
+    const request = ++qualificationRequest.current;
+    setBusy(true);
+    setEligibility(null);
+    setErrorMessage("");
+    setStatusMessage("");
+    try {
+      const selectedInvitation = availableInvitations.find(item => item.invitation_id === invitationId);
+      if (invitationId && !selectedInvitation) {
+        setEligibility(null);
+        setErrorMessage(t("organiseAccess.invitationUnavailable"));
+        return;
+      }
+      const jurId = selectedInvitation ? String(selectedInvitation.jurisdiction_id) : activeCampaign.country?.trim();
+      if (!jurId) {
+        setEligibility(null);
+        setErrorMessage(t("organiseAccess.campaignCountryRequired"));
+        return;
+      }
+      const jurPath = selectedInvitation
+        ? (selectedInvitation.jurisdiction_path as string[])
+        : [jurId, activeCampaign.state, activeCampaign.district].filter((label): label is string => Boolean(label));
+      const result = await roleService.computeEligibilitySnapshot({
+        workspaceId,
+        campaignId: activeCampaign.id,
+        roleId: targetRole,
+        jurisdictionId: jurId,
+        jurisdictionPath: jurPath,
+        ...(selectedInvitation ? { invitationId } : {})
+      });
+      if (currentView.current !== origin || qualificationRequest.current !== request) return;
+      setEligibility({ ...result, invitationId: selectedInvitation ? invitationId : undefined });
+      setStatusMessage(
+        result.eligible
+          ? `Qualified for ${targetRole} (${result.qualificationCount}/${result.qualificationRequired}).`
+          : `Not yet eligible (${result.qualificationCount}/${result.qualificationRequired}).`
+      );
+    } catch (err) {
+      if (currentView.current !== origin || qualificationRequest.current !== request) return;
+      setErrorMessage(err instanceof Error ? err.message : "Qualification check failed.");
+    } finally {
+      if (currentView.current === origin && qualificationRequest.current === request) setBusy(false);
+    }
+  }
+
+  async function submitApplication() {
+    if (!roleService || !eligibility?.eligibilitySnapshotId || !eligibility.eligible) return;
+    if (invitationId !== (eligibility.invitationId ?? "") ||
+      (invitationId && !availableInvitations.some(item => item.invitation_id === invitationId))) {
+      setEligibility(null);
+      setErrorMessage(t("organiseAccess.invitationUnavailable"));
+      return;
+    }
+    if (!Number.isFinite(Date.parse(eligibility.validUntil)) || Date.parse(eligibility.validUntil) <= Date.now()) {
+      setEligibility(null);
+      setErrorMessage(t("organiseAccess.qualificationExpired"));
+      return;
+    }
+    const origin = currentView.current;
+    if (applicationSubmission.current === origin) return;
+    applicationSubmission.current = origin;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      await roleService.submitApplication({
+        eligibilitySnapshotId: eligibility.eligibilitySnapshotId,
+        ...(eligibility.invitationId ? { invitationId: eligibility.invitationId } : {}),
+        operationId: crypto.randomUUID()
+      });
+      if (currentView.current !== origin) return;
+      setEligibility(null);
+      setStatusMessage("Role application submitted for independent review.");
+      await refreshRoles();
+    } catch (err) {
+      if (currentView.current !== origin) return;
+      setErrorMessage(err instanceof Error ? err.message : "Application submission failed.");
+    } finally {
+      if (applicationSubmission.current === origin) applicationSubmission.current = null;
+      if (currentView.current === origin) setBusy(false);
+    }
+  }
+
+  function toRoleApplication(raw: Record<string, unknown>): RoleApplication {
+    const jPath = Array.isArray(raw.jurisdiction_path)
+      ? raw.jurisdiction_path.map((v) => String(v))
+      : [String(raw.jurisdiction_id ?? "IN")];
+    return {
+      id: String(raw.application_id ?? ""),
+      roleId: String(raw.role_id ?? "volunteer"),
+      applicantAccountId: String(raw.applicant_account_id ?? ""),
+      scope: {
+        tenantId: String(raw.tenant_id ?? workspaceId),
+        workspaceId: String(raw.workspace_id ?? workspaceId),
+        campaignId: String(raw.campaign_id ?? campaignId),
+        jurisdictionId: String(raw.jurisdiction_id ?? "IN"),
+        jurisdictionPath: jPath
+      },
+      status: String(raw.status ?? "submitted") as RoleApplicationStatus,
+      policyId: String(raw.policy_id ?? "campaignos-organise"),
+      policyVersion: Number(raw.policy_version ?? 1),
+      eligibilityEvidenceIds: [],
+      submittedAt: String(raw.submitted_at ?? ""),
+      reviewDueAt: String(raw.review_due_at ?? ""),
+      expiresAt: String(raw.expires_at ?? ""),
+      version: Number(raw.version ?? 1),
+      decisionReason: typeof raw.decision_reason === "string" ? raw.decision_reason : undefined
+    };
+  }
+
+  return (
+    <div className="coordinator-view-panel" id="coordinator-roles-panel" role="tabpanel">
+      <Panel title="Role qualifications, applications & assignments" icon={<ShieldCheck />}>
+        {!activeCampaign ? (
+          <p>Select a campaign to inspect live Organise qualification, applications, and assignments.</p>
+        ) : (
+          <div className="page-stack">
+            <div className="action-row">
+              <label>
+                Target role
+                <select value={targetRole} onChange={(e) => {
+                  currentView.current = { scope: "invalidated" };
+                  setEligibility(null);
+                  setStatusMessage("");
+                  setErrorMessage("");
+                  setTargetRole(e.target.value as "volunteer" | "coordinator");
+                }}>
+                  <option value="volunteer">Volunteer</option>
+                  <option value="coordinator">Coordinator</option>
+                </select>
+              </label>
+              {(availableInvitations.length > 0 || invitationId) && <label>
+                {t("organiseAccess.useInvitation")}
+                <select value={invitationId} disabled={busy} onChange={event => {
+                  qualificationRequest.current += 1;
+                  setInvitationId(event.target.value);
+                  setEligibility(null);
+                  setStatusMessage("");
+                  setErrorMessage("");
+                }}>
+                  <option value="">{t("organiseAccess.withoutInvitation")}</option>
+                  {availableInvitations.map(item => <option key={String(item.invitation_id)} value={String(item.invitation_id)}>
+                    {(item.jurisdiction_path as string[]).join(" / ")}
+                  </option>)}
+                </select>
+              </label>}
+              <button type="button" className="secondary-button" disabled={busy || !roleService} onClick={() => void evaluateQualification()}>
+                Check qualification
+              </button>
+              <button type="button" className="primary-button" disabled={busy || !eligibility?.eligible} onClick={() => void submitApplication()}>
+                Apply for role
+              </button>
+              <button type="button" className="secondary-button" disabled={busy || !roleService} onClick={() => void refreshRoles()}>
+                Refresh
+              </button>
+            </div>
+            {eligibility && (
+              <p role="status">
+                Profile complete: {eligibility.profileComplete ? "Yes" : "No"} · Qualification: {eligibility.qualificationCount}/{eligibility.qualificationRequired} · Status: {eligibility.eligible ? "Eligible" : "Ineligible"}
+              </p>
+            )}
+            {statusMessage && <p role="status">{statusMessage}</p>}
+            {errorMessage && (
+              <div role="alert" className="panel">
+                <p>{errorMessage}</p>
+                <button type="button" className="secondary-button" onClick={() => void refreshRoles()}>Retry</button>
+              </div>
+            )}
+            <div className="form-grid">
+              {(roleSnapshot?.applications ?? []).map((raw) => {
+                const app = toRoleApplication(raw);
+                return (
+                  <div className="panel" key={app.id}>
+                    <strong>{app.roleId.toUpperCase()} · {app.scope.jurisdictionId}</strong>
+                    <RoleApplicantStatus
+                      application={app}
+                      locale={language}
+                      onWithdraw={async (applicationId) => {
+                        if (!roleService) return;
+                        const origin = currentView.current;
+                        try {
+                          await roleService.withdrawApplication({
+                            applicationId,
+                            expectedVersion: app.version,
+                            reason: "Withdrawn by applicant",
+                            operationId: crypto.randomUUID()
+                          });
+                          if (currentView.current !== origin) return;
+                          setStatusMessage("Application withdrawn.");
+                          await refreshRoles();
+                        } catch (err) {
+                          if (currentView.current !== origin) return;
+                          setErrorMessage(err instanceof Error ? err.message : "Withdrawal failed.");
+                        }
+                      }}
+                    />
+                    {["submitted", "under_review", "more_information_required"].includes(app.status) && (
+                      <RoleReviewerDecision
+                        application={app}
+                        locale={language}
+                        onDecision={async (applicationId, decision, reason) => {
+                          if (!roleService) return;
+                          const origin = currentView.current;
+                          try {
+                            let snapshotId = typeof raw.eligibility_snapshot_id === "string"
+                              ? raw.eligibility_snapshot_id
+                              : undefined;
+                            if (decision === "approved") {
+                              const fresh = await roleService.revalidateApplicationEligibility(applicationId);
+                              if (currentView.current !== origin) return;
+                              if (!fresh.eligible) {
+                                setErrorMessage("Applicant no longer meets current live Organise qualification/identity requirements.");
+                                return;
+                              }
+                              snapshotId = fresh.eligibilitySnapshotId;
+                            }
+                            await roleService.decideApplication({
+                              applicationId,
+                              expectedVersion: app.version,
+                              decision,
+                              reason,
+                              currentEligibilitySnapshotId: snapshotId,
+                              assignmentId: decision === "approved" ? crypto.randomUUID() : undefined,
+                              operationId: crypto.randomUUID()
+                            });
+                            if (currentView.current !== origin) return;
+                            setStatusMessage(`Application ${decision}.`);
+                            await refreshRoles();
+                          } catch (err) {
+                            if (currentView.current !== origin) return;
+                            setErrorMessage(err instanceof Error ? err.message : "Decision rejected by server policy.");
+                          }
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+              {(roleSnapshot?.assignments ?? []).map((assign) => {
+                const id = String(assign.assignment_id ?? "");
+                const status = String(assign.status ?? "");
+                const version = Number(assign.version ?? 1);
+                return (
+                  <div className="panel" key={id}>
+                    <strong>Active/Recorded Assignment: {String(assign.role_id ?? "")}</strong>
+                    <small>Scope: {String(assign.jurisdiction_id ?? "")} · Status: {status}</small>
+                    {status === "active" && roleService && (
+                      <button
+                        type="button"
+                        className="danger-button"
+                        onClick={async () => {
+                          const origin = currentView.current;
+                          try {
+                            await roleService.revokeAssignment({
+                              assignmentId: id,
+                              expectedVersion: version,
+                              reason: "Revoked by reviewer",
+                              operationId: crypto.randomUUID()
+                            });
+                            if (currentView.current !== origin) return;
+                            setStatusMessage("Assignment revoked.");
+                            await refreshRoles();
+                          } catch (err) {
+                            if (currentView.current !== origin) return;
+                            setErrorMessage(err instanceof Error ? err.message : "Revocation failed.");
+                          }
+                        }}
+                      >
+                        Revoke assignment
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }

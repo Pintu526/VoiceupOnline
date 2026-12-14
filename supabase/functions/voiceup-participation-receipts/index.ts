@@ -1,4 +1,5 @@
 import { createAdminClient, jsonResponse } from "../_shared/voiceup.ts";
+import { isPersonalDeliveryAddress } from "../_shared/deliveryRecipient.ts";
 
 const MAX_BODY_BYTES = 4096;
 const DEVELOPMENT_PROJECT_REF = "ravweavcfrpiykfgtmbf";
@@ -80,7 +81,7 @@ function isReceiptJob(value: unknown): value is ReceiptJob {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
   return typeof row.receiptId === "string" && RECEIPT_ID.test(row.receiptId)
-    && typeof row.recipientEmail === "string" && EMAIL.test(row.recipientEmail)
+    && isPersonalDeliveryAddress(row.recipientEmail)
     && typeof row.participantName === "string" && row.participantName.length > 0 && row.participantName.length <= 160
     && typeof row.campaignTitle === "string" && row.campaignTitle.length > 0 && row.campaignTitle.length <= 240
     && typeof row.supporterReference === "string" && /^VU-[A-Z0-9]{6,64}$/.test(row.supporterReference)
@@ -196,6 +197,14 @@ Deno.serve(async (req) => {
     const results: Array<{ receiptId: string; status: string }> = [];
     for (const candidate of claimed) {
       if (!isReceiptJob(candidate)) continue;
+      const admission = await admin.rpc("voiceup_cp2_admit_receipt", { p_receipt_id: candidate.receiptId }).abortSignal(AbortSignal.timeout(2000));
+      if (admission.error || !admission.data || typeof admission.data.managed !== "boolean") {
+        await admin.rpc("voiceup_complete_participation_email_receipt", {
+          p_receipt_id: candidate.receiptId, p_delivered: false, p_provider_message_id: null, p_failure_code: "feature_admission_unavailable"
+        });
+        results.push({ receiptId: candidate.receiptId, status: "retry" });
+        continue;
+      }
       const result = await deliver(candidate, sender, origin);
       const { data: completed, error: completeError } = await admin.rpc(
         "voiceup_complete_participation_email_receipt",

@@ -72,9 +72,10 @@ import {
 import { getLocationGovernance } from "../../utils/campaign";
 import { useTranslation } from "../../i18n/useTranslation";
 import { SubscriptionEntitlementsPanel } from "./SubscriptionEntitlementsPanel";
+import { GovernanceAdministrationPanel } from "../../businessOs/governance/GovernanceAdministrationPanel";
 import type { AddOnPurchaseRequest } from "../../entitlements";
 
-type SaasSection = "organization" | "usage" | "packages" | "integrations" | "otp" | "plans" | "entitlements";
+type SaasSection = "organization" | "usage" | "packages" | "integrations" | "otp" | "governance" | "plans" | "entitlements";
 
 interface SaasTabProps {
   saasSection: SaasSection;
@@ -188,6 +189,7 @@ export function SaasTab({
     { id: "packages", label: t("settings.tabs.packages") },
     { id: "integrations", label: t("settings.tabs.integrations") },
     { id: "otp", label: "OTP Verification" },
+    { id: "governance", label: "Governance" },
     { id: "plans", label: t("settings.tabs.pricing") },
     { id: "entitlements", label: "Subscription & Entitlements" }
   ];
@@ -197,6 +199,7 @@ export function SaasTab({
   const [otpPolicyScope, setOtpPolicyScope] = useState<"platform" | "application">("application");
   const [otpPolicyMessage, setOtpPolicyMessage] = useState("");
   const [otpPolicySaving, setOtpPolicySaving] = useState(false);
+  const [governanceApplicationId, setGovernanceApplicationId] = useState<"campaignos" | "engine">("campaignos");
   const locationGovernance = getLocationGovernance(organization);
   const governanceValues: LegacyLocationGovernanceLabels = {
     state: locationGovernance.state,
@@ -229,12 +232,15 @@ export function SaasTab({
   }, [saasSection]);
 
   function toggleOtpChannel(channel: OnboardingOtpChannel, enabled: boolean) {
-    setOtpPolicy((current) => ({
-      ...current,
-      enabledChannels: enabled
+    setOtpPolicy((current) => {
+      const enabledChannels = enabled
         ? Array.from(new Set([...current.enabledChannels, channel]))
-        : current.enabledChannels.filter((candidate) => candidate !== channel)
-    }));
+        : current.enabledChannels.filter((candidate) => candidate !== channel);
+      const defaultChannel = enabledChannels.includes(current.defaultChannel)
+        ? current.defaultChannel
+        : enabledChannels.find((candidate) => current.operationalChannels.includes(candidate)) ?? "email";
+      return { ...current, enabledChannels, defaultChannel };
+    });
   }
 
   async function saveOtpPolicy() {
@@ -244,7 +250,8 @@ export function SaasTab({
       const resolved = await updateOnboardingOtpPolicy({
         scope: otpPolicyScope,
         verificationRequired: otpPolicy.verificationRequired,
-        enabledChannels: otpPolicy.enabledChannels
+        enabledChannels: otpPolicy.enabledChannels,
+        defaultChannel: otpPolicy.defaultChannel
       });
       setOtpPolicy(resolved);
       setOtpPolicyMessage("OTP policy saved and server enforcement updated.");
@@ -1313,6 +1320,21 @@ export function SaasTab({
                 {channel === "email" ? "Email OTP (Supabase, 8 digits)" : channel === "sms" ? "SMS OTP (MSG91, 6 digits)" : "WhatsApp OTP (provider readiness required)"}
               </label>
             ))}
+            <Field label="Default channel">
+              <select
+                value={otpPolicy.defaultChannel}
+                onChange={(event) => setOtpPolicy({
+                  ...otpPolicy,
+                  defaultChannel: event.target.value as OnboardingOtpChannel
+                })}
+              >
+                {otpPolicy.operationalChannels.map((channel) => (
+                  <option key={channel} value={channel}>
+                    {channel === "email" ? "Email" : channel === "sms" ? "SMS" : "WhatsApp"}
+                  </option>
+                ))}
+              </select>
+            </Field>
           </div>
           <div className="onboarding-actions">
             <span><LockKeyhole size={16} /> Unauthorized updates are rejected and every change is audited.</span>
@@ -1322,6 +1344,22 @@ export function SaasTab({
           </div>
           {otpPolicyMessage && <p className="info-message">{otpPolicyMessage}</p>}
         </Panel>
+      )}
+
+      {saasSection === "governance" && (
+        <>
+          <Field label="Application">
+            <select value={governanceApplicationId} onChange={(event) => setGovernanceApplicationId(event.target.value as "campaignos" | "engine")}>
+              <option value="campaignos">CampaignOS</option>
+              <option value="engine">Engine</option>
+            </select>
+          </Field>
+          <GovernanceAdministrationPanel
+            applicationId={governanceApplicationId}
+            scope="platform"
+            title="VoiceUp global governance"
+          />
+        </>
       )}
 
       {saasSection === "plans" && (

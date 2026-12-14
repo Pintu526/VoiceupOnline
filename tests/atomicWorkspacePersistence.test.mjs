@@ -79,7 +79,13 @@ test("P05-Z: targeted recovery replaces only its campaign and recommits the comp
 });
 
 test("P05: both normal saves and onboarding use the atomic RPC path with no delete-then-upsert helper", () => {
-  assert.match(shared, /admin\.rpc\("voiceup_commit_workspace_state_v2"/);
+  assert.match(shared, /admin\.rpc\(\s*input\.authorization\s*\?\s*"voiceup_cp2_commit_authorized_workspace"\s*:\s*"voiceup_commit_workspace_state_v2"/);
+  assert.match(shared, /p_public_rows:\s*buildPublicCampaignIndexRows/);
+  assert.match(shared, /p_authorization_route:\s*input\.authorization\.route/);
+  assert.match(shared, /p_expected_role:\s*input\.authorization\.role/);
+  assert.match(shared, /p_customer_session_id:\s*input\.authorization\.customerSessionId/);
+  assert.match(workspaceEdge, /commitWorkspaceStateAtomic\(admin,\s*\{[^}]*authorization,\s*changeSource:\s*"workspace_save"/);
+  assert.match(onboardingEdge, /commitWorkspaceStateAtomic\(admin,\s*\{[\s\S]*?allowCreate:\s*true,[\s\S]*?changeSource:\s*"trial_onboarding"/);
   assert.doesNotMatch(shared, /\.from\("voiceup_public_campaign_index"\)\.delete\(\)/);
   assert.match(workspaceEdge, /commitWorkspaceStateAtomic/);
   assert.match(onboardingEdge, /commitWorkspaceStateAtomic/);

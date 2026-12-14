@@ -199,9 +199,9 @@ function getRuntimeContext(): Pick<GrowthEventContext, "device" | "browser" | "p
 
 function createBaseEventContext(input: GrowthEngineInput): GrowthEventContext {
   return {
-    workspaceId: input.organization.id || "workspace-local",
+    workspaceId: input.executionScope?.workspaceId || input.organization.id || "workspace-local",
     campaignId: input.activeCampaign?.id,
-    actorId: input.organization.ownerEmail || input.organization.billingEmail || "workspace-user",
+    actorId: input.executionScope?.workspaceId ? input.executionScope.principalId || undefined : undefined,
     country: input.activeCampaign?.country,
     state: input.activeCampaign?.state,
     city: input.activeCampaign?.district || input.activeCampaign?.location,

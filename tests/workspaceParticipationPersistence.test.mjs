@@ -207,7 +207,9 @@ test("browser persistence uses the authorized Edge transport and the writer fail
   assert.match(backendSource, /workspaceEditingContexts\.requireCurrent\(context, completionIdentity\)/);
   assert.match(backendSource, /clientState:\s*state/);
   assert.doesNotMatch(backendSource, /\.from\("voiceup_workspaces"\)/);
-  assert.match(workspaceEdgeSource, /baseState:\s*snapshot\.state/);
+  // Updated per R01 security requirement: delegated callers must receive scoped
+  // projectedState (not raw unfiltered snapshot.state) in both state and baseState.
+  assert.match(workspaceEdgeSource, /baseState:\s*projectedState/);
   assert.match(workspaceEdgeSource, /updatedAt:\s*snapshot\.updatedAt/);
   assert.match(workspaceEdgeSource, /workspace_save_baseline_required/);
   assert.match(workspaceEdgeSource, /commitWorkspaceStateAtomic/);

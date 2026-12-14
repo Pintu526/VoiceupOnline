@@ -211,3 +211,8 @@
 }
 
 .engine-studio :is(.engine-work-title h1,.engine-main):focus-visible { outline: 2px solid var(--vu-focus); outline-offset: .2rem; }
+.engine-customer:has([data-art="workshop"]) { --engine-art-bg: #cce2ec; --engine-art-ink: #194967; --engine-art-disc: #e3f2f9; }
+.engine-customer:has([data-art="team"]) { --engine-art-bg: #d7e6df; --engine-art-ink: #285346; --engine-art-disc: #f0f7f2; }
+.engine-customer:has([data-art="exchange"]) { --engine-art-bg: #dce6bf; --engine-art-ink: #435939; --engine-art-disc: #f0f4db; }
+.engine-customer:has([data-art="workspace"]) { --engine-art-bg: #dde8e3; --engine-art-ink: #335d4a; --engine-art-disc: #eff7f3; }
+.engine-customer-hero[data-selected="true"] { outline: 1px solid var(--vu-control); outline-offset: .25rem; }

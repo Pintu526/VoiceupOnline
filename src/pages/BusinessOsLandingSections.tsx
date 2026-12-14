@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowDown,
   ArrowLeft,
@@ -21,7 +21,9 @@ import {
   Languages,
   Megaphone,
   Network,
+  Pause,
   PlugZap,
+  Play,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -32,6 +34,8 @@ import {
 import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
 import type { BusinessOsApplicationStatus } from "../components/ApplicationStatusCard";
 import type { MarketingApplicationKey } from "./marketingApplications";
+import { useTranslation } from "../i18n";
+import { civicInkText } from "./civicInkCopy";
 
 type Translate = (key: string) => string;
 
@@ -77,12 +81,13 @@ const platformServices: Array<{ key: string; icon: LucideIcon }> = [
 ];
 
 export function BusinessOsHeroCards({ t }: { t: Translate }) {
+  const reduceMotion = useReducedMotion();
   return (
     <div className="business-os-hero-cards">
       {heroFeatures.map(({ key, icon: Icon }, index) => (
         <motion.article
           key={key}
-          initial={{ opacity: 0, y: 18 }}
+          initial={reduceMotion ? false : { opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.12 + index * 0.06, duration: 0.42 }}
         >
@@ -147,10 +152,11 @@ function statusClass(status: BusinessOsApplicationStatus) {
 
 export function BusinessApplicationDirectory({
   applications,
-  t
+  t, portfolio
 }: {
   applications: BusinessOsApplication[];
   t: Translate;
+  portfolio?: { title: string; description: string };
 }) {
   const applicationEntries = applications.map((application) => ({
       ...application,
@@ -169,7 +175,7 @@ export function BusinessApplicationDirectory({
       statusDisplay: t("landing.saas.status.COMING SOON"),
       enabled: false,
       icon: BriefcaseBusiness,
-      detailHref: ""
+      detailHref: portfolio ? "/topicwise/index.html" : ""
     },
     ...applicationEntries.filter((application) => application.key !== "campaign")
   ];
@@ -177,9 +183,11 @@ export function BusinessApplicationDirectory({
   return (
     <section className="business-os-section business-application-directory" id="application-directory" aria-labelledby="business-application-directory-title">
       <div className="business-os-section-heading">
-        <span>{t("landing.businessOs.directory.eyebrow")}</span>
-        <h2 id="business-application-directory-title">{t("landing.businessOs.directory.title")}</h2>
-        <p>{t("landing.businessOs.directory.subtitle")}</p>
+        {portfolio ? <h3 id="business-application-directory-title">{portfolio.title}</h3> : <>
+          <span>{t("landing.businessOs.directory.eyebrow")}</span>
+          <h2 id="business-application-directory-title">{t("landing.businessOs.directory.title")}</h2>
+        </>}
+        <p>{portfolio?.description ?? t("landing.businessOs.directory.subtitle")}</p>
       </div>
       <div className="business-application-directory-grid">
         {directoryApplications.map((application) => {
@@ -215,6 +223,8 @@ export function BusinessApplicationDirectory({
   );
 }
 
+const CAROUSEL_INTERVAL_MS = 5000;
+
 export function BusinessApplicationCarousel({
   applications,
   campaignImageUrl,
@@ -230,20 +240,53 @@ export function BusinessApplicationCarousel({
   onLearnMore: (applicationKey: MarketingApplicationKey) => void;
   onStart: (applicationKey: MarketingApplicationKey) => void;
 }) {
+  const { language } = useTranslation();
+  const reduceMotion = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [touching, setTouching] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
   const touchStartX = useRef<number | null>(null);
+  const elapsed = useRef(0);
+  const progress = useRef<HTMLSpanElement>(null);
+  const slideTabs = useRef<Array<HTMLButtonElement | null>>([]);
   const application = applications[activeIndex] ?? applications[0];
 
+  function resetProgress() {
+    elapsed.current = 0;
+    if (progress.current) progress.current.style.transform = "scaleX(0)";
+  }
+
   function move(direction: number) {
+    if (applications.length < 2) return;
+    resetProgress();
     setActiveIndex((current) => (current + direction + applications.length) % applications.length);
   }
 
+  const playing = !reduceMotion && !userPaused && !hovered && !focused && !touching && applications.length > 1;
+
   useEffect(() => {
-    if (paused || applications.length < 2) return;
-    const timer = window.setInterval(() => move(1), 2000);
-    return () => window.clearInterval(timer);
-  }, [applications.length, paused]);
+    if (reduceMotion) resetProgress();
+    if (!playing) return;
+    let previous = performance.now();
+    let frame = requestAnimationFrame(tick);
+
+    function tick(now: number) {
+      elapsed.current += Math.max(0, now - previous);
+      previous = now;
+      if (elapsed.current >= CAROUSEL_INTERVAL_MS) {
+        move(1);
+        return;
+      }
+      if (progress.current) {
+        progress.current.style.transform = "scaleX(" + elapsed.current / CAROUSEL_INTERVAL_MS + ")";
+      }
+      frame = requestAnimationFrame(tick);
+    }
+
+    return () => cancelAnimationFrame(frame);
+  }, [playing, activeIndex, applications.length, reduceMotion]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "ArrowRight") {
@@ -256,9 +299,26 @@ export function BusinessApplicationCarousel({
     }
   }
 
+  function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const last = applications.length - 1;
+    let next: number;
+    switch (event.key) {
+      case "ArrowRight": next = (activeIndex + 1) % applications.length; break;
+      case "ArrowLeft": next = (activeIndex + last) % applications.length; break;
+      case "Home": next = 0; break;
+      case "End": next = last; break;
+      default: return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    resetProgress();
+    setActiveIndex(next);
+    slideTabs.current[next]?.focus();
+  }
+
   function handleTouchStart(event: TouchEvent<HTMLElement>) {
     touchStartX.current = event.touches[0]?.clientX ?? null;
-    setPaused(true);
+    setTouching(true);
   }
 
   function handleTouchEnd(event: TouchEvent<HTMLElement>) {
@@ -266,7 +326,7 @@ export function BusinessApplicationCarousel({
     const endX = event.changedTouches[0]?.clientX;
     touchStartX.current = null;
     if (startX !== null && endX !== undefined && Math.abs(startX - endX) > 42) move(startX > endX ? 1 : -1);
-    setPaused(false);
+    setTouching(false);
   }
 
   if (!application) return null;
@@ -283,24 +343,34 @@ export function BusinessApplicationCarousel({
         className="business-application-carousel-shell"
         role="region"
         aria-roledescription="carousel"
+        aria-live={playing ? "off" : "polite"}
         aria-label={t("landing.businessOs.carousel.title")}
         tabIndex={0}
         onKeyDown={handleKeyDown}
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        onFocusCapture={() => setPaused(true)}
-        onBlurCapture={() => setPaused(false)}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onFocusCapture={() => setFocused(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+        }}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
+        onTouchCancel={() => {
+          touchStartX.current = null;
+          setTouching(false);
+        }}
       >
         <AnimatePresence mode="wait" initial={false}>
           <motion.article
             className="business-application-card"
             key={application.key}
-            initial={{ opacity: 0, x: 28 }}
+            id="business-application-slide"
+            role="tabpanel"
+            aria-labelledby={`business-application-tab-${application.key}`}
+            initial={reduceMotion ? false : { opacity: 0, x: 28 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -28 }}
-            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+            exit={reduceMotion ? undefined : { opacity: 0, x: -28 }}
+            transition={{ duration: reduceMotion ? 0 : 0.3, ease: [0.16, 1, 0.3, 1] }}
           >
             <div className={`business-application-image business-application-image--${application.key}`} role="img" aria-label={`${application.name} ${t("landing.businessOs.carousel.illustration")}`}>
               {application.key === "campaign" ? <img src={campaignImageUrl} alt="" /> : <Icon size={86} aria-hidden="true" />}
@@ -323,19 +393,42 @@ export function BusinessApplicationCarousel({
         </AnimatePresence>
         <div className="business-application-controls">
           <button type="button" className="icon-button" onClick={() => move(-1)} aria-label={t("landing.businessOs.carousel.previous")}><ArrowLeft size={18} /></button>
-          <div className="business-application-dots" role="tablist" aria-label={t("landing.businessOs.carousel.navigation")}>
+          <div className="business-application-dots" role="tablist" aria-label={t("landing.businessOs.carousel.navigation")} onKeyDown={handleTabKeyDown}>
             {applications.map((item, index) => (
-              <button key={item.key} type="button" role="tab" aria-selected={index === activeIndex} aria-label={item.name} onClick={() => setActiveIndex(index)} />
+              <button
+                key={item.key}
+                ref={(button) => { slideTabs.current[index] = button; }}
+                id={`business-application-tab-${item.key}`}
+                type="button"
+                role="tab"
+                tabIndex={index === activeIndex ? 0 : -1}
+                aria-controls="business-application-slide"
+                aria-selected={index === activeIndex}
+                aria-label={item.name}
+                onClick={() => { resetProgress(); setActiveIndex(index); }}
+              />
             ))}
           </div>
           <button type="button" className="icon-button" onClick={() => move(1)} aria-label={t("landing.businessOs.carousel.next")}><ArrowRight size={18} /></button>
         </div>
       </div>
+      {!reduceMotion && applications.length > 1 && (
+        <div className="civic-carousel-bar">
+            <button type="button" className="secondary-button civic-carousel-toggle" onClick={() => setUserPaused((current) => !current)}>
+              {userPaused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+              {civicInkText(language, userPaused ? "playCarousel" : "pauseCarousel")}
+            </button>
+          <span className="civic-carousel-progress" aria-hidden="true">
+            <span ref={progress} />
+          </span>
+        </div>
+      )}
     </section>
   );
 }
 
 export function SharedPlatformServices({ t }: { t: Translate }) {
+  const reduceMotion = useReducedMotion();
   return (
     <section className="business-os-section business-platform-services" id="services" aria-labelledby="business-platform-services-title">
       <div className="business-os-section-heading">
@@ -345,7 +438,7 @@ export function SharedPlatformServices({ t }: { t: Translate }) {
       </div>
       <div className="business-platform-service-grid">
         {platformServices.map(({ key, icon: Icon }, index) => (
-          <motion.article key={key} initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.35 }} transition={{ delay: (index % 4) * 0.04 }}>
+          <motion.article key={key} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.35 }} transition={{ delay: (index % 4) * 0.04 }}>
             <span><Icon size={20} /></span>
             <strong>{t(`landing.businessOs.services.items.${key}`)}</strong>
           </motion.article>

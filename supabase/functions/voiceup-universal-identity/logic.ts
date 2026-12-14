@@ -1,3 +1,5 @@
+import { canonicalProviderPhone, canonicalPublicSigningPhone } from "../voiceup-public-signing/phone.ts";
+
 export type ActivationChannel = "email" | "sms";
 
 export function parseIdentifierLinkRequest(body: Record<string, unknown>): {
@@ -7,7 +9,7 @@ export function parseIdentifierLinkRequest(body: Record<string, unknown>): {
 } | null {
   if (typeof body.expectedAuthUserId !== "string" || !body.expectedAuthUserId || typeof body.identifier !== "string") return null;
   const kind = body.identifier.includes("@") ? "email" : "phone";
-  const value = kind === "email" ? normalizeEnrollmentEmail(body.identifier) : normalizeEnrollmentPhone(body.identifier);
+  const value = kind === "email" ? normalizeEnrollmentEmail(body.identifier) : canonicalPublicSigningPhone(body.identifier.trim());
   return value ? { kind, value, expectedAuthUserId: body.expectedAuthUserId } : null;
 }
 
@@ -35,9 +37,9 @@ export function normalizeEnrollmentEmail(value: unknown): string | null {
 export function normalizeEnrollmentPhone(value: unknown): string | null {
   const raw = String(value ?? "").trim();
   if (!/^\+?[0-9][0-9 ().-]*$/.test(raw)) return null;
-  const digits = raw.replace(/\D/g, "");
-  if (digits.length < 8 || digits.length > 15) return null;
-  return raw.startsWith("+") ? `+${digits}` : `+${digits}`;
+  // Auth/provider values are already country-qualified. Keep the explicit plus
+  // and never apply the public input's India-first default to these values.
+  return canonicalProviderPhone(raw.replace(/[ ().-]/g, ""));
 }
 
 export function validateEnrollmentRequest(body: unknown): EnrollmentValidation {
@@ -46,7 +48,7 @@ export function validateEnrollmentRequest(body: unknown): EnrollmentValidation {
   if (input.action !== "begin_enrollment") return { valid: false };
   const fullName = String(input.fullName ?? "").trim().replace(/\s+/g, " ");
   const email = input.email == null ? null : normalizeEnrollmentEmail(input.email);
-  const phone = input.phone == null ? null : normalizeEnrollmentPhone(input.phone);
+  const phone = typeof input.phone === "string" ? canonicalPublicSigningPhone(input.phone.trim()) : null;
   if ((input.email != null && !email) ||
       (input.phone != null && !phone)) {
     return { valid: false };

@@ -48,7 +48,28 @@ test("all protected workspace writes route through the atomic SECURITY DEFINER R
     path.join(root, "supabase/functions/_shared/voiceup.ts"),
     "utf8",
   );
-  assert.match(shared, /rpc\(\s*["']voiceup_commit_workspace_state_v2["']/);
+  assert.match(shared, /rpc\(\s*input\.authorization\s*\?\s*"voiceup_cp2_commit_authorized_workspace"\s*:\s*"voiceup_commit_workspace_state_v2"/);
+
+  const cp2 = await readFile(
+    path.join(root, "supabase/migrations/20261210101200_campaignos_delegated_service_boundary.sql"),
+    "utf8",
+  );
+
+  assert.match(cp2, /rename to voiceup_cp2_commit_workspace_core/i);
+  assert.match(cp2, /revoke all on function public\.voiceup_cp2_commit_workspace_core[^;]+from public,anon,authenticated,service_role/i);
+
+  for (const name of [
+    "voiceup_commit_workspace_state_v2",
+    "voiceup_cp2_commit_authorized_workspace",
+  ]) {
+    const body = cp2.split(`create function public.${name}(`)[1]?.split("end; $$;")[0];
+    assert.ok(body, name);
+    assert.match(body, /returns jsonb language plpgsql security definer/i);
+    assert.match(body, /return public\.voiceup_cp2_commit_workspace_core\(/i);
+  }
+
+  assert.match(cp2, /grant execute on function public\.voiceup_cp2_commit_authorized_workspace[^;]+to service_role/i);
+  assert.match(cp2, /revoke all on function public\.voiceup_cp2_commit_authorized_workspace[^;]+from public,anon,authenticated/i);
 
   for (const relative of [
     "supabase/functions/voiceup-workspace-state/index.ts",

@@ -1,4 +1,4 @@
-import { isCampaignModuleAvailable } from "../entitlements/campaignModuleReadiness";
+import { canPreviewDeferredCampaignOperations, isCampaignModuleAvailable } from "../entitlements/campaignModuleReadiness";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { motion } from "framer-motion";
@@ -73,6 +73,8 @@ import {
 const MovementCrmTab = lazy(() =>
   import("../pages/app/MovementCrmTab").then((module) => ({ default: module.MovementCrmTab }))
 );
+const PlanHubTab = lazy(() => import("../pages/app/PlanHubTab").then((module) => ({ default: module.PlanHubTab })));
+const ActHubTab = lazy(() => import("../pages/app/ActHubTab").then((module) => ({ default: module.ActHubTab })));
 const CoordinatorNetworkTab = lazy(() =>
   import("../pages/app/CoordinatorNetworkTab").then((module) => ({ default: module.CoordinatorNetworkTab }))
 );
@@ -204,6 +206,7 @@ interface AppShellProps {
 
   // Core state
   signers: Signer[];
+  growthExecutionScope?: { workspaceId: string; principalId: string; contextId: string };
   growthRuntime: GrowthRuntimeState;
   setGrowthRuntime: React.Dispatch<React.SetStateAction<GrowthRuntimeState>>;
   authorities: AuthorityRule[];
@@ -233,9 +236,9 @@ interface AppShellProps {
   campaignSigners: Signer[];
 
   // SaaS section
-  saasSection: "organization" | "usage" | "packages" | "integrations" | "otp" | "plans" | "entitlements";
+  saasSection: "organization" | "usage" | "packages" | "integrations" | "otp" | "governance" | "plans" | "entitlements";
   setSaasSection: React.Dispatch<
-    React.SetStateAction<"organization" | "usage" | "packages" | "integrations" | "otp" | "plans" | "entitlements">
+    React.SetStateAction<"organization" | "usage" | "packages" | "integrations" | "otp" | "governance" | "plans" | "entitlements">
   >;
 
   // Public signing (preview tab)
@@ -272,7 +275,6 @@ interface AppShellProps {
   backendMessage: string;
 
   // Command palette items
-  filteredCommandItems: Array<{ label: string; detail: string; action: () => void }>;
 
   // Handlers
   onCreateCampaign: () => void;
@@ -281,6 +283,7 @@ interface AppShellProps {
   onDeleteCampaign: () => void;
   onSaveCampaign: (event: FormEvent) => void;
   onPublishCampaign: () => void;
+  onStudioCampaignPublished: (campaignId: string) => void;
   onSubmitPublicSignature: (event: FormEvent) => Signer | boolean | void | Promise<Signer | boolean | void>;
   onStartPublicSigningJourney: () => void;
   onSendOtp: (method?: "screen_otp" | "phone_otp") => void;
@@ -361,6 +364,7 @@ export function AppShell({
   platformCatalogRefreshRevision,
   onManagePlatformCampaign,
   signers,
+  growthExecutionScope,
   growthRuntime,
   setGrowthRuntime,
   authorities,
@@ -411,13 +415,13 @@ export function AppShell({
   csvUploadMessage,
   setCsvUploadMessage,
   backendMessage,
-  filteredCommandItems,
   onCreateCampaign,
   onCloneCampaign,
   onArchiveCampaign,
   onDeleteCampaign,
   onSaveCampaign,
   onPublishCampaign,
+  onStudioCampaignPublished,
   onSubmitPublicSignature,
   onStartPublicSigningJourney,
   onSendOtp,
@@ -491,6 +495,7 @@ export function AppShell({
   }, [mobileNavOpen]);
   const [campaignSelectorOpen, setCampaignSelectorOpen] = useState(false);
   const [campaignSelectorQuery, setCampaignSelectorQuery] = useState("");
+  const [campaignSelectorStatus, setCampaignSelectorStatus] = useState("");
   const [pinnedCampaignIds, setPinnedCampaignIds] = useState<string[]>(() =>
     readStoredIdList(pinnedCampaignStorageKey)
   );
@@ -639,10 +644,11 @@ export function AppShell({
       entry.workspaceName,
       entry.campaignSlug,
       entry.campaignStatus
-    ].join(" ").toLowerCase().includes(campaignSelectorSearchTerm)
+    ].join(" ").toLowerCase().includes(campaignSelectorSearchTerm) && (!campaignSelectorStatus ||
+      (entry.campaignStatus.toLowerCase() === "closed" ? "completed" : entry.campaignStatus.toLowerCase()) === campaignSelectorStatus)
   );
   const visibleCampaigns = useMemo(() => {
-    if (!campaignSelectorSearchTerm) return campaigns;
+    if (!campaignSelectorSearchTerm && !campaignSelectorStatus) return campaigns;
     return campaigns.filter((campaign) =>
       [
         campaign.title,
@@ -658,9 +664,10 @@ export function AppShell({
       ]
         .join(" ")
         .toLowerCase()
-        .includes(campaignSelectorSearchTerm)
+        .includes(campaignSelectorSearchTerm) && (!campaignSelectorStatus ||
+          getCampaignSelectorStatus(campaign).toLowerCase() === campaignSelectorStatus)
     );
-  }, [campaignAuthorityTextById, campaignSelectorSearchTerm, campaigns]);
+  }, [campaignAuthorityTextById, campaignSelectorSearchTerm, campaignSelectorStatus, campaigns]);
   const shouldWindowCampaignList = visibleCampaigns.length > 100;
   const campaignGroupRenderLimit = shouldWindowCampaignList ? 80 : Number.POSITIVE_INFINITY;
   const pinnedCampaignIdSet = useMemo(() => new Set(pinnedCampaignIds), [pinnedCampaignIds]);
@@ -708,18 +715,19 @@ export function AppShell({
 
   function canAccessWorkspaceTab(tab: Tab): boolean {
     if (tab === "ideas") return canAccessPlatformAdmin && !isCampaignAdminRoute;
+    if (tab === "act") return canPreviewDeferredCampaignOperations();
     if (tab === "growth") return canOpenGrowthModule;
     if (tab === "scans") return canUseFieldCollection;
     if (tab === "gaupoints") return gauPointsReadOnlyEnabled && Boolean(activeCampaign?.id);
     if (canAccessPlatformAdmin) return true;
-    if (tab === "dashboard" || tab === "command" || tab === "fund" || tab === "prove" || tab === "campaigns") return true;
+    if (tab === "dashboard" || tab === "command" || tab === "plan" || tab === "fund" || tab === "prove" || tab === "campaigns") return true;
     if (tab === "public") return hasWorkspaceFeature("public_signing");
     if (tab === "reports") return canUseReports;
     if (tab === "movement") return hasWorkspaceFeature("movement_crm");
     if (tab === "coordinators") return hasWorkspaceFeature("movement_crm");
     if (tab === "engagement") return hasWorkspaceFeature("communication_hub");
     if (tab === "activity") return hasWorkspaceFeature("roles");
-    if (tab === "saas" || tab === "ideas") return false;
+    if (tab === "saas") return false;
     return false;
   }
 
@@ -859,15 +867,15 @@ export function AppShell({
     }
   }
 
-  function selectCampaign(campaignId: string) {
-    if (isCampaignAdminRoute) return;
+  function selectCampaign(campaignId: string): boolean {
+    if (isCampaignAdminRoute) return false;
     const selectedCampaign = campaigns.find((campaign) => campaign.id === campaignId);
-    if (!selectedCampaign) return;
+    if (!selectedCampaign) return false;
     if (
       hasUnsavedCampaignChanges &&
       !window.confirm(t("campaignAdmin.confirm.switchUnsaved"))
     ) {
-      return;
+      return false;
     }
     setCampaignFormMode("edit");
     setActiveCampaignId(selectedCampaign.id);
@@ -877,6 +885,7 @@ export function AppShell({
     ].slice(0, 6));
     setCampaignSelectorOpen(false);
     setCampaignSelectorQuery("");
+    return true;
   }
 
   async function requestManagePlatformCampaign(
@@ -1145,6 +1154,47 @@ export function AppShell({
     });
   }
 
+  const commandDestinations: Array<[Tab, string]> = [
+    ["dashboard", "campaignAdmin.nav.dashboard"],
+    ["command", "framework.nav.commandCenter"],
+    ["coordinators", "framework.nav.organize"],
+    ["plan", "framework.nav.plan"],
+    ["act", "framework.nav.act"],
+    ["campaigns", "campaignAdmin.nav.campaigns"],
+    ["public", "public.movement.publicCampaign"],
+    ["movement", "campaignAdmin.nav.movementCrm"],
+    ["growth", "framework.nav.grow"],
+    ["scans", "campaignAdmin.nav.fieldCollection"],
+    ["reports", "campaignAdmin.nav.reports"],
+    ["engagement", "campaignAdmin.nav.engagement"],
+    ["activity", "campaignAdmin.nav.activity"],
+    ["fund", "framework.nav.fund"],
+    ["prove", "framework.nav.prove"],
+    ["saas", "framework.nav.settings"]
+  ];
+  const commandItems = commandDestinations
+    .filter(([tab]) => canAccessWorkspaceTab(tab) && !(isCampaignAdminRoute && tab === "saas"))
+    .map(([tab, label]) => ({ label: t(label), detail: "", action: () => requestTabChange(tab) }));
+  if (!isCampaignAdminRoute) {
+    commandItems.push({
+      label: t(campaignCreationBlockReason ? "settings.shell.upgradeRequired" : "campaignAdmin.actions.newCampaign"),
+      detail: campaignCreationBlockReason ?? "",
+      action: campaignCreationBlockReason ? requestUpgradePlan : requestCreateCampaign
+    });
+    for (const campaign of campaigns) {
+      commandItems.push({
+        label: campaign.title,
+        detail: t("campaignAdmin.status." + getCampaignSelectorStatus(campaign).toLowerCase()),
+        action: () => {
+          if (selectCampaign(campaign.id)) setActiveTab("dashboard");
+        }
+      });
+    }
+  }
+  const filteredCommandItems = commandItems.filter(({ label, detail }) =>
+    (label + " " + detail).toLowerCase().includes(globalSearch.trim().toLowerCase())
+  );
+
   return (
     <>
       <CommandPalette
@@ -1169,6 +1219,15 @@ export function AppShell({
               />
               <kbd>Esc</kbd>
             </div>
+            <label className="campaign-switcher-status">
+              {t("cp2Studio.catalogueStatus")}
+              <select value={campaignSelectorStatus} onChange={event => setCampaignSelectorStatus(event.target.value)}>
+                <option value="">{t("campaignAdmin.options.all")}</option>
+                {(["draft", "published", "paused", "completed", "archived"] as const).map(status => (
+                  <option key={status} value={status}>{t("campaignAdmin.status." + status)}</option>
+                ))}
+              </select>
+            </label>
             {!isCampaignAdminRoute && <div className="campaign-switcher-actions">
               {campaignFormMode === "create" && campaignDraft && (
                 <button
@@ -1272,8 +1331,8 @@ export function AppShell({
                 <div className="command-empty">{t("campaignAdmin.selector.noMatch")}</div>
               ) : (
                 <>
-                  {!campaignSelectorSearchTerm && renderCampaignSelectorGroup(t("campaignAdmin.selector.favourites"), pinnedCampaigns)}
-                  {!campaignSelectorSearchTerm && renderCampaignSelectorGroup(t("campaignAdmin.selector.recent"), recentCampaigns)}
+                  {!campaignSelectorSearchTerm && !campaignSelectorStatus && renderCampaignSelectorGroup(t("campaignAdmin.selector.favourites"), pinnedCampaigns)}
+                  {!campaignSelectorSearchTerm && !campaignSelectorStatus && renderCampaignSelectorGroup(t("campaignAdmin.selector.recent"), recentCampaigns)}
                   {renderCampaignSelectorGroup(t("campaignAdmin.selector.drafts"), draftCampaigns)}
                   {renderCampaignSelectorGroup(t("campaignAdmin.selector.published"), publishedCampaigns)}
                   {renderCampaignSelectorGroup(t("campaignAdmin.selector.paused"), pausedCampaigns)}
@@ -1286,6 +1345,7 @@ export function AppShell({
         </Dialog.Portal>
       </Dialog.Root>
       <div className="app-shell">
+        {mobileNavOpen && <button type="button" className="campaign-mobile-backdrop" tabIndex={-1} aria-label="Close navigation" onClick={() => { setMobileNavOpen(false); document.getElementById("campaign-mobile-menu")?.focus(); }} />}
         <aside id="campaign-shell-navigation" className={`sidebar${mobileNavOpen ? " mobile-nav-open" : ""}`}>
           <button type="button" className="mobile-nav-close" onClick={() => { setMobileNavOpen(false); document.getElementById("campaign-mobile-menu")?.focus(); }} aria-label="Close navigation">×</button>
           <div className="brand">
@@ -1301,9 +1361,10 @@ export function AppShell({
             <span className="nav-section-label">{t("framework.nav.section")}</span>
             <NavButton icon={<Crosshair />} label={t("framework.nav.commandCenter")} tab="command" activeTab={activeTab} onClick={requestTabChange} />
             <NavButton icon={<Network />} label={t("framework.nav.organize")} tab="coordinators" activeTab={activeTab} onClick={requestTabChange} />
-            <NavButton icon={<Megaphone />} label={t("framework.nav.plan")} tab="campaigns" activeTab={activeTab} onClick={requestTabChange} />
+            <NavButton icon={<Megaphone />} label={t("framework.nav.plan")} tab="plan" activeTab={activeTab} onClick={requestTabChange} />
+            {canPreviewDeferredCampaignOperations() && <NavButton icon={<Globe2 />} label={t("framework.nav.act")} tab="act" activeTab={activeTab} onClick={requestTabChange} />}
             {hasWorkspaceFeature("public_signing") && (
-              <NavButton icon={<Globe2 />} label={t("framework.nav.act")} tab="public" activeTab={activeTab} onClick={requestTabChange} />
+              null
             )}
             <NavButton icon={<HandCoins />} label={t("framework.nav.fund")} tab="fund" activeTab={activeTab} onClick={requestTabChange} />
             <NavButton icon={<Landmark />} label={t("framework.nav.prove")} tab="prove" activeTab={activeTab} onClick={requestTabChange} />
@@ -1314,6 +1375,8 @@ export function AppShell({
               <NavButton icon={<WalletCards />} label={t("framework.nav.settings")} tab="saas" activeTab={activeTab} onClick={requestTabChange} />
             )}
             <span className="nav-section-label">{t("framework.nav.connectedModules")}</span>
+            <NavButton icon={<Megaphone />} label={t("campaignAdmin.nav.campaigns")} tab="campaigns" activeTab={activeTab} onClick={requestTabChange} />
+            {hasWorkspaceFeature("public_signing") && <NavButton icon={<Globe2 />} label="Public Campaign" tab="public" activeTab={activeTab} onClick={requestTabChange} />}
             <NavButton
               icon={<BarChart3 />}
               label={t("campaignAdmin.nav.dashboard")}
@@ -1586,7 +1649,9 @@ export function AppShell({
                 onOpenCampaignAdmin={() => requestTabChange("campaigns")}
                 onOpenPublicCampaign={() => requestTabChange("public")}
                 onOpenReports={() => requestTabChange("reports")}
-                onOpenOrganise={() => requestTabChange("coordinators")}
+                onOpenOrganise={canAccessWorkspaceTab("coordinators") ? () => requestTabChange("coordinators") : undefined}
+                onOpenPlan={() => requestTabChange("plan")}
+                onOpenAct={canPreviewDeferredCampaignOperations() ? () => requestTabChange("act") : undefined}
                 createCampaignBlockReason={campaignCreationBlockReason}
                 canUseAiCopilot={canUseAiCopilot}
                 onUpgradePlan={requestUpgradePlan}
@@ -1619,6 +1684,9 @@ export function AppShell({
                 blockTotals={blockTotals}
                 panchayatTotals={panchayatTotals}
                 onOpenCampaigns={() => requestTabChange("campaigns")}
+                onOpenPlan={() => requestTabChange("plan")}
+                onOpenAct={canPreviewDeferredCampaignOperations() ? () => requestTabChange("act") : undefined}
+                onOpenOrganise={canAccessWorkspaceTab("coordinators") ? () => requestTabChange("coordinators") : undefined}
                 onOpenFieldCollection={() => requestTabChange("scans")}
                 onOpenEngagement={() => requestTabChange("engagement")}
                 onOpenAuthorities={() => requestTabChange("campaigns")}
@@ -1664,6 +1732,40 @@ export function AppShell({
             </div>
           )}
 
+          {activeTab === "plan" && (
+            <Suspense fallback={<ModuleSkeleton label="Loading operational planning…" />}>
+              <PlanHubTab
+                organization={organization}
+                publicSigningAvailable={hasWorkspaceFeature("public_signing")}
+                campaigns={campaigns}
+                activeCampaign={activeCampaign}
+                signers={signers}
+                authorities={authorities}
+                onOpenConfigurationWizard={() => requestTabChange("campaigns")}
+                onOpenOrganise={() => requestTabChange("coordinators")}
+                onOpenAct={canPreviewDeferredCampaignOperations() ? () => requestTabChange("act") : undefined}
+              />
+            </Suspense>
+          )}
+
+          {activeTab === "act" && canPreviewDeferredCampaignOperations() && (
+            <Suspense fallback={<ModuleSkeleton label="Loading operational execution…" />}>
+              <ActHubTab
+                activeCampaign={activeCampaign}
+                signers={signers}
+                scanItems={scanItems}
+                canUseFieldCollection={canUseFieldCollection}
+                canUsePublicSigning={hasWorkspaceFeature("public_signing")}
+                canUseCommunicationHub={hasWorkspaceFeature("communication_hub")}
+                canUseGrowth={canOpenGrowthModule}
+                onOpenFieldCollection={() => requestTabChange("scans")}
+                onOpenPublicSigning={() => requestTabChange("public")}
+                onOpenEngagement={() => requestTabChange("engagement")}
+                onOpenGrowthActionCenter={() => requestTabChange("growth")}
+              />
+            </Suspense>
+          )}
+
           {activeTab === "campaigns" && (
             <Suspense fallback={<ModuleSkeleton label="Loading Campaigns" />}>
               <CampaignsTab
@@ -1687,6 +1789,7 @@ export function AppShell({
               setCsvUploadMessage={setCsvUploadMessage}
               onSaveCampaign={handleSafeSaveCampaign}
               onPublishCampaign={handleSafePublishCampaign}
+              onStudioCampaignPublished={onStudioCampaignPublished}
               onCloneCampaign={onCloneCampaign}
               onArchiveCampaign={onArchiveCampaign}
               onOpenAiCopilot={requestAiCampaignCreation}
@@ -1809,6 +1912,8 @@ export function AppShell({
           {activeTab === "growth" && canOpenGrowthModule && (
             <Suspense fallback={<ModuleSkeleton label="Loading Growth Engine" />}>
               <GrowthDashboardTab
+                key={JSON.stringify([growthExecutionScope?.contextId, growthExecutionScope?.principalId, activeCampaign?.id])}
+                executionScope={growthExecutionScope}
                 campaigns={campaigns}
                 activeCampaign={activeCampaign}
                 organization={organization}
@@ -1823,11 +1928,13 @@ export function AppShell({
           {activeTab === "scans" && canUseFieldCollection && (
             <Suspense fallback={<ModuleSkeleton label="Loading Field Collection" />}>
               <ScansTab
+                key={activeCampaign?.id ?? "no-campaign"}
                 activeCampaign={activeCampaign}
                 scanItems={scanItems}
                 campaignSigners={campaignSigners}
                 setScanItems={setScanItems}
                 confirmationQueue={confirmationQueue}
+                auditLogs={auditLogs}
                 scanText={scanText}
                 setScanText={setScanText}
                 isScanning={isScanning}
@@ -1921,6 +2028,14 @@ export function AppShell({
 
           {activeTab === "ideas" && canAccessPlatformAdmin && !isCampaignAdminRoute && <IdeasTab />}
         </motion.main>
+        <nav className="campaign-mobile-primary" aria-label={t("framework.nav.section")}>
+          <NavButton icon={<Crosshair />} label={t("framework.nav.commandCenter")} tab="command" activeTab={activeTab} onClick={requestTabChange} />
+          <NavButton icon={<Network />} label={t("framework.nav.organize")} tab="coordinators" activeTab={activeTab} onClick={requestTabChange} />
+          <NavButton icon={<Megaphone />} label={t("framework.nav.plan")} tab="plan" activeTab={activeTab} onClick={requestTabChange} />
+            {canPreviewDeferredCampaignOperations() && <NavButton icon={<Globe2 />} label={t("framework.nav.act")} tab="act" activeTab={activeTab} onClick={requestTabChange} />}
+          {hasWorkspaceFeature("public_signing") && null}
+          <button type="button" aria-controls="campaign-shell-navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}><span aria-hidden="true">•••</span><span>{t("framework.nav.connectedModules")}</span></button>
+        </nav>
       </div>
       {canUseAiCopilot && aiCopilotOpen && (
         <Suspense fallback={<div className="empty-state compact-empty">{t("campaignAdmin.common.loadingAi")}</div>}>

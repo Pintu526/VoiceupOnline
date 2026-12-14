@@ -1,0 +1,8 @@
+This patch includes only changes made during the resumed Package A execution.
+The before/ copies reconstruct the resume baseline, including prior uncommitted corrections.
+No environment files or credentials are included. SQL is prepared only.
+Before reversing, preserve any edits made after this handoff and review the patch.
+From D:\VoiceupOnline-ReleaseCandidates\VOICEUP-CONSOLIDATION-20261122:
+git apply --reverse --check "D:\VoiceupOnline-ReleaseCandidates\VOICEUP-CONSOLIDATION-20261122\release-packages\package-a-resume-20261207\package-a-resume.patch"
+git apply --reverse "D:\VoiceupOnline-ReleaseCandidates\VOICEUP-CONSOLIDATION-20261122\release-packages\package-a-resume-20261207\package-a-resume.patch"
+The reverse check was executed; the reversal itself was not executed.

@@ -186,6 +186,21 @@ export function getAllCommandDescriptors(): GrowthCommandDescriptor[] {
   return descriptors;
 }
 
+const SERVER_PERSISTED_ACT_COMMANDS = new Set<GrowthCommandId>([
+  "launch_mission",
+  "launch_challenge",
+  "create_announcement",
+  "publish_leaderboard",
+  "issue_certificates"
+]);
+
+const SERVER_UNDOABLE_ACT_COMMANDS = new Set<GrowthCommandId>([
+  "launch_mission",
+  "launch_challenge",
+  "create_announcement",
+  "publish_leaderboard"
+]);
+
 function missionStatusFromSchedule(startAt?: string, endAt?: string) {
   const now = Date.now();
   const start = startAt ? new Date(startAt).getTime() : Number.NaN;
@@ -195,113 +210,164 @@ function missionStatusFromSchedule(startAt?: string, endAt?: string) {
   return "running" as const;
 }
 
+function failedCommandResult(
+  timelineTitle: string,
+  message: string,
+  retryable: boolean
+): GrowthCommandExecutionResult {
+  return {
+    status: "failed",
+    message,
+    progress: 0,
+    eventType: "growth.command.failed",
+    timelineTitle,
+    timelineDescription: message,
+    retryable
+  };
+}
+
 export async function executeCommand(
   commandId: GrowthCommandId,
   context: GrowthCommandExecutionContext,
   env: GrowthCommandEnvironment
 ): Promise<GrowthCommandExecutionResult> {
   const descriptor = getCommandDescriptor(commandId);
+
+  if (!SERVER_PERSISTED_ACT_COMMANDS.has(commandId)) {
+    return failedCommandResult(
+      `${descriptor.title} unavailable`,
+      `${descriptor.title} requires an authorized provider or export channel and cannot be simulated.`,
+      false
+    );
+  }
+
+  let commandSummary = `${descriptor.title} confirmed on server.`;
+  let commandPayload: Record<string, unknown> = { trigger: context.trigger };
+
   if (commandId === "launch_mission") {
     const mission = env.configuration.missions[0];
     if (!mission) {
-      return {
-        status: "failed",
-        message: "No missions configured in Growth Configuration Studio.",
-        progress: 0,
-        eventType: "growth.command.failed",
-        timelineTitle: "Mission launch failed",
-        timelineDescription: "No mission definition available.",
-        retryable: false
-      };
+      return failedCommandResult(
+        "Mission launch failed",
+        "No missions configured in Growth Configuration Studio.",
+        false
+      );
     }
     const status = missionStatusFromSchedule(undefined, mission.expiresAt);
-    return {
-      status: "success",
-      message: `Mission ${mission.name} is now ${status}.`,
-      progress: 100,
-      eventType: "growth.command.executed",
-      timelineTitle: "Mission lifecycle updated",
-      timelineDescription: `Mission ${mission.name} moved to ${status}.`,
-      retryable: false,
-      undoToken: descriptor.undoSupported ? `${context.dedupeKey}:undo` : undefined
-    };
-  }
-
-  if (commandId === "launch_challenge") {
+    commandSummary = `Mission ${mission.name} is now ${status}.`;
+    commandPayload = { missionId: mission.id, status };
+  } else if (commandId === "launch_challenge") {
     const challenge = env.configuration.challenges[0];
     if (!challenge) {
-      return {
-        status: "failed",
-        message: "No challenges configured in Growth Configuration Studio.",
-        progress: 0,
-        eventType: "growth.command.failed",
-        timelineTitle: "Challenge launch failed",
-        timelineDescription: "No challenge definition available.",
-        retryable: false
-      };
+      return failedCommandResult(
+        "Challenge launch failed",
+        "No challenges configured in Growth Configuration Studio.",
+        false
+      );
     }
     const status = missionStatusFromSchedule(challenge.startAt, challenge.endAt);
-    return {
-      status: "success",
-      message: `Challenge ${challenge.name} is now ${status}.`,
-      progress: 100,
-      eventType: "growth.command.executed",
-      timelineTitle: "Challenge lifecycle updated",
-      timelineDescription: `Challenge ${challenge.name} moved to ${status}.`,
-      retryable: false,
-      undoToken: descriptor.undoSupported ? `${context.dedupeKey}:undo` : undefined
-    };
-  }
-
-  if (commandId === "issue_certificates") {
+    commandSummary = `Challenge ${challenge.name} is now ${status}.`;
+    commandPayload = { challengeId: challenge.id, status };
+  } else if (commandId === "issue_certificates") {
     const template = env.configuration.certificates.templates[0];
     if (!env.configuration.certificates.enabled || !template) {
-      return {
-        status: "failed",
-        message: "Certificate issuance is disabled or no template is configured.",
-        progress: 0,
-        eventType: "growth.command.failed",
-        timelineTitle: "Certificate issuance failed",
-        timelineDescription: "Enable certificates and configure a template to issue.",
-        retryable: false
-      };
+      return failedCommandResult(
+        "Certificate issuance failed",
+        "Certificate issuance is disabled or no template is configured.",
+        false
+      );
     }
     const eligibleCount = env.runtime?.achievements.filter((item) => item.campaignId === env.campaignId).length ?? 0;
-    return {
-      status: "success",
-      message: `Certificate issuance processed for ${eligibleCount.toLocaleString()} qualified supporters.`,
-      progress: 100,
-      eventType: "growth.command.executed",
-      timelineTitle: "Certificates issued",
-      timelineDescription: `Certificate template ${template.name} processed for qualified supporters.`,
-      retryable: false,
-      undoToken: descriptor.undoSupported ? `${context.dedupeKey}:undo` : undefined
-    };
+    if (eligibleCount === 0) {
+      return failedCommandResult(
+        "Certificate issuance skipped",
+        "No qualified supporters are eligible for certificate issuance.",
+        false
+      );
+    }
+    commandSummary = `Certificate issuance persisted for ${eligibleCount.toLocaleString()} qualified supporters.`;
+    commandPayload = { templateId: template.id, eligibleCount };
+  }
+
+  // R07: Never report success without durable server confirmation.
+  if (!env.persistence) {
+    return failedCommandResult(
+      `${descriptor.title} requires server connection`,
+      `Unable to confirm ${descriptor.title}: server execution backend is not connected.`,
+      true
+    );
+  }
+
+  const persisted = await env.persistence.execute({
+    workspaceId: env.workspaceId ?? "default",
+    campaignId: env.campaignId,
+    commandId,
+    dedupeKey: context.dedupeKey,
+    payload: commandPayload
+  });
+
+  if (!persisted.confirmed) {
+    return failedCommandResult(
+      `${descriptor.title} failed`,
+      persisted.message || `Server rejected ${descriptor.title}.`,
+      persisted.retryable ?? true
+    );
   }
 
   return {
     status: "success",
-    message: `${descriptor.title} completed successfully.`,
+    message: commandSummary,
     progress: 100,
     eventType: "growth.command.executed",
-    timelineTitle: `${descriptor.title} completed`,
-    timelineDescription: `${descriptor.description} completed through ${context.trigger} execution.`,
+    timelineTitle: `${descriptor.title} persisted`,
+    timelineDescription: commandSummary,
     retryable: false,
-    undoToken: descriptor.undoSupported ? `${context.dedupeKey}:undo` : undefined
+    undoToken: SERVER_UNDOABLE_ACT_COMMANDS.has(commandId) && persisted.executionId
+      ? persisted.executionId
+      : undefined
   };
 }
 
 export async function undoCommand(
   commandId: GrowthCommandId,
-  context: GrowthCommandExecutionContext
+  context: GrowthCommandExecutionContext,
+  env?: GrowthCommandEnvironment,
+  executionId?: string
 ): Promise<GrowthCommandExecutionResult> {
+  if (!SERVER_UNDOABLE_ACT_COMMANDS.has(commandId)) {
+    return failedCommandResult(
+      "Undo unsupported",
+      `Undo is not supported for ${commandId}.`,
+      false
+    );
+  }
+  if (!executionId || !env?.persistence) {
+    return failedCommandResult(
+      "Undo unavailable",
+      `Cannot undo ${commandId} without a persisted server execution reference.`,
+      false
+    );
+  }
+  const undone = await env.persistence.undo({
+    workspaceId: env.workspaceId ?? "default",
+    campaignId: env.campaignId,
+    commandId,
+    executionId
+  });
+  if (!undone.confirmed) {
+    return failedCommandResult(
+      "Undo failed",
+      undone.message || `Server rejected undo for ${commandId}.`,
+      undone.retryable ?? true
+    );
+  }
   return {
     status: "success",
-    message: `Undo completed for ${commandId}.`,
+    message: `Undo persisted for ${commandId}.`,
     progress: 100,
     eventType: "growth.command.undone",
     timelineTitle: "Command undone",
-    timelineDescription: `${commandId} was reversed by ${context.actor}.`,
+    timelineDescription: `${commandId} was reversed on server by ${context.actor}.`,
     retryable: false
   };
 }

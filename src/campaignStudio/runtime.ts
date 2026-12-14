@@ -5,6 +5,7 @@ import type {
 } from "../types.ts";
 import {
   DEFAULT_CAMPAIGN_STUDIO_POLICY,
+  inheritCampaignStudioPolicy,
   validateCampaignStudioPolicy,
   type CampaignStudioPolicy
 } from "./policy.ts";
@@ -82,13 +83,44 @@ function revisionId(campaignId: string, sequence: number, checksum: string): str
   return `${campaignId}:studio:${sequence}:${checksum.slice(-8)}`;
 }
 
+function assertCampaignStudioRevisionIntegrity(revision: CampaignStudioRevision): void {
+  if (
+    !Number.isSafeInteger(revision.sequence)
+    || revision.sequence < 1
+    || checksumSnapshot(revision.snapshot) !== revision.checksum
+    || revisionId(revision.campaignId, revision.sequence, revision.checksum) !== revision.id
+  ) throw new Error("campaign_studio_revision_integrity_invalid");
+}
+
+function assertCampaignStudioStateScope(state: CampaignStudioState, campaignId: string): void {
+  if (state.revisions.some((revision) => revision.campaignId !== campaignId)) {
+    throw new Error("campaign_studio_state_scope_mismatch");
+  }
+  const revisionIds = new Set<string>();
+  const revisionSequences = new Set<number>();
+  for (const revision of state.revisions) {
+    assertCampaignStudioRevisionIntegrity(revision);
+    if (revisionIds.has(revision.id) || revisionSequences.has(revision.sequence)) {
+      throw new Error("campaign_studio_revision_history_invalid");
+    }
+    revisionIds.add(revision.id);
+    revisionSequences.add(revision.sequence);
+  }
+  if (
+    state.activeRevisionId
+    && !state.revisions.some((revision) =>
+      revision.id === state.activeRevisionId && revision.status === "published"
+    )
+  ) throw new Error("campaign_studio_active_revision_invalid");
+}
+
 function normalizedSnapshot(input: {
   policy?: CampaignStudioPolicy;
   localizedContent?: CampaignLocalizedContentMap;
 }): CampaignStudioSnapshot {
   return {
     schemaVersion: CAMPAIGN_STUDIO_SCHEMA_VERSION,
-    policy: clone(input.policy ?? DEFAULT_CAMPAIGN_STUDIO_POLICY),
+    policy: inheritCampaignStudioPolicy(input.policy),
     localizedContent: clone(input.localizedContent ?? {})
   };
 }
@@ -114,17 +146,23 @@ export function createCampaignStudioDraft(options: {
   now?: string;
   fromRevisionId?: string;
 }): CampaignStudioRevision {
+  if (options.state) assertCampaignStudioStateScope(options.state, options.campaign.id);
   const revisions = options.state?.revisions ?? [];
   const source = options.fromRevisionId
     ? revisions.find((revision) => revision.id === options.fromRevisionId)
     : undefined;
   if (options.fromRevisionId && !source) throw new Error("campaign_studio_source_revision_not_found");
+  if (source && source.campaignId !== options.campaign.id) {
+    throw new Error("campaign_studio_source_scope_mismatch");
+  }
   const snapshot = source
     ? clone(source.snapshot)
     : normalizedSnapshot({
         policy: options.campaign.studioPolicy,
         localizedContent: options.campaign.localizedContent
       });
+  const sourceErrors = validateCampaignStudioSnapshot(snapshot);
+  if (sourceErrors.length) throw new Error(`campaign_studio_source_invalid:${sourceErrors.join(",")}`);
   const checksum = checksumSnapshot(snapshot);
   const sequence = revisions.reduce((highest, revision) => Math.max(highest, revision.sequence), 0) + 1;
   return {
@@ -145,6 +183,7 @@ export function updateCampaignStudioDraft(
   changes: Partial<Pick<CampaignStudioSnapshot, "policy" | "localizedContent">>
 ): CampaignStudioRevision {
   if (revision.status !== "draft") throw new Error("campaign_studio_revision_not_draft");
+  assertCampaignStudioRevisionIntegrity(revision);
   const snapshot = normalizedSnapshot({
     policy: changes.policy ?? revision.snapshot.policy,
     localizedContent: changes.localizedContent ?? revision.snapshot.localizedContent
@@ -164,6 +203,7 @@ export function previewCampaignStudioRevision(
   revision: CampaignStudioRevision,
   now = new Date().toISOString()
 ): CampaignStudioPreview {
+  assertCampaignStudioRevisionIntegrity(revision);
   const errors = validateCampaignStudioSnapshot(revision.snapshot);
   if (errors.length) throw new Error(`campaign_studio_policy_invalid:${errors.join(",")}`);
   return {
@@ -183,6 +223,11 @@ export function publishCampaignStudioRevision(options: {
   now?: string;
 }): CampaignStudioState {
   if (options.draft.status !== "draft") throw new Error("campaign_studio_revision_not_draft");
+  assertCampaignStudioStateScope(options.state, options.draft.campaignId);
+  assertCampaignStudioRevisionIntegrity(options.draft);
+  if (options.state.revisions.some((revision) => (
+    revision.id === options.draft.id || revision.sequence === options.draft.sequence
+  ))) throw new Error("campaign_studio_revision_collision");
   if (
     options.preview.revisionId !== options.draft.id
     || options.preview.checksum !== options.draft.checksum
@@ -214,6 +259,7 @@ export function createCampaignStudioRollback(options: {
   actorId: string;
   now?: string;
 }): CampaignStudioRevision {
+  assertCampaignStudioStateScope(options.state, options.campaign.id);
   const target = options.state.revisions.find((revision) => revision.id === options.targetRevisionId);
   if (!target || target.campaignId !== options.campaign.id || target.status === "draft") {
     throw new Error("campaign_studio_rollback_target_invalid");
@@ -235,6 +281,7 @@ export function applyCampaignStudioRevision(
   if (revision.status !== "published" || revision.campaignId !== campaign.id) {
     throw new Error("campaign_studio_revision_not_active");
   }
+  assertCampaignStudioRevisionIntegrity(revision);
   const errors = validateCampaignStudioSnapshot(revision.snapshot);
   if (errors.length) throw new Error(`campaign_studio_policy_invalid:${errors.join(",")}`);
   const protectedValues = Object.fromEntries(

@@ -1,4 +1,4 @@
-import type { PublicSigningConsentSource } from "../types";
+import type { PublicSigningConsentSource } from "../types.ts";
 
 export interface PublicSigningConsentPayload {
   consentAccepted: boolean;
@@ -8,7 +8,15 @@ export interface PublicSigningConsentPayload {
   consentSource: PublicSigningConsentSource;
 }
 
-function normalizeConsentText(value: string): string {
+export interface StructuredPaperConsentPayload {
+  consentAccepted: boolean;
+  consentTextSnapshot: string;
+  consentVersion: string;
+  consentAcceptedAt: string;
+  consentSource: "paper_field_collection";
+}
+
+export function normalizeConsentText(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
@@ -31,5 +39,22 @@ export function buildPublicWebConsentPayload(consentText: string): PublicSigning
     consentVersion: createConsentVersion(normalizedConsentText),
     consentAcceptedAt: new Date().toISOString(),
     consentSource: "public_web"
+  };
+}
+
+export function buildPaperConsentPayload(
+  consentText: string,
+  consentAcceptedAt = new Date().toISOString()
+): StructuredPaperConsentPayload {
+  const normalizedConsentText = normalizeConsentText(
+    consentText
+    || "Paper support consent recorded on signed field form."
+  );
+  return {
+    consentAccepted: true,
+    consentTextSnapshot: normalizedConsentText,
+    consentVersion: createConsentVersion(normalizedConsentText),
+    consentAcceptedAt,
+    consentSource: "paper_field_collection"
   };
 }

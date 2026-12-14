@@ -115,3 +115,100 @@ test("Campaign Studio signing policy overrides legacy verification flags", () =>
     legacyScreenFallback: false
   });
 });
+
+test("Campaign Studio state cannot mix campaign revision histories", () => {
+  const firstCampaign = campaign();
+  const firstDraft = createCampaignStudioDraft({ campaign: firstCampaign, actorId: "admin-1" });
+  const firstState = publishCampaignStudioRevision({
+    state: { revisions: [] },
+    draft: firstDraft,
+    preview: previewCampaignStudioRevision(firstDraft),
+    actorId: "admin-1"
+  });
+  const otherCampaign = campaign({ id: "campaign-2", title: "Other campaign" });
+
+  assert.throws(() => createCampaignStudioDraft({
+    campaign: otherCampaign,
+    state: firstState,
+    actorId: "admin-2"
+  }), /campaign_studio_state_scope_mismatch/);
+
+  const otherDraft = createCampaignStudioDraft({ campaign: otherCampaign, actorId: "admin-2" });
+  assert.throws(() => publishCampaignStudioRevision({
+    state: firstState,
+    draft: otherDraft,
+    preview: previewCampaignStudioRevision(otherDraft),
+    actorId: "admin-2"
+  }), /campaign_studio_state_scope_mismatch/);
+});
+
+test("Campaign Studio rejects a dangling or non-published active revision", () => {
+  const base = campaign();
+  const draft = createCampaignStudioDraft({ campaign: base, actorId: "admin-1" });
+  assert.throws(() => createCampaignStudioDraft({
+    campaign: base,
+    state: { revisions: [draft], activeRevisionId: draft.id },
+    actorId: "admin-2"
+  }), /campaign_studio_active_revision_invalid/);
+  assert.throws(() => publishCampaignStudioRevision({
+    state: { revisions: [], activeRevisionId: "missing" },
+    draft,
+    preview: previewCampaignStudioRevision(draft),
+    actorId: "admin-1"
+  }), /campaign_studio_active_revision_invalid/);
+});
+
+test("Campaign Studio rejects tampered revision identity and snapshot content", () => {
+  const base = campaign();
+  const draft = createCampaignStudioDraft({ campaign: base, actorId: "admin-1" });
+  const tamperedSnapshot = structuredClone(draft);
+  tamperedSnapshot.snapshot.localizedContent.en.title = "Tampered after checksum";
+  assert.throws(
+    () => previewCampaignStudioRevision(tamperedSnapshot),
+    /campaign_studio_revision_integrity_invalid/
+  );
+
+  const tamperedId = { ...draft, id: "campaign-1:studio:999:forged" };
+  assert.throws(
+    () => updateCampaignStudioDraft(tamperedId, { localizedContent: { en: { title: "Changed" } } }),
+    /campaign_studio_revision_integrity_invalid/
+  );
+
+  const published = publishCampaignStudioRevision({
+    state: { revisions: [] },
+    draft,
+    preview: previewCampaignStudioRevision(draft),
+    actorId: "admin-1"
+  }).revisions[0];
+  const tamperedPublished = structuredClone(published);
+  tamperedPublished.snapshot.localizedContent.en.title = "Tampered published content";
+  assert.throws(
+    () => applyCampaignStudioRevision(base, tamperedPublished),
+    /campaign_studio_revision_integrity_invalid/
+  );
+});
+
+test("Campaign Studio rejects duplicate and colliding revision history", () => {
+  const base = campaign();
+  const firstDraft = createCampaignStudioDraft({ campaign: base, actorId: "admin-1" });
+  const firstState = publishCampaignStudioRevision({
+    state: { revisions: [] },
+    draft: firstDraft,
+    preview: previewCampaignStudioRevision(firstDraft),
+    actorId: "admin-1"
+  });
+
+  assert.throws(() => createCampaignStudioDraft({
+    campaign: base,
+    state: { revisions: [firstState.revisions[0], structuredClone(firstState.revisions[0])] },
+    actorId: "admin-2"
+  }), /campaign_studio_revision_history_invalid/);
+
+  const collidingDraft = createCampaignStudioDraft({ campaign: base, actorId: "admin-2" });
+  assert.throws(() => publishCampaignStudioRevision({
+    state: firstState,
+    draft: collidingDraft,
+    preview: previewCampaignStudioRevision(collidingDraft),
+    actorId: "admin-2"
+  }), /campaign_studio_revision_collision/);
+});

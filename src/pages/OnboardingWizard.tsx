@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "../i18n/useTranslation";
+import { civicInkText } from "./civicInkCopy";
+import { trapTabKey } from "./civicInkUtils";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
@@ -25,10 +27,14 @@ import type { Campaign, Organization } from "../types";
 import { downloadQrPosterSvg } from "../utils/referrals";
 import { downloadQrPng } from "../utils/qr";
 import { QrCodeGraphic } from "../components/QrCodeGraphic";
-import { getCampaignPublicUrl } from "../utils/campaign";
+import { getCampaignAdminUrl, getCampaignPublicUrl } from "../utils/campaign";
+import { normalizeOnboardingCompletionUrls } from "../onboardingF03";
+import { createOnboardingOperationScope } from "../onboardingOperationScope";
 import {
   getOnboardingOtpPolicy,
+  issueOnboardingEmailProof,
   requestCommunicationOtp,
+  subscribeWorkspaceEditingContextInvalidation,
   verifyCommunicationOtp
 } from "../backend";
 import {
@@ -252,10 +258,12 @@ function captureTracking(): OnboardingTracking {
 
 function getOrCreateDeviceId(): string {
   const key = "voiceup-device-id";
-  const existing = window.localStorage.getItem(key);
-  if (existing) return existing;
   const next = `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  window.localStorage.setItem(key, next);
+  try {
+    const existing = window.localStorage.getItem(key);
+    if (existing) return existing;
+    window.localStorage.setItem(key, next);
+  } catch { /* Optional local tracking must not block account creation. */ }
   return next;
 }
 
@@ -304,12 +312,12 @@ function maskPhone(value: string): string {
   return `${digits.slice(0, 2)}****${digits.slice(-2)}`;
 }
 
-function validateDraft(draft: OnboardingDraft): Record<string, string> {
+function validateDraft(draft: OnboardingDraft, channel: OnboardingOtpChannel): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!draft.campaignName.trim()) errors.campaignName = "Campaign name is required.";
   if (!draft.campaignGoal.trim()) errors.campaignGoal = "Campaign goal is required.";
   if (!draft.businessName.trim()) errors.businessName = "Business or organization name is required.";
-  if (normalizePhone(draft.mobileNumber).replace(/\D/g, "").length < 7) {
+  if ((channel !== "email" || draft.mobileNumber.trim()) && normalizePhone(draft.mobileNumber).replace(/\D/g, "").length < 7) {
     errors.mobileNumber = "Enter a valid mobile number.";
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) {
@@ -318,10 +326,6 @@ function validateDraft(draft: OnboardingDraft): Record<string, string> {
   if (!draft.language) errors.language = "Choose a language.";
   if (!draft.country) errors.country = "Choose a country.";
   return errors;
-}
-
-function wait(ms: number) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 function loadSessions(): OnboardingSession[] {
@@ -336,10 +340,12 @@ function loadSessions(): OnboardingSession[] {
 
 function saveSession(session: OnboardingSession) {
   if (typeof window === "undefined") return;
-  const sessions = loadSessions().filter(
-    (item) => normalizePhone(item.mobileNumber) !== normalizePhone(session.mobileNumber)
-  );
-  window.localStorage.setItem(SESSION_KEY, JSON.stringify([session, ...sessions].slice(0, 10)));
+  try {
+    const sessions = loadSessions().filter(
+      (item) => item.userId !== session.userId || item.workspaceId !== session.workspaceId
+    );
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify([session, ...sessions].slice(0, 10)));
+  } catch { /* Server ownership is authoritative, not this optional recovery hint. */ }
 }
 
 function findSessionForMobile(mobileNumber: string): OnboardingSession | undefined {
@@ -354,7 +360,7 @@ function appendStoredEvents(events: OnboardingAnalyticsEvent[]) {
     const current = stored ? (JSON.parse(stored) as OnboardingAnalyticsEvent[]) : [];
     window.localStorage.setItem(EVENTS_KEY, JSON.stringify([...events, ...current].slice(0, 250)));
   } catch {
-    window.localStorage.setItem(EVENTS_KEY, JSON.stringify(events.slice(0, 250)));
+    // Analytics is best effort, including when browser storage is denied/full.
   }
 }
 
@@ -406,6 +412,7 @@ function ProvisioningSkeleton() {
 
 export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizardProps) {
   const { t } = useTranslation();
+  const { language } = useTranslation();
   const [draft, setDraft] = useState<OnboardingDraft>(() => loadDraft());
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -415,10 +422,12 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const [otpAttempts, setOtpAttempts] = useState(0);
   const [emailOtpRequested, setEmailOtpRequested] = useState(false);
   const [otpPolicy, setOtpPolicy] = useState<OnboardingOtpPolicy>(DEFAULT_ONBOARDING_OTP_POLICY);
+  const [otpPolicyReady, setOtpPolicyReady] = useState(false);
   const [selectedOtpChannel, setSelectedOtpChannel] = useState<OnboardingOtpChannel>("email");
   const [otpMessageStatus, setOtpMessageStatus] = useState<"info" | "success" | "error">("info");
   const [resendSeconds, setResendSeconds] = useState(0);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [isProvisioning, setIsProvisioning] = useState(false);
   const [creationLog, setCreationLog] = useState<string[]>([]);
   const [result, setResult] = useState<OnboardingCompletionResult | null>(null);
@@ -426,43 +435,98 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const tracking = useMemo(() => captureTracking(), []);
   const analyticsRef = useRef<OnboardingAnalyticsEvent[]>([]);
   const provisionStartedRef = useRef(false);
+  const operationsRef = useRef(createOnboardingOperationScope());
+  const userSelectedOtpChannelRef = useRef(false);
+  const shellRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const otpInputPolicy = getOnboardingOtpInputPolicy(selectedOtpChannel);
   const availableOtpChannels = otpPolicy.enabledChannels.filter((channel) =>
     otpPolicy.operationalChannels.includes(channel)
   );
 
   useEffect(() => {
+    operationsRef.current.invalidate();
+    provisionStartedRef.current = false;
+    setIsSendingOtp(false);
+    setIsVerifyingOtp(false);
+    setIsProvisioning(false);
+    setResult(null);
+    setStep(0);
+    setOtpChallengeId("");
+    setOtpInput("");
+    setEmailOtpRequested(false);
+    setOtpAttempts(0);
+    setResendSeconds(0);
+    setOtpMessage("");
+    setCreationLog([]);
+    setErrors({});
+    userSelectedOtpChannelRef.current = false;
     if (!open) return;
     setDraft(loadDraft());
     trackEvent("onboarding_opened", { path: tracking.landingPath });
     let active = true;
+    setOtpPolicyReady(false);
     void getOnboardingOtpPolicy()
       .then((policy) => {
         if (!active) return;
         setOtpPolicy(policy);
-        setSelectedOtpChannel((current) => selectOnboardingOtpChannel(policy, current));
+        setOtpPolicyReady(true);
+        setSelectedOtpChannel((current) =>
+          selectOnboardingOtpChannel(policy, current, userSelectedOtpChannelRef.current)
+        );
       })
       .catch((error) => {
         if (!active) return;
         setOtpMessageStatus("error");
         setOtpMessage(error instanceof Error ? error.message : "Verification policy is unavailable.");
       });
-    return () => { active = false; };
+    return () => { active = false; operationsRef.current.invalidate(); };
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const previousFocus = document.activeElement;
+    return () => {
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected && !shellRef.current?.contains(previousFocus)) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open || !contentRef.current) return;
+    contentRef.current.scrollTop = 0;
+    const first = step === 0 ? contentRef.current.querySelector<HTMLElement>("#onboarding-campaign-name") : null;
+    (first ?? contentRef.current).focus({ preventScroll: true });
+  }, [open, step]);
 
   useEffect(() => {
     if (!open || step >= 5) return;
-    window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* Optional draft cache. */ }
   }, [draft, open, step]);
+
+  useEffect(() => {
+    if (!open || !result) return;
+    return subscribeWorkspaceEditingContextInvalidation((reason) => {
+      if (reason !== "authentication_changed" && reason !== "workspace_selection_changed") return;
+      operationsRef.current.invalidate();
+      provisionStartedRef.current = false;
+      setResult(null);
+      setStep(0);
+      setEmailOtpRequested(false);
+      setOtpChallengeId("");
+      setOtpInput("");
+    });
+  }, [open, result]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isProvisioning) onClose();
+      if (event.key === "Escape" && !isProvisioning && !isVerifyingOtp) onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isProvisioning, onClose, open]);
+  }, [isProvisioning, isVerifyingOtp, onClose, open]);
 
   useEffect(() => {
     if (resendSeconds <= 0) return;
@@ -484,12 +548,15 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   }
 
   function updateDraft(values: Partial<OnboardingDraft>) {
+    operationsRef.current.invalidate();
+    setIsVerifyingOtp(false);
+    setIsSendingOtp(false);
     setDraft((current) => ({ ...current, ...values }));
     if (values.email !== undefined) {
       setEmailOtpRequested(false);
       setOtpChallengeId("");
       setOtpInput("");
-    } else if (values.mobileNumber !== undefined) {
+    } else if (values.mobileNumber !== undefined || values.country !== undefined) {
       setOtpChallengeId("");
       setOtpInput("");
     }
@@ -500,26 +567,59 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     });
   }
 
-  function submitBasics(event: FormEvent) {
+  async function submitBasics(event: FormEvent) {
     event.preventDefault();
-    const nextErrors = validateDraft(draft);
+    if (!otpPolicyReady) return;
+    const nextErrors = validateDraft(draft, selectedOtpChannel);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       trackEvent("onboarding_validation_failed", { step: "brief" });
       return;
     }
+    if (!otpPolicy.verificationRequired) {
+      const operation = operationsRef.current.begin();
+      if (!operation) return;
+      setIsVerifyingOtp(true);
+      try {
+        const identity = await getCurrentSupporterIdentity();
+        if (!operationsRef.current.isCurrent(operation)) return;
+        if (selectedOtpChannel === "email") {
+          if (!identity || identity.email !== draft.email.trim().toLowerCase()) {
+            throw new Error("Sign in with the matching verified email before continuing.");
+          }
+        } else {
+          if (!identity) {
+            throw new Error("Sign in with a verified account before continuing.");
+          }
+        }
+        await beginProvisioning("", selectedOtpChannel, operation, identity!.id);
+      } catch (error) {
+        if (!operationsRef.current.isCurrent(operation)) return;
+        setOtpMessageStatus("error");
+        setOtpMessage(error instanceof Error ? error.message : "Secure account verification is required.");
+      } finally {
+        if (operationsRef.current.finish(operation)) setIsVerifyingOtp(false);
+      }
+      return;
+    }
+    if (!isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel)) return;
     trackEvent("onboarding_step_completed", { step: "brief" });
     setStep(1);
   }
 
-  async function sendProviderOtp(channel: Exclude<OnboardingOtpChannel, "email">) {
+  async function sendProviderOtp(channel: Exclude<OnboardingOtpChannel, "email">, operation: object) {
+    if (normalizePhone(draft.mobileNumber).replace(/\D/g, "").length < 7) {
+      throw new Error("A valid mobile number is required for this verification channel. Go back and enter your number.");
+    }
     await ensureSupporterOtpSession();
+    if (!operationsRef.current.isCurrent(operation)) return;
     const result = await requestCommunicationOtp({
       identifier: draft.mobileNumber,
       channel,
       purpose: "onboarding",
       metadata: { country: draft.country }
     });
+    if (!operationsRef.current.isCurrent(operation)) return;
     setOtpChallengeId(result.challengeId);
     setOtpInput("");
     setOtpAttempts(0);
@@ -530,7 +630,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   }
 
   async function sendOtp() {
-    const nextErrors = validateDraft(draft);
+    const nextErrors = validateDraft(draft, selectedOtpChannel);
     if (nextErrors.email || nextErrors.mobileNumber) {
       setErrors({
         ...(nextErrors.email ? { email: nextErrors.email } : {}),
@@ -544,50 +644,51 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
       setOtpMessage(`Please wait ${resendSeconds}s before requesting another OTP.`);
       return;
     }
-    if (!isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel)) {
+    if (!otpPolicyReady || !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel)) {
       setOtpMessageStatus("error");
       setOtpMessage("The selected verification channel is not operational.");
       return;
     }
+    const operation = operationsRef.current.begin();
+    if (!operation) return;
     setIsSendingOtp(true);
     try {
       if (selectedOtpChannel !== "email") {
         setOtpMessageStatus("info");
         setOtpMessage(`Requesting ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"} verification code...`);
-        await sendProviderOtp(selectedOtpChannel);
+        await sendProviderOtp(selectedOtpChannel, operation);
         return;
       }
 
-      const currentIdentity = await getCurrentSupporterIdentity();
-      if (currentIdentity?.email === draft.email.trim().toLowerCase()) {
-        setEmailOtpRequested(false);
-        setOtpMessageStatus("success");
-        setOtpMessage("Verified email session found. Creating your workspace...");
-        await beginProvisioning("", "email");
-        return;
-      }
 
       setOtpMessageStatus("info");
       setOtpMessage("Requesting account verification code...");
       // Supabase Auth remains the authority that creates/authenticates the
       // administrator. An MSG91 email proof can never replace this session.
       await requestSupporterEmailOtp(draft.email, window.location.pathname, window.location.origin, undefined, true);
+      if (!operationsRef.current.isCurrent(operation)) return;
       setEmailOtpRequested(true);
       setOtpInput("");
       setOtpAttempts(0);
       setResendSeconds(OTP_RESEND_SECONDS);
       setOtpMessageStatus("info");
-      setOtpMessage("Check your email for the VoiceUp account code.");
+      setOtpMessage("Verification code requested successfully. Check your email, including spam, and enter the 8-digit code.");
       trackEvent("otp_requested", { secureOtp: true, channel: "email" });
     } catch (error) {
+      if (!operationsRef.current.isCurrent(operation)) return;
       setOtpMessageStatus("error");
       setOtpMessage(error instanceof Error ? error.message : "Unable to send verification code.");
     } finally {
-      setIsSendingOtp(false);
+      if (operationsRef.current.finish(operation)) setIsSendingOtp(false);
     }
   }
 
   async function verifyOtp() {
+    if (!otpPolicyReady || !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel)) {
+      setOtpMessageStatus("error");
+      setOtpMessage("The selected verification channel is unavailable.");
+      return;
+    }
     const challengeReady = selectedOtpChannel === "email" ? emailOtpRequested : Boolean(otpChallengeId);
     if (!challengeReady) {
       setOtpMessageStatus("error");
@@ -604,12 +705,18 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
       setOtpMessage(otpInputPolicy.incompleteMessage);
       return;
     }
+    const operation = operationsRef.current.begin();
+    if (!operation) return;
+    setIsVerifyingOtp(true);
     try {
       if (selectedOtpChannel === "email") {
         const identity = await verifySupporterEmailOtp(draft.email, otpInput);
+        if (!operationsRef.current.isCurrent(operation)) return;
         if (identity.email !== draft.email.trim().toLowerCase()) {
           throw new Error("Verified email does not match creator email.");
         }
+        const verificationToken = await issueOnboardingEmailProof();
+        if (!operationsRef.current.isCurrent(operation)) return;
         setEmailOtpRequested(false);
         setOtpInput("");
         setOtpAttempts(0);
@@ -617,7 +724,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         setOtpMessageStatus("success");
         setOtpMessage("Email verified. Creating your workspace...");
         trackEvent("otp_verified", { channel: "email" });
-        await beginProvisioning("", "email");
+        await beginProvisioning(verificationToken, "email", operation, identity.id);
         return;
       }
 
@@ -629,6 +736,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         purpose: "onboarding",
         metadata: { country: draft.country }
       });
+      if (!operationsRef.current.isCurrent(operation)) return;
       const ownershipVerified = selectedOtpChannel === "sms"
         ? verification.verificationMethod === "phone_otp" && verification.phoneOwnershipVerified
         : verification.verificationMethod === "whatsapp_otp" && verification.whatsappOwnershipVerified;
@@ -638,16 +746,19 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
       setOtpMessageStatus("success");
       setOtpMessage(`${selectedOtpChannel === "sms" ? "Mobile" : "WhatsApp number"} verified. Creating your workspace...`);
       trackEvent("otp_verified", { channel: selectedOtpChannel });
-      await beginProvisioning(verification.verificationToken, selectedOtpChannel);
+      await beginProvisioning(verification.verificationToken, selectedOtpChannel, operation);
     } catch (error) {
+      if (!operationsRef.current.isCurrent(operation)) return;
       setOtpAttempts((current) => current + 1);
       setOtpMessageStatus("error");
       setOtpMessage(error instanceof Error ? error.message : "Verification failed.");
+    } finally {
+      if (operationsRef.current.finish(operation)) setIsVerifyingOtp(false);
     }
   }
 
-  async function beginProvisioning(verificationToken: string, otpChannel: OnboardingOtpChannel) {
-    if (provisionStartedRef.current) return;
+  async function beginProvisioning(verificationToken: string, otpChannel: OnboardingOtpChannel, operation: object, expectedPrincipalId?: string) {
+    if (provisionStartedRef.current || !operationsRef.current.isCurrent(operation)) return;
     provisionStartedRef.current = true;
     setIsProvisioning(true);
     setStep(2);
@@ -655,59 +766,62 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     const returningSession = undefined;
 
     try {
-      setCreationLog(["Verifying authenticated account"]);
-      await wait(420);
-      setCreationLog((current) => [
-        ...current,
-        returningSession ? "Restoring existing trial workspace" : "Creating tenant and workspace"
-      ]);
-      await wait(520);
-      setCreationLog((current) => [...current, "Assigning 1-day Free Trial plan"]);
-      await wait(420);
-      setStep(3);
-      setCreationLog((current) => [...current, "AI is drafting title, description, slug, link, and QR"]);
-      await wait(680);
+      const principal = await getCurrentSupporterIdentity();
+      if (!operationsRef.current.isCurrent(operation)) return;
+      if (!principal || (expectedPrincipalId && principal.id !== expectedPrincipalId)) {
+        throw new Error(t("phase3.lifecycleIdentityChanged"));
+      }
+      setCreationLog(["phase3.lifecyclePending"]);
       const completion = await onComplete({
         ...draft,
-        otpVerifiedAt: new Date().toISOString(),
+        otpVerifiedAt: verificationToken ? new Date().toISOString() : "",
         otpVerificationToken: verificationToken,
         otpChannel,
         tracking,
         analyticsEvents: analyticsRef.current,
         returningSession
       });
-      setResult(completion);
+      if (!operationsRef.current.isCurrent(operation)) return;
+      const completionPrincipal = await getCurrentSupporterIdentity();
+      if (!operationsRef.current.isCurrent(operation)) return;
+      if (completion.userId !== principal.id || completionPrincipal?.id !== principal.id) {
+        throw new Error(t("phase3.lifecycleIdentityChanged"));
+      }
+      const canonicalShareUrl = getCampaignPublicUrl(completion.organization, completion.campaign);
+      const canonicalAdminUrl = getCampaignAdminUrl(completion.organization, completion.campaign);
+      const normalizedCompletion = normalizeOnboardingCompletionUrls(
+        completion,
+        canonicalShareUrl,
+        canonicalAdminUrl
+      );
+      setResult(normalizedCompletion);
       saveSession({
-        userId: completion.userId,
-        tenantId: completion.tenantId,
-        workspaceId: completion.workspaceId,
-        campaignId: completion.campaign.id,
-        slug: completion.campaign.slug,
+        userId: normalizedCompletion.userId,
+        tenantId: normalizedCompletion.tenantId,
+        workspaceId: normalizedCompletion.workspaceId,
+        campaignId: normalizedCompletion.campaign.id,
+        slug: normalizedCompletion.campaign.slug,
         mobileNumber: draft.mobileNumber,
         createdAt: new Date().toISOString()
       });
-      trackEvent(completion.restored ? "trial_workspace_restored" : "trial_workspace_created", {
-        campaignId: completion.campaign.id,
-        slug: completion.campaign.slug
+      trackEvent(normalizedCompletion.restored ? "trial_workspace_restored" : "trial_workspace_created", {
+        campaignId: normalizedCompletion.campaign.id,
+        slug: normalizedCompletion.campaign.slug
       });
-      setStep(4);
-      setCreationLog((current) => [...current, "Preparing share cards, QR code, short URL, and preview"]);
-      await wait(520);
+      setCreationLog([normalizedCompletion.restored ? "phase3.lifecycleRestored" : "phase3.lifecycleCreated"]);
       setStep(5);
-      setCreationLog((current) => [
-        ...current,
-        "Welcome messages and next steps are prepared"
-      ]);
-      window.localStorage.removeItem(DRAFT_KEY);
+      try { window.localStorage.removeItem(DRAFT_KEY); } catch { /* Optional draft cache. */ }
     } catch (error) {
+      if (!operationsRef.current.isCurrent(operation)) return;
       provisionStartedRef.current = false;
-      setStep(1);
+      setStep(otpPolicy.verificationRequired ? 1 : 0);
+      setOtpMessageStatus("error");
       setOtpMessage(error instanceof Error ? error.message : "Campaign creation failed. Please try again.");
       trackEvent("onboarding_create_failed", {
         message: error instanceof Error ? error.message : "unknown"
       });
     } finally {
-      setIsProvisioning(false);
+      if (operationsRef.current.isCurrent(operation)) setIsProvisioning(false);
     }
   }
 
@@ -741,7 +855,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   }
 
   function goBack() {
-    if (step <= 0 || isProvisioning) return;
+    if (step <= 0 || isProvisioning || isVerifyingOtp || isSendingOtp) return;
     setStep((current) => Math.max(0, current - 1));
   }
 
@@ -762,7 +876,9 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
       >
         <motion.section
           aria-modal="true"
-          className="onboarding-shell"
+          className="onboarding-shell civic-ink-onboarding"
+          ref={shellRef}
+          onKeyDown={trapTabKey}
           initial={{ opacity: 0, scale: 0.98, y: 18 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.98, y: 18 }}
@@ -774,7 +890,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
               className="secondary-button icon-button"
               type="button"
               onClick={goBack}
-              disabled={step === 0 || isProvisioning}
+              disabled={step === 0 || isProvisioning || isVerifyingOtp || isSendingOtp}
               aria-label={t("phase3.goBack")}
               title={t("phase3.goBack")}
             >
@@ -788,7 +904,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
               className="secondary-button icon-button"
               type="button"
               onClick={onClose}
-              disabled={isProvisioning}
+              disabled={isProvisioning || isVerifyingOtp}
               aria-label={t("phase3.close")}
               title="Close onboarding"
             >
@@ -796,7 +912,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
             </button>
           </header>
 
-          <nav className="onboarding-progress" aria-label={t("phase3.progress")}>
+          <nav className="onboarding-progress" aria-label={t("phase3.progress")} style={{ "--onboarding-progress": (step + 1) / progressSteps.length } as import("react").CSSProperties}>
             {progressSteps.map((label, index) => (
               <span
                 key={label}
@@ -804,14 +920,48 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                 aria-current={index === step ? "step" : undefined}
               >
                 <strong>{index + 1}</strong>
-                {t(`phase3.step${index}`)}
+                {index === 3 ? t("phase3.lifecycleCampaign") : t(`phase3.step${index}`)}
               </span>
             ))}
           </nav>
 
-          <div className="onboarding-content" aria-live="polite">
+          <div className="onboarding-content" ref={contentRef} tabIndex={-1}>
             {step === 0 && (
               <form className="onboarding-form" onSubmit={submitBasics}>
+                {!otpPolicyReady && (
+                  <p role="status">{otpMessage || "Loading verification policy..."}</p>
+                )}
+                {otpPolicyReady && otpPolicy.verificationRequired && availableOtpChannels.length === 0 && (
+                  <p role="alert">Registration is temporarily unavailable. No verification channel is operational.</p>
+                )}
+                {otpPolicyReady && availableOtpChannels.length > 1 && (
+                  <label className="field">
+                    <span className="label">Choose verification channel</span>
+                    <select
+                      value={selectedOtpChannel}
+                      onChange={(event) => {
+                        operationsRef.current.invalidate();
+                        setIsVerifyingOtp(false);
+                        setIsSendingOtp(false);
+                        userSelectedOtpChannelRef.current = true;
+                        setSelectedOtpChannel(event.target.value as OnboardingOtpChannel);
+                        setEmailOtpRequested(false);
+                        setOtpChallengeId("");
+                        setOtpInput("");
+                        setOtpAttempts(0);
+                        setResendSeconds(0);
+                        setOtpMessage("");
+                        setErrors({});
+                      }}
+                    >
+                      {availableOtpChannels.map((channel) => (
+                        <option key={channel} value={channel}>
+                          {channel === "email" ? "Email" : channel === "sms" ? "SMS" : "WhatsApp"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <div className="onboarding-intro-card">
                   <Sparkles size={24} />
                   <div>
@@ -823,13 +973,13 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                 <label className="field">
                   <span className="label">{t("phase3.campaignName")}</span>
                   <input
-                    autoFocus
+                    id="onboarding-campaign-name"
                     value={draft.campaignName}
                     onChange={(event) => updateDraft({ campaignName: event.target.value })}
                     placeholder={t("phase3.campaignPlaceholder")}
-                    aria-invalid={Boolean(errors.campaignName)}
+                    aria-invalid={Boolean(errors.campaignName)} aria-describedby={errors.campaignName ? "onboarding-error-campaignName" : undefined}
                   />
-                  {errors.campaignName && <small className="field-error">{errors.campaignName}</small>}
+                  {errors.campaignName && <small id="onboarding-error-campaignName" className="field-error" role="alert">{civicInkText(language, "campaignNameError")}</small>}
                 </label>
 
                 <label className="field">
@@ -839,9 +989,9 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     onChange={(event) => updateDraft({ campaignGoal: event.target.value })}
                     placeholder={t("phase3.goalPlaceholder")}
                     rows={3}
-                    aria-invalid={Boolean(errors.campaignGoal)}
+                    aria-invalid={Boolean(errors.campaignGoal)} aria-describedby={errors.campaignGoal ? "onboarding-error-campaignGoal" : undefined}
                   />
-                  {errors.campaignGoal && <small className="field-error">{errors.campaignGoal}</small>}
+                  {errors.campaignGoal && <small id="onboarding-error-campaignGoal" className="field-error" role="alert">{civicInkText(language, "campaignGoalError")}</small>}
                 </label>
 
                 <div className="onboarding-two">
@@ -851,34 +1001,34 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                       value={draft.businessName}
                       onChange={(event) => updateDraft({ businessName: event.target.value })}
                       placeholder={t("phase3.orgPlaceholder")}
-                      aria-invalid={Boolean(errors.businessName)}
+                      aria-invalid={Boolean(errors.businessName)} aria-describedby={errors.businessName ? "onboarding-error-businessName" : undefined}
                     />
-                    {errors.businessName && <small className="field-error">{errors.businessName}</small>}
+                    {errors.businessName && <small id="onboarding-error-businessName" className="field-error" role="alert">{civicInkText(language, "businessNameError")}</small>}
                   </label>
                   <label className="field">
-                    <span className="label">{t("phase3.mobile")}</span>
+                    <span className="label">{selectedOtpChannel === "email" ? "Mobile number (optional)" : "Mobile number (required)"}</span>
                     <input
                       value={draft.mobileNumber}
                       onChange={(event) => updateDraft({ mobileNumber: event.target.value })}
                       placeholder="+91 98765 43210"
                       inputMode="tel"
-                      aria-invalid={Boolean(errors.mobileNumber)}
+                      aria-invalid={Boolean(errors.mobileNumber)} aria-describedby={errors.mobileNumber ? "onboarding-error-mobileNumber" : undefined}
                     />
-                    {errors.mobileNumber && <small className="field-error">{errors.mobileNumber}</small>}
+                    {errors.mobileNumber && <small id="onboarding-error-mobileNumber" className="field-error" role="alert">{civicInkText(language, "mobileNumberError")}</small>}
                   </label>
                 </div>
 
                 <div className="onboarding-two">
                   <label className="field">
-                    <span className="label">{t("phase3.email")}</span>
+                    <span className="label">Email address (required)</span>
                     <input
                       value={draft.email}
                       onChange={(event) => updateDraft({ email: event.target.value })}
                       placeholder="you@example.com"
                       type="email"
-                      aria-invalid={Boolean(errors.email)}
+                      aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "onboarding-error-email" : undefined}
                     />
-                    {errors.email && <small className="field-error">{errors.email}</small>}
+                    {errors.email && <small id="onboarding-error-email" className="field-error" role="alert">{civicInkText(language, "emailError")}</small>}
                   </label>
                   <label className="field">
                     <span className="label">{t("phase3.language")}</span>
@@ -908,9 +1058,12 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   </small>
                 </label>
 
+                {!otpPolicy.verificationRequired && otpMessageStatus === "error" && otpMessage && (
+                  <p className="error-message" role="alert">{otpMessage}</p>
+                )}
                 <div className="onboarding-actions">
                   <span><ShieldCheck size={16} /> {t("phase3.autoSave")}</span>
-                  <button className="primary-button" type="submit">
+                  <button className="primary-button" type="submit" disabled={isVerifyingOtp || isProvisioning || !otpPolicyReady || (otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
                     {t("phase3.continueOtp")} <Smartphone size={18} />
                   </button>
                 </div>
@@ -919,7 +1072,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
             {step === 1 && (
               <section className="onboarding-verification">
-                {availableOtpChannels.length > 1 && (
+                {false && availableOtpChannels.length > 1 && (
                   <label className="field">
                     <span className="label">Choose one verification channel</span>
                     <select
@@ -964,14 +1117,14 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                       ? "VoiceUp account verification"
                       : selectedOtpChannel === "sms" ? "MSG91 SMS verification" : "WhatsApp verification"}</strong>
                     <span>{selectedOtpChannel === "email"
-                      ? "We will send the Supabase account code to your email."
+                      ? (emailOtpRequested ? "Code requested. Check your email and enter the 8-digit code below." : "Click Send code to request your 8-digit email verification code.")
                       : `We will send one code by ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"}.`}</span>
                   </div>
                   <button
                     className="secondary-button"
                     type="button"
                     onClick={sendOtp}
-                    disabled={isSendingOtp || resendSeconds > 0}
+                    disabled={!otpPolicyReady || !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel) || isSendingOtp || isVerifyingOtp || isProvisioning || resendSeconds > 0}
                   >
                     {isSendingOtp ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
                     {resendSeconds > 0
@@ -992,11 +1145,12 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     autoComplete="one-time-code"
                     pattern="[0-9]*"
                     maxLength={otpInputPolicy.length}
+                    disabled={isVerifyingOtp || isSendingOtp || isProvisioning}
                   />
                 </label>
 
                 {otpMessage && (
-                  <p className={otpMessageStatus === "error" ? "error-message" : "info-message"}>
+                  <p className={otpMessageStatus === "error" ? "error-message" : "info-message"} role={otpMessageStatus === "error" ? "alert" : "status"}>
                     {otpMessageStatus === "error"
                       ? <AlertCircle size={16} />
                       : otpMessageStatus === "success" ? <CheckCircle2 size={16} /> : <ShieldCheck size={16} />}
@@ -1005,14 +1159,14 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                 )}
 
                 <div className="onboarding-actions">
-                  <button className="secondary-button" type="button" onClick={() => setStep(0)}>
+                  <button className="secondary-button" type="button" onClick={goBack} disabled={isVerifyingOtp || isSendingOtp || isProvisioning}>
                     <ArrowLeft size={16} /> {t("phase3.back")}
                   </button>
                   <button
                     className="primary-button"
                     type="button"
                     onClick={verifyOtp}
-                    disabled={!(selectedOtpChannel === "email" ? emailOtpRequested : otpChallengeId) || !isOnboardingOtpInputComplete(otpInput, otpInputPolicy)}
+                    disabled={isVerifyingOtp || isSendingOtp || isProvisioning || !(selectedOtpChannel === "email" ? emailOtpRequested : otpChallengeId) || !isOnboardingOtpInputComplete(otpInput, otpInputPolicy)}
                   >
                     {selectedOtpChannel === "email" ? "Verify email & continue" : t("phase3.verifyPublish")} <Sparkles size={18} />
                   </button>
@@ -1022,18 +1176,18 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
             {step >= 2 && step < 5 && (
               <section className="onboarding-provisioning">
-                <div className="provisioning-hero">
+                <div className="provisioning-hero" role="status">
                   <Loader2 className="spin" size={32} />
                   <div>
                     <span className="eyebrow">{t("phase3.background")}</span>
-                    <h3>{step === 2 ? t("phase3.createWorkspace") : t("phase3.generateAssets")}</h3>
-                    <p>{t("phase3.provisionHint")}</p>
+                    <h3>{t("phase3.lifecyclePending")}</h3>
+                    <p>{t("phase3.lifecyclePendingHint")}</p>
                   </div>
                 </div>
                 <ProvisioningSkeleton />
                 <ul className="creation-log">
                   {creationLog.map((item) => (
-                    <li key={item}><CheckCircle2 size={16} /> {item}</li>
+                    <li key={item}><Loader2 className="spin" size={16} /> {t(item)}</li>
                   ))}
                 </ul>
               </section>
@@ -1041,7 +1195,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
             {step === 5 && result && (
               <section className="onboarding-success">
-                <div className="success-hero">
+                <div className="success-hero" role="status">
                   <CheckCircle2 size={38} />
                   <div>
                     <span className="eyebrow">{result.restored ? t("phase3.restored") : t("phase3.published")}</span>

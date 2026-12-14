@@ -1,0 +1,119 @@
+diff --git a/src/coordinators/network.ts b/src/coordinators/network.ts
+index 210c070..e1507f9 100644
+--- a/src/coordinators/network.ts
++++ b/src/coordinators/network.ts
+@@ -40,12 +40,32 @@ export function buildCoordinatorTree(coordinators: Coordinator[]): CoordinatorTr
+     coordinator.id,
+     { coordinator, children: [] as CoordinatorTreeNode[] }
+   ]));
++  const cyclicCoordinatorIds = new Set<string>();
++  for (const node of nodes.values()) {
++    const path = new Set<string>();
++    let current: CoordinatorTreeNode | undefined = node;
++    while (current) {
++      const currentId = current.coordinator.id;
++      if (path.has(currentId)) {
++        for (const coordinatorId of path) cyclicCoordinatorIds.add(coordinatorId);
++        break;
++      }
++      path.add(currentId);
++      const parentId = current.coordinator.reportsToCoordinatorId;
++      current = parentId ? nodes.get(parentId) : undefined;
++    }
++  }
+   const roots: CoordinatorTreeNode[] = [];
+   for (const node of nodes.values()) {
+     const parent = node.coordinator.reportsToCoordinatorId
+       ? nodes.get(node.coordinator.reportsToCoordinatorId)
+       : undefined;
+-    if (parent && parent.coordinator.id !== node.coordinator.id) parent.children.push(node);
++    if (
++      parent
++      && parent.coordinator.id !== node.coordinator.id
++      && !cyclicCoordinatorIds.has(node.coordinator.id)
++      && !cyclicCoordinatorIds.has(parent.coordinator.id)
++    ) parent.children.push(node);
+     else roots.push(node);
+   }
+   const sortNodes = (items: CoordinatorTreeNode[]) => {
+@@ -69,13 +89,22 @@ export function getCoordinatorDashboardMetrics(
+   campaignLinks: CoordinatorCampaignLink[],
+   referrals: CoordinatorReferral[]
+ ): CoordinatorDashboardMetrics {
++  const coordinatorIds = new Set(coordinators.map((item) => item.id));
+   return {
+     total: coordinators.length,
+     active: coordinators.filter((item) => item.status === "active").length,
+     mobileVerified: coordinators.filter((item) => Boolean(item.mobileVerifiedAt)).length,
+-    linkedToCampaign: new Set(campaignLinks.map((item) => item.coordinatorId)).size,
++    linkedToCampaign: new Set(
++      campaignLinks
++        .filter((item) => coordinatorIds.has(item.coordinatorId))
++        .map((item) => item.coordinatorId)
++    ).size,
+     geographyCoverage: new Set(coordinators.map((item) => item.geographyId).filter(Boolean)).size,
+-    referralLinks: referrals.filter((item) => item.status === "accepted").length
++    referralLinks: referrals.filter((item) => (
++      item.status === "accepted"
++      && coordinatorIds.has(item.inviterCoordinatorId)
++      && coordinatorIds.has(item.referredCoordinatorId)
++    )).length
+   };
+ }
+ 
+diff --git a/tests/coordinatorNetwork.test.mjs b/tests/coordinatorNetwork.test.mjs
+index ad72a1d..727bb3d 100644
+--- a/tests/coordinatorNetwork.test.mjs
++++ b/tests/coordinatorNetwork.test.mjs
+@@ -112,6 +112,21 @@ test("reporting tree preserves parent-child hierarchy and deterministic ordering
+   assert.deepEqual(roots[0].children.map((node) => node.coordinator.id), ["district", "state"]);
+ });
+ 
++test("reporting tree preserves every coordinator once when persisted hierarchy data is cyclic", () => {
++  const roots = buildCoordinatorTree([
++    coordinator("cycle-b", { fullName: "Cycle B", reportsToCoordinatorId: "cycle-a" }),
++    coordinator("child", { fullName: "Child", reportsToCoordinatorId: "root" }),
++    coordinator("cycle-a", { fullName: "Cycle A", reportsToCoordinatorId: "cycle-b" }),
++    coordinator("root", { fullName: "Root" })
++  ]);
++  const flatten = (nodes) => nodes.flatMap((node) => [node.coordinator.id, ...flatten(node.children)]);
++  const renderedIds = flatten(roots);
++
++  assert.deepEqual([...renderedIds].sort(), ["child", "cycle-a", "cycle-b", "root"]);
++  assert.equal(new Set(renderedIds).size, 4);
++  assert.deepEqual(roots.map((node) => node.coordinator.id), ["cycle-a", "cycle-b", "root"]);
++});
++
+ test("search and dashboard metrics operate on persisted network rows", () => {
+   const rows = [
+     coordinator("one", { fullName: "Asha Das", email: "asha@example.org" }),
+@@ -133,6 +148,29 @@ test("search and dashboard metrics operate on persisted network rows", () => {
+   });
+ });
+ 
++test("dashboard metrics exclude orphan campaign and referral rows", () => {
++  const rows = [coordinator("one"), coordinator("two")];
++  assert.deepEqual(getCoordinatorDashboardMetrics(
++    rows,
++    [
++      { coordinatorId: "one", campaignId: "campaign-1", assignedAt: "2026-07-20T00:00:00.000Z" },
++      { coordinatorId: "missing", campaignId: "campaign-2", assignedAt: "2026-07-20T00:00:00.000Z" }
++    ],
++    [
++      { id: "valid", inviterCoordinatorId: "one", referredCoordinatorId: "two", referralCode: "VC-one", status: "accepted" },
++      { id: "missing-inviter", inviterCoordinatorId: "missing", referredCoordinatorId: "two", referralCode: "VC-missing", status: "accepted" },
++      { id: "missing-referred", inviterCoordinatorId: "one", referredCoordinatorId: "missing", referralCode: "VC-one", status: "accepted" }
++    ]
++  ), {
++    total: 2,
++    active: 2,
++    mobileVerified: 2,
++    linkedToCampaign: 1,
++    geographyCoverage: 1,
++    referralLinks: 1
++  });
++});
++
+ test("command center reconciles distributions, hierarchy coverage, and recency from one snapshot", () => {
+   const snapshot = {
+     workspaceId: "workspace-1",

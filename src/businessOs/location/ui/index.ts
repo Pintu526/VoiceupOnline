@@ -24,6 +24,10 @@ export {
   type PublicCampaignCanonicalLocationDisplayProps
 } from "./PublicCampaignCanonicalLocationDisplay.tsx";
 export {
+  PublicCampaignCanonicalLocationPicker,
+  type PublicCampaignCanonicalLocationPickerProps
+} from "./PublicCampaignCanonicalLocationPicker.tsx";
+export {
   campaignPolicyAllowsCanonicalSelection,
   createPublicCampaignUnverifiedLocation,
   hasPublicCampaignCanonicalLocationInput,

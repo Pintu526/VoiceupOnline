@@ -1,0 +1,39 @@
+# Exact File Inventory
+
+- `src/documentIntelligence/pdfIngestion.ts`
+- `src/documentIntelligence/layoutUnderstanding.ts`
+- `src/documentIntelligence/smartCapture.ts`
+- `src/documentIntelligence/consensus.ts`
+- `src/documentIntelligence/index.ts`
+- `src/documentCamera/DocumentCamera.tsx`
+- `src/fieldCollection/types.ts`
+- `src/fieldCollection/portalClient.ts`
+- `src/fieldCollection/ingest.ts`
+- `src/fieldCollection/ocrOutcome.ts`
+- `src/fieldCollection/queueWorker.ts`
+- `src/fieldCollection/headlessQueueRunner.ts`
+- `src/fieldCollection/exceptionCopilot.ts`
+- `src/fieldCollection/duplicateIntelligence.ts`
+- `src/fieldCollection/adaptiveLearning.ts`
+- `src/fieldCollection/qualitySupervisor.ts`
+- `src/fieldCollection/workAllocation.ts`
+- `src/fieldCollection/operationsAdvisor.ts`
+- `src/fieldCollection/nlOperationsAssistant.ts`
+- `src/fieldCollection/i18n.ts`
+- `src/fieldCollection/MobileEvidenceReview.tsx`
+- `src/fieldCollection/OperationsCommandCenter.tsx`
+- `src/fieldCollection/FieldCollectionPortal.tsx`
+- `src/fieldCollection/index.ts`
+- `tests/fc_phase_a_c_closure.test.mjs`
+- `supabase/migrations/20261213010000_fc15_20_scale_sheets_and_direct_access.sql`
+- `supabase/migrations/20261213020000_fc_operational_closure_and_ai.sql`
+- `supabase/functions/voiceup-field-collection/index.ts`
+- `supabase/tests/fc_portal_atomic_certification.sql`
+- `supabase/tests/fc_native_concurrent_certification.mjs`
+- `package.json`
+- `package-lock.json`
+- `patches/shared-routing-reviewer.patch` (for Desktop Codex review on protected `src/accountAccess.ts`)
+- `patches/dependencies-pdfjs-dist.patch`
+- `patches/field-collection-closure-20261213.patch`
+- `logs/*.log` (5 captured execution logs: typecheck, 25-file test suite, vite build, PDF.js check, UI E2E)
+- `screenshots/*.png` (7 desktop & mobile UI verification captures)

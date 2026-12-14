@@ -1,0 +1,100 @@
+{
+  "baselineHead": "7f8fb85daa2d4b3e051cd0546d874e70f5f50674",
+  "snapshot": "C:\\Users\\debas\\AppData\\Local\\Temp\\VoiceUp-PackageA-resume-dd62147e3793474cbf01a02e188bcab8",
+  "files": [
+    {
+      "path": "src/accountAccess.ts",
+      "existedBeforeResume": true,
+      "beforeSha256": "1451c96a5eb47de276289c13ac5c3f2327af80dfd92b9ec1f9be254b554beb9f",
+      "afterSha256": "47234d30d2a015c417c07fc3317402e20f86927c3d7b31b7760b1efae4511e77"
+    },
+    {
+      "path": "src/components/AccountLoginIdentifiers.tsx",
+      "existedBeforeResume": false,
+      "beforeSha256": null,
+      "afterSha256": "96aa771b777ab3ce61d4c1baa6d23d7cf58bd4db1971036171072e8e0535c791"
+    },
+    {
+      "path": "src/components/CampaignInlineAuthPanel.tsx",
+      "existedBeforeResume": true,
+      "beforeSha256": "2abdb34f3d2174031ee16320757d4ecd9b1a079dab1771fdfce9bfe537b93063",
+      "afterSha256": "2c2b27518c81205caf684ebfef483e83699b5b9c6f6ca9a4483bd907cb5523a2"
+    },
+    {
+      "path": "src/pages/PublicCampaignPage.tsx",
+      "existedBeforeResume": true,
+      "beforeSha256": "7b72fdde6d2a5155b49e9758c77bf3650bce8867550010b16167ff5bc4ea559f",
+      "afterSha256": "3e2ef4f2d81577adde01f6763cd886028697b0f6fad1c09fb3e4de3de0ad5e81"
+    },
+    {
+      "path": "src/pages/VoiceupAccountPage.tsx",
+      "existedBeforeResume": true,
+      "beforeSha256": "07a6ef2529286982165dc6840e733eee30212ad727ce8ac0ba413008cfe97e15",
+      "afterSha256": "0442d5ad2b70a6ecfc30a15e5b1682b0663eb94bd172ae5cbdf9fc04ac5dbd3f"
+    },
+    {
+      "path": "src/pages/VoiceupLoginPage.tsx",
+      "existedBeforeResume": true,
+      "beforeSha256": "0db670009b7ee5daf49a83863efc287f68442d636081b24014ba0578dbe1caf3",
+      "afterSha256": "44bc9f8d016d42c4167118118b565a30d8dd9cfeccf4ef55f914c83c4a8b8d69"
+    },
+    {
+      "path": "src/supporterAuth.ts",
+      "existedBeforeResume": true,
+      "beforeSha256": "3c11a95ac7140e1ea78aafd355c342266b1a4ebc8313665ae6ff28960e670e82",
+      "afterSha256": "f09996dfd8282d165450e9f31dbf39358b75e2124d3dd23daab9df5ab99c6957"
+    },
+    {
+      "path": "supabase/functions/voiceup-universal-identity/index.ts",
+      "existedBeforeResume": true,
+      "beforeSha256": "cb024b1f2c0f879273a9c215dc73508b02201c12bffa15b25b34a194be7a3bbd",
+      "afterSha256": "073ae898c1fca851d2edb57fe4dfe2285ce3997f619e45a14a7c7fe7e45ebd2e"
+    },
+    {
+      "path": "supabase/functions/voiceup-universal-identity/logic.ts",
+      "existedBeforeResume": true,
+      "beforeSha256": "37216da50710c9c462ab07fe8641b51093b450ebc97d4a7672c73fa3f7631da4",
+      "afterSha256": "98f1686c5d5cead4c19b53ba6c0c399b8652a49d04ad1521b6eabe61b9aecc56"
+    },
+    {
+      "path": "supabase/migrations/20261207030000_package_a_mobile_account_access.sql",
+      "existedBeforeResume": false,
+      "beforeSha256": null,
+      "afterSha256": "440bc51bd22a414e1f3300411a926245e5664150c02750ddea6fd9baaff2c5a0"
+    },
+    {
+      "path": "tests/universalIdentityPackageA.test.mjs",
+      "existedBeforeResume": false,
+      "beforeSha256": null,
+      "afterSha256": "d5cb86eaa4b26f5c91e92005582e0ff6554a36d3f2d418da95f1c0e3498ff923"
+    },
+    {
+      "path": "tests/packageAMobileAccessMigration.test.mjs",
+      "existedBeforeResume": false,
+      "beforeSha256": null,
+      "afterSha256": "af33c81d45622ef514d81751c6d09490f28dd1cbedbb29ac73b401662817c5a5"
+    },
+    {
+      "path": "docs/PACKAGE_A_CONTINUATION_CHECKPOINT.md",
+      "existedBeforeResume": false,
+      "beforeSha256": null,
+      "afterSha256": "c4510094f8699b6f4023601366c05a20a74bd09e36303d7830d54bfa2528f9ff"
+    },
+    {
+      "path": "scripts/package-a-handoff.mjs",
+      "existedBeforeResume": false,
+      "beforeSha256": null,
+      "afterSha256": "e49394cdb67fd4c2a25a202e1038c30619ac851015cb8fddc3d9a7b712a5e363"
+    }
+  ],
+  "protectedHashes": {
+    "src/paperScanCapture.ts": "43d9dfcf2fbab790ac17269d3ae00b9ca4ce3fc4c1187428d06337210584ed0a",
+    "src/scanApproval.ts": "14a9488802e9a27d85b463bdb60e46dc9b6f382ae99ee2a81cc835def851e333",
+    "src/pages/app/ScansTab.tsx": "0c8c3d2cb70db8be3965d77808e47dc640dec703452cd5aa6b36002a584e1331",
+    "tests/paperSignatureWorkflow.test.mjs": "efb6ce074b05c05f76d9e3f54daf9399a37ec772495cb8217931892943df617b"
+  },
+  "reverseCheck": "passed",
+  "normalization": "Git text patches use LF",
+  "databaseExecuted": false,
+  "deployed": false
+}

@@ -1,0 +1,136 @@
+diff --git a/src/campaignStudio/runtime.ts b/src/campaignStudio/runtime.ts
+--- a/src/campaignStudio/runtime.ts
++++ b/src/campaignStudio/runtime.ts
+@@ -82,9 +82,28 @@
+   return `${campaignId}:studio:${sequence}:${checksum.slice(-8)}`;
+ }
+ 
++function assertCampaignStudioRevisionIntegrity(revision: CampaignStudioRevision): void {
++  if (
++    !Number.isSafeInteger(revision.sequence)
++    || revision.sequence < 1
++    || checksumSnapshot(revision.snapshot) !== revision.checksum
++    || revisionId(revision.campaignId, revision.sequence, revision.checksum) !== revision.id
++  ) throw new Error("campaign_studio_revision_integrity_invalid");
++}
++
+ function assertCampaignStudioStateScope(state: CampaignStudioState, campaignId: string): void {
+   if (state.revisions.some((revision) => revision.campaignId !== campaignId)) {
+     throw new Error("campaign_studio_state_scope_mismatch");
++  }
++  const revisionIds = new Set<string>();
++  const revisionSequences = new Set<number>();
++  for (const revision of state.revisions) {
++    assertCampaignStudioRevisionIntegrity(revision);
++    if (revisionIds.has(revision.id) || revisionSequences.has(revision.sequence)) {
++      throw new Error("campaign_studio_revision_history_invalid");
++    }
++    revisionIds.add(revision.id);
++    revisionSequences.add(revision.sequence);
+   }
+   if (
+     state.activeRevisionId
+@@ -161,6 +180,7 @@
+   changes: Partial<Pick<CampaignStudioSnapshot, "policy" | "localizedContent">>
+ ): CampaignStudioRevision {
+   if (revision.status !== "draft") throw new Error("campaign_studio_revision_not_draft");
++  assertCampaignStudioRevisionIntegrity(revision);
+   const snapshot = normalizedSnapshot({
+     policy: changes.policy ?? revision.snapshot.policy,
+     localizedContent: changes.localizedContent ?? revision.snapshot.localizedContent
+@@ -180,6 +200,7 @@
+   revision: CampaignStudioRevision,
+   now = new Date().toISOString()
+ ): CampaignStudioPreview {
++  assertCampaignStudioRevisionIntegrity(revision);
+   const errors = validateCampaignStudioSnapshot(revision.snapshot);
+   if (errors.length) throw new Error(`campaign_studio_policy_invalid:${errors.join(",")}`);
+   return {
+@@ -200,6 +221,10 @@
+ }): CampaignStudioState {
+   if (options.draft.status !== "draft") throw new Error("campaign_studio_revision_not_draft");
+   assertCampaignStudioStateScope(options.state, options.draft.campaignId);
++  assertCampaignStudioRevisionIntegrity(options.draft);
++  if (options.state.revisions.some((revision) => (
++    revision.id === options.draft.id || revision.sequence === options.draft.sequence
++  ))) throw new Error("campaign_studio_revision_collision");
+   if (
+     options.preview.revisionId !== options.draft.id
+     || options.preview.checksum !== options.draft.checksum
+@@ -231,6 +256,7 @@
+   actorId: string;
+   now?: string;
+ }): CampaignStudioRevision {
++  assertCampaignStudioStateScope(options.state, options.campaign.id);
+   const target = options.state.revisions.find((revision) => revision.id === options.targetRevisionId);
+   if (!target || target.campaignId !== options.campaign.id || target.status === "draft") {
+     throw new Error("campaign_studio_rollback_target_invalid");
+@@ -252,6 +278,7 @@
+   if (revision.status !== "published" || revision.campaignId !== campaign.id) {
+     throw new Error("campaign_studio_revision_not_active");
+   }
++  assertCampaignStudioRevisionIntegrity(revision);
+   const errors = validateCampaignStudioSnapshot(revision.snapshot);
+   if (errors.length) throw new Error(`campaign_studio_policy_invalid:${errors.join(",")}`);
+   const protectedValues = Object.fromEntries(
+diff --git a/tests/campaignStudioRuntime.test.mjs b/tests/campaignStudioRuntime.test.mjs
+--- a/tests/campaignStudioRuntime.test.mjs
++++ b/tests/campaignStudioRuntime.test.mjs
+@@ -158,3 +158,57 @@
+   }), /campaign_studio_active_revision_invalid/);
+ });
+ 
++test("Campaign Studio rejects tampered revision identity and snapshot content", () => {
++  const base = campaign();
++  const draft = createCampaignStudioDraft({ campaign: base, actorId: "admin-1" });
++  const tamperedSnapshot = structuredClone(draft);
++  tamperedSnapshot.snapshot.localizedContent.en.title = "Tampered after checksum";
++  assert.throws(
++    () => previewCampaignStudioRevision(tamperedSnapshot),
++    /campaign_studio_revision_integrity_invalid/
++  );
++
++  const tamperedId = { ...draft, id: "campaign-1:studio:999:forged" };
++  assert.throws(
++    () => updateCampaignStudioDraft(tamperedId, { localizedContent: { en: { title: "Changed" } } }),
++    /campaign_studio_revision_integrity_invalid/
++  );
++
++  const published = publishCampaignStudioRevision({
++    state: { revisions: [] },
++    draft,
++    preview: previewCampaignStudioRevision(draft),
++    actorId: "admin-1"
++  }).revisions[0];
++  const tamperedPublished = structuredClone(published);
++  tamperedPublished.snapshot.localizedContent.en.title = "Tampered published content";
++  assert.throws(
++    () => applyCampaignStudioRevision(base, tamperedPublished),
++    /campaign_studio_revision_integrity_invalid/
++  );
++});
++
++test("Campaign Studio rejects duplicate and colliding revision history", () => {
++  const base = campaign();
++  const firstDraft = createCampaignStudioDraft({ campaign: base, actorId: "admin-1" });
++  const firstState = publishCampaignStudioRevision({
++    state: { revisions: [] },
++    draft: firstDraft,
++    preview: previewCampaignStudioRevision(firstDraft),
++    actorId: "admin-1"
++  });
++
++  assert.throws(() => createCampaignStudioDraft({
++    campaign: base,
++    state: { revisions: [firstState.revisions[0], structuredClone(firstState.revisions[0])] },
++    actorId: "admin-2"
++  }), /campaign_studio_revision_history_invalid/);
++
++  const collidingDraft = createCampaignStudioDraft({ campaign: base, actorId: "admin-2" });
++  assert.throws(() => publishCampaignStudioRevision({
++    state: firstState,
++    draft: collidingDraft,
++    preview: previewCampaignStudioRevision(collidingDraft),
++    actorId: "admin-2"
++  }), /campaign_studio_revision_collision/);
++});

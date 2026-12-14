@@ -1,0 +1,18 @@
+Vite E2E server listening on http://127.0.0.1:4314/fc-e2e
+Vite middleware hit /fc-e2e: /
+HTTP probe status: 200
+Waiting for Edge CDP on 9514...
+Vite middleware hit /fc-e2e: /
+Connecting WS to ws://127.0.0.1:9514/devtools/page/ECAE18CAA3DD6718ABA60980DA6F9537
+Target URL is: http://127.0.0.1:4314/fc-e2e
+BROWSER: {"type":"debug","args":[{"type":"string","value":"[vite] connecting..."}],"executionContextId":1,"timestamp":1797163911403.984,"stackTrace":{"callFrames":[{"functionName":"","scriptId":"9","url":"http://127.0.0.1:4314/@vite/client","lineNumber":850,"columnNumber":8}]}}
+BROWSER: {"type":"debug","args":[{"type":"string","value":"[vite] connected."}],"executionContextId":1,"timestamp":1797163911532.026,"stackTrace":{"callFrames":[{"functionName":"handleMessage","scriptId":"9","url":"http://127.0.0.1:4314/@vite/client","lineNumber":954,"columnNumber":11},{"functionName":"","scriptId":"9","url":"http://127.0.0.1:4314/@vite/client","lineNumber":451,"columnNumber":41},{"functionName":"dequeue","scriptId":"9","url":"http://127.0.0.1:4314/@vite/client","lineNumber":473,"columnNumber":7},{"functionName":"","scriptId":"9","url":"http://127.0.0.1:4314/@vite/client","lineNumber":465,"columnNumber":8},{"functionName":"enqueue","scriptId":"9","url":"http://127.0.0.1:4314/@vite/client","lineNumber":459,"columnNumber":9},{"functionName":"","scriptId":"9","url":"http://127.0.0.1:4314/@vite/client","lineNumber":451,"columnNumber":27},{"functionName":"onMessage","scriptId":"9","url":"http://127.0.0.1:4314/@vite/client","lineNumber":293,"columnNumber":5},{"functionName":"","scriptId":"9","url":"http://127.0.0.1:4314/@vite/client","lineNumber":407,"columnNumber":4}]}}
+BROWSER: {"type":"info","args":[{"type":"string","value":"%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools"},{"type":"string","value":"font-weight:bold"}],"executionContextId":1,"timestamp":1797163912272.564,"stackTrace":{"callFrames":[{"functionName":"","scriptId":"11","url":"http://127.0.0.1:4314/node_modules/.vite/deps/react-dom_client.js?v=0acb8f7c","lineNumber":14335,"columnNumber":48},{"functionName":"","scriptId":"11","url":"http://127.0.0.1:4314/node_modules/.vite/deps/react-dom_client.js?v=0acb8f7c","lineNumber":14372,"columnNumber":3},{"functionName":"","scriptId":"13","url":"http://127.0.0.1:4314/node_modules/.vite/deps/rolldown-runtime-B-1-B7_t.js?v=0acb8f7c","lineNumber":7,"columnNumber":48},{"functionName":"","scriptId":"11","url":"http://127.0.0.1:4314/node_modules/.vite/deps/react-dom_client.js?v=0acb8f7c","lineNumber":14377,"columnNumber":18},{"functionName":"","scriptId":"13","url":"http://127.0.0.1:4314/node_modules/.vite/deps/rolldown-runtime-B-1-B7_t.js?v=0acb8f7c","lineNumber":7,"columnNumber":48},{"functionName":"","scriptId":"11","url":"http://127.0.0.1:4314/node_modules/.vite/deps/react-dom_client.js?v=0acb8f7c","lineNumber":14380,"columnNumber":15}]}}
+Captured desktop-01-capture-dashboard.png
+Captured desktop-02-review-copilot-light.png
+Captured desktop-03-command-ai-en.png
+Captured desktop-04-command-dark-hi.png
+Captured mobile-01-capture-hero.png
+Captured mobile-02-review-split.png
+Captured mobile-03-command-or.png
+ALL DESKTOP & MOBILE E2E WORKFLOWS VERIFIED SUCCESSFULLY.

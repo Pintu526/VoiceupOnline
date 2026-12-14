@@ -41,7 +41,9 @@ interface DashboardTabProps {
   onOpenCampaignAdmin: () => void;
   onOpenPublicCampaign: () => void;
   onOpenReports: () => void;
-  onOpenOrganise: () => void;
+  onOpenOrganise?: () => void;
+  onOpenPlan: () => void;
+  onOpenAct?: () => void;
   createCampaignBlockReason?: string;
   canUseAiCopilot: boolean;
   onUpgradePlan: () => void;
@@ -126,6 +128,8 @@ export function DashboardTab({
   onOpenPublicCampaign,
   onOpenReports,
   onOpenOrganise,
+  onOpenPlan,
+  onOpenAct,
   createCampaignBlockReason = "",
   canUseAiCopilot,
   onUpgradePlan,
@@ -253,9 +257,17 @@ export function DashboardTab({
         authority={authorityMatch?.authority}
       />
       <div className="button-row dashboard-organise-action">
-        <button className="secondary-button" type="button" onClick={onOpenOrganise}>
-          <Users size={18} /> Plan / Organise · Coordinator Network
+        {onOpenOrganise && (
+          <button className="secondary-button" type="button" onClick={onOpenOrganise}>
+            <Users size={18} aria-hidden="true" /> {t("framework.nav.organize")}
+          </button>
+        )}
+        <button className="secondary-button" type="button" onClick={onOpenPlan}>
+          {t("framework.nav.plan")}
         </button>
+        {onOpenAct && <button className="secondary-button" type="button" onClick={onOpenAct}>
+          {t("framework.nav.act")}
+        </button>}
       </div>
       {isCampaignAdminRoute && (
         <VoiceUpStoryCarousel

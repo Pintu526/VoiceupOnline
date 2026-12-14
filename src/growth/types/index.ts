@@ -13,6 +13,8 @@ export type AmbassadorLevel =
 export type RewardStatus = "available" | "earned" | "locked";
 
 export interface GrowthEngineInput {
+  /** Supplied only by the hydrated workspace. Never derive an actor from campaign metadata. */
+  executionScope?: { workspaceId: string; principalId: string };
   campaigns: Campaign[];
   activeCampaign?: Campaign;
   organization: Organization;

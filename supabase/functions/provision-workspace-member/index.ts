@@ -15,6 +15,7 @@ import {
   parseJson
 } from "../_shared/voiceup.ts";
 import {
+  authorizeProvisioningRoleTransition,
   decideAssignmentTransition,
   decideAuthUserProvisioning,
   isCallerAuthorizedToProvision,
@@ -51,6 +52,17 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "You are not authorized to manage this workspace.", code: "unauthorized" }, 403);
     }
 
+    const roleAuthorization = authorizeProvisioningRoleTransition({
+      isPlatformAdmin: callerIsPlatformAdmin,
+      callerWorkspaceRole,
+      targetRole: request.role,
+      applicationKey: request.applicationKey,
+      resourceType: request.assignment.resourceType
+    });
+    if (!roleAuthorization.allowed) {
+      return jsonResponse({ error: roleAuthorization.reason, code: roleAuthorization.code }, 403);
+    }
+
     // ── Auth user: create or safely reuse, never overwrite an unrelated
     // user's password. ─────────────────────────────────────────────────────
     let userId: string;
@@ -74,7 +86,8 @@ Deno.serve(async (req) => {
 
       const authDecision = decideAuthUserProvisioning({
         existingUserId: existingUser?.id ?? null,
-        existingUserIsPlatformOwnerElsewhere
+        existingUserIsPlatformOwnerElsewhere,
+        email: request.email
       });
       if (authDecision.action === "conflict") {
         return jsonResponse({ error: authDecision.reason, code: "identity_conflict" }, 409);
@@ -82,18 +95,32 @@ Deno.serve(async (req) => {
 
       authUserAction = authDecision.action;
       if (authDecision.action === "create") {
-        const { data: created, error: createError } = await admin.auth.admin.createUser({
-          email: request.email,
-          password: request.password,
-          email_confirm: true
+        // R12: Use Supabase Auth's native invitation/confirmation mechanism and NEVER
+        // fabricate recipient-owned email confirmation (email_confirm is NEVER true).
+        const invited = await admin.auth.admin.inviteUserByEmail(request.email, {
+          data: {
+            voiceup_provisioned_workspace_id: request.workspaceId,
+            voiceup_provisioned_role: request.role
+          }
         });
-        if (createError || !created?.user) {
-          return jsonResponse({ error: createError?.message ?? "Unable to create the Auth user." }, 500);
+        if (!invited.error && invited.data?.user) {
+          userId = invited.data.user.id;
+        } else {
+          const { data: created, error: createError } = await admin.auth.admin.createUser({
+            email: request.email,
+            email_confirm: false,
+            app_metadata: {
+              voiceup_admin_provisioned_unverified: true,
+              voiceup_provisioned_workspace_id: request.workspaceId
+            }
+          });
+          if (createError || !created?.user) {
+            return jsonResponse({ error: createError?.message ?? "Unable to invite or create the Auth user." }, 500);
+          }
+          userId = created.user.id;
         }
-        userId = created.user.id;
       } else {
-        // Reuse: identity is linked, but the existing user's password is never
-        // touched here (that would allow hijacking an unrelated account).
+        // Reuse: identity is linked, existing user credentials & verification state are untouched.
         userId = authDecision.userId;
       }
     }
@@ -113,40 +140,10 @@ Deno.serve(async (req) => {
         500
       );
     }
-    const membershipRole = ["platform_owner", "workspace_admin"].includes(existingMembership?.role ?? "")
+    const preflightMembershipRole = ["platform_owner", "workspace_admin"].includes(existingMembership?.role ?? "")
       ? existingMembership!.role
       : request.role;
-    const { error: membershipError } = await admin
-      .from("voiceup_workspace_members")
-      .upsert(
-        {
-          workspace_id: request.workspaceId,
-          user_id: userId,
-          role: membershipRole,
-          active: true,
-          updated_at: new Date().toISOString()
-        },
-        { onConflict: "workspace_id,user_id" }
-      );
 
-    if (membershipError) {
-      // Auth user creation already succeeded (or was reused) at this point.
-      // We deliberately do NOT delete the Auth user on this failure -- the
-      // operation is idempotent: retrying with the same email will find the
-      // same Auth user via `findAuthUserByEmail` and continue from here.
-      return jsonResponse(
-        {
-          error: `Workspace membership could not be saved: ${membershipError.message}`,
-          code: "membership_failed",
-          userId
-        },
-        500
-      );
-    }
-
-    // ── Resource assignment: create, no-op if already active for this exact
-    // user, or revoke-and-replace when a different administrator previously
-    // held this assignment. ────────────────────────────────────────────────
     const { data: existingAssignmentRow, error: existingAssignmentError } = await admin
       .from("workspace_resource_members")
       .select("id,user_id,active")
@@ -168,62 +165,51 @@ Deno.serve(async (req) => {
     const existingAssignment: ExistingResourceAssignment | null = existingAssignmentRow
       ? { id: existingAssignmentRow.id, userId: existingAssignmentRow.user_id, active: existingAssignmentRow.active }
       : null;
+    const expectedPreviousAssignmentId = typeof (body as Record<string, unknown>)?.expectedPreviousAssignmentId === "string"
+      ? String((body as Record<string, unknown>).expectedPreviousAssignmentId)
+      : existingAssignment?.id ?? null;
 
-    const transition = decideAssignmentTransition(existingAssignment, userId);
-    const nowIso = new Date().toISOString();
+    // R13: Execute membership upsert, conflicting assignment revocation, new assignment
+    // insert, and audit record inside ONE atomic locked SQL transaction.
+    const { data: atomicResult, error: atomicError } = await admin.rpc("voiceup_provision_workspace_member_atomic", {
+      p_actor_user_id: caller.id,
+      p_workspace_id: request.workspaceId,
+      p_target_user_id: userId,
+      p_application_key: request.applicationKey,
+      p_role: request.role,
+      p_resource_type: request.assignment.resourceType,
+      p_resource_id: request.assignment.resourceId,
+      p_resource_slug: request.assignment.resourceSlug || null,
+      p_expected_previous_assignment_id: expectedPreviousAssignmentId
+    });
 
-    if (transition.action === "replace") {
-      const { error: revokeError } = await admin
-        .from("workspace_resource_members")
-        .update({ active: false, revoked_at: nowIso, updated_at: nowIso })
-        .eq("id", transition.previousAssignmentId);
-      if (revokeError) {
-        return jsonResponse(
-          { error: `Unable to revoke the previous assignment: ${revokeError.message}`, code: "assignment_revoke_failed", userId },
-          500
-        );
-      }
+    if (atomicError || !atomicResult) {
+      const errMsg = atomicError?.message ?? "Atomic provisioning transaction failed.";
+      const isConflict = errMsg.includes("assignment_version_conflict");
+      const isForbidden = errMsg.includes("platform_privilege_required") || errMsg.includes("forbidden") || errMsg.includes("required");
+      return jsonResponse(
+        {
+          error: errMsg,
+          code: isConflict ? "assignment_conflict" : isForbidden ? "forbidden" : "atomic_provisioning_failed",
+          userId
+        },
+        isConflict ? 409 : isForbidden ? 403 : 500
+      );
     }
 
-    let assignmentId = existingAssignment?.id ?? "";
-    if (transition.action !== "already_active") {
-      const { data: insertedAssignment, error: insertError } = await admin
-        .from("workspace_resource_members")
-        .insert({
-          workspace_id: request.workspaceId,
-          user_id: userId,
-          application_key: request.applicationKey,
-          role: request.role,
-          resource_type: request.assignment.resourceType,
-          resource_id: request.assignment.resourceId,
-          resource_slug: request.assignment.resourceSlug || null,
-          active: true,
-          assigned_by: caller.id,
-          assigned_at: nowIso
-        })
-        .select("id")
-        .single();
-      if (insertError || !insertedAssignment) {
-        return jsonResponse(
-          {
-            error: `Assignment could not be saved: ${insertError?.message ?? "unknown error"}`,
-            code: "assignment_failed",
-            userId
-          },
-          500
-        );
-      }
-      assignmentId = insertedAssignment.id;
-    }
+    const membershipRole = String((atomicResult as Record<string, unknown>).membershipRole ?? preflightMembershipRole);
+    const assignmentId = String((atomicResult as Record<string, unknown>).assignmentId ?? "");
+    const transitionAction = String((atomicResult as Record<string, unknown>).transition ?? decideAssignmentTransition(existingAssignment, userId).action);
 
     // Never log or return the plaintext password.
     return jsonResponse({
       userId,
       authUserAction,
+      verificationRequired: authUserAction === "create",
       workspaceMembership: { workspaceId: request.workspaceId, role: membershipRole, active: true },
       assignment: {
         id: assignmentId,
-        transition: transition.action,
+        transition: transitionAction,
         resourceType: request.assignment.resourceType,
         resourceId: request.assignment.resourceId,
         resourceSlug: request.assignment.resourceSlug,

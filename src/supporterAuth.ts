@@ -1,7 +1,9 @@
 import { getVoiceupSupabaseClient } from "./voiceupSupabaseClient.ts";
 import { VOICEUP_AUTH_STORAGE_KEY } from "./authSession.ts";
 import { sanitizeVoiceupLoginReturnPath } from "./campaignAuthContext.ts";
+import { canonicalPublicSigningPhone } from "./publicSigningJourney.ts";
 import {
+  normalizeAccountId,
   normalizeEmailIdentifier,
   normalizeLoginIdentifier,
   normalizePhoneIdentifier,
@@ -44,10 +46,12 @@ export interface SupporterAuthUser {
   phone?: string;
   phone_confirmed_at?: string | null;
   user_metadata?: Record<string, unknown>;
+  app_metadata?: Record<string, unknown>;
 }
 
 export interface SupporterAuthSession {
   user?: SupporterAuthUser;
+  access_token?: string;
 }
 
 export interface SupporterAuthClient {
@@ -124,7 +128,7 @@ export interface SupporterAuthClient {
     signOut(options?: { scope?: "global" | "local" | "others" }): Promise<{ error: unknown | null }>;
   };
   functions: {
-    invoke<T>(name: string, input: { body: Record<string, unknown> }): Promise<{
+    invoke<T>(name: string, input: { body: Record<string, unknown>; headers?: Record<string, string> }): Promise<{
       data: T | null;
       error: unknown | null;
     }>;
@@ -137,11 +141,20 @@ export interface SupporterAuthClient {
 
 export interface SupporterIdentity {
   id: string;
+  permanentAccountId?: string;
   email: string;
   phone?: string;
   primaryIdentifier?: string;
-  primaryIdentifierKind?: Exclude<UniversalLoginIdentifierKind, "chosen_user_id">;
+  primaryIdentifierKind?: UniversalLoginIdentifierKind | "account_id";
   name?: string;
+  passwordEnrollmentPending?: true;
+  dependentAccount?: true;
+}
+
+function isDependentAuthUser(user: SupporterAuthUser | null | undefined): boolean {
+  return Boolean(user?.app_metadata?.voiceup_dependent_principal === true &&
+    user.app_metadata?.voiceup_internal_principal === true &&
+    normalizeAccountId(String(user.app_metadata?.voiceup_account_id ?? "")));
 }
 
 export interface UniversalSupporterEnrollmentInput {
@@ -290,6 +303,28 @@ export async function loginSupporterWithIdentifier(
   password: string,
   client = getSupporterAuthClient()
 ): Promise<SupporterIdentity> {
+  const permanentAccountId = normalizeAccountId(identifier);
+  if (permanentAccountId) {
+    const { data: native, error } = await client.functions.invoke<{
+      access_token?: string; refresh_token?: string; user?: { id?: string };
+    }>("voiceup-account-password", { body: { accountId: permanentAccountId, password } });
+    if (error || !native?.access_token || !native.refresh_token || !native.user?.id) {
+      throw new SupporterAuthError("supporter_login_failed");
+    }
+    const expected = native.user.id;
+    const { data: accepted, error: sessionError } = await client.auth.setSession({ access_token: native.access_token, refresh_token: native.refresh_token });
+    const { data: current, error: userError } = await client.auth.getUser();
+    if (sessionError || userError || accepted.session?.user?.id !== expected || current.user?.id !== expected) {
+      await clearLocalSupporterSession(client);
+      throw new SupporterAuthError("supporter_login_failed");
+    }
+    const identity = await getCurrentSupporterIdentity(client);
+    if (!identity || identity.id !== expected) {
+      await clearLocalSupporterSession(client);
+      throw new SupporterAuthError("supporter_login_failed");
+    }
+    return { ...identity, permanentAccountId };
+  }
   const normalized = normalizeLoginIdentifier(identifier);
   if (!normalized || normalized.kind === "chosen_user_id") {
     throw new SupporterAuthError("supporter_login_failed");
@@ -319,7 +354,8 @@ export async function loginSupporterWithIdentifier(
     email: normalizeEmail(data.user.email ?? ""),
     phone: normalizePhoneIdentifier(data.user.phone ?? "") || undefined,
     primaryIdentifier: normalized.value,
-    primaryIdentifierKind: normalized.kind
+    primaryIdentifierKind: normalized.kind,
+    ...(data.user.app_metadata?.voiceup_enrollment_pending === true ? { passwordEnrollmentPending: true } : {})
   };
 }
 
@@ -329,7 +365,7 @@ export async function beginUniversalSupporterEnrollment(
 ): Promise<UniversalSupporterEnrollmentResult> {
   const fullName = input.fullName.trim();
   const email = input.enableEmailLogin ? normalizeEmail(input.email ?? "") : "";
-  const phone = input.enablePhoneLogin ? normalizePhoneIdentifier(input.phone ?? "") : "";
+  const phone = input.enablePhoneLogin ? canonicalPublicSigningPhone(input.phone?.trim()) : "";
   const channels = Array.from(new Set(input.activationChannels)).filter(
     (channel): channel is "email" | "sms" => channel === "email" || channel === "sms"
   );
@@ -446,13 +482,10 @@ export async function requestSupporterIdentifierOtp(
   if (!normalized || normalized.kind === "chosen_user_id") {
     throw new SupporterAuthError("supporter_identifier_invalid");
   }
-  const request = normalized.kind === "email"
-    ? {
-        email: normalized.value,
-        options: { emailRedirectTo: confirmationRedirectUrl(origin, returnPath), shouldCreateUser: false }
-      }
-    : { phone: normalized.value, options: { channel: "sms" as const, shouldCreateUser: false } };
-  const { error } = await client.auth.signInWithOtp(request);
+  const redirectTo = normalized.kind === "email" ? confirmationRedirectUrl(origin, returnPath) : undefined;
+  const { error } = await client.functions.invoke("voiceup-universal-identity", {
+    body: { action: "request_existing_account_code", identifier: normalized.value, redirectTo }
+  });
   if (error) throw new SupporterAuthError("supporter_otp_request_failed");
   return normalized.kind;
 }
@@ -486,14 +519,16 @@ export async function verifySupporterIdentifierOtp(
     email: data.user.email_confirmed_at ? normalizeEmail(data.user.email ?? "") : "",
     phone: data.user.phone_confirmed_at ? normalizePhoneIdentifier(data.user.phone ?? "") || undefined : undefined,
     primaryIdentifier: normalized.value,
-    primaryIdentifierKind: normalized.kind
+    primaryIdentifierKind: normalized.kind,
+    ...(data.user.app_metadata?.voiceup_enrollment_pending === true ? { passwordEnrollmentPending: true } : {})
   };
 }
 
 export async function requestSecondarySupporterIdentifier(
   identifier: string,
   expectedAuthUserId: string,
-  client = getSupporterAuthClient()
+  client = getSupporterAuthClient(),
+  replaceExisting = false
 ): Promise<"already_verified" | "verification_required"> {
   const normalized = normalizeLoginIdentifier(identifier);
   if (!normalized || normalized.kind === "chosen_user_id") {
@@ -518,7 +553,7 @@ export async function requestSecondarySupporterIdentifier(
     ? user.email_confirmed_at
     : user.phone_confirmed_at;
 
-  if (existing && existing !== normalized.value) {
+  if (existing && existing !== normalized.value && !replaceExisting) {
     throw new SupporterAuthError("supporter_enrollment_unavailable");
   }
 
@@ -528,7 +563,7 @@ export async function requestSecondarySupporterIdentifier(
 
   const { data: updated, error: updateError } = await client.functions.invoke<{ status?: string }>(
     "voiceup-universal-identity", {
-      body: { action: "begin_identifier_link", identifier: normalized.value, expectedAuthUserId }
+      body: { action: "begin_identifier_link", identifier: normalized.value, expectedAuthUserId, ...(replaceExisting ? { replaceExisting } : {}) }
     }
   );
   const { data: after, error: afterError } = await client.auth.getUser();
@@ -544,8 +579,9 @@ export async function verifySecondarySupporterIdentifier(
   identifier: string,
   token: string,
   expectedAuthUserId: string,
-  client = getSupporterAuthClient()
-): Promise<void> {
+  client = getSupporterAuthClient(),
+  options?: { replaceExisting?: boolean; currentEmailCode?: boolean }
+): Promise<"verified" | "current_email_code_required"> {
   const normalized = normalizeLoginIdentifier(identifier);
 
   if (
@@ -570,17 +606,17 @@ export async function verifySecondarySupporterIdentifier(
     ? normalizeEmail(before.user.email ?? "")
     : normalizePhoneIdentifier(before.user.phone ?? "");
 
-  if (existing && existing !== normalized.value) {
+  if (existing && existing !== normalized.value && !options?.replaceExisting) {
     throw new SupporterAuthError("supporter_enrollment_unavailable");
   }
 
   const { data: verified, error } = await client.functions.invoke<{ status?: string }>(
     "voiceup-universal-identity", {
-      body: { action: "verify_identifier_link", identifier: normalized.value, code: token.trim(), expectedAuthUserId }
+      body: { action: "verify_identifier_link", identifier: normalized.value, code: token.trim(), expectedAuthUserId, ...options }
     }
   );
 
-  if (error || verified?.status !== "verified") {
+  if (error || (verified?.status !== "verified" && verified?.status !== "current_email_code_required")) {
     throw new SupporterAuthError("supporter_otp_verification_failed");
   }
 
@@ -589,6 +625,10 @@ export async function verifySecondarySupporterIdentifier(
 
   const user = after.user;
 
+  if (!afterError && user?.id === expectedAuthUserId && normalized.kind === "email" &&
+      options?.replaceExisting && !options.currentEmailCode && verified.status === "current_email_code_required") {
+    return verified.status;
+  }
   if (
     afterError || !user || user.id !== expectedAuthUserId ||
     (normalized.kind === "email" &&
@@ -600,6 +640,7 @@ export async function verifySecondarySupporterIdentifier(
   ) {
     throw new SupporterAuthError("supporter_otp_verification_failed");
   }
+  return "verified";
 }
 
 export async function getCurrentSupporterIdentity(
@@ -608,6 +649,18 @@ export async function getCurrentSupporterIdentity(
   const { data, error } = await client.auth.getUser();
   const user = data.user;
   if (error || !user?.id) return null;
+  if (isDependentAuthUser(user)) {
+    const permanentAccountId = normalizeAccountId(String(user.app_metadata?.voiceup_account_id ?? ""));
+    if (!permanentAccountId) return null;
+    return {
+      id: user.id,
+      permanentAccountId,
+      email: "",
+      primaryIdentifier: permanentAccountId,
+      primaryIdentifierKind: "account_id",
+      dependentAccount: true
+    };
+  }
   const emailConfirmed = Boolean(user.email && user.email_confirmed_at);
   const phoneConfirmed = Boolean(user.phone && user.phone_confirmed_at);
   if (!emailConfirmed && !phoneConfirmed) {
@@ -630,7 +683,8 @@ export async function getCurrentSupporterIdentity(
     phone,
     primaryIdentifier: email || phone,
     primaryIdentifierKind: email ? "email" : "phone",
-    name
+    name,
+    ...(user.app_metadata?.voiceup_enrollment_pending === true ? { passwordEnrollmentPending: true } : {})
   };
 }
 
@@ -642,6 +696,12 @@ export async function requestSupporterEmailOtp(
   allowAccountCreation = false
 ): Promise<void> {
   const normalizedEmail = normalizeEmail(email);
+  if (!allowAccountCreation) {
+    // Legacy email-only callers must use the same generic request boundary as
+    // mobile/dual-ID login. Auth may otherwise distinguish a missing account.
+    await requestSupporterIdentifierOtp(normalizedEmail, returnPath, origin, client);
+    return;
+  }
   const { error } = await client.auth.signInWithOtp({
     email: normalizedEmail,
     options: {
@@ -718,10 +778,39 @@ export async function requestSupporterPasswordRecovery(
   origin = window.location.origin,
   client = getSupporterAuthClient()
 ): Promise<void> {
-  const { error } = await client.auth.resetPasswordForEmail(normalizeEmail(email), {
-    redirectTo: passwordResetRedirectUrl(origin)
+  const identifier = normalizeEmail(email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier) || identifier.length > 254) {
+    throw new SupporterAuthError("supporter_recovery_request_failed");
+  }
+  const { error } = await client.functions.invoke("voiceup-universal-identity", {
+    body: {
+      action: "request_existing_account_code", identifier, recovery: true,
+      redirectTo: passwordResetRedirectUrl(origin)
+    }
   });
   if (error) throw new SupporterAuthError("supporter_recovery_request_failed");
+}
+
+async function updateRecoveredPassword(
+  client: SupporterAuthClient,
+  identity: SupporterAuthUser,
+  session: SupporterAuthSession,
+  identifier: string,
+  password: string
+): Promise<void> {
+  if (!session.access_token) throw new SupporterAuthError("supporter_recovery_verification_failed");
+  const { data, error } = await client.auth.getUser();
+  if (error || data.user?.id !== identity.id) throw new SupporterAuthError("supporter_recovery_verification_failed");
+  try {
+    const result = await client.functions.invoke<{ status?: string }>("voiceup-universal-identity", {
+      body: { action: "complete_account_recovery", expectedAuthUserId: identity.id, identifier, password },
+      headers: { Authorization: "Bearer " + session.access_token }
+    });
+    if (result.error || result.data?.status !== "password_updated") throw new SupporterAuthError("supporter_recovery_update_failed");
+  } finally {
+    const { data: current } = await client.auth.getUser();
+    if (current.user?.id === identity.id) await clearLocalSupporterSession(client);
+  }
 }
 
 export async function completeSupporterPasswordRecovery(
@@ -732,39 +821,29 @@ export async function completeSupporterPasswordRecovery(
 ): Promise<void> {
   const normalizedEmail = normalizeEmail(email);
   const normalizedToken = token.trim();
-  if (!/^\d{6,10}$/.test(normalizedToken) || newPassword.length < 12) {
+  if (!/^\d{6,10}$/.test(normalizedToken) || newPassword.length < 12 || newPassword.length > 128) {
     throw new SupporterAuthError("supporter_recovery_verification_failed");
   }
   // Only a successful recovery-type OTP can authorize a password update.
   const { data, error } = await client.auth.verifyOtp({
     email: normalizedEmail, token: normalizedToken, type: "recovery"
   });
-  if (error || !data.session || !data.user?.id ||
+  if (error || !data.session || !data.user?.id || !data.user.email_confirmed_at ||
       normalizeEmail(data.user.email ?? "") !== normalizedEmail) {
     throw new SupporterAuthError("supporter_recovery_verification_failed");
   }
-  try {
-    const { data: verified, error: verifyError } = await client.auth.getUser();
-    if (verifyError || verified.user?.id !== data.user.id ||
-        normalizeEmail(verified.user.email ?? "") !== normalizedEmail) {
-      throw new SupporterAuthError("supporter_recovery_verification_failed");
-    }
-    const { error: updateError } = await client.auth.updateUser({ password: newPassword });
-    if (updateError) throw new SupporterAuthError("supporter_recovery_update_failed");
-  } finally {
-    await clearLocalSupporterSession(client);
-  }
+  await updateRecoveredPassword(client, data.user, data.session, normalizedEmail, newPassword);
 }
 
 export async function requestSupporterMobilePasswordRecovery(
   phone: string,
   client = getSupporterAuthClient()
 ): Promise<void> {
-  const normalizedPhone = normalizePhoneIdentifier(phone);
+  const identifier = normalizeLoginIdentifier(phone);
+  const normalizedPhone = identifier?.kind === "phone" ? identifier.value : null;
   if (!normalizedPhone) throw new SupporterAuthError("supporter_recovery_request_failed");
-  const { error } = await client.auth.signInWithOtp({
-    phone: normalizedPhone,
-    options: { channel: "sms", shouldCreateUser: false }
+  const { error } = await client.functions.invoke("voiceup-universal-identity", {
+    body: { action: "request_existing_account_code", identifier: normalizedPhone, recovery: true }
   });
   if (error) throw new SupporterAuthError("supporter_recovery_request_failed");
 }
@@ -775,7 +854,8 @@ export async function completeSupporterMobilePasswordRecovery(
   newPassword: string,
   client = getSupporterAuthClient()
 ): Promise<void> {
-  const normalizedPhone = normalizePhoneIdentifier(phone);
+  const identifier = normalizeLoginIdentifier(phone);
+  const normalizedPhone = identifier?.kind === "phone" ? identifier.value : null;
   if (!normalizedPhone || !/^\d{6,10}$/.test(token.trim()) || newPassword.length < 12 || newPassword.length > 128) {
     throw new SupporterAuthError("supporter_recovery_verification_failed");
   }
@@ -788,17 +868,7 @@ export async function completeSupporterMobilePasswordRecovery(
       normalizePhoneIdentifier(data.user.phone ?? "") !== normalizedPhone) {
     throw new SupporterAuthError("supporter_recovery_verification_failed");
   }
-  try {
-    const { data: verified, error: verifyError } = await client.auth.getUser();
-    if (verifyError || verified.user?.id !== data.user.id || !verified.user?.phone_confirmed_at ||
-        normalizePhoneIdentifier(verified.user.phone ?? "") !== normalizedPhone) {
-      throw new SupporterAuthError("supporter_recovery_verification_failed");
-    }
-    const { error: updateError } = await client.auth.updateUser({ password: newPassword });
-    if (updateError) throw new SupporterAuthError("supporter_recovery_update_failed");
-  } finally {
-    await clearLocalSupporterSession(client);
-  }
+  await updateRecoveredPassword(client, data.user, data.session, normalizedPhone, newPassword);
 }
 
 export async function logoutSupporter(client = getSupporterAuthClient()): Promise<void> {

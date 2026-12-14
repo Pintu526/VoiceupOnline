@@ -1,22 +1,34 @@
 export interface CampaignAuthContext {
   campaignId: string;
   campaignSlug: string;
+  confirmToken?: string;
 }
 
 const campaignIdPattern = /^[A-Za-z0-9._:-]{1,160}$/;
 const campaignSlugPattern = /^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/;
+const paperConfirmTokenPattern = /^vupac_[0-9a-f]{64}$/;
 
 function normalizeCampaignSlug(value: string): string {
   return value.trim().toLowerCase();
 }
 
+export function readPaperActivationTokenFromSearch(rawSearch: string): string {
+  const value = new URLSearchParams(rawSearch.replace(/^\?/, "")).get("confirm")?.trim() ?? "";
+  return paperConfirmTokenPattern.test(value) ? value : "";
+}
+
 export function isCampaignAuthContext(value: unknown): value is CampaignAuthContext {
   if (!value || typeof value !== "object") return false;
   const context = value as Partial<CampaignAuthContext>;
+  const confirmOk =
+    context.confirmToken === undefined
+    || context.confirmToken === ""
+    || paperConfirmTokenPattern.test(context.confirmToken);
   return typeof context.campaignId === "string"
     && campaignIdPattern.test(context.campaignId)
     && typeof context.campaignSlug === "string"
-    && campaignSlugPattern.test(normalizeCampaignSlug(context.campaignSlug));
+    && campaignSlugPattern.test(normalizeCampaignSlug(context.campaignSlug))
+    && confirmOk;
 }
 
 export function readCampaignAuthContext(rawSearch: string): CampaignAuthContext | null {
@@ -24,9 +36,11 @@ export function readCampaignAuthContext(rawSearch: string): CampaignAuthContext 
   const campaignIds = search.getAll("campaignId");
   const campaignSlugs = search.getAll("campaign");
   if (campaignIds.length !== 1 || campaignSlugs.length !== 1) return null;
-  const context = {
+  const confirmToken = readPaperActivationTokenFromSearch(rawSearch);
+  const context: CampaignAuthContext = {
     campaignId: campaignIds[0].trim(),
-    campaignSlug: normalizeCampaignSlug(campaignSlugs[0])
+    campaignSlug: normalizeCampaignSlug(campaignSlugs[0]),
+    ...(confirmToken ? { confirmToken } : {})
   };
   return isCampaignAuthContext(context) ? context : null;
 }
@@ -37,13 +51,19 @@ export function getCampaignLoginPath(context: CampaignAuthContext): string {
     campaign: normalizeCampaignSlug(context.campaignSlug),
     campaignId: context.campaignId
   });
+  if (context.confirmToken && paperConfirmTokenPattern.test(context.confirmToken)) {
+    search.set("confirm", context.confirmToken);
+  }
   return `/login?${search.toString()}`;
 }
 
 export function getCampaignPublicPath(context: CampaignAuthContext): string {
-  return isCampaignAuthContext(context)
-    ? `/c/${encodeURIComponent(normalizeCampaignSlug(context.campaignSlug))}`
-    : "/";
+  if (!isCampaignAuthContext(context)) return "/";
+  const base = `/c/${encodeURIComponent(normalizeCampaignSlug(context.campaignSlug))}`;
+  if (context.confirmToken && paperConfirmTokenPattern.test(context.confirmToken)) {
+    return `${base}?confirm=${encodeURIComponent(context.confirmToken)}`;
+  }
+  return base;
 }
 
 export function getCampaignWorkspacePath(context: CampaignAuthContext): string {
@@ -62,10 +82,12 @@ export function sanitizeVoiceupLoginReturnPath(value: string | null | undefined)
   try {
     const parsed = new URL(value, "https://voiceup.invalid");
     if (parsed.origin !== "https://voiceup.invalid" || parsed.pathname !== "/login") return "/login";
-    const allowedKeys = new Set(["campaign", "campaignId"]);
+    const allowedKeys = new Set(["campaign", "campaignId", "confirm"]);
     if ([...parsed.searchParams.keys()].some((key) => !allowedKeys.has(key))) return "/login";
+    const rawConfirm = parsed.searchParams.get("confirm");
+    if (rawConfirm !== null && !paperConfirmTokenPattern.test(rawConfirm)) return "/login";
     const context = readCampaignAuthContext(parsed.search);
-    return context ? getCampaignLoginPath(context) : parsed.search ? "/login" : "/login";
+    return context ? getCampaignLoginPath(context) : "/login";
   } catch {
     return "/login";
   }

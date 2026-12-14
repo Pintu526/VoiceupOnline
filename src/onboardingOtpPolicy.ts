@@ -65,12 +65,13 @@ export function isOnboardingOtpInputComplete(value: string, policy: OnboardingOt
 
 export function selectOnboardingOtpChannel(
   policy: OnboardingOtpPolicy,
-  current?: OnboardingOtpChannel
+  current?: OnboardingOtpChannel,
+  preserveCurrent = false
 ): OnboardingOtpChannel {
   const available = policy.enabledChannels.filter((channel) => policy.operationalChannels.includes(channel));
-  if (current && available.includes(current)) return current;
+  if (preserveCurrent && current && available.includes(current)) return current;
   if (available.includes(policy.defaultChannel)) return policy.defaultChannel;
-  return available[0] ?? "email";
+  return available.includes("email") ? "email" : available[0] ?? "email";
 }
 
 export function isOnboardingOtpChannelAvailable(

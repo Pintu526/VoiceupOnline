@@ -1,0 +1,3803 @@
+diff --git a/src/businessOs/roles/types.ts b/src/businessOs/roles/types.ts
+new file mode 100644
+index 0000000..abbe693
+--- /dev/null
++++ b/src/businessOs/roles/types.ts
+@@ -0,0 +1,274 @@
++export const campaignOsOperationalRoleIds = ["volunteer", "coordinator"] as const;
++export type CampaignOsOperationalRoleId = (typeof campaignOsOperationalRoleIds)[number];
++export type OperationalRoleId = string;
++
++export const roleCapabilities = [
++  "own_profile",
++  "own_dashboard",
++  "own_referral_tracking",
++  "assigned_campaign_activities",
++  "own_activity_performance",
++  "manage_assigned_volunteers",
++  "assigned_jurisdiction_performance",
++  "invite_volunteers",
++  "approve_volunteer_applications",
++  "approve_coordinator_applications",
++  "manage_coordinator_assignments",
++  "campaign_configuration",
++  "campaign_publish_pause",
++  "commercial_administration",
++  "platform_administration"
++] as const;
++export type RoleCapability = (typeof roleCapabilities)[number];
++
++export type MandatoryProfileRequirement =
++  | "name"
++  | "activated_account"
++  | "verified_mobile"
++  | "canonical_geography"
++  | `consent:${string}`
++  | `field:${string}`;
++
++export interface RoleDefinition {
++  id: OperationalRoleId;
++  category: "operational";
++  enabled: boolean;
++  mandatoryProfile: MandatoryProfileRequirement[];
++  capabilities: RoleCapability[];
++  qualification:
++    | {
++        kind: "qualified_referrals";
++        threshold: number;
++      }
++    | {
++        kind: "qualified_reporting_assignments";
++        threshold: number;
++        qualifyingRoleId: OperationalRoleId;
++        prerequisiteActiveRoleId: OperationalRoleId;
++        prerequisiteJurisdiction: "strictly_narrower";
++      };
++  invitationMayBypassQualificationThreshold: boolean;
++  invitationCapability: RoleCapability;
++  approval: {
++    capability: RoleCapability;
++    requiresStrictlyBroaderJurisdiction: boolean;
++    prohibitedApproverRoleIds: OperationalRoleId[];
++  };
++  assignmentManagementCapability: RoleCapability;
++}
++
++export interface RoleManagementPolicy {
++  schemaVersion: 1;
++  policyId: string;
++  version: number;
++  effectiveFrom: string;
++  roles: RoleDefinition[];
++  approval: {
++    requiredApprovals: number;
++    reviewSlaDays: number;
++    pendingExpiryDays: number;
++    rejectionCooldownDays: number;
++  };
++  notifications: {
++    inAppRequired: true;
++    enabledChannels: Array<"in_app" | "email" | "sms" | "whatsapp">;
++    paidChannelsEnabled: boolean;
++  };
++  privacy: {
++    automatedDeletionEnabled: false;
++  };
++}
++
++export interface RoleScope {
++  tenantId: string;
++  workspaceId: string;
++  campaignId: string;
++  jurisdictionId: string;
++  jurisdictionPath: string[];
++}
++
++export interface ApplicantProfileFacts {
++  accountId: string;
++  name?: string;
++  accountActivatedAt?: string;
++  verifiedMobileAt?: string;
++  canonicalJurisdictionId?: string;
++  consents: Record<string, boolean>;
++  fields: Record<string, unknown>;
++}
++
++export interface ReferralQualificationFact {
++  id: string;
++  tenantId: string;
++  workspaceId: string;
++  campaignId: string;
++  jurisdictionId: string;
++  referrerAccountId: string;
++  referredAccountId: string;
++  referredIdentityId: string;
++  direct: boolean;
++  accepted: boolean;
++  active: boolean;
++  authorized: boolean;
++  fraudulent: boolean;
++  stale: boolean;
++  revokedAt?: string;
++}
++
++export type RoleAssignmentStatus = "active" | "suspended" | "revoked";
++export type RoleAssignmentOrigin = "application" | "invitation" | "legacy";
++
++export interface RoleAssignment {
++  id: string;
++  roleId: OperationalRoleId;
++  accountId: string;
++  scope: RoleScope;
++  status: RoleAssignmentStatus;
++  origin: RoleAssignmentOrigin;
++  applicationId?: string;
++  reportsToAccountId?: string;
++  approvedAt: string;
++  approvedBy: string;
++  version: number;
++  revokedAt?: string;
++  revokedBy?: string;
++  revocationReason?: string;
++}
++
++export type RoleReportingRelationshipStatus = "active" | "revoked";
++
++export interface RoleReportingRelationship {
++  id: string;
++  managerAssignmentId: string;
++  managerAccountId: string;
++  volunteerAssignmentId: string;
++  volunteerAccountId: string;
++  scope: RoleScope;
++  status: RoleReportingRelationshipStatus;
++  createdAt: string;
++  createdBy: string;
++  version: number;
++  revokedAt?: string;
++  revokedBy?: string;
++}
++
++export interface RoleEligibilityResult {
++  eligible: boolean;
++  roleId: OperationalRoleId;
++  profileCompletion: {
++    completed: number;
++    required: number;
++    percentage: number;
++    missing: MandatoryProfileRequirement[];
++  };
++  qualification: {
++    count: number;
++    required: number;
++    bypassedByInvitation: boolean;
++    evidenceIds: string[];
++  };
++  reasons: string[];
++  policyId: string;
++  policyVersion: number;
++}
++
++export type RoleInvitationStatus = "pending" | "accepted" | "declined" | "cancelled" | "expired";
++
++export interface RoleInvitation {
++  id: string;
++  roleId: OperationalRoleId;
++  inviterAccountId: string;
++  intendedAccountId: string;
++  tokenHash: string;
++  scope: RoleScope;
++  status: RoleInvitationStatus;
++  policyId: string;
++  policyVersion: number;
++  createdAt: string;
++  expiresAt: string;
++  acceptedAt?: string;
++  consumedByApplicationId?: string;
++  version: number;
++}
++
++export type RoleApplicationStatus =
++  | "submitted"
++  | "under_review"
++  | "more_information_required"
++  | "approved"
++  | "rejected"
++  | "withdrawn"
++  | "cancelled"
++  | "expired";
++
++export interface RoleApplication {
++  id: string;
++  roleId: OperationalRoleId;
++  applicantAccountId: string;
++  scope: RoleScope;
++  status: RoleApplicationStatus;
++  policyId: string;
++  policyVersion: number;
++  invitationId?: string;
++  inviterAccountId?: string;
++  eligibilityEvidenceIds: string[];
++  submittedAt: string;
++  reviewDueAt: string;
++  expiresAt: string;
++  version: number;
++  reviewedBy?: string;
++  reviewedAt?: string;
++  decisionReason?: string;
++}
++
++export type AuthorityKind = OperationalRoleId | "campaign_admin";
++
++export interface RoleAuthorityContext {
++  accountId: string;
++  kind: AuthorityKind;
++  scope: RoleScope;
++  assignmentId?: string;
++  assignmentStatus?: RoleAssignmentStatus;
++  independentlyGrantedCapabilities?: RoleCapability[];
++  enabledFeatureKeys: string[];
++}
++
++export interface RoleAuditEvent {
++  id: string;
++  action: string;
++  actorAccountId: string;
++  tenantId: string;
++  workspaceId: string;
++  campaignId: string;
++  applicationId?: string;
++  assignmentId?: string;
++  invitationId?: string;
++  occurredAt: string;
++  metadata: Record<string, string | number | boolean | null>;
++}
++
++export type RoleNotificationKind =
++  | "invitation"
++  | "invitation_accepted"
++  | "application_submitted"
++  | "application_resubmitted"
++  | "review_started"
++  | "more_information_required"
++  | "approved"
++  | "rejected"
++  | "withdrawn"
++  | "expired"
++  | "revoked";
++
++export interface RoleNotificationEvent {
++  id: string;
++  idempotencyKey: string;
++  kind: RoleNotificationKind;
++  recipientAccountId: string;
++  channel: "in_app" | "email" | "sms" | "whatsapp";
++  language: "en" | "hi" | "or";
++  createdAt: string;
++  applicationId?: string;
++  invitationId?: string;
++  assignmentId?: string;
++}
+diff --git a/src/businessOs/roles/policy.ts b/src/businessOs/roles/policy.ts
+new file mode 100644
+index 0000000..774a8b4
+--- /dev/null
++++ b/src/businessOs/roles/policy.ts
+@@ -0,0 +1,209 @@
++import {
++  campaignOsOperationalRoleIds,
++  roleCapabilities,
++  type OperationalRoleId,
++  type RoleManagementPolicy
++} from "./types.ts";
++
++const reservedAdministrativeRoleIds = new Set([
++  "platform_owner",
++  "workspace_admin",
++  "campaign_admin"
++]);
++
++const protectedAdministrativeCapabilities = new Set([
++  "campaign_configuration",
++  "campaign_publish_pause",
++  "commercial_administration",
++  "platform_administration"
++]);
++
++const mandatoryCoreProfileRequirements = [
++  "name",
++  "activated_account",
++  "verified_mobile",
++  "canonical_geography"
++] as const;
++
++function positiveInteger(value: number): boolean {
++  return Number.isSafeInteger(value) && value > 0;
++}
++
++export const CAMPAIGN_OS_ROLE_POLICY: RoleManagementPolicy = {
++  schemaVersion: 1,
++  policyId: "campaignos-organise",
++  version: 1,
++  effectiveFrom: "2026-12-10T00:00:00.000Z",
++  roles: [
++    {
++      id: "volunteer",
++      category: "operational",
++      enabled: true,
++      mandatoryProfile: [
++        "name",
++        "activated_account",
++        "verified_mobile",
++        "canonical_geography",
++        "consent:organise_participation"
++      ],
++      capabilities: [
++        "own_profile",
++        "own_dashboard",
++        "own_referral_tracking",
++        "assigned_campaign_activities",
++        "own_activity_performance"
++      ],
++      qualification: {
++        kind: "qualified_referrals",
++        threshold: 3
++      },
++      invitationMayBypassQualificationThreshold: true,
++      invitationCapability: "invite_volunteers",
++      approval: {
++        capability: "approve_volunteer_applications",
++        requiresStrictlyBroaderJurisdiction: false,
++        prohibitedApproverRoleIds: []
++      },
++      assignmentManagementCapability: "manage_assigned_volunteers"
++    },
++    {
++      id: "coordinator",
++      category: "operational",
++      enabled: true,
++      mandatoryProfile: [
++        "name",
++        "activated_account",
++        "verified_mobile",
++        "canonical_geography",
++        "consent:organise_participation"
++      ],
++      capabilities: [
++        "own_profile",
++        "own_dashboard",
++        "own_referral_tracking",
++        "assigned_campaign_activities",
++        "own_activity_performance",
++        "manage_assigned_volunteers",
++        "assigned_jurisdiction_performance",
++        "invite_volunteers",
++        "approve_volunteer_applications",
++        "approve_coordinator_applications"
++      ],
++      qualification: {
++        kind: "qualified_reporting_assignments",
++        threshold: 3,
++        qualifyingRoleId: "volunteer",
++        prerequisiteActiveRoleId: "volunteer",
++        prerequisiteJurisdiction: "strictly_narrower"
++      },
++      invitationMayBypassQualificationThreshold: true,
++      invitationCapability: "manage_coordinator_assignments",
++      approval: {
++        capability: "approve_coordinator_applications",
++        requiresStrictlyBroaderJurisdiction: true,
++        prohibitedApproverRoleIds: ["volunteer"]
++      },
++      assignmentManagementCapability: "manage_coordinator_assignments"
++    }
++  ],
++  approval: {
++    requiredApprovals: 1,
++    reviewSlaDays: 7,
++    pendingExpiryDays: 30,
++    rejectionCooldownDays: 7
++  },
++  notifications: {
++    inAppRequired: true,
++    enabledChannels: ["in_app"],
++    paidChannelsEnabled: false
++  },
++  privacy: {
++    automatedDeletionEnabled: false
++  }
++};
++
++export function validateRoleManagementPolicy(policy: RoleManagementPolicy): string[] {
++  const errors: string[] = [];
++  if (policy.schemaVersion !== 1) errors.push("role_policy_schema_unsupported");
++  if (!policy.policyId.trim()) errors.push("role_policy_id_required");
++  if (!positiveInteger(policy.version)) errors.push("role_policy_version_invalid");
++  if (!Number.isFinite(Date.parse(policy.effectiveFrom))) errors.push("role_policy_effective_date_invalid");
++  if (policy.approval.requiredApprovals !== 1) errors.push("multi_approval_not_implemented");
++  if (!positiveInteger(policy.approval.reviewSlaDays)) errors.push("review_sla_invalid");
++  if (!positiveInteger(policy.approval.pendingExpiryDays)) errors.push("pending_expiry_invalid");
++  if (!positiveInteger(policy.approval.rejectionCooldownDays)) errors.push("rejection_cooldown_invalid");
++  if (policy.approval.reviewSlaDays > policy.approval.pendingExpiryDays) {
++    errors.push("review_sla_exceeds_expiry");
++  }
++  if (!policy.notifications.inAppRequired || !policy.notifications.enabledChannels.includes("in_app")) {
++    errors.push("in_app_notification_required");
++  }
++  if (policy.privacy.automatedDeletionEnabled !== false) errors.push("retention_schedule_unapproved");
++
++  const roleIds = new Set<OperationalRoleId>();
++  if (policy.roles.length === 0) errors.push("role_definition_required");
++  for (const role of policy.roles) {
++    if (!role.id.trim() || reservedAdministrativeRoleIds.has(role.id)) {
++      errors.push("administrative_role_definition_forbidden");
++    }
++    if (roleIds.has(role.id)) errors.push("duplicate_role_definition");
++    roleIds.add(role.id);
++    if (role.category !== "operational") errors.push("administrative_role_definition_forbidden");
++    if (role.mandatoryProfile.length === 0) errors.push("mandatory_profile_required");
++    if (mandatoryCoreProfileRequirements.some((requirement) => !role.mandatoryProfile.includes(requirement))) {
++      errors.push("mandatory_core_profile_requirement_missing");
++    }
++    if (!role.mandatoryProfile.some((requirement) => requirement.startsWith("consent:"))) {
++      errors.push("mandatory_consent_requirement_missing");
++    }
++    if (new Set(role.mandatoryProfile).size !== role.mandatoryProfile.length) {
++      errors.push("duplicate_mandatory_profile_requirement");
++    }
++    if (new Set(role.capabilities).size !== role.capabilities.length) {
++      errors.push("duplicate_role_capability");
++    }
++    if (!positiveInteger(role.qualification.threshold)) errors.push("role_qualification_threshold_invalid");
++    if (!roleCapabilities.includes(role.invitationCapability)) errors.push("unknown_invitation_capability");
++    if (!roleCapabilities.includes(role.approval.capability)) errors.push("unknown_approval_capability");
++    if (!roleCapabilities.includes(role.assignmentManagementCapability)) {
++      errors.push("unknown_assignment_management_capability");
++    }
++    for (const capability of role.capabilities) {
++      if (!roleCapabilities.includes(capability)) errors.push("unknown_role_capability");
++      if (protectedAdministrativeCapabilities.has(capability)) {
++        errors.push("operational_role_administrative_capability_forbidden");
++      }
++    }
++  }
++  for (const role of policy.roles) {
++    if (
++      role.qualification.kind === "qualified_reporting_assignments"
++      && (
++        !roleIds.has(role.qualification.qualifyingRoleId)
++        || !roleIds.has(role.qualification.prerequisiteActiveRoleId)
++      )
++    ) errors.push("role_qualification_reference_invalid");
++  }
++  return [...new Set(errors)];
++}
++
++export function validateCampaignOsRolePolicy(policy: RoleManagementPolicy): string[] {
++  const errors = validateRoleManagementPolicy(policy);
++  const enabledRoleIds = new Set(policy.roles.filter((role) => role.enabled).map((role) => role.id));
++  for (const roleId of campaignOsOperationalRoleIds) {
++    if (!enabledRoleIds.has(roleId)) errors.push(`campaignos_role_definition_missing:${roleId}`);
++  }
++  return [...new Set(errors)];
++}
++
++export function requireValidRoleManagementPolicy(policy: RoleManagementPolicy): void {
++  const errors = validateRoleManagementPolicy(policy);
++  if (errors.length) throw new Error(`role_policy_invalid:${errors.join(",")}`);
++}
++
++export function roleDefinition(policy: RoleManagementPolicy, roleId: string) {
++  requireValidRoleManagementPolicy(policy);
++  const definition = policy.roles.find((role) => role.id === roleId && role.enabled);
++  if (!definition) throw new Error("role_unknown_or_disabled");
++  return definition;
++}
+diff --git a/src/businessOs/roles/eligibility.ts b/src/businessOs/roles/eligibility.ts
+new file mode 100644
+index 0000000..d64c386
+--- /dev/null
++++ b/src/businessOs/roles/eligibility.ts
+@@ -0,0 +1,215 @@
++import { requireValidRoleManagementPolicy, roleDefinition } from "./policy.ts";
++import { jurisdictionContains, jurisdictionStrictlyBroader } from "./permissions.ts";
++import type {
++  ApplicantProfileFacts,
++  MandatoryProfileRequirement,
++  OperationalRoleId,
++  ReferralQualificationFact,
++  RoleAssignment,
++  RoleEligibilityResult,
++  RoleManagementPolicy,
++  RoleReportingRelationship,
++  RoleScope
++} from "./types.ts";
++
++function sameScope(left: RoleScope, right: Pick<RoleScope, "tenantId" | "workspaceId" | "campaignId">): boolean {
++  return left.tenantId === right.tenantId
++    && left.workspaceId === right.workspaceId
++    && left.campaignId === right.campaignId;
++}
++
++function sameExactScope(left: RoleScope, right: RoleScope): boolean {
++  return sameScope(left, right)
++    && left.jurisdictionId === right.jurisdictionId
++    && left.jurisdictionPath.length === right.jurisdictionPath.length
++    && left.jurisdictionPath.every((id, index) => id === right.jurisdictionPath[index]);
++}
++
++function requirementSatisfied(
++  requirement: MandatoryProfileRequirement,
++  profile: ApplicantProfileFacts,
++  scope: RoleScope
++): boolean {
++  if (requirement === "name") return Boolean(profile.name?.trim());
++  if (requirement === "activated_account") return Boolean(profile.accountActivatedAt);
++  if (requirement === "verified_mobile") return Boolean(profile.verifiedMobileAt);
++  if (requirement === "canonical_geography") {
++    return profile.canonicalJurisdictionId === scope.jurisdictionId;
++  }
++  if (requirement.startsWith("consent:")) {
++    return profile.consents[requirement.slice("consent:".length)] === true;
++  }
++  if (requirement.startsWith("field:")) {
++    const value = profile.fields[requirement.slice("field:".length)];
++    return value !== undefined && value !== null && (typeof value !== "string" || value.trim().length > 0);
++  }
++  return false;
++}
++
++function profileCompletion(options: {
++  policy: RoleManagementPolicy;
++  roleId: OperationalRoleId;
++  profile: ApplicantProfileFacts;
++  scope: RoleScope;
++}) {
++  const requirements = roleDefinition(options.policy, options.roleId).mandatoryProfile;
++  const missing = requirements.filter((requirement) => (
++    !requirementSatisfied(requirement, options.profile, options.scope)
++  ));
++  const completed = requirements.length - missing.length;
++  return {
++    completed,
++    required: requirements.length,
++    percentage: requirements.length === 0 ? 0 : Math.floor((completed / requirements.length) * 100),
++    missing
++  };
++}
++
++function qualifiedReferralEvidence(options: {
++  profile: ApplicantProfileFacts;
++  scope: RoleScope;
++  referrals: ReferralQualificationFact[];
++}): string[] {
++  const identities = new Map<string, string>();
++  for (const referral of options.referrals) {
++    if (
++      referral.tenantId !== options.scope.tenantId
++      || referral.workspaceId !== options.scope.workspaceId
++      || referral.campaignId !== options.scope.campaignId
++      || referral.jurisdictionId !== options.scope.jurisdictionId
++      || referral.referrerAccountId !== options.profile.accountId
++      || referral.referredAccountId === options.profile.accountId
++      || referral.referredIdentityId === options.profile.accountId
++      || !referral.direct
++      || !referral.accepted
++      || !referral.active
++      || !referral.authorized
++      || referral.fraudulent
++      || referral.stale
++      || Boolean(referral.revokedAt)
++      || identities.has(referral.referredIdentityId)
++    ) continue;
++    identities.set(referral.referredIdentityId, referral.id);
++  }
++  return [...identities.values()];
++}
++
++function qualifiedReportingAssignmentEvidence(options: {
++  profile: ApplicantProfileFacts;
++  scope: RoleScope;
++  assignments: RoleAssignment[];
++  reportingRelationships: RoleReportingRelationship[];
++  qualifyingRoleId: OperationalRoleId;
++}): string[] {
++  const volunteers = new Map<string, string>();
++  for (const assignment of options.assignments) {
++    const relationship = options.reportingRelationships.find((candidate) => (
++      candidate.status === "active"
++      && candidate.managerAccountId === options.profile.accountId
++      && candidate.volunteerAssignmentId === assignment.id
++      && candidate.volunteerAccountId === assignment.accountId
++      && candidate.managerAccountId !== candidate.volunteerAccountId
++      && sameExactScope(candidate.scope, assignment.scope)
++    ));
++    const managerAssignment = relationship
++      ? options.assignments.find((candidate) => (
++          candidate.id === relationship.managerAssignmentId
++          && candidate.accountId === options.profile.accountId
++          && candidate.status === "active"
++        ))
++      : undefined;
++    if (
++      assignment.roleId !== options.qualifyingRoleId
++      || assignment.status !== "active"
++      || assignment.accountId === options.profile.accountId
++      || !sameScope(assignment.scope, options.scope)
++      || !jurisdictionContains(options.scope.jurisdictionPath, assignment.scope.jurisdictionPath)
++      || assignment.reportsToAccountId !== options.profile.accountId
++      || !relationship
++      || !managerAssignment
++      || volunteers.has(assignment.accountId)
++    ) continue;
++    volunteers.set(assignment.accountId, relationship.id);
++  }
++  return [...volunteers.values()];
++}
++
++export function hasActiveRoleAssignment(options: {
++  assignments: RoleAssignment[];
++  accountId: string;
++  roleId: OperationalRoleId;
++  scope: RoleScope;
++}): boolean {
++  return options.assignments.some((assignment) => (
++    assignment.accountId === options.accountId
++    && assignment.roleId === options.roleId
++    && assignment.status === "active"
++    && sameScope(assignment.scope, options.scope)
++    && assignment.scope.jurisdictionId === options.scope.jurisdictionId
++  ));
++}
++
++export function evaluateRoleEligibility(options: {
++  policy: RoleManagementPolicy;
++  roleId: OperationalRoleId;
++  profile: ApplicantProfileFacts;
++  scope: RoleScope;
++  referrals: ReferralQualificationFact[];
++  assignments: RoleAssignment[];
++  reportingRelationships?: RoleReportingRelationship[];
++  acceptedInvitation?: boolean;
++}): RoleEligibilityResult {
++  requireValidRoleManagementPolicy(options.policy);
++  const definition = roleDefinition(options.policy, options.roleId);
++  const completion = profileCompletion(options);
++  const invitationBypass = options.acceptedInvitation === true
++    && definition.invitationMayBypassQualificationThreshold;
++  const evidenceIds = definition.qualification.kind === "qualified_referrals"
++    ? qualifiedReferralEvidence(options)
++    : qualifiedReportingAssignmentEvidence({
++        ...options,
++        reportingRelationships: options.reportingRelationships ?? [],
++        qualifyingRoleId: definition.qualification.qualifyingRoleId
++      });
++  const required = definition.qualification.threshold;
++  const reasons: string[] = [];
++  if (completion.missing.length) reasons.push("mandatory_profile_incomplete");
++  if (!invitationBypass && evidenceIds.length < required) {
++    reasons.push(definition.qualification.kind === "qualified_referrals"
++      ? "qualified_referrals_required"
++      : "qualified_volunteers_required");
++  }
++  const reportingQualification = definition.qualification.kind === "qualified_reporting_assignments"
++    ? definition.qualification
++    : undefined;
++  if (
++    reportingQualification
++    && !options.assignments.some((assignment) => (
++      assignment.accountId === options.profile.accountId
++      && assignment.roleId === reportingQualification.prerequisiteActiveRoleId
++      && assignment.status === "active"
++      && sameScope(assignment.scope, options.scope)
++      && (reportingQualification.prerequisiteJurisdiction !== "strictly_narrower" || jurisdictionStrictlyBroader(
++        options.scope.jurisdictionPath,
++        assignment.scope.jurisdictionPath
++      ))
++    ))
++  ) reasons.push("active_volunteer_assignment_required");
++  if (options.scope.jurisdictionPath.length === 0 || options.scope.jurisdictionPath.some((id) => !id.trim())) {
++    reasons.push("canonical_jurisdiction_invalid");
++  }
++  return {
++    eligible: reasons.length === 0,
++    roleId: options.roleId,
++    profileCompletion: completion,
++    qualification: {
++      count: evidenceIds.length,
++      required,
++      bypassedByInvitation: invitationBypass,
++      evidenceIds
++    },
++    reasons: [...new Set(reasons)],
++    policyId: options.policy.policyId,
++    policyVersion: options.policy.version
++  };
++}
+diff --git a/src/businessOs/roles/permissions.ts b/src/businessOs/roles/permissions.ts
+new file mode 100644
+index 0000000..d330dcb
+--- /dev/null
++++ b/src/businessOs/roles/permissions.ts
+@@ -0,0 +1,130 @@
++import { requireValidRoleManagementPolicy, roleDefinition } from "./policy.ts";
++import type {
++  RoleAuthorityContext,
++  OperationalRoleId,
++  RoleAssignment,
++  RoleCapability,
++  RoleManagementPolicy,
++  RoleReportingRelationship,
++  RoleScope
++} from "./types.ts";
++
++export interface RolePermissionDecision {
++  allowed: boolean;
++  reason: string;
++}
++
++function sameOperationalScope(actor: RoleScope, target: RoleScope): boolean {
++  return actor.tenantId === target.tenantId
++    && actor.workspaceId === target.workspaceId
++    && actor.campaignId === target.campaignId;
++}
++
++function sameExactScope(left: RoleScope, right: RoleScope): boolean {
++  return sameOperationalScope(left, right)
++    && left.jurisdictionId === right.jurisdictionId
++    && left.jurisdictionPath.length === right.jurisdictionPath.length
++    && left.jurisdictionPath.every((id, index) => id === right.jurisdictionPath[index]);
++}
++
++export function jurisdictionContains(authorityPath: string[], targetPath: string[]): boolean {
++  return authorityPath.length > 0
++    && targetPath.length > 0
++    && authorityPath.length <= targetPath.length
++    && authorityPath.every((id, index) => id === targetPath[index]);
++}
++
++export function jurisdictionStrictlyBroader(authorityPath: string[], targetPath: string[]): boolean {
++  return authorityPath.length < targetPath.length && jurisdictionContains(authorityPath, targetPath);
++}
++
++export function evaluateRoleCapability(options: {
++  policy: RoleManagementPolicy;
++  actor: RoleAuthorityContext;
++  targetScope: RoleScope;
++  capability: string;
++  requiredFeatureKey?: string;
++  targetAssignment?: RoleAssignment;
++  reportingRelationships?: RoleReportingRelationship[];
++}): RolePermissionDecision {
++  requireValidRoleManagementPolicy(options.policy);
++  if (!sameOperationalScope(options.actor.scope, options.targetScope)) {
++    return { allowed: false, reason: "scope_mismatch" };
++  }
++  if (!jurisdictionContains(options.actor.scope.jurisdictionPath, options.targetScope.jurisdictionPath)) {
++    return { allowed: false, reason: "jurisdiction_denied" };
++  }
++  if (
++    options.requiredFeatureKey
++    && !options.actor.enabledFeatureKeys.includes(options.requiredFeatureKey)
++  ) return { allowed: false, reason: "feature_entitlement_required" };
++
++  const capability = options.capability as RoleCapability;
++  if (options.actor.kind === "campaign_admin") {
++    const allowed = options.actor.independentlyGrantedCapabilities?.includes(capability) === true;
++    return { allowed, reason: allowed ? "independent_authority" : "capability_denied" };
++  }
++  if (options.actor.assignmentStatus !== "active") {
++    return { allowed: false, reason: "active_assignment_required" };
++  }
++  const definition = roleDefinition(options.policy, options.actor.kind);
++  const allowed = definition.capabilities.includes(capability);
++  if (!allowed) return { allowed: false, reason: "capability_denied" };
++  if (options.targetAssignment) {
++    if (capability === "manage_assigned_volunteers") {
++      const authoritativeRelationship = options.reportingRelationships?.some((relationship) => (
++        relationship.status === "active"
++        && relationship.managerAccountId === options.actor.accountId
++        && Boolean(options.actor.assignmentId)
++        && relationship.managerAssignmentId === options.actor.assignmentId
++        && relationship.volunteerAssignmentId === options.targetAssignment?.id
++        && relationship.volunteerAccountId === options.targetAssignment?.accountId
++        && relationship.managerAccountId !== relationship.volunteerAccountId
++        && sameExactScope(relationship.scope, options.targetAssignment.scope)
++      ));
++      if (!authoritativeRelationship) {
++        return { allowed: false, reason: "assigned_volunteer_relationship_required" };
++      }
++    }
++  }
++  return { allowed: true, reason: "role_capability" };
++}
++
++export function canApproveRoleApplication(options: {
++  policy: RoleManagementPolicy;
++  actor: RoleAuthorityContext;
++  targetScope: RoleScope;
++  requestedRole: OperationalRoleId;
++  applicantAccountId: string;
++  inviterAccountId?: string;
++}): RolePermissionDecision {
++  if (options.actor.accountId === options.applicantAccountId) {
++    return { allowed: false, reason: "self_approval_denied" };
++  }
++  if (options.inviterAccountId && options.actor.accountId === options.inviterAccountId) {
++    return { allowed: false, reason: "inviter_approver_separation_required" };
++  }
++  const requestedDefinition = roleDefinition(options.policy, options.requestedRole);
++  const capability = requestedDefinition.approval.capability;
++  const permission = evaluateRoleCapability({
++    policy: options.policy,
++    actor: options.actor,
++    targetScope: options.targetScope,
++    capability,
++    requiredFeatureKey: "volunteer_management"
++  });
++  if (!permission.allowed) return permission;
++  if (
++    options.actor.kind !== "campaign_admin"
++    && requestedDefinition.approval.prohibitedApproverRoleIds.includes(options.actor.kind)
++  ) return { allowed: false, reason: "approver_role_prohibited" };
++  if (
++    options.actor.kind !== "campaign_admin"
++    && requestedDefinition.approval.requiresStrictlyBroaderJurisdiction
++    && !jurisdictionStrictlyBroader(
++        options.actor.scope.jurisdictionPath,
++        options.targetScope.jurisdictionPath
++      )
++  ) return { allowed: false, reason: "higher_authority_required" };
++  return { allowed: true, reason: "authorized_approver" };
++}
+diff --git a/src/businessOs/roles/workflow.ts b/src/businessOs/roles/workflow.ts
+new file mode 100644
+index 0000000..383d32b
+--- /dev/null
++++ b/src/businessOs/roles/workflow.ts
+@@ -0,0 +1,895 @@
++import { evaluateRoleEligibility } from "./eligibility.ts";
++import { canApproveRoleApplication, evaluateRoleCapability, jurisdictionContains, jurisdictionStrictlyBroader } from "./permissions.ts";
++import { requireValidRoleManagementPolicy, roleDefinition } from "./policy.ts";
++import type {
++  ApplicantProfileFacts,
++  OperationalRoleId,
++  ReferralQualificationFact,
++  RoleApplication,
++  RoleAssignment,
++  RoleAuditEvent,
++  RoleAuthorityContext,
++  RoleInvitation,
++  RoleEligibilityResult,
++  RoleManagementPolicy,
++  RoleNotificationEvent,
++  RoleNotificationKind,
++  RoleReportingRelationship,
++  RoleScope
++} from "./types.ts";
++
++export interface RoleWorkflowState {
++  invitations: RoleInvitation[];
++  applications: RoleApplication[];
++  assignments: RoleAssignment[];
++  reportingRelationships?: RoleReportingRelationship[];
++  audit: RoleAuditEvent[];
++  notifications: RoleNotificationEvent[];
++}
++
++const activeApplicationStatuses = new Set([
++  "submitted",
++  "under_review",
++  "more_information_required"
++]);
++
++function parsedTime(value: string, error: string): number {
++  const parsed = Date.parse(value);
++  if (!Number.isFinite(parsed)) throw new Error(error);
++  return parsed;
++}
++
++function addDays(value: string, days: number): string {
++  return new Date(parsedTime(value, "role_workflow_time_invalid") + days * 86_400_000).toISOString();
++}
++
++function sameScope(left: RoleScope, right: RoleScope): boolean {
++  return left.tenantId === right.tenantId
++    && left.workspaceId === right.workspaceId
++    && left.campaignId === right.campaignId
++    && left.jurisdictionId === right.jurisdictionId
++    && left.jurisdictionPath.length === right.jurisdictionPath.length
++    && left.jurisdictionPath.every((id, index) => id === right.jurisdictionPath[index]);
++}
++
++function notification(options: {
++  operationId: string;
++  kind: RoleNotificationKind;
++  recipientAccountId: string;
++  language: "en" | "hi" | "or";
++  now: string;
++  applicationId?: string;
++  invitationId?: string;
++  assignmentId?: string;
++}): RoleNotificationEvent {
++  const subjectId = options.applicationId ?? options.invitationId ?? options.assignmentId;
++  if (!subjectId) throw new Error("role_notification_subject_required");
++  return {
++    id: `${options.operationId}:notification:in_app`,
++    idempotencyKey: `${options.kind}:${subjectId}:${options.recipientAccountId}:in_app`,
++    kind: options.kind,
++    recipientAccountId: options.recipientAccountId,
++    channel: "in_app",
++    language: options.language,
++    createdAt: options.now,
++    applicationId: options.applicationId,
++    invitationId: options.invitationId,
++    assignmentId: options.assignmentId
++  };
++}
++
++function audit(options: {
++  operationId: string;
++  action: string;
++  actorAccountId: string;
++  scope: RoleScope;
++  now: string;
++  applicationId?: string;
++  invitationId?: string;
++  assignmentId?: string;
++  metadata?: RoleAuditEvent["metadata"];
++}): RoleAuditEvent {
++  return {
++    id: `${options.operationId}:audit`,
++    action: options.action,
++    actorAccountId: options.actorAccountId,
++    tenantId: options.scope.tenantId,
++    workspaceId: options.scope.workspaceId,
++    campaignId: options.scope.campaignId,
++    occurredAt: options.now,
++    applicationId: options.applicationId,
++    invitationId: options.invitationId,
++    assignmentId: options.assignmentId,
++    metadata: options.metadata ?? {}
++  };
++}
++
++function appendEvents(
++  state: RoleWorkflowState,
++  event: RoleAuditEvent,
++  roleNotification?: RoleNotificationEvent
++): RoleWorkflowState {
++  return {
++    ...state,
++    audit: [...state.audit, event],
++    notifications: roleNotification
++      ? [...state.notifications, roleNotification]
++      : state.notifications
++  };
++}
++
++export function createRoleInvitation(options: {
++  state: RoleWorkflowState;
++  policy: RoleManagementPolicy;
++  invitationId: string;
++  tokenHash: string;
++  inviter: RoleAuthorityContext;
++  intendedAccountId: string;
++  roleId: OperationalRoleId;
++  targetScope: RoleScope;
++  now: string;
++  expiresAt: string;
++  operationId: string;
++  language: "en" | "hi" | "or";
++}): RoleWorkflowState {
++  requireValidRoleManagementPolicy(options.policy);
++  roleDefinition(options.policy, options.roleId);
++  if (!options.invitationId.trim() || !options.tokenHash.trim() || !options.intendedAccountId.trim()) {
++    throw new Error("role_invitation_identity_required");
++  }
++  if (parsedTime(options.expiresAt, "role_invitation_expiry_invalid") <= parsedTime(options.now, "role_workflow_time_invalid")) {
++    throw new Error("role_invitation_expiry_invalid");
++  }
++  if (options.state.invitations.some((invitation) => invitation.id === options.invitationId)) {
++    throw new Error("role_invitation_duplicate");
++  }
++  if (options.state.invitations.some((invitation) => (
++    invitation.intendedAccountId === options.intendedAccountId
++    && invitation.roleId === options.roleId
++    && sameScope(invitation.scope, options.targetScope)
++    && (invitation.status === "pending" || invitation.status === "accepted")
++  ))) throw new Error("role_invitation_active_duplicate");
++  const capability = roleDefinition(options.policy, options.roleId).invitationCapability;
++  const permission = evaluateRoleCapability({
++    policy: options.policy,
++    actor: options.inviter,
++    targetScope: options.targetScope,
++    capability,
++    requiredFeatureKey: "volunteer_management"
++  });
++  if (!permission.allowed) throw new Error(`role_invitation_denied:${permission.reason}`);
++  const invitation: RoleInvitation = {
++    id: options.invitationId,
++    roleId: options.roleId,
++    inviterAccountId: options.inviter.accountId,
++    intendedAccountId: options.intendedAccountId,
++    tokenHash: options.tokenHash,
++    scope: options.targetScope,
++    status: "pending",
++    policyId: options.policy.policyId,
++    policyVersion: options.policy.version,
++    createdAt: options.now,
++    expiresAt: options.expiresAt,
++    version: 1
++  };
++  return appendEvents({ ...options.state, invitations: [...options.state.invitations, invitation] }, audit({
++    operationId: options.operationId,
++    action: "role.invitation.created",
++    actorAccountId: options.inviter.accountId,
++    scope: options.targetScope,
++    now: options.now,
++    invitationId: invitation.id,
++    metadata: { roleId: options.roleId }
++  }), notification({
++    operationId: options.operationId,
++    kind: "invitation",
++    recipientAccountId: options.intendedAccountId,
++    language: options.language,
++    now: options.now,
++    invitationId: invitation.id
++  }));
++}
++
++export function acceptRoleInvitation(options: {
++  state: RoleWorkflowState;
++  invitationId: string;
++  accountId: string;
++  tokenHash: string;
++  expectedVersion: number;
++  now: string;
++  operationId: string;
++  language: "en" | "hi" | "or";
++}): RoleWorkflowState {
++  const invitation = options.state.invitations.find((item) => item.id === options.invitationId);
++  if (!invitation) throw new Error("role_invitation_not_found");
++  if (invitation.version !== options.expectedVersion) throw new Error("role_invitation_stale");
++  if (invitation.status !== "pending") throw new Error("role_invitation_not_pending");
++  if (invitation.intendedAccountId !== options.accountId || invitation.tokenHash !== options.tokenHash) {
++    throw new Error("role_invitation_recipient_invalid");
++  }
++  if (parsedTime(options.now, "role_workflow_time_invalid") >= parsedTime(invitation.expiresAt, "role_invitation_expiry_invalid")) {
++    throw new Error("role_invitation_expired");
++  }
++  const accepted: RoleInvitation = {
++    ...invitation,
++    status: "accepted",
++    acceptedAt: options.now,
++    version: invitation.version + 1
++  };
++  const state = {
++    ...options.state,
++    invitations: options.state.invitations.map((item) => item.id === accepted.id ? accepted : item)
++  };
++  return appendEvents(state, audit({
++    operationId: options.operationId,
++    action: "role.invitation.accepted",
++    actorAccountId: options.accountId,
++    scope: invitation.scope,
++    now: options.now,
++    invitationId: invitation.id,
++    metadata: { roleId: invitation.roleId }
++  }), notification({
++    operationId: options.operationId,
++    kind: "invitation_accepted",
++    recipientAccountId: invitation.inviterAccountId,
++    language: options.language,
++    now: options.now,
++    invitationId: invitation.id
++  }));
++}
++
++export function validateRoleInvitationBinding(options: {
++  invitation: RoleInvitation | undefined;
++  policy: RoleManagementPolicy;
++  accountId: string;
++  roleId: OperationalRoleId;
++  scope: RoleScope;
++  phase: "submission" | "continuation";
++  applicationId?: string;
++}): { valid: boolean; reason: string } {
++  const invitation = options.invitation;
++  if (!invitation) return { valid: false, reason: "invitation_not_found" };
++  if (invitation.status !== "accepted" || !invitation.acceptedAt) {
++    return { valid: false, reason: "invitation_not_accepted" };
++  }
++  if (
++    parsedTime(invitation.acceptedAt, "role_invitation_acceptance_invalid")
++      >= parsedTime(invitation.expiresAt, "role_invitation_expiry_invalid")
++    || parsedTime(invitation.acceptedAt, "role_invitation_acceptance_invalid")
++      < parsedTime(invitation.createdAt, "role_invitation_created_at_invalid")
++  ) return { valid: false, reason: "invitation_acceptance_invalid" };
++  if (invitation.intendedAccountId !== options.accountId) {
++    return { valid: false, reason: "invitation_recipient_invalid" };
++  }
++  if (invitation.roleId !== options.roleId) return { valid: false, reason: "invitation_role_invalid" };
++  if (!sameScope(invitation.scope, options.scope)) return { valid: false, reason: "invitation_scope_invalid" };
++  if (
++    invitation.policyId !== options.policy.policyId
++    || invitation.policyVersion !== options.policy.version
++  ) return { valid: false, reason: "invitation_policy_invalid" };
++  if (options.phase === "submission" && invitation.consumedByApplicationId) {
++    return { valid: false, reason: "invitation_already_consumed" };
++  }
++  if (
++    options.phase === "continuation"
++    && (!options.applicationId || invitation.consumedByApplicationId !== options.applicationId)
++  ) return { valid: false, reason: "invitation_application_binding_invalid" };
++  return { valid: true, reason: "authoritative_invitation_binding" };
++}
++
++export function submitRoleApplication(options: {
++  state: RoleWorkflowState;
++  policy: RoleManagementPolicy;
++  applicationId: string;
++  profile: ApplicantProfileFacts;
++  scope: RoleScope;
++  roleId: OperationalRoleId;
++  referrals: ReferralQualificationFact[];
++  invitationId?: string;
++  now: string;
++  operationId: string;
++  language: "en" | "hi" | "or";
++}): RoleWorkflowState {
++  requireValidRoleManagementPolicy(options.policy);
++  if (options.state.applications.some((application) => application.id === options.applicationId)) {
++    throw new Error("role_application_id_duplicate");
++  }
++  if (options.state.applications.some((application) => (
++    application.applicantAccountId === options.profile.accountId
++    && application.roleId === options.roleId
++    && sameScope(application.scope, options.scope)
++    && activeApplicationStatuses.has(application.status)
++  ))) throw new Error("role_application_active_duplicate");
++  const invitation = options.invitationId
++    ? options.state.invitations.find((item) => item.id === options.invitationId)
++    : undefined;
++  if (options.invitationId) {
++    const binding = validateRoleInvitationBinding({
++      invitation,
++      policy: options.policy,
++      accountId: options.profile.accountId,
++      roleId: options.roleId,
++      scope: options.scope,
++      phase: "submission"
++    });
++    if (!binding.valid) throw new Error(`role_application_invitation_invalid:${binding.reason}`);
++  }
++  const rejectedAt = options.state.applications
++    .filter((application) => (
++      application.applicantAccountId === options.profile.accountId
++      && application.roleId === options.roleId
++      && sameScope(application.scope, options.scope)
++      && application.status === "rejected"
++      && application.reviewedAt
++    ))
++    .map((application) => parsedTime(application.reviewedAt as string, "role_application_review_time_invalid"))
++    .sort((left, right) => right - left)[0];
++  if (
++    rejectedAt
++    && parsedTime(options.now, "role_workflow_time_invalid") < rejectedAt + options.policy.approval.rejectionCooldownDays * 86_400_000
++  ) throw new Error("role_application_rejection_cooldown");
++  const eligibility = evaluateRoleEligibility({
++    policy: options.policy,
++    roleId: options.roleId,
++    profile: options.profile,
++    scope: options.scope,
++    referrals: options.referrals,
++    assignments: options.state.assignments,
++    reportingRelationships: options.state.reportingRelationships,
++    acceptedInvitation: Boolean(invitation)
++  });
++  if (!eligibility.eligible) throw new Error(`role_application_ineligible:${eligibility.reasons.join(",")}`);
++  const application: RoleApplication = {
++    id: options.applicationId,
++    roleId: options.roleId,
++    applicantAccountId: options.profile.accountId,
++    scope: options.scope,
++    status: "submitted",
++    policyId: options.policy.policyId,
++    policyVersion: options.policy.version,
++    invitationId: invitation?.id,
++    inviterAccountId: invitation?.inviterAccountId,
++    eligibilityEvidenceIds: eligibility.qualification.evidenceIds,
++    submittedAt: options.now,
++    reviewDueAt: addDays(options.now, options.policy.approval.reviewSlaDays),
++    expiresAt: addDays(options.now, options.policy.approval.pendingExpiryDays),
++    version: 1
++  };
++  const state = {
++    ...options.state,
++    invitations: invitation
++      ? options.state.invitations.map((item) => item.id === invitation.id
++        ? { ...item, consumedByApplicationId: application.id, version: item.version + 1 }
++        : item)
++      : options.state.invitations,
++    applications: [...options.state.applications, application]
++  };
++  return appendEvents(state, audit({
++    operationId: options.operationId,
++    action: "role.application.submitted",
++    actorAccountId: options.profile.accountId,
++    scope: options.scope,
++    now: options.now,
++    applicationId: application.id,
++    metadata: { roleId: options.roleId, invitation: Boolean(invitation) }
++  }), notification({
++    operationId: options.operationId,
++    kind: "application_submitted",
++    recipientAccountId: options.profile.accountId,
++    language: options.language,
++    now: options.now,
++    applicationId: application.id
++  }));
++}
++
++export function decideRoleApplication(options: {
++  state: RoleWorkflowState;
++  policy: RoleManagementPolicy;
++  applicationId: string;
++  expectedVersion: number;
++  reviewer: RoleAuthorityContext;
++  decision: "under_review" | "more_information_required" | "approved" | "rejected";
++  reason: string;
++  authoritativeProfile?: ApplicantProfileFacts;
++  authoritativeReferrals?: ReferralQualificationFact[];
++  assignmentId?: string;
++  now: string;
++  operationId: string;
++  language: "en" | "hi" | "or";
++}): RoleWorkflowState {
++  requireValidRoleManagementPolicy(options.policy);
++  const application = options.state.applications.find((item) => item.id === options.applicationId);
++  if (!application) throw new Error("role_application_not_found");
++  if (application.version !== options.expectedVersion) throw new Error("role_application_stale");
++  if (!activeApplicationStatuses.has(application.status)) throw new Error("role_application_not_active");
++  if (!options.reason.trim()) throw new Error("role_application_decision_reason_required");
++  if (application.policyId !== options.policy.policyId || application.policyVersion !== options.policy.version) {
++    throw new Error("role_application_policy_stale");
++  }
++  if (parsedTime(options.now, "role_workflow_time_invalid") >= parsedTime(application.expiresAt, "role_application_expiry_invalid")) {
++    throw new Error("role_application_expired");
++  }
++  const authority = canApproveRoleApplication({
++    policy: options.policy,
++    actor: options.reviewer,
++    targetScope: application.scope,
++    requestedRole: application.roleId,
++    applicantAccountId: application.applicantAccountId,
++    inviterAccountId: application.inviterAccountId
++  });
++  if (!authority.allowed) throw new Error(`role_application_decision_denied:${authority.reason}`);
++
++  let assignment: RoleAssignment | undefined;
++  if (options.decision === "approved") {
++    if (!options.authoritativeProfile || !options.authoritativeReferrals) {
++      throw new Error("role_application_decision_facts_required");
++    }
++    if (options.authoritativeProfile.accountId !== application.applicantAccountId) {
++      throw new Error("role_application_decision_identity_mismatch");
++    }
++    const invitation = application.invitationId
++      ? options.state.invitations.find((item) => item.id === application.invitationId)
++      : undefined;
++    const currentEligibility = revalidateEligibility({
++      policy: options.policy,
++      application,
++      profile: options.authoritativeProfile,
++      referrals: options.authoritativeReferrals,
++      assignments: options.state.assignments,
++      reportingRelationships: options.state.reportingRelationships,
++      invitation
++    });
++    if (
++      !currentEligibility.eligible
++      || currentEligibility.roleId !== application.roleId
++      || currentEligibility.policyId !== options.policy.policyId
++      || currentEligibility.policyVersion !== options.policy.version
++    ) throw new Error("role_application_decision_eligibility_invalid");
++    if (!options.assignmentId?.trim()) throw new Error("role_assignment_id_required");
++    if (options.state.assignments.some((item) => (
++      item.accountId === application.applicantAccountId
++      && item.roleId === application.roleId
++      && item.status === "active"
++      && sameScope(item.scope, application.scope)
++    ))) throw new Error("role_assignment_active_duplicate");
++    assignment = {
++      id: options.assignmentId,
++      roleId: application.roleId,
++      accountId: application.applicantAccountId,
++      scope: application.scope,
++      status: "active",
++      origin: application.invitationId ? "invitation" : "application",
++      applicationId: application.id,
++      approvedAt: options.now,
++      approvedBy: options.reviewer.accountId,
++      version: 1
++    };
++  }
++  const decided: RoleApplication = {
++    ...application,
++    status: options.decision,
++    version: application.version + 1,
++    reviewedBy: options.reviewer.accountId,
++    reviewedAt: options.now,
++    decisionReason: options.reason.trim()
++  };
++  let state: RoleWorkflowState = {
++    ...options.state,
++    applications: options.state.applications.map((item) => item.id === decided.id ? decided : item),
++    assignments: assignment ? [...options.state.assignments, assignment] : options.state.assignments
++  };
++  const kind: RoleNotificationKind = options.decision === "under_review"
++    ? "review_started"
++    : options.decision;
++  state = appendEvents(state, audit({
++    operationId: options.operationId,
++    action: `role.application.${options.decision}`,
++    actorAccountId: options.reviewer.accountId,
++    scope: application.scope,
++    now: options.now,
++    applicationId: application.id,
++    assignmentId: assignment?.id,
++    metadata: { roleId: application.roleId, reason: options.reason.trim() }
++  }), notification({
++    operationId: options.operationId,
++    kind,
++    recipientAccountId: application.applicantAccountId,
++    language: options.language,
++    now: options.now,
++    applicationId: application.id,
++    assignmentId: assignment?.id
++  }));
++  return state;
++}
++
++export function withdrawRoleApplication(options: {
++  state: RoleWorkflowState;
++  applicationId: string;
++  applicantAccountId: string;
++  expectedVersion: number;
++  reason: string;
++  now: string;
++  operationId: string;
++  language: "en" | "hi" | "or";
++}): RoleWorkflowState {
++  const application = options.state.applications.find((item) => item.id === options.applicationId);
++  if (!application) throw new Error("role_application_not_found");
++  if (application.applicantAccountId !== options.applicantAccountId) throw new Error("role_application_owner_required");
++  if (application.version !== options.expectedVersion) throw new Error("role_application_stale");
++  if (!activeApplicationStatuses.has(application.status)) throw new Error("role_application_not_active");
++  if (!options.reason.trim()) throw new Error("role_application_withdrawal_reason_required");
++  const withdrawn: RoleApplication = {
++    ...application,
++    status: "withdrawn",
++    version: application.version + 1,
++    reviewedAt: options.now,
++    decisionReason: options.reason.trim()
++  };
++  const state = {
++    ...options.state,
++    applications: options.state.applications.map((item) => item.id === withdrawn.id ? withdrawn : item)
++  };
++  return appendEvents(state, audit({
++    operationId: options.operationId,
++    action: "role.application.withdrawn",
++    actorAccountId: options.applicantAccountId,
++    scope: application.scope,
++    now: options.now,
++    applicationId: application.id,
++    metadata: { reason: options.reason.trim() }
++  }), notification({
++    operationId: options.operationId,
++    kind: "withdrawn",
++    recipientAccountId: options.applicantAccountId,
++    language: options.language,
++    now: options.now,
++    applicationId: application.id
++  }));
++}
++
++export function resubmitRoleApplication(options: {
++  state: RoleWorkflowState;
++  policy: RoleManagementPolicy;
++  applicationId: string;
++  applicantAccountId: string;
++  expectedVersion: number;
++  authoritativeProfile: ApplicantProfileFacts;
++  authoritativeReferrals: ReferralQualificationFact[];
++  now: string;
++  operationId: string;
++  language: "en" | "hi" | "or";
++}): RoleWorkflowState {
++  const application = options.state.applications.find((item) => item.id === options.applicationId);
++  if (!application) throw new Error("role_application_not_found");
++  if (application.applicantAccountId !== options.applicantAccountId) throw new Error("role_application_owner_required");
++  if (application.version !== options.expectedVersion) throw new Error("role_application_stale");
++  if (application.status !== "more_information_required") {
++    throw new Error("role_application_more_information_not_requested");
++  }
++  if (parsedTime(options.now, "role_workflow_time_invalid") >= parsedTime(application.expiresAt, "role_application_expiry_invalid")) {
++    throw new Error("role_application_expired");
++  }
++  if (options.authoritativeProfile.accountId !== application.applicantAccountId) {
++    throw new Error("role_application_decision_identity_mismatch");
++  }
++  const invitation = application.invitationId
++    ? options.state.invitations.find((item) => item.id === application.invitationId)
++    : undefined;
++  const eligibility = revalidateEligibility({
++    policy: options.policy,
++    application,
++    profile: options.authoritativeProfile,
++    referrals: options.authoritativeReferrals,
++    assignments: options.state.assignments,
++    reportingRelationships: options.state.reportingRelationships,
++    invitation
++  });
++  if (!eligibility.eligible) throw new Error(`role_application_ineligible:${eligibility.reasons.join(",")}`);
++  const proposedReviewDueAt = addDays(options.now, options.policy.approval.reviewSlaDays);
++  const resubmitted: RoleApplication = {
++    ...application,
++    status: "submitted",
++    eligibilityEvidenceIds: eligibility.qualification.evidenceIds,
++    reviewDueAt: Date.parse(proposedReviewDueAt) < Date.parse(application.expiresAt)
++      ? proposedReviewDueAt
++      : application.expiresAt,
++    version: application.version + 1,
++    reviewedBy: undefined,
++    reviewedAt: undefined,
++    decisionReason: undefined
++  };
++  const state = {
++    ...options.state,
++    applications: options.state.applications.map((item) => item.id === resubmitted.id ? resubmitted : item)
++  };
++  return appendEvents(state, audit({
++    operationId: options.operationId,
++    action: "role.application.resubmitted",
++    actorAccountId: options.applicantAccountId,
++    scope: application.scope,
++    now: options.now,
++    applicationId: application.id
++  }), application.reviewedBy ? notification({
++    operationId: options.operationId,
++    kind: "application_resubmitted",
++    recipientAccountId: application.reviewedBy,
++    language: options.language,
++    now: options.now,
++    applicationId: application.id
++  }) : undefined);
++}
++
++export function expireRoleApplication(options: {
++  state: RoleWorkflowState;
++  applicationId: string;
++  expectedVersion: number;
++  now: string;
++  operationId: string;
++  language: "en" | "hi" | "or";
++}): RoleWorkflowState {
++  const application = options.state.applications.find((item) => item.id === options.applicationId);
++  if (!application) throw new Error("role_application_not_found");
++  if (application.version !== options.expectedVersion) throw new Error("role_application_stale");
++  if (!activeApplicationStatuses.has(application.status)) throw new Error("role_application_not_active");
++  if (parsedTime(options.now, "role_workflow_time_invalid") < parsedTime(application.expiresAt, "role_application_expiry_invalid")) {
++    throw new Error("role_application_not_expired");
++  }
++  const expired: RoleApplication = {
++    ...application,
++    status: "expired",
++    version: application.version + 1,
++    reviewedAt: options.now,
++    decisionReason: "pending_request_expired"
++  };
++  const state = {
++    ...options.state,
++    applications: options.state.applications.map((item) => item.id === expired.id ? expired : item)
++  };
++  return appendEvents(state, audit({
++    operationId: options.operationId,
++    action: "role.application.expired",
++    actorAccountId: "system",
++    scope: application.scope,
++    now: options.now,
++    applicationId: application.id
++  }), notification({
++    operationId: options.operationId,
++    kind: "expired",
++    recipientAccountId: application.applicantAccountId,
++    language: options.language,
++    now: options.now,
++    applicationId: application.id
++  }));
++}
++
++export function assignVolunteerReportingManager(options: {
++  state: RoleWorkflowState;
++  policy: RoleManagementPolicy;
++  relationshipId: string;
++  volunteerAssignmentId: string;
++  expectedVolunteerVersion: number;
++  managerAssignmentId: string;
++  expectedManagerVersion: number;
++  actor: RoleAuthorityContext;
++  reason: string;
++  now: string;
++  operationId: string;
++}): RoleWorkflowState {
++  requireValidRoleManagementPolicy(options.policy);
++  if (options.actor.kind !== "campaign_admin") {
++    throw new Error("role_reporting_manager_selection_policy_required");
++  }
++  if (!options.relationshipId.trim() || !options.reason.trim()) {
++    throw new Error("role_reporting_relationship_details_required");
++  }
++  if ((options.state.reportingRelationships ?? []).some((item) => item.id === options.relationshipId)) {
++    throw new Error("role_reporting_relationship_duplicate");
++  }
++  const volunteer = options.state.assignments.find((item) => item.id === options.volunteerAssignmentId);
++  const manager = options.state.assignments.find((item) => item.id === options.managerAssignmentId);
++  if (!volunteer || !manager) throw new Error("role_reporting_assignment_not_found");
++  if (volunteer.version !== options.expectedVolunteerVersion || manager.version !== options.expectedManagerVersion) {
++    throw new Error("role_reporting_assignment_stale");
++  }
++  if (volunteer.status !== "active" || manager.status !== "active") {
++    throw new Error("role_reporting_assignment_active_required");
++  }
++  const reportingQualification = options.policy.roles.find((definition) => (
++    definition.enabled
++    && definition.qualification.kind === "qualified_reporting_assignments"
++    && definition.qualification.qualifyingRoleId === volunteer.roleId
++  ));
++  if (!reportingQualification) throw new Error("role_reporting_volunteer_role_invalid");
++  roleDefinition(options.policy, manager.roleId);
++  if (
++    volunteer.id === manager.id
++    || volunteer.accountId === manager.accountId
++  ) throw new Error("role_reporting_self_reference_denied");
++  if (
++    volunteer.scope.tenantId !== manager.scope.tenantId
++    || volunteer.scope.workspaceId !== manager.scope.workspaceId
++    || volunteer.scope.campaignId !== manager.scope.campaignId
++    || !jurisdictionContains(manager.scope.jurisdictionPath, volunteer.scope.jurisdictionPath)
++  ) throw new Error("role_reporting_scope_invalid");
++  const permission = evaluateRoleCapability({
++    policy: options.policy,
++    actor: options.actor,
++    targetScope: volunteer.scope,
++    capability: roleDefinition(options.policy, volunteer.roleId).assignmentManagementCapability,
++    requiredFeatureKey: "volunteer_management"
++  });
++  if (!permission.allowed) throw new Error(`role_reporting_assignment_denied:${permission.reason}`);
++  const activeRelationships = options.state.reportingRelationships ?? [];
++  if (activeRelationships.some((relationship) => (
++    relationship.status === "active"
++    && relationship.volunteerAssignmentId === volunteer.id
++  ))) throw new Error("role_reporting_volunteer_already_assigned");
++  let currentAccountId = manager.accountId;
++  const visited = new Set<string>();
++  while (currentAccountId) {
++    if (currentAccountId === volunteer.accountId) throw new Error("role_reporting_hierarchy_cycle");
++    if (visited.has(currentAccountId)) throw new Error("role_reporting_hierarchy_cycle");
++    visited.add(currentAccountId);
++    const parent = activeRelationships.find((relationship) => (
++      relationship.status === "active"
++      && relationship.volunteerAccountId === currentAccountId
++    ));
++    if (!parent) break;
++    if (parent.managerAccountId === parent.volunteerAccountId) {
++      throw new Error("role_reporting_self_reference_denied");
++    }
++    currentAccountId = parent.managerAccountId;
++  }
++  const relationship: RoleReportingRelationship = {
++    id: options.relationshipId,
++    managerAssignmentId: manager.id,
++    managerAccountId: manager.accountId,
++    volunteerAssignmentId: volunteer.id,
++    volunteerAccountId: volunteer.accountId,
++    scope: volunteer.scope,
++    status: "active",
++    createdAt: options.now,
++    createdBy: options.actor.accountId,
++    version: 1
++  };
++  const updatedVolunteer: RoleAssignment = {
++    ...volunteer,
++    reportsToAccountId: manager.accountId,
++    version: volunteer.version + 1
++  };
++  return appendEvents({
++    ...options.state,
++    assignments: options.state.assignments.map((item) => item.id === volunteer.id ? updatedVolunteer : item),
++    reportingRelationships: [...activeRelationships, relationship]
++  }, audit({
++    operationId: options.operationId,
++    action: "role.reporting_relationship.created",
++    actorAccountId: options.actor.accountId,
++    scope: volunteer.scope,
++    now: options.now,
++    assignmentId: volunteer.id,
++    metadata: {
++      relationshipId: relationship.id,
++      managerAssignmentId: manager.id,
++      managerAccountId: manager.accountId,
++      reason: options.reason.trim()
++    }
++  }));
++}
++
++export function revokeRoleAssignment(options: {
++  state: RoleWorkflowState;
++  policy: RoleManagementPolicy;
++  assignmentId: string;
++  expectedVersion: number;
++  actor: RoleAuthorityContext;
++  reason: string;
++  now: string;
++  operationId: string;
++  language: "en" | "hi" | "or";
++}): RoleWorkflowState {
++  const assignment = options.state.assignments.find((item) => item.id === options.assignmentId);
++  if (!assignment) throw new Error("role_assignment_not_found");
++  if (assignment.version !== options.expectedVersion) throw new Error("role_assignment_stale");
++  if (assignment.status !== "active") throw new Error("role_assignment_not_active");
++  if (assignment.accountId === options.actor.accountId) throw new Error("role_assignment_self_revocation_denied");
++  if (!options.reason.trim()) throw new Error("role_assignment_revocation_reason_required");
++  const capability = roleDefinition(options.policy, assignment.roleId).assignmentManagementCapability;
++  const permission = evaluateRoleCapability({
++    policy: options.policy,
++    actor: options.actor,
++    targetScope: assignment.scope,
++    capability,
++    requiredFeatureKey: "volunteer_management",
++    targetAssignment: assignment,
++    reportingRelationships: options.state.reportingRelationships
++  });
++  if (!permission.allowed) throw new Error(`role_assignment_revocation_denied:${permission.reason}`);
++  if (
++    assignment.roleId === "coordinator"
++    && options.actor.kind === "coordinator"
++    && !jurisdictionStrictlyBroader(options.actor.scope.jurisdictionPath, assignment.scope.jurisdictionPath)
++  ) throw new Error("role_assignment_revocation_denied:higher_authority_required");
++  const revoked: RoleAssignment = {
++    ...assignment,
++    status: "revoked",
++    version: assignment.version + 1,
++    revokedAt: options.now,
++    revokedBy: options.actor.accountId,
++    revocationReason: options.reason.trim()
++  };
++  const state = {
++    ...options.state,
++    assignments: options.state.assignments.map((item) => item.id === revoked.id ? revoked : item),
++    reportingRelationships: (options.state.reportingRelationships ?? []).map((relationship) => (
++      relationship.status === "active"
++      && (
++        relationship.volunteerAssignmentId === revoked.id
++        || relationship.managerAssignmentId === revoked.id
++      )
++        ? {
++            ...relationship,
++            status: "revoked" as const,
++            version: relationship.version + 1,
++            revokedAt: options.now,
++            revokedBy: options.actor.accountId
++          }
++        : relationship
++    ))
++  };
++  return appendEvents(state, audit({
++    operationId: options.operationId,
++    action: "role.assignment.revoked",
++    actorAccountId: options.actor.accountId,
++    scope: assignment.scope,
++    now: options.now,
++    assignmentId: assignment.id,
++    metadata: { roleId: assignment.roleId, reason: options.reason.trim() }
++  }), notification({
++    operationId: options.operationId,
++    kind: "revoked",
++    recipientAccountId: assignment.accountId,
++    language: options.language,
++    now: options.now,
++    assignmentId: assignment.id
++  }));
++}
++
++export function revalidateEligibility(options: {
++  policy: RoleManagementPolicy;
++  application: RoleApplication;
++  profile: ApplicantProfileFacts;
++  referrals: ReferralQualificationFact[];
++  assignments: RoleAssignment[];
++  reportingRelationships?: RoleReportingRelationship[];
++  invitation?: RoleInvitation;
++}): RoleEligibilityResult {
++  let acceptedInvitation = false;
++  let invitationBindingInvalid = false;
++  if (options.application.invitationId) {
++    const binding = validateRoleInvitationBinding({
++      invitation: options.invitation,
++      policy: options.policy,
++      accountId: options.application.applicantAccountId,
++      roleId: options.application.roleId,
++      scope: options.application.scope,
++      phase: "continuation",
++      applicationId: options.application.id
++    });
++    acceptedInvitation = binding.valid;
++    invitationBindingInvalid = !binding.valid;
++  }
++  const result = evaluateRoleEligibility({
++    policy: options.policy,
++    roleId: options.application.roleId,
++    profile: options.profile,
++    scope: options.application.scope,
++    referrals: options.referrals,
++    assignments: options.assignments,
++    reportingRelationships: options.reportingRelationships,
++    acceptedInvitation
++  });
++  return invitationBindingInvalid
++    ? { ...result, eligible: false, reasons: [...new Set([...result.reasons, "invitation_binding_invalid"])] }
++    : result;
++}
+diff --git a/src/businessOs/roles/analytics.ts b/src/businessOs/roles/analytics.ts
+new file mode 100644
+index 0000000..ae00aae
+--- /dev/null
++++ b/src/businessOs/roles/analytics.ts
+@@ -0,0 +1,106 @@
++import type {
++  RoleApplication,
++  RoleAssignment,
++  RoleEligibilityResult,
++  RoleInvitation,
++  RoleScope
++} from "./types.ts";
++
++export interface ScopedEligibilityRecord {
++  accountId: string;
++  scope: RoleScope;
++  result: RoleEligibilityResult;
++}
++
++function sameCampaignScope(left: RoleScope, right: RoleScope): boolean {
++  return left.tenantId === right.tenantId
++    && left.workspaceId === right.workspaceId
++    && left.campaignId === right.campaignId;
++}
++
++function validMinimumCohort(value: number): void {
++  if (!Number.isSafeInteger(value) || value < 1) throw new Error("role_analytics_cohort_threshold_invalid");
++}
++
++export function getRoleCommandCenterMetrics(options: {
++  scope: RoleScope;
++  now: string;
++  eligibility: ScopedEligibilityRecord[];
++  invitations: RoleInvitation[];
++  applications: RoleApplication[];
++  assignments: RoleAssignment[];
++  minimumCohortSize: number;
++  historicalCoverageStartedAt?: string;
++}) {
++  validMinimumCohort(options.minimumCohortSize);
++  const now = Date.parse(options.now);
++  if (!Number.isFinite(now)) throw new Error("role_analytics_time_invalid");
++  const eligibility = options.eligibility.filter((item) => sameCampaignScope(item.scope, options.scope));
++  const invitations = options.invitations.filter((item) => sameCampaignScope(item.scope, options.scope));
++  const applications = options.applications.filter((item) => sameCampaignScope(item.scope, options.scope));
++  const assignments = options.assignments.filter((item) => sameCampaignScope(item.scope, options.scope));
++  const approved = applications.filter((item) => item.status === "approved");
++  const reviewed = applications.filter((item) => item.reviewedAt);
++  const withinSla = reviewed.filter((item) => (
++    Date.parse(item.reviewedAt as string) <= Date.parse(item.reviewDueAt)
++  ));
++  const overduePending = applications.filter((item) => (
++    (item.status === "submitted" || item.status === "under_review" || item.status === "more_information_required")
++    && Date.parse(item.reviewDueAt) < now
++  ));
++  const statusCount = (status: RoleApplication["status"]) => (
++    applications.filter((item) => item.status === status).length
++  );
++  const sensitiveBreakdownSuppressed = applications.length < options.minimumCohortSize;
++  return {
++    scope: {
++      tenantId: options.scope.tenantId,
++      workspaceId: options.scope.workspaceId,
++      campaignId: options.scope.campaignId
++    },
++    eligibleApplicants: new Set(
++      eligibility.filter((item) => item.result.eligible).map((item) => item.accountId)
++    ).size,
++    invitations: invitations.length,
++    invitationAccepted: invitations.filter((item) => item.status === "accepted").length,
++    applications: applications.length,
++    pendingReview: statusCount("submitted") + statusCount("under_review"),
++    moreInformationRequired: statusCount("more_information_required"),
++    approvals: approved.length,
++    rejections: statusCount("rejected"),
++    withdrawals: statusCount("withdrawn"),
++    expired: statusCount("expired"),
++    activeVolunteers: assignments.filter((item) => item.roleId === "volunteer" && item.status === "active").length,
++    activeCoordinators: assignments.filter((item) => item.roleId === "coordinator" && item.status === "active").length,
++    revocations: assignments.filter((item) => item.status === "revoked").length,
++    referralQualification: eligibility
++      .filter((item) => item.result.roleId === "volunteer")
++      .reduce((total, item) => total + item.result.qualification.count, 0),
++    conversion: {
++      approved: approved.length,
++      submitted: applications.length,
++      percentage: applications.length === 0 ? 0 : Math.round((approved.length / applications.length) * 100)
++    },
++    jurisdictionCoverage: new Set(
++      assignments.filter((item) => item.status === "active").map((item) => item.scope.jurisdictionId)
++    ).size,
++    reviewSla: {
++      reviewed: reviewed.length,
++      withinSla: withinSla.length,
++      overduePending: overduePending.length,
++      percentageWithinSla: reviewed.length === 0 ? 0 : Math.round((withinSla.length / reviewed.length) * 100)
++    },
++    sensitiveBreakdown: sensitiveBreakdownSuppressed
++      ? { suppressed: true as const, reason: "small_cohort" as const }
++      : {
++          suppressed: false as const,
++          byRole: {
++            volunteer: applications.filter((item) => item.roleId === "volunteer").length,
++            coordinator: applications.filter((item) => item.roleId === "coordinator").length
++          }
++        },
++    historicalCoverage: options.historicalCoverageStartedAt
++      ? { complete: false as const, startedAt: options.historicalCoverageStartedAt }
++      : { complete: true as const }
++  };
++}
+diff --git a/src/businessOs/roles/legacy.ts b/src/businessOs/roles/legacy.ts
+new file mode 100644
+index 0000000..30209ae
+--- /dev/null
++++ b/src/businessOs/roles/legacy.ts
+@@ -0,0 +1,97 @@
++import type { RoleAssignment, RoleScope } from "./types.ts";
++
++export interface LegacyCoordinatorRecord {
++  sourceId: string;
++  accountId?: string;
++  tenantId?: string;
++  workspaceId?: string;
++  campaignId?: string;
++  jurisdictionId?: string;
++  jurisdictionPath?: string[];
++  status: "active" | "inactive" | "suspended" | string;
++  createdAt?: string;
++}
++
++export interface LegacyCoordinatorQuarantine {
++  sourceId: string;
++  reasons: string[];
++}
++
++function legacyScope(record: LegacyCoordinatorRecord): RoleScope | undefined {
++  if (
++    !record.tenantId
++    || !record.workspaceId
++    || !record.campaignId
++    || !record.jurisdictionId
++    || !record.jurisdictionPath?.length
++    || record.jurisdictionPath.some((id) => !id.trim())
++  ) return undefined;
++  return {
++    tenantId: record.tenantId,
++    workspaceId: record.workspaceId,
++    campaignId: record.campaignId,
++    jurisdictionId: record.jurisdictionId,
++    jurisdictionPath: record.jurisdictionPath
++  };
++}
++
++export function reconcileLegacyCoordinatorAssignments(options: {
++  records: LegacyCoordinatorRecord[];
++  existingAssignments: RoleAssignment[];
++  reconciledAt: string;
++}) {
++  if (!Number.isFinite(Date.parse(options.reconciledAt))) throw new Error("legacy_reconciliation_time_invalid");
++  const assignments: RoleAssignment[] = [];
++  const preservedAssignmentIds: string[] = [];
++  const quarantine: LegacyCoordinatorQuarantine[] = [];
++  for (const record of options.records) {
++    const reasons: string[] = [];
++    const scope = legacyScope(record);
++    if (!record.sourceId.trim()) reasons.push("source_id_required");
++    if (!record.accountId?.trim()) reasons.push("account_mapping_required");
++    if (!scope) reasons.push("canonical_scope_mapping_required");
++    if (!record.createdAt || !Number.isFinite(Date.parse(record.createdAt))) reasons.push("source_timestamp_required");
++    if (!(["active", "inactive", "suspended"] as string[]).includes(record.status)) {
++      reasons.push("legacy_status_unmapped");
++    }
++    if (reasons.length || !scope || !record.accountId || !record.createdAt) {
++      quarantine.push({ sourceId: record.sourceId, reasons });
++      continue;
++    }
++    const existing = options.existingAssignments.find((assignment) => (
++      assignment.roleId === "coordinator"
++      && assignment.accountId === record.accountId
++      && assignment.scope.tenantId === scope.tenantId
++      && assignment.scope.workspaceId === scope.workspaceId
++      && assignment.scope.campaignId === scope.campaignId
++      && assignment.scope.jurisdictionId === scope.jurisdictionId
++    ));
++    if (existing) {
++      preservedAssignmentIds.push(existing.id);
++      continue;
++    }
++    assignments.push({
++      id: `legacy:coordinator:${record.sourceId}`,
++      roleId: "coordinator",
++      accountId: record.accountId,
++      scope,
++      status: record.status === "active" ? "active" : "suspended",
++      origin: "legacy",
++      approvedAt: record.createdAt,
++      approvedBy: "legacy-origin-no-historical-approval",
++      version: 1
++    });
++  }
++  return {
++    generatedAssignments: assignments,
++    preservedAssignmentIds,
++    quarantine,
++    reconciledAt: options.reconciledAt,
++    summary: {
++      inspected: options.records.length,
++      generated: assignments.length,
++      preserved: preservedAssignmentIds.length,
++      quarantined: quarantine.length
++    }
++  };
++}
+diff --git a/src/businessOs/roles/notifications.ts b/src/businessOs/roles/notifications.ts
+new file mode 100644
+index 0000000..1c8676b
+--- /dev/null
++++ b/src/businessOs/roles/notifications.ts
+@@ -0,0 +1,44 @@
++import type {
++  RoleManagementPolicy,
++  RoleNotificationEvent,
++  RoleNotificationKind
++} from "./types.ts";
++
++const paidChannels = new Set(["sms", "whatsapp"]);
++
++export function planRoleNotifications(options: {
++  policy: RoleManagementPolicy;
++  eventId: string;
++  kind: RoleNotificationKind;
++  recipientAccountId: string;
++  language: "en" | "hi" | "or";
++  consentedChannels: Array<"email" | "sms" | "whatsapp">;
++  createdAt: string;
++  applicationId?: string;
++  invitationId?: string;
++  assignmentId?: string;
++}): RoleNotificationEvent[] {
++  const subjectId = options.applicationId ?? options.invitationId ?? options.assignmentId;
++  if (!subjectId) throw new Error("role_notification_subject_required");
++  if (!Number.isFinite(Date.parse(options.createdAt))) throw new Error("role_notification_time_invalid");
++  const channels = options.policy.notifications.enabledChannels.filter((channel) => (
++    channel === "in_app"
++    || (
++      options.consentedChannels.includes(channel)
++      && (options.policy.notifications.paidChannelsEnabled || !paidChannels.has(channel))
++    )
++  ));
++  if (!channels.includes("in_app")) throw new Error("role_notification_in_app_required");
++  return [...new Set(channels)].map((channel) => ({
++    id: `${options.eventId}:${channel}`,
++    idempotencyKey: `${options.kind}:${subjectId}:${options.recipientAccountId}:${channel}`,
++    kind: options.kind,
++    recipientAccountId: options.recipientAccountId,
++    channel,
++    language: options.language,
++    createdAt: options.createdAt,
++    applicationId: options.applicationId,
++    invitationId: options.invitationId,
++    assignmentId: options.assignmentId
++  }));
++}
+diff --git a/src/businessOs/roles/adapters.ts b/src/businessOs/roles/adapters.ts
+new file mode 100644
+index 0000000..c6641a7
+--- /dev/null
++++ b/src/businessOs/roles/adapters.ts
+@@ -0,0 +1,61 @@
++import type {
++  ApplicantProfileFacts,
++  ReferralQualificationFact,
++  RoleApplication,
++  RoleAssignment,
++  RoleAuthorityContext,
++  RoleInvitation,
++  RoleNotificationEvent,
++  RoleReportingRelationship,
++  RoleScope
++} from "./types.ts";
++import type { RoleWorkflowState } from "./workflow.ts";
++
++export interface AuthoritativeRequestIdentity {
++  accountId: string;
++  tenantId: string;
++  workspaceId: string;
++  authenticatedAt: string;
++}
++
++export interface RoleActorDerivationPort {
++  deriveActor(options: {
++    identity: AuthoritativeRequestIdentity;
++    campaignId: string;
++    jurisdictionId: string;
++  }): Promise<RoleAuthorityContext>;
++}
++
++export interface RoleAuthoritativeFactsPort {
++  loadApplicantProfile(accountId: string, scope: RoleScope): Promise<ApplicantProfileFacts>;
++  loadReferralFacts(accountId: string, scope: RoleScope): Promise<ReferralQualificationFact[]>;
++  loadAssignments(scope: RoleScope): Promise<RoleAssignment[]>;
++  loadReportingRelationships(scope: RoleScope): Promise<RoleReportingRelationship[]>;
++  loadInvitation(invitationId: string, scope: RoleScope): Promise<RoleInvitation | undefined>;
++}
++
++export interface RoleAtomicMutation {
++  operationId: string;
++  scope: RoleScope;
++  expectedVersions: ReadonlyArray<{
++    entity: "application" | "assignment" | "invitation" | "reporting_relationship";
++    id: string;
++    version: number;
++  }>;
++  nextState: RoleWorkflowState;
++}
++
++export interface RoleWorkflowPersistencePort {
++  loadForUpdate(scope: RoleScope): Promise<RoleWorkflowState>;
++  applyAtomically(mutation: RoleAtomicMutation): Promise<void>;
++}
++
++export interface RoleNotificationOutboxPort {
++  enqueueAtomically(events: readonly RoleNotificationEvent[], operationId: string): Promise<void>;
++}
++
++export interface RoleCommandCenterReadPort {
++  listApplications(scope: RoleScope): Promise<RoleApplication[]>;
++  listAssignments(scope: RoleScope): Promise<RoleAssignment[]>;
++  listInvitations(scope: RoleScope): Promise<RoleInvitation[]>;
++}
+diff --git a/src/businessOs/roles/persistence.ts b/src/businessOs/roles/persistence.ts
+new file mode 100644
+index 0000000..2f8a77f
+--- /dev/null
++++ b/src/businessOs/roles/persistence.ts
+@@ -0,0 +1,52 @@
++import type { RoleAtomicMutation } from "./adapters.ts";
++
++export const ROLE_PERSISTENCE_DESIGN = {
++  rowLevelSecurity: [
++    "tenant_id = authoritative_actor.tenant_id",
++    "workspace_id = authoritative_actor.workspace_id",
++    "campaign_id is authorized independently of request payload",
++    "jurisdiction_path is contained by authoritative actor scope"
++  ],
++  uniqueConstraints: [
++    "active application: applicant_account_id + role_id + tenant_id + workspace_id + campaign_id + jurisdiction_id",
++    "active assignment: account_id + role_id + tenant_id + workspace_id + campaign_id + jurisdiction_id",
++    "active reporting relationship: volunteer_assignment_id",
++    "invitation token hash",
++    "notification outbox idempotency key",
++    "operation id"
++  ],
++  atomicBoundary: [
++    "decision and assignment",
++    "reporting relationship and reports_to_account_id",
++    "revocation and reporting relationship revocation",
++    "domain audit and notification outbox"
++  ]
++} as const;
++
++export function validateRoleAtomicMutation(mutation: RoleAtomicMutation): string[] {
++  const errors: string[] = [];
++  if (!mutation.operationId.trim()) errors.push("operation_id_required");
++  if (
++    !mutation.scope.tenantId.trim()
++    || !mutation.scope.workspaceId.trim()
++    || !mutation.scope.campaignId.trim()
++    || !mutation.scope.jurisdictionId.trim()
++    || mutation.scope.jurisdictionPath.length === 0
++  ) errors.push("authoritative_scope_required");
++  const versionKeys = new Set<string>();
++  for (const expected of mutation.expectedVersions) {
++    const key = `${expected.entity}:${expected.id}`;
++    if (!expected.id.trim() || !Number.isSafeInteger(expected.version) || expected.version < 1) {
++      errors.push("expected_version_invalid");
++    }
++    if (versionKeys.has(key)) errors.push("expected_version_duplicate");
++    versionKeys.add(key);
++  }
++  if (!mutation.nextState.audit.some((event) => event.id.startsWith(`${mutation.operationId}:`))) {
++    errors.push("atomic_audit_event_required");
++  }
++  for (const event of mutation.nextState.notifications) {
++    if (!event.idempotencyKey.trim()) errors.push("outbox_idempotency_key_required");
++  }
++  return [...new Set(errors)];
++}
+diff --git a/src/businessOs/roles/localization.ts b/src/businessOs/roles/localization.ts
+new file mode 100644
+index 0000000..b8b840b
+--- /dev/null
++++ b/src/businessOs/roles/localization.ts
+@@ -0,0 +1,59 @@
++export type RoleLocale = "en" | "hi" | "or";
++
++export const roleManagementCopy = {
++  en: {
++    applicationStatus: "Application status",
++    submitted: "Submitted",
++    under_review: "Under review",
++    more_information_required: "More information required",
++    approved: "Approved",
++    rejected: "Rejected",
++    withdrawn: "Withdrawn",
++    cancelled: "Cancelled",
++    expired: "Expired",
++    withdraw: "Withdraw application",
++    reviewerDecision: "Reviewer decision",
++    reason: "Reason",
++    approve: "Approve",
++    reject: "Reject",
++    requestInformation: "Request more information"
++  },
++  hi: {
++    applicationStatus: "आवेदन की स्थिति",
++    submitted: "जमा किया गया",
++    under_review: "समीक्षा में",
++    more_information_required: "अधिक जानकारी आवश्यक",
++    approved: "स्वीकृत",
++    rejected: "अस्वीकृत",
++    withdrawn: "वापस लिया गया",
++    cancelled: "रद्द किया गया",
++    expired: "समय समाप्त",
++    withdraw: "आवेदन वापस लें",
++    reviewerDecision: "समीक्षक का निर्णय",
++    reason: "कारण",
++    approve: "स्वीकृत करें",
++    reject: "अस्वीकृत करें",
++    requestInformation: "अधिक जानकारी माँगें"
++  },
++  or: {
++    applicationStatus: "ଆବେଦନର ସ୍ଥିତି",
++    submitted: "ଦାଖଲ ହୋଇଛି",
++    under_review: "ସମୀକ୍ଷାଧୀନ",
++    more_information_required: "ଅଧିକ ସୂଚନା ଆବଶ୍ୟକ",
++    approved: "ଅନୁମୋଦିତ",
++    rejected: "ପ୍ରତ୍ୟାଖ୍ୟାନ",
++    withdrawn: "ପ୍ରତ୍ୟାହୃତ",
++    cancelled: "ବାତିଲ",
++    expired: "ମିଆଦ ଶେଷ",
++    withdraw: "ଆବେଦନ ପ୍ରତ୍ୟାହାର କରନ୍ତୁ",
++    reviewerDecision: "ସମୀକ୍ଷକଙ୍କ ନିଷ୍ପତ୍ତି",
++    reason: "କାରଣ",
++    approve: "ଅନୁମୋଦନ କରନ୍ତୁ",
++    reject: "ପ୍ରତ୍ୟାଖ୍ୟାନ କରନ୍ତୁ",
++    requestInformation: "ଅଧିକ ସୂଚନା ମାଗନ୍ତୁ"
++  }
++} as const;
++
++export function getRoleManagementCopy(locale: RoleLocale) {
++  return roleManagementCopy[locale];
++}
+diff --git a/src/businessOs/roles/RoleApplicationComponents.tsx b/src/businessOs/roles/RoleApplicationComponents.tsx
+new file mode 100644
+index 0000000..14fa347
+--- /dev/null
++++ b/src/businessOs/roles/RoleApplicationComponents.tsx
+@@ -0,0 +1,56 @@
++import { useState, type FormEvent } from "react";
++import { getRoleManagementCopy, type RoleLocale } from "./localization.ts";
++import type { RoleApplication } from "./types.ts";
++
++export function RoleApplicantStatus(props: {
++  application: RoleApplication;
++  locale: RoleLocale;
++  onWithdraw?: (applicationId: string) => void;
++}) {
++  const copy = getRoleManagementCopy(props.locale);
++  const canWithdraw = ["submitted", "under_review", "more_information_required"].includes(
++    props.application.status
++  );
++  return <section aria-labelledby={`role-application-${props.application.id}`}>
++    <h2 id={`role-application-${props.application.id}`}>{copy.applicationStatus}</h2>
++    <p aria-live="polite">{copy[props.application.status]}</p>
++    {canWithdraw && props.onWithdraw
++      ? <button type="button" onClick={() => props.onWithdraw?.(props.application.id)}>{copy.withdraw}</button>
++      : null}
++  </section>;
++}
++
++export function RoleReviewerDecision(props: {
++  application: RoleApplication;
++  locale: RoleLocale;
++  onDecision: (
++    applicationId: string,
++    decision: "more_information_required" | "approved" | "rejected",
++    reason: string
++  ) => void;
++}) {
++  const copy = getRoleManagementCopy(props.locale);
++  const [reason, setReason] = useState("");
++  const submit = (decision: "more_information_required" | "approved" | "rejected") => (
++    event: FormEvent<HTMLFormElement>
++  ) => {
++    event.preventDefault();
++    if (reason.trim()) props.onDecision(props.application.id, decision, reason.trim());
++  };
++  return <section aria-labelledby={`role-review-${props.application.id}`}>
++    <h2 id={`role-review-${props.application.id}`}>{copy.reviewerDecision}</h2>
++    <label>
++      {copy.reason}
++      <textarea required value={reason} onChange={(event) => setReason(event.currentTarget.value)} />
++    </label>
++    <form onSubmit={submit("more_information_required")}>
++      <button type="submit" disabled={!reason.trim()}>{copy.requestInformation}</button>
++    </form>
++    <form onSubmit={submit("approved")}>
++      <button type="submit" disabled={!reason.trim()}>{copy.approve}</button>
++    </form>
++    <form onSubmit={submit("rejected")}>
++      <button type="submit" disabled={!reason.trim()}>{copy.reject}</button>
++    </form>
++  </section>;
++}
+diff --git a/src/businessOs/roles/index.ts b/src/businessOs/roles/index.ts
+new file mode 100644
+index 0000000..e5eb098
+--- /dev/null
++++ b/src/businessOs/roles/index.ts
+@@ -0,0 +1,11 @@
++export * from "./types.ts";
++export * from "./policy.ts";
++export * from "./eligibility.ts";
++export * from "./permissions.ts";
++export * from "./workflow.ts";
++export * from "./analytics.ts";
++export * from "./legacy.ts";
++export * from "./notifications.ts";
++export * from "./adapters.ts";
++export * from "./persistence.ts";
++export * from "./localization.ts";
+diff --git a/tests/businessOsRoleManagement.test.mjs b/tests/businessOsRoleManagement.test.mjs
+new file mode 100644
+index 0000000..0fe5d23
+--- /dev/null
++++ b/tests/businessOsRoleManagement.test.mjs
+@@ -0,0 +1,552 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import {
++  CAMPAIGN_OS_ROLE_POLICY,
++  acceptRoleInvitation,
++  assignVolunteerReportingManager,
++  canApproveRoleApplication,
++  createRoleInvitation,
++  decideRoleApplication,
++  evaluateRoleCapability,
++  evaluateRoleEligibility,
++  expireRoleApplication,
++  revalidateEligibility,
++  revokeRoleAssignment,
++  submitRoleApplication,
++  validateRoleManagementPolicy,
++  withdrawRoleApplication
++} from "../src/businessOs/roles/index.ts";
++
++const now = "2026-12-10T10:00:00.000Z";
++
++function scope(overrides = {}) {
++  return {
++    tenantId: "tenant-1",
++    workspaceId: "workspace-1",
++    campaignId: "campaign-1",
++    jurisdictionId: "district-khordha",
++    jurisdictionPath: ["india", "state-odisha", "district-khordha"],
++    ...overrides
++  };
++}
++
++function profile(accountId = "applicant", overrides = {}) {
++  return {
++    accountId,
++    name: "Asha Das",
++    accountActivatedAt: "2026-12-01T00:00:00.000Z",
++    verifiedMobileAt: "2026-12-01T00:01:00.000Z",
++    canonicalJurisdictionId: "district-khordha",
++    consents: { organise_participation: true },
++    fields: {},
++    ...overrides
++  };
++}
++
++function referral(id, referredIdentityId, overrides = {}) {
++  return {
++    id,
++    tenantId: "tenant-1",
++    workspaceId: "workspace-1",
++    campaignId: "campaign-1",
++    jurisdictionId: "district-khordha",
++    referrerAccountId: "applicant",
++    referredAccountId: `account-${referredIdentityId}`,
++    referredIdentityId,
++    direct: true,
++    accepted: true,
++    active: true,
++    authorized: true,
++    fraudulent: false,
++    stale: false,
++    ...overrides
++  };
++}
++
++function assignment(id, roleId, accountId, assignmentScope = scope(), overrides = {}) {
++  return {
++    id,
++    roleId,
++    accountId,
++    scope: assignmentScope,
++    status: "active",
++    origin: "application",
++    approvedAt: "2026-12-01T00:00:00.000Z",
++    approvedBy: "admin-1",
++    version: 1,
++    ...overrides
++  };
++}
++
++function authority(accountId, kind, authorityScope = scope(), overrides = {}) {
++  return {
++    accountId,
++    kind,
++    scope: authorityScope,
++    assignmentStatus: kind === "campaign_admin" ? undefined : "active",
++    independentlyGrantedCapabilities: [],
++    enabledFeatureKeys: ["volunteer_management"],
++    ...overrides
++  };
++}
++
++function emptyState(overrides = {}) {
++  return {
++    invitations: [],
++    applications: [],
++    assignments: [],
++    reportingRelationships: [],
++    audit: [],
++    notifications: [],
++    ...overrides
++  };
++}
++
++function qualifiedReferrals() {
++  return [referral("ref-1", "identity-1"), referral("ref-2", "identity-2"), referral("ref-3", "identity-3")];
++}
++
++test("CampaignOS role policy is valid, versioned, fail-closed, and cannot mint administrative capability", () => {
++  assert.deepEqual(validateRoleManagementPolicy(CAMPAIGN_OS_ROLE_POLICY), []);
++  const unsafe = structuredClone(CAMPAIGN_OS_ROLE_POLICY);
++  unsafe.roles[0].capabilities.push("platform_administration");
++  assert.ok(validateRoleManagementPolicy(unsafe).includes("operational_role_administrative_capability_forbidden"));
++  const unknown = structuredClone(CAMPAIGN_OS_ROLE_POLICY);
++  unknown.roles[0].id = "platform_owner";
++  assert.ok(validateRoleManagementPolicy(unknown).includes("administrative_role_definition_forbidden"));
++});
++
++test("Volunteer eligibility requires complete authoritative profile and three unique qualified referrals", () => {
++  const noisyReferrals = [
++    referral("ref-1", "identity-1"),
++    referral("ref-duplicate", "identity-1"),
++    referral("ref-self", "applicant", { referredAccountId: "applicant" }),
++    referral("ref-revoked", "identity-2", { revokedAt: now }),
++    referral("ref-fraud", "identity-3", { fraudulent: true }),
++    referral("ref-cross-campaign", "identity-4", { campaignId: "campaign-2" })
++  ];
++  const ineligible = evaluateRoleEligibility({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    roleId: "volunteer",
++    profile: profile("applicant", { verifiedMobileAt: undefined }),
++    scope: scope(),
++    referrals: noisyReferrals,
++    assignments: []
++  });
++  assert.equal(ineligible.eligible, false);
++  assert.equal(ineligible.profileCompletion.percentage, 80);
++  assert.equal(ineligible.qualification.count, 1);
++  assert.deepEqual(ineligible.reasons, ["mandatory_profile_incomplete", "qualified_referrals_required"]);
++
++  const eligible = evaluateRoleEligibility({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    roleId: "volunteer",
++    profile: profile(),
++    scope: scope(),
++    referrals: qualifiedReferrals(),
++    assignments: []
++  });
++  assert.equal(eligible.eligible, true);
++  assert.equal(eligible.profileCompletion.percentage, 100);
++  assert.deepEqual(eligible.qualification.evidenceIds, ["ref-1", "ref-2", "ref-3"]);
++});
++
++test("Invitation bypasses only the numerical threshold", () => {
++  const missingIdentity = evaluateRoleEligibility({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    roleId: "volunteer",
++    profile: profile("applicant", { verifiedMobileAt: undefined }),
++    scope: scope(),
++    referrals: [],
++    assignments: [],
++    acceptedInvitation: true
++  });
++  assert.equal(missingIdentity.qualification.bypassedByInvitation, true);
++  assert.equal(missingIdentity.eligible, false);
++  assert.ok(missingIdentity.reasons.includes("mandatory_profile_incomplete"));
++
++  const coordinatorWithoutVolunteer = evaluateRoleEligibility({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    roleId: "coordinator",
++    profile: profile("applicant", {
++      canonicalJurisdictionId: "state-odisha"
++    }),
++    scope: scope({
++      jurisdictionId: "state-odisha",
++      jurisdictionPath: ["india", "state-odisha"]
++    }),
++    referrals: [],
++    assignments: [],
++    acceptedInvitation: true
++  });
++  assert.equal(coordinatorWithoutVolunteer.eligible, false);
++  assert.ok(coordinatorWithoutVolunteer.reasons.includes("active_volunteer_assignment_required"));
++});
++
++test("Permissions deny unknown, cross-scope, inactive, and non-entitled authority", () => {
++  const coordinator = authority("coordinator-1", "coordinator", scope({
++    jurisdictionId: "state-odisha",
++    jurisdictionPath: ["india", "state-odisha"]
++  }));
++  assert.equal(evaluateRoleCapability({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    actor: coordinator,
++    targetScope: scope(),
++    capability: "invite_volunteers",
++    requiredFeatureKey: "volunteer_management"
++  }).allowed, true);
++  assert.equal(evaluateRoleCapability({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    actor: coordinator,
++    targetScope: scope({ campaignId: "campaign-2" }),
++    capability: "invite_volunteers"
++  }).reason, "scope_mismatch");
++  assert.equal(evaluateRoleCapability({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    actor: { ...coordinator, assignmentStatus: "revoked" },
++    targetScope: scope(),
++    capability: "invite_volunteers"
++  }).reason, "active_assignment_required");
++  assert.equal(evaluateRoleCapability({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    actor: coordinator,
++    targetScope: scope(),
++    capability: "unknown_capability"
++  }).allowed, false);
++});
++
++test("Approval enforces self, inviter, Volunteer, and higher-authority separation", () => {
++  const target = scope();
++  assert.equal(canApproveRoleApplication({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    actor: authority("applicant", "coordinator"),
++    targetScope: target,
++    requestedRole: "volunteer",
++    applicantAccountId: "applicant"
++  }).reason, "self_approval_denied");
++  assert.equal(canApproveRoleApplication({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    actor: authority("inviter", "coordinator"),
++    targetScope: target,
++    requestedRole: "volunteer",
++    applicantAccountId: "applicant",
++    inviterAccountId: "inviter"
++  }).reason, "inviter_approver_separation_required");
++  assert.equal(canApproveRoleApplication({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    actor: authority("volunteer-1", "volunteer"),
++    targetScope: target,
++    requestedRole: "coordinator",
++    applicantAccountId: "applicant"
++  }).allowed, false);
++  assert.equal(canApproveRoleApplication({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    actor: authority("equal", "coordinator"),
++    targetScope: target,
++    requestedRole: "coordinator",
++    applicantAccountId: "applicant"
++  }).reason, "higher_authority_required");
++});
++
++test("Volunteer invitation journey remains manual, scoped, audited, and notification-independent", () => {
++  const inviter = authority("coordinator-1", "coordinator", scope({
++    jurisdictionId: "state-odisha",
++    jurisdictionPath: ["india", "state-odisha"]
++  }));
++  let state = createRoleInvitation({
++    state: emptyState(),
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    invitationId: "invite-1",
++    tokenHash: "sha256-token",
++    inviter,
++    intendedAccountId: "applicant",
++    roleId: "volunteer",
++    targetScope: scope(),
++    now,
++    expiresAt: "2026-12-17T10:00:00.000Z",
++    operationId: "op-invite",
++    language: "or"
++  });
++  assert.equal(state.assignments.length, 0);
++  assert.equal(state.notifications[0].channel, "in_app");
++  assert.throws(() => acceptRoleInvitation({
++    state,
++    invitationId: "invite-1",
++    accountId: "other-account",
++    tokenHash: "sha256-token",
++    expectedVersion: 1,
++    now,
++    operationId: "op-bad-accept",
++    language: "en"
++  }), /role_invitation_recipient_invalid/);
++  state = acceptRoleInvitation({
++    state,
++    invitationId: "invite-1",
++    accountId: "applicant",
++    tokenHash: "sha256-token",
++    expectedVersion: 1,
++    now,
++    operationId: "op-accept",
++    language: "hi"
++  });
++  state = submitRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-1",
++    profile: profile(),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: [],
++    invitationId: "invite-1",
++    now,
++    operationId: "op-submit",
++    language: "en"
++  });
++  assert.equal(state.assignments.length, 0);
++  const application = state.applications[0];
++  const reviewer = authority("admin-2", "campaign_admin", scope({
++    jurisdictionId: "state-odisha",
++    jurisdictionPath: ["india", "state-odisha"]
++  }), { independentlyGrantedCapabilities: ["approve_volunteer_applications"] });
++  state = decideRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: application.id,
++    expectedVersion: 1,
++    reviewer,
++    decision: "approved",
++    reason: "Evidence verified",
++    authoritativeProfile: profile(),
++    authoritativeReferrals: [],
++    assignmentId: "assignment-1",
++    now,
++    operationId: "op-approve",
++    language: "en"
++  });
++  assert.equal(state.applications[0].status, "approved");
++  assert.equal(state.assignments[0].status, "active");
++  assert.equal(state.audit.length, 4);
++  assert.equal(state.notifications.length, 4);
++});
++
++test("Coordinator eligibility requires broader jurisdiction, active Volunteer, and three explicitly reporting active Volunteers", () => {
++  const stateScope = scope({
++    jurisdictionId: "state-odisha",
++    jurisdictionPath: ["india", "state-odisha"]
++  });
++  const assignments = [
++    assignment("own-volunteer", "volunteer", "applicant", scope()),
++    assignment("team-1", "volunteer", "team-1", scope(), { reportsToAccountId: "applicant" }),
++    assignment("team-2", "volunteer", "team-2", scope(), { reportsToAccountId: "applicant" }),
++    assignment("team-3", "volunteer", "team-3", scope(), { reportsToAccountId: "applicant" }),
++    assignment("team-revoked", "volunteer", "team-4", scope(), { reportsToAccountId: "applicant", status: "revoked" })
++  ];
++  const reportingRelationships = assignments.slice(1, 4).map((item, index) => ({
++    id: `relationship-${index + 1}`,
++    managerAssignmentId: "own-volunteer",
++    managerAccountId: "applicant",
++    volunteerAssignmentId: item.id,
++    volunteerAccountId: item.accountId,
++    scope: item.scope,
++    status: "active",
++    createdAt: now,
++    createdBy: "admin-1",
++    version: 1
++  }));
++  const eligible = evaluateRoleEligibility({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    roleId: "coordinator",
++    profile: profile("applicant", { canonicalJurisdictionId: "state-odisha" }),
++    scope: stateScope,
++    referrals: [],
++    assignments,
++    reportingRelationships
++  });
++  assert.equal(eligible.eligible, true);
++  assert.deepEqual(eligible.qualification.evidenceIds, ["relationship-1", "relationship-2", "relationship-3"]);
++  const equalScope = evaluateRoleEligibility({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    roleId: "coordinator",
++    profile: profile(),
++    scope: scope(),
++    referrals: [],
++    assignments,
++    reportingRelationships
++  });
++  assert.equal(equalScope.eligible, false);
++  assert.ok(equalScope.reasons.includes("active_volunteer_assignment_required"));
++});
++
++test("Duplicate active applications, stale decisions, expiry, and rejection cooldown fail closed", () => {
++  let state = submitRoleApplication({
++    state: emptyState(),
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-1",
++    profile: profile(),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: qualifiedReferrals(),
++    now,
++    operationId: "op-submit",
++    language: "en"
++  });
++  assert.throws(() => submitRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-2",
++    profile: profile(),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: qualifiedReferrals(),
++    now,
++    operationId: "op-duplicate",
++    language: "en"
++  }), /role_application_active_duplicate/);
++  const reviewer = authority("admin-1", "campaign_admin", scope({
++    jurisdictionId: "state-odisha",
++    jurisdictionPath: ["india", "state-odisha"]
++  }), { independentlyGrantedCapabilities: ["approve_volunteer_applications"] });
++  assert.throws(() => decideRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-1",
++    expectedVersion: 99,
++    reviewer,
++    decision: "rejected",
++    reason: "Evidence invalid",
++    now,
++    operationId: "op-stale",
++    language: "en"
++  }), /role_application_stale/);
++  state = decideRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-1",
++    expectedVersion: 1,
++    reviewer,
++    decision: "rejected",
++    reason: "Evidence invalid",
++    now,
++    operationId: "op-reject",
++    language: "en"
++  });
++  assert.throws(() => submitRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-2",
++    profile: profile(),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: qualifiedReferrals(),
++    now: "2026-12-11T10:00:00.000Z",
++    operationId: "op-cooldown",
++    language: "en"
++  }), /role_application_rejection_cooldown/);
++
++  const expiredState = submitRoleApplication({
++    state: emptyState(),
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "expired-application",
++    profile: profile(),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: qualifiedReferrals(),
++    now,
++    operationId: "op-expired-submit",
++    language: "en"
++  });
++  assert.throws(() => decideRoleApplication({
++    state: expiredState,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "expired-application",
++    expectedVersion: 1,
++    reviewer,
++    decision: "rejected",
++    reason: "Too late",
++    now: "2027-01-10T10:00:00.000Z",
++    operationId: "op-expired",
++    language: "en"
++  }), /role_application_expired/);
++  const expired = expireRoleApplication({
++    state: expiredState,
++    applicationId: "expired-application",
++    expectedVersion: 1,
++    now: "2027-01-10T10:00:00.000Z",
++    operationId: "op-expire-terminal",
++    language: "en"
++  });
++  assert.equal(expired.applications[0].status, "expired");
++  assert.equal(expired.audit[1].action, "role.application.expired");
++});
++
++test("Withdrawal and revocation are versioned, scoped, audited, and immediately remove active authority", () => {
++  let state = submitRoleApplication({
++    state: emptyState(),
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-1",
++    profile: profile(),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: qualifiedReferrals(),
++    now,
++    operationId: "op-submit",
++    language: "en"
++  });
++  state = withdrawRoleApplication({
++    state,
++    applicationId: "application-1",
++    applicantAccountId: "applicant",
++    expectedVersion: 1,
++    reason: "Not ready",
++    now,
++    operationId: "op-withdraw",
++    language: "en"
++  });
++  assert.equal(state.applications[0].status, "withdrawn");
++
++  const activeAssignment = assignment("assignment-1", "volunteer", "volunteer-1");
++  const managerAssignment = assignment("manager-assignment", "coordinator", "coordinator-1", scope({
++    jurisdictionId: "state-odisha",
++    jurisdictionPath: ["india", "state-odisha"]
++  }));
++  state = emptyState({ assignments: [activeAssignment, managerAssignment] });
++  const coordinator = authority("coordinator-1", "coordinator", scope({
++    jurisdictionId: "state-odisha",
++    jurisdictionPath: ["india", "state-odisha"]
++  }), { assignmentId: managerAssignment.id });
++  state = assignVolunteerReportingManager({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    relationshipId: "relationship-1",
++    volunteerAssignmentId: activeAssignment.id,
++    expectedVolunteerVersion: 1,
++    managerAssignmentId: managerAssignment.id,
++    expectedManagerVersion: 1,
++    actor: authority("admin-1", "campaign_admin", coordinator.scope, {
++      independentlyGrantedCapabilities: ["manage_assigned_volunteers"]
++    }),
++    reason: "Authoritative assignment",
++    now,
++    operationId: "op-assign-manager"
++  });
++  state = revokeRoleAssignment({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    assignmentId: "assignment-1",
++    expectedVersion: 2,
++    actor: coordinator,
++    reason: "Scope removed",
++    now,
++    operationId: "op-revoke",
++    language: "en"
++  });
++  assert.equal(state.assignments[0].status, "revoked");
++  assert.equal(state.audit.at(-1).action, "role.assignment.revoked");
++  assert.equal(state.notifications[0].kind, "revoked");
++  assert.equal(evaluateRoleCapability({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    actor: authority("volunteer-1", "volunteer", scope(), { assignmentStatus: state.assignments[0].status }),
++    targetScope: scope(),
++    capability: "assigned_campaign_activities"
++  }).allowed, false);
++});
+diff --git a/tests/businessOsRoleOperations.test.mjs b/tests/businessOsRoleOperations.test.mjs
+new file mode 100644
+index 0000000..8e3b8f5
+--- /dev/null
++++ b/tests/businessOsRoleOperations.test.mjs
+@@ -0,0 +1,410 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import {
++  CAMPAIGN_OS_ROLE_POLICY,
++  acceptRoleInvitation,
++  createRoleInvitation,
++  decideRoleApplication,
++  getRoleCommandCenterMetrics,
++  planRoleNotifications,
++  reconcileLegacyCoordinatorAssignments,
++  resubmitRoleApplication,
++  submitRoleApplication,
++  withdrawRoleApplication
++} from "../src/businessOs/roles/index.ts";
++
++const now = "2026-12-10T10:00:00.000Z";
++
++function scope(overrides = {}) {
++  return {
++    tenantId: "tenant-1",
++    workspaceId: "workspace-1",
++    campaignId: "campaign-1",
++    jurisdictionId: "district-khordha",
++    jurisdictionPath: ["india", "state-odisha", "district-khordha"],
++    ...overrides
++  };
++}
++
++function profile(overrides = {}) {
++  return {
++    accountId: "applicant",
++    name: "Asha Das",
++    accountActivatedAt: "2026-12-01T00:00:00.000Z",
++    verifiedMobileAt: "2026-12-01T00:01:00.000Z",
++    canonicalJurisdictionId: "district-khordha",
++    consents: { organise_participation: true },
++    fields: {},
++    ...overrides
++  };
++}
++
++function referral(id, identity, overrides = {}) {
++  return {
++    id,
++    tenantId: "tenant-1",
++    workspaceId: "workspace-1",
++    campaignId: "campaign-1",
++    jurisdictionId: "district-khordha",
++    referrerAccountId: "applicant",
++    referredAccountId: `account-${identity}`,
++    referredIdentityId: identity,
++    direct: true,
++    accepted: true,
++    active: true,
++    authorized: true,
++    fraudulent: false,
++    stale: false,
++    ...overrides
++  };
++}
++
++function emptyState() {
++  return { invitations: [], applications: [], assignments: [], audit: [], notifications: [] };
++}
++
++function coordinatorAuthority(accountId = "coordinator-1") {
++  return {
++    accountId,
++    kind: "coordinator",
++    assignmentStatus: "active",
++    scope: scope({ jurisdictionId: "state-odisha", jurisdictionPath: ["india", "state-odisha"] }),
++    independentlyGrantedCapabilities: [],
++    enabledFeatureKeys: ["volunteer_management"]
++  };
++}
++
++function reviewer(accountId = "admin-1") {
++  return {
++    accountId,
++    kind: "campaign_admin",
++    scope: scope({ jurisdictionId: "state-odisha", jurisdictionPath: ["india", "state-odisha"] }),
++    independentlyGrantedCapabilities: ["approve_volunteer_applications"],
++    enabledFeatureKeys: ["volunteer_management"]
++  };
++}
++
++function qualificationReferrals() {
++  return [referral("ref-1", "one"), referral("ref-2", "two"), referral("ref-3", "three")];
++}
++
++test("decision-time facts, stale versions, and active-assignment uniqueness prevent duplicate approval", () => {
++  let state = submitRoleApplication({
++    state: emptyState(),
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-1",
++    profile: profile(),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: qualificationReferrals(),
++    now,
++    operationId: "submit-1",
++    language: "en"
++  });
++  assert.throws(() => decideRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-1",
++    expectedVersion: 1,
++    reviewer: reviewer(),
++    decision: "approved",
++    reason: "Approve",
++    authoritativeProfile: profile(),
++    authoritativeReferrals: [],
++    assignmentId: "assignment-1",
++    now,
++    operationId: "approve-with-stale-evidence",
++    language: "en"
++  }), /role_application_decision_eligibility_invalid/);
++
++  state = decideRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-1",
++    expectedVersion: 1,
++    reviewer: reviewer(),
++    decision: "approved",
++    reason: "Current evidence verified",
++    authoritativeProfile: profile(),
++    authoritativeReferrals: qualificationReferrals(),
++    assignmentId: "assignment-1",
++    now,
++    operationId: "approve-1",
++    language: "en"
++  });
++  assert.equal(state.assignments.length, 1);
++  assert.throws(() => decideRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-1",
++    expectedVersion: 1,
++    reviewer: reviewer(),
++    decision: "approved",
++    reason: "Duplicate",
++    authoritativeProfile: profile(),
++    authoritativeReferrals: qualificationReferrals(),
++    assignmentId: "assignment-2",
++    now,
++    operationId: "approve-duplicate",
++    language: "en"
++  }), /role_application_stale/);
++});
++
++test("accepted invitations are single-use and cannot create roles without approval", () => {
++  let state = createRoleInvitation({
++    state: emptyState(),
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    invitationId: "invite-1",
++    tokenHash: "hash-1",
++    inviter: coordinatorAuthority(),
++    intendedAccountId: "applicant",
++    roleId: "volunteer",
++    targetScope: scope(),
++    now,
++    expiresAt: "2026-12-20T10:00:00.000Z",
++    operationId: "invite-1",
++    language: "en"
++  });
++  assert.throws(() => createRoleInvitation({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    invitationId: "invite-2",
++    tokenHash: "hash-2",
++    inviter: coordinatorAuthority(),
++    intendedAccountId: "applicant",
++    roleId: "volunteer",
++    targetScope: scope(),
++    now,
++    expiresAt: "2026-12-20T10:00:00.000Z",
++    operationId: "invite-duplicate",
++    language: "en"
++  }), /role_invitation_active_duplicate/);
++  state = acceptRoleInvitation({
++    state,
++    invitationId: "invite-1",
++    accountId: "applicant",
++    tokenHash: "hash-1",
++    expectedVersion: 1,
++    now,
++    operationId: "accept-1",
++    language: "en"
++  });
++  state = submitRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-1",
++    profile: profile(),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: [],
++    invitationId: "invite-1",
++    now,
++    operationId: "submit-1",
++    language: "en"
++  });
++  assert.equal(state.assignments.length, 0);
++  state = withdrawRoleApplication({
++    state,
++    applicationId: "application-1",
++    applicantAccountId: "applicant",
++    expectedVersion: 1,
++    reason: "Withdraw",
++    now,
++    operationId: "withdraw-1",
++    language: "en"
++  });
++  assert.throws(() => submitRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-2",
++    profile: profile(),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: [],
++    invitationId: "invite-1",
++    now: "2026-12-11T10:00:00.000Z",
++    operationId: "reuse-invite",
++    language: "en"
++  }), /role_application_invitation_invalid/);
++});
++
++test("more-information workflow requires fresh eligibility and preserves original expiry", () => {
++  let state = submitRoleApplication({
++    state: emptyState(),
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-info",
++    profile: profile(),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: qualificationReferrals(),
++    now,
++    operationId: "submit-info",
++    language: "en"
++  });
++  state = decideRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-info",
++    expectedVersion: 1,
++    reviewer: reviewer(),
++    decision: "more_information_required",
++    reason: "Refresh referral evidence",
++    now,
++    operationId: "request-info",
++    language: "en"
++  });
++  const originalExpiry = state.applications[0].expiresAt;
++  assert.throws(() => resubmitRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-info",
++    applicantAccountId: "applicant",
++    expectedVersion: 2,
++    authoritativeProfile: profile(),
++    authoritativeReferrals: [],
++    now: "2026-12-12T10:00:00.000Z",
++    operationId: "resubmit-invalid",
++    language: "en"
++  }), /role_application_ineligible/);
++  state = resubmitRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-info",
++    applicantAccountId: "applicant",
++    expectedVersion: 2,
++    authoritativeProfile: profile(),
++    authoritativeReferrals: qualificationReferrals(),
++    now: "2026-12-12T10:00:00.000Z",
++    operationId: "resubmit-valid",
++    language: "en"
++  });
++  assert.equal(state.applications[0].status, "submitted");
++  assert.equal(state.applications[0].expiresAt, originalExpiry);
++  assert.equal(state.notifications.at(-1).kind, "application_resubmitted");
++});
++
++test("Command Center metrics are campaign-scoped, evidence-derived, SLA-aware, and privacy-suppressed", () => {
++  const baseScope = scope();
++  const otherScope = scope({ campaignId: "campaign-2" });
++  const application = {
++    id: "application-1",
++    roleId: "volunteer",
++    applicantAccountId: "applicant",
++    scope: baseScope,
++    status: "approved",
++    policyId: "campaignos-organise",
++    policyVersion: 1,
++    eligibilityEvidenceIds: ["ref-1", "ref-2", "ref-3"],
++    submittedAt: now,
++    reviewDueAt: "2026-12-17T10:00:00.000Z",
++    expiresAt: "2027-01-09T10:00:00.000Z",
++    reviewedAt: "2026-12-12T10:00:00.000Z",
++    version: 2
++  };
++  const eligibility = {
++    eligible: true,
++    roleId: "volunteer",
++    profileCompletion: { completed: 5, required: 5, percentage: 100, missing: [] },
++    qualification: { count: 3, required: 3, bypassedByInvitation: false, evidenceIds: ["ref-1", "ref-2", "ref-3"] },
++    reasons: [],
++    policyId: "campaignos-organise",
++    policyVersion: 1
++  };
++  const metrics = getRoleCommandCenterMetrics({
++    scope: baseScope,
++    now: "2026-12-20T10:00:00.000Z",
++    eligibility: [
++      { accountId: "applicant", scope: baseScope, result: eligibility },
++      { accountId: "other", scope: otherScope, result: eligibility }
++    ],
++    invitations: [],
++    applications: [application, { ...application, id: "cross-campaign", scope: otherScope }],
++    assignments: [
++      {
++        id: "assignment-1",
++        roleId: "volunteer",
++        accountId: "applicant",
++        scope: baseScope,
++        status: "active",
++        origin: "application",
++        approvedAt: now,
++        approvedBy: "admin-1",
++        version: 1
++      }
++    ],
++    minimumCohortSize: 3,
++    historicalCoverageStartedAt: "2026-12-10T00:00:00.000Z"
++  });
++  assert.equal(metrics.applications, 1);
++  assert.equal(metrics.approvals, 1);
++  assert.equal(metrics.activeVolunteers, 1);
++  assert.equal(metrics.referralQualification, 3);
++  assert.equal(metrics.reviewSla.percentageWithinSla, 100);
++  assert.deepEqual(metrics.sensitiveBreakdown, { suppressed: true, reason: "small_cohort" });
++  assert.equal(metrics.historicalCoverage.complete, false);
++});
++
++test("Notification planning is idempotent, consent-aware, and keeps paid channels disabled", () => {
++  const policy = structuredClone(CAMPAIGN_OS_ROLE_POLICY);
++  policy.notifications.enabledChannels = ["in_app", "email", "sms", "whatsapp"];
++  const events = planRoleNotifications({
++    policy,
++    eventId: "event-1",
++    kind: "approved",
++    recipientAccountId: "applicant",
++    language: "hi",
++    consentedChannels: ["email", "sms", "whatsapp"],
++    createdAt: now,
++    applicationId: "application-1"
++  });
++  assert.deepEqual(events.map((event) => event.channel), ["in_app", "email"]);
++  assert.equal(new Set(events.map((event) => event.idempotencyKey)).size, 2);
++});
++
++test("Legacy reconciliation preserves known assignments and quarantines ambiguous mappings", () => {
++  const existing = {
++    id: "existing-1",
++    roleId: "coordinator",
++    accountId: "known-account",
++    scope: scope(),
++    status: "active",
++    origin: "legacy",
++    approvedAt: "2026-01-01T00:00:00.000Z",
++    approvedBy: "legacy-origin-no-historical-approval",
++    version: 1
++  };
++  const result = reconcileLegacyCoordinatorAssignments({
++    records: [
++      {
++        sourceId: "known-source",
++        accountId: "known-account",
++        tenantId: "tenant-1",
++        workspaceId: "workspace-1",
++        campaignId: "campaign-1",
++        jurisdictionId: "district-khordha",
++        jurisdictionPath: ["india", "state-odisha", "district-khordha"],
++        status: "active",
++        createdAt: "2026-01-01T00:00:00.000Z"
++      },
++      {
++        sourceId: "new-source",
++        accountId: "new-account",
++        tenantId: "tenant-1",
++        workspaceId: "workspace-1",
++        campaignId: "campaign-1",
++        jurisdictionId: "district-khordha",
++        jurisdictionPath: ["india", "state-odisha", "district-khordha"],
++        status: "active",
++        createdAt: "2026-01-02T00:00:00.000Z"
++      },
++      { sourceId: "ambiguous", status: "unknown" }
++    ],
++    existingAssignments: [existing],
++    reconciledAt: now
++  });
++  assert.deepEqual(result.summary, { inspected: 3, generated: 1, preserved: 1, quarantined: 1 });
++  assert.deepEqual(result.preservedAssignmentIds, ["existing-1"]);
++  assert.equal(result.generatedAssignments[0].origin, "legacy");
++  assert.equal(result.generatedAssignments[0].approvedBy, "legacy-origin-no-historical-approval");
++  assert.ok(result.quarantine[0].reasons.includes("canonical_scope_mapping_required"));
++});
+diff --git a/tests/businessOsRoleReviewCorrections.test.mjs b/tests/businessOsRoleReviewCorrections.test.mjs
+new file mode 100644
+index 0000000..f29ae05
+--- /dev/null
++++ b/tests/businessOsRoleReviewCorrections.test.mjs
+@@ -0,0 +1,460 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import {
++  CAMPAIGN_OS_ROLE_POLICY,
++  assignVolunteerReportingManager,
++  decideRoleApplication,
++  evaluateRoleEligibility,
++  revalidateEligibility,
++  resubmitRoleApplication,
++  revokeRoleAssignment,
++  submitRoleApplication,
++  validateRoleManagementPolicy
++} from "../src/businessOs/roles/index.ts";
++
++const now = "2026-12-10T10:00:00.000Z";
++
++function scope(overrides = {}) {
++  return {
++    tenantId: "tenant-1",
++    workspaceId: "workspace-1",
++    campaignId: "campaign-1",
++    jurisdictionId: "district-khordha",
++    jurisdictionPath: ["india", "state-odisha", "district-khordha"],
++    ...overrides
++  };
++}
++
++function profile(overrides = {}) {
++  return {
++    accountId: "applicant",
++    name: "Asha Das",
++    accountActivatedAt: now,
++    verifiedMobileAt: now,
++    canonicalJurisdictionId: "state-odisha",
++    consents: { organise_participation: true },
++    fields: {},
++    ...overrides
++  };
++}
++
++function assignment(id, roleId, accountId, assignmentScope = scope(), overrides = {}) {
++  return {
++    id,
++    roleId,
++    accountId,
++    scope: assignmentScope,
++    status: "active",
++    origin: "application",
++    approvedAt: now,
++    approvedBy: "admin-1",
++    version: 1,
++    ...overrides
++  };
++}
++
++function emptyState(assignments = []) {
++  return { invitations: [], applications: [], assignments, reportingRelationships: [], audit: [], notifications: [] };
++}
++
++function admin(capabilities, adminScope = scope({
++  jurisdictionId: "state-odisha",
++  jurisdictionPath: ["india", "state-odisha"]
++})) {
++  return {
++    accountId: "admin-1",
++    kind: "campaign_admin",
++    scope: adminScope,
++    independentlyGrantedCapabilities: capabilities,
++    enabledFeatureKeys: ["volunteer_management"]
++  };
++}
++
++function relationship(id, manager, volunteer, overrides = {}) {
++  return {
++    id,
++    managerAssignmentId: manager.id,
++    managerAccountId: manager.accountId,
++    volunteerAssignmentId: volunteer.id,
++    volunteerAccountId: volunteer.accountId,
++    scope: volunteer.scope,
++    status: "active",
++    createdAt: now,
++    createdBy: "admin-1",
++    version: 1,
++    ...overrides
++  };
++}
++
++test("ORG-01 coordinator cannot revoke a geographically contained but unassigned Volunteer", () => {
++  const volunteer = assignment("volunteer-assignment", "volunteer", "volunteer-1");
++  const coordinator = {
++    accountId: "coordinator-1",
++    kind: "coordinator",
++    assignmentStatus: "active",
++    scope: scope({ jurisdictionId: "state-odisha", jurisdictionPath: ["india", "state-odisha"] }),
++    independentlyGrantedCapabilities: [],
++    enabledFeatureKeys: ["volunteer_management"]
++  };
++  assert.throws(() => revokeRoleAssignment({
++    state: emptyState([volunteer]),
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    assignmentId: volunteer.id,
++    expectedVersion: 1,
++    actor: coordinator,
++    reason: "Not assigned to this coordinator",
++    now,
++    operationId: "org-01",
++    language: "en"
++  }), /assigned_volunteer_relationship_required/);
++});
++
++test("ORG-03 applicant's own self-reporting assignment never counts as a qualified Volunteer", () => {
++  const stateScope = scope({ jurisdictionId: "state-odisha", jurisdictionPath: ["india", "state-odisha"] });
++  const assignments = [
++    assignment("own", "volunteer", "applicant", scope(), { reportsToAccountId: "applicant" }),
++    assignment("team-1", "volunteer", "team-1", scope(), { reportsToAccountId: "applicant" }),
++    assignment("team-2", "volunteer", "team-2", scope(), { reportsToAccountId: "applicant" })
++  ];
++  const reportingRelationships = [
++    relationship("self", assignments[0], assignments[0]),
++    relationship("team-rel-1", assignments[0], assignments[1]),
++    relationship("team-rel-2", assignments[0], assignments[2])
++  ];
++  const result = evaluateRoleEligibility({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    roleId: "coordinator",
++    profile: profile(),
++    scope: stateScope,
++    referrals: [],
++    assignments,
++    reportingRelationships
++  });
++  assert.equal(result.qualification.count, 2);
++  assert.equal(result.eligible, false);
++});
++
++test("ORG-01 authoritative relationship grants assigned-Volunteer authority while Campaign Admin remains independent", () => {
++  const volunteer = assignment("volunteer-assignment", "volunteer", "volunteer-1");
++  const manager = assignment("manager-assignment", "coordinator", "coordinator-1", scope({
++    jurisdictionId: "state-odisha",
++    jurisdictionPath: ["india", "state-odisha"]
++  }));
++  const coordinator = {
++    accountId: manager.accountId,
++    kind: "coordinator",
++    assignmentId: manager.id,
++    assignmentStatus: "active",
++    scope: manager.scope,
++    independentlyGrantedCapabilities: [],
++    enabledFeatureKeys: ["volunteer_management"]
++  };
++  let state = emptyState([volunteer, manager]);
++  state = assignVolunteerReportingManager({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    relationshipId: "relationship-1",
++    volunteerAssignmentId: volunteer.id,
++    expectedVolunteerVersion: 1,
++    managerAssignmentId: manager.id,
++    expectedManagerVersion: 1,
++    actor: admin(["manage_assigned_volunteers"]),
++    reason: "Verified organisational assignment",
++    now,
++    operationId: "assign-1"
++  });
++  assert.equal(state.assignments[0].reportsToAccountId, manager.accountId);
++  state = revokeRoleAssignment({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    assignmentId: volunteer.id,
++    expectedVersion: 2,
++    actor: coordinator,
++    reason: "Assignment ended",
++    now,
++    operationId: "revoke-assigned",
++    language: "en"
++  });
++  assert.equal(state.assignments[0].status, "revoked");
++
++  const independent = assignment("independent", "volunteer", "volunteer-2");
++  const adminRevoked = revokeRoleAssignment({
++    state: emptyState([independent]),
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    assignmentId: independent.id,
++    expectedVersion: 1,
++    actor: admin(["manage_assigned_volunteers"]),
++    reason: "Campaign administration decision",
++    now,
++    operationId: "admin-revoke",
++    language: "en"
++  });
++  assert.equal(adminRevoked.assignments[0].status, "revoked");
++});
++
++test("ORG-02 authoritative assignment rejects self-reference, unauthorized selection, and hierarchy cycles", () => {
++  const first = assignment("first", "volunteer", "first-account");
++  const second = assignment("second", "volunteer", "second-account");
++  const base = emptyState([first, second]);
++  assert.throws(() => assignVolunteerReportingManager({
++    state: base,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    relationshipId: "self",
++    volunteerAssignmentId: first.id,
++    expectedVolunteerVersion: 1,
++    managerAssignmentId: first.id,
++    expectedManagerVersion: 1,
++    actor: admin(["manage_assigned_volunteers"]),
++    reason: "Invalid",
++    now,
++    operationId: "self"
++  }), /role_reporting_self_reference_denied/);
++  assert.throws(() => assignVolunteerReportingManager({
++    state: base,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    relationshipId: "unauthorized",
++    volunteerAssignmentId: first.id,
++    expectedVolunteerVersion: 1,
++    managerAssignmentId: second.id,
++    expectedManagerVersion: 1,
++    actor: { ...admin([]), kind: "coordinator", assignmentStatus: "active" },
++    reason: "Undefined selection route",
++    now,
++    operationId: "unauthorized"
++  }), /role_reporting_manager_selection_policy_required/);
++  const oneWay = assignVolunteerReportingManager({
++    state: base,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    relationshipId: "first-to-second",
++    volunteerAssignmentId: first.id,
++    expectedVolunteerVersion: 1,
++    managerAssignmentId: second.id,
++    expectedManagerVersion: 1,
++    actor: admin(["manage_assigned_volunteers"]),
++    reason: "Verified",
++    now,
++    operationId: "one-way"
++  });
++  assert.throws(() => assignVolunteerReportingManager({
++    state: oneWay,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    relationshipId: "second-to-first",
++    volunteerAssignmentId: second.id,
++    expectedVolunteerVersion: 1,
++    managerAssignmentId: first.id,
++    expectedManagerVersion: 2,
++    actor: admin(["manage_assigned_volunteers"]),
++    reason: "Would cycle",
++    now,
++    operationId: "cycle"
++  }), /role_reporting_hierarchy_cycle/);
++});
++
++test("ORG-04 accepted invitation without application consumption binding cannot bypass qualification", () => {
++  const application = {
++    id: "application-1",
++    roleId: "volunteer",
++    applicantAccountId: "applicant",
++    scope: scope(),
++    status: "submitted",
++    policyId: CAMPAIGN_OS_ROLE_POLICY.policyId,
++    policyVersion: CAMPAIGN_OS_ROLE_POLICY.version,
++    invitationId: "invite-1",
++    inviterAccountId: "coordinator-1",
++    eligibilityEvidenceIds: [],
++    submittedAt: now,
++    reviewDueAt: "2026-12-17T10:00:00.000Z",
++    expiresAt: "2027-01-09T10:00:00.000Z",
++    version: 1
++  };
++  const invitation = {
++    id: "invite-1",
++    roleId: "volunteer",
++    inviterAccountId: "coordinator-1",
++    intendedAccountId: "applicant",
++    tokenHash: "hash",
++    scope: scope(),
++    status: "accepted",
++    policyId: CAMPAIGN_OS_ROLE_POLICY.policyId,
++    policyVersion: CAMPAIGN_OS_ROLE_POLICY.version,
++    createdAt: "2026-12-09T10:00:00.000Z",
++    acceptedAt: now,
++    expiresAt: "2026-12-20T10:00:00.000Z",
++    version: 2
++  };
++  const result = revalidateEligibility({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    application,
++    profile: profile({ canonicalJurisdictionId: "district-khordha" }),
++    referrals: [],
++    assignments: [],
++    invitation
++  });
++  assert.equal(result.qualification.bypassedByInvitation, false);
++  assert.equal(result.eligible, false);
++});
++
++test("ORG-04 submission and decision revalidate exact recipient, scope, policy, and application consumption binding", () => {
++  const accepted = {
++    id: "invite-bound",
++    roleId: "volunteer",
++    inviterAccountId: "coordinator-1",
++    intendedAccountId: "applicant",
++    tokenHash: "hash",
++    scope: scope(),
++    status: "accepted",
++    policyId: CAMPAIGN_OS_ROLE_POLICY.policyId,
++    policyVersion: CAMPAIGN_OS_ROLE_POLICY.version,
++    createdAt: "2026-12-01T10:00:00.000Z",
++    acceptedAt: "2026-12-02T10:00:00.000Z",
++    expiresAt: "2026-12-03T10:00:00.000Z",
++    version: 2
++  };
++  assert.throws(() => submitRoleApplication({
++    state: { ...emptyState(), invitations: [{ ...accepted, policyVersion: 99 }] },
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "invalid-policy",
++    profile: profile({ canonicalJurisdictionId: "district-khordha" }),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: [],
++    invitationId: accepted.id,
++    now,
++    operationId: "invalid-policy",
++    language: "en"
++  }), /invitation_policy_invalid/);
++
++  let state = submitRoleApplication({
++    state: { ...emptyState(), invitations: [accepted] },
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-bound",
++    profile: profile({ canonicalJurisdictionId: "district-khordha" }),
++    scope: scope(),
++    roleId: "volunteer",
++    referrals: [],
++    invitationId: accepted.id,
++    now,
++    operationId: "bound-submit",
++    language: "en"
++  });
++  assert.equal(state.invitations[0].consumedByApplicationId, "application-bound");
++  const afterAcceptedExpiry = revalidateEligibility({
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    application: state.applications[0],
++    profile: profile({ canonicalJurisdictionId: "district-khordha" }),
++    referrals: [],
++    assignments: [],
++    invitation: state.invitations[0]
++  });
++  assert.equal(afterAcceptedExpiry.eligible, true);
++  assert.equal(afterAcceptedExpiry.qualification.bypassedByInvitation, true);
++
++  const validState = state;
++  state = { ...validState, invitations: [{ ...validState.invitations[0], consumedByApplicationId: "other-application" }] };
++  assert.throws(() => decideRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-bound",
++    expectedVersion: 1,
++    reviewer: admin(["approve_volunteer_applications"]),
++    decision: "approved",
++    reason: "Should fail binding",
++    authoritativeProfile: profile({ canonicalJurisdictionId: "district-khordha" }),
++    authoritativeReferrals: [],
++    assignmentId: "assignment-bound",
++    now,
++    operationId: "invalid-binding-decision",
++    language: "en"
++  }), /role_application_decision_eligibility_invalid/);
++
++  let resubmissionState = decideRoleApplication({
++    state: validState,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-bound",
++    expectedVersion: 1,
++    reviewer: admin(["approve_volunteer_applications"]),
++    decision: "more_information_required",
++    reason: "Refresh profile evidence",
++    now,
++    operationId: "request-information",
++    language: "en"
++  });
++  resubmissionState = {
++    ...resubmissionState,
++    invitations: [{ ...resubmissionState.invitations[0], consumedByApplicationId: "other-application" }]
++  };
++  assert.throws(() => resubmitRoleApplication({
++    state: resubmissionState,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "application-bound",
++    applicantAccountId: "applicant",
++    expectedVersion: 2,
++    authoritativeProfile: profile({ canonicalJurisdictionId: "district-khordha" }),
++    authoritativeReferrals: [],
++    now,
++    operationId: "invalid-binding-resubmit",
++    language: "en"
++  }), /invitation_binding_invalid/);
++});
++
++test("ORG-03 complete Volunteer-to-Coordinator journey uses authoritative hierarchy facts", () => {
++  const stateScope = scope({ jurisdictionId: "state-odisha", jurisdictionPath: ["india", "state-odisha"] });
++  const manager = assignment("manager-volunteer", "volunteer", "applicant");
++  const volunteers = [1, 2, 3].map((index) => assignment(`volunteer-${index}`, "volunteer", `team-${index}`));
++  let state = emptyState([manager, ...volunteers]);
++  for (const [index, volunteer] of volunteers.entries()) {
++    state = assignVolunteerReportingManager({
++      state,
++      policy: CAMPAIGN_OS_ROLE_POLICY,
++      relationshipId: `relationship-${index + 1}`,
++      volunteerAssignmentId: volunteer.id,
++      expectedVolunteerVersion: 1,
++      managerAssignmentId: manager.id,
++      expectedManagerVersion: 1,
++      actor: admin(["manage_assigned_volunteers"]),
++      reason: "Verified reporting line",
++      now,
++      operationId: `relationship-${index + 1}`
++    });
++  }
++  state = submitRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "coordinator-application",
++    profile: profile({ canonicalJurisdictionId: "state-odisha" }),
++    scope: stateScope,
++    roleId: "coordinator",
++    referrals: [],
++    now,
++    operationId: "coordinator-submit",
++    language: "or"
++  });
++  state = decideRoleApplication({
++    state,
++    policy: CAMPAIGN_OS_ROLE_POLICY,
++    applicationId: "coordinator-application",
++    expectedVersion: 1,
++    reviewer: admin(["approve_coordinator_applications"]),
++    decision: "approved",
++    reason: "Hierarchy evidence verified",
++    authoritativeProfile: profile({ canonicalJurisdictionId: "state-odisha" }),
++    authoritativeReferrals: [],
++    assignmentId: "coordinator-assignment",
++    now,
++    operationId: "coordinator-approve",
++    language: "hi"
++  });
++  assert.equal(state.applications.at(-1).status, "approved");
++  assert.equal(state.assignments.at(-1).roleId, "coordinator");
++  assert.deepEqual(state.applications.at(-1).eligibilityEvidenceIds, [
++    "relationship-1",
++    "relationship-2",
++    "relationship-3"
++  ]);
++});
++
++test("ORG-06 future multi-approval configuration remains explicitly fail-closed", () => {
++  const policy = structuredClone(CAMPAIGN_OS_ROLE_POLICY);
++  policy.approval.requiredApprovals = 2;
++  assert.ok(validateRoleManagementPolicy(policy).includes("multi_approval_not_implemented"));
++});
+diff --git a/tests/businessOsRoleIntegrationContracts.test.mjs b/tests/businessOsRoleIntegrationContracts.test.mjs
+new file mode 100644
+index 0000000..ec359a8
+--- /dev/null
++++ b/tests/businessOsRoleIntegrationContracts.test.mjs
+@@ -0,0 +1,70 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import {
++  ROLE_PERSISTENCE_DESIGN,
++  getRoleManagementCopy,
++  validateRoleAtomicMutation
++} from "../src/businessOs/roles/index.ts";
++
++const scope = {
++  tenantId: "tenant-1",
++  workspaceId: "workspace-1",
++  campaignId: "campaign-1",
++  jurisdictionId: "district-khordha",
++  jurisdictionPath: ["india", "state-odisha", "district-khordha"]
++};
++
++test("atomic persistence contract requires authoritative scope, optimistic versions, and audit evidence", () => {
++  const valid = {
++    operationId: "decision-1",
++    scope,
++    expectedVersions: [{ entity: "application", id: "application-1", version: 1 }],
++    nextState: {
++      invitations: [],
++      applications: [],
++      assignments: [],
++      reportingRelationships: [],
++      audit: [{
++        id: "decision-1:audit",
++        action: "role.application.approved",
++        actorAccountId: "admin-1",
++        tenantId: scope.tenantId,
++        workspaceId: scope.workspaceId,
++        campaignId: scope.campaignId,
++        occurredAt: "2026-12-10T10:00:00.000Z",
++        metadata: {}
++      }],
++      notifications: []
++    }
++  };
++  assert.deepEqual(validateRoleAtomicMutation(valid), []);
++  assert.ok(validateRoleAtomicMutation({ ...valid, operationId: "", expectedVersions: [] }).includes("operation_id_required"));
++  assert.ok(validateRoleAtomicMutation({ ...valid, nextState: { ...valid.nextState, audit: [] } }).includes("atomic_audit_event_required"));
++});
++
++test("persistence design declares RLS, uniqueness, and decision-assignment atomicity", () => {
++  assert.ok(ROLE_PERSISTENCE_DESIGN.rowLevelSecurity.some((rule) => rule.includes("tenant_id")));
++  assert.ok(ROLE_PERSISTENCE_DESIGN.uniqueConstraints.some((rule) => rule.includes("active assignment")));
++  assert.ok(ROLE_PERSISTENCE_DESIGN.atomicBoundary.includes("decision and assignment"));
++  assert.ok(ROLE_PERSISTENCE_DESIGN.atomicBoundary.includes("domain audit and notification outbox"));
++});
++
++test("applicant and reviewer copy is complete in English, Hindi, and Odia", () => {
++  for (const locale of ["en", "hi", "or"]) {
++    const copy = getRoleManagementCopy(locale);
++    for (const key of [
++      "applicationStatus",
++      "submitted",
++      "under_review",
++      "more_information_required",
++      "approved",
++      "rejected",
++      "withdraw",
++      "reviewerDecision",
++      "reason",
++      "approve",
++      "reject",
++      "requestInformation"
++    ]) assert.ok(copy[key].trim(), `${locale}:${key}`);
++  }
++});

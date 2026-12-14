@@ -5,6 +5,14 @@ export type Locale = Language;
 export const localeOptions: readonly [Locale, string][] = [["en", "English"], ["hi", "हिन्दी"], ["or", "ଓଡ଼ିଆ"]];
 
 const labels = {
+  overview: ["Introduction", "परिचय", "ପରିଚୟ"],
+  teamPreview: ["Team directory", "टीम निर्देशिका", "ଦଳ ତାଲିକା"],
+  ownerHeadline: ["Your application", "आपका ऐप", "ଆପଣଙ୍କ ଆପ୍"],
+  ownerHelp: ["Explore this customer preview.", "ग्राहक पूर्वावलोकन देखें।", "ଗ୍ରାହକ ପୂର୍ବଦର୍ଶନ ଦେଖନ୍ତୁ।"],
+  offerings: ["Services", "सेवाएँ", "ସେବା"],
+  browseOfferings: ["Explore offerings", "उत्पाद और सेवाएँ देखें", "ଉତ୍ପାଦ ଓ ସେବା ଦେଖନ୍ତୁ"],
+  servicePreview: ["Service catalogue", "सेवा सूची", "ସେବା ତାଲିକା"],
+  hybridPreview: ["Products and services", "उत्पाद और सेवाएँ", "ଉତ୍ପାଦ ଓ ସେବା"],
   studio: ["Application studio", "ऐप्लिकेशन स्टूडियो", "ଆପ୍ଲିକେସନ୍ ଷ୍ଟୁଡିଓ"],
   studioHelp: ["Preview layouts and component settings before publishing.", "प्रकाशन से पहले लेआउट और घटक सेटिंग्स देखें।", "ପ୍ରକାଶନ ପୂର୍ବରୁ ଲେଆଉଟ ଓ କମ୍ପୋନେଣ୍ଟ ସେଟିଂ ଦେଖନ୍ତୁ।"],
   workspace: ["Workspace", "कार्यक्षेत्र", "କାର୍ଯ୍ୟକ୍ଷେତ୍ର"],

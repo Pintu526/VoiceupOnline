@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {discoverAdministrativeAdmission as discover} from '../src/businessOs/roles/administrativeContextClient.ts';
+const app = {scope:{kind:'application',applicationId:'campaignos'},admission:'application_admin'};
+const reply = data => async()=>({data,error:null});
+test('exact request and admission',async()=>assert.equal(await discover('campaignos',async(name,options)=>{assert.equal(name,'voiceup-administrative-context');assert.deepEqual(options,{body:{portal:'campaignos'}});return {data:app,error:null};}),'application_admin'));
+test('cross product denied',async()=>assert.equal(await discover('engine',reply(app)),null));
+test('global escalation denied',async()=>assert.equal(await discover('platform',reply({scope:{kind:'platform'},admission:'application_admin'})),null));
+test('owner global',async()=>assert.equal(await discover('platform',reply({scope:{kind:'platform'},admission:'platform_owner'})),'platform_owner'));
+test('owner product',async()=>assert.equal(await discover('campaignos',reply({...app,admission:'platform_owner'})),'platform_owner'));
+test('transport failure',async()=>assert.equal(await discover('campaignos',async()=>{throw Error('offline');}),null));
+test('error overrides data',async()=>assert.equal(await discover('campaignos',async()=>({data:app,error:Error('denied')})),null));
+test('malformed data',async()=>assert.equal(await discover('campaignos',reply({scope:null,admission:'platform_owner'})),null));
+test('unknown portal',async()=>assert.equal(await discover('other',()=>assert.fail()),null));

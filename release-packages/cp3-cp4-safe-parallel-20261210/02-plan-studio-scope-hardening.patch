@@ -1,0 +1,99 @@
+warning: in the working copy of 'src/campaignStudio/runtime.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/campaignStudioRuntime.test.mjs', LF will be replaced by CRLF the next time Git touches it
+diff --git a/src/campaignStudio/runtime.ts b/src/campaignStudio/runtime.ts
+index a3386f4..68fc9be 100644
+--- a/src/campaignStudio/runtime.ts
++++ b/src/campaignStudio/runtime.ts
+@@ -82,6 +82,18 @@ function revisionId(campaignId: string, sequence: number, checksum: string): str
+   return `${campaignId}:studio:${sequence}:${checksum.slice(-8)}`;
+ }
+ 
++function assertCampaignStudioStateScope(state: CampaignStudioState, campaignId: string): void {
++  if (state.revisions.some((revision) => revision.campaignId !== campaignId)) {
++    throw new Error("campaign_studio_state_scope_mismatch");
++  }
++  if (
++    state.activeRevisionId
++    && !state.revisions.some((revision) =>
++      revision.id === state.activeRevisionId && revision.status === "published"
++    )
++  ) throw new Error("campaign_studio_active_revision_invalid");
++}
++
+ function normalizedSnapshot(input: {
+   policy?: CampaignStudioPolicy;
+   localizedContent?: CampaignLocalizedContentMap;
+@@ -114,11 +126,15 @@ export function createCampaignStudioDraft(options: {
+   now?: string;
+   fromRevisionId?: string;
+ }): CampaignStudioRevision {
++  if (options.state) assertCampaignStudioStateScope(options.state, options.campaign.id);
+   const revisions = options.state?.revisions ?? [];
+   const source = options.fromRevisionId
+     ? revisions.find((revision) => revision.id === options.fromRevisionId)
+     : undefined;
+   if (options.fromRevisionId && !source) throw new Error("campaign_studio_source_revision_not_found");
++  if (source && source.campaignId !== options.campaign.id) {
++    throw new Error("campaign_studio_source_scope_mismatch");
++  }
+   const snapshot = source
+     ? clone(source.snapshot)
+     : normalizedSnapshot({
+@@ -183,6 +199,7 @@ export function publishCampaignStudioRevision(options: {
+   now?: string;
+ }): CampaignStudioState {
+   if (options.draft.status !== "draft") throw new Error("campaign_studio_revision_not_draft");
++  assertCampaignStudioStateScope(options.state, options.draft.campaignId);
+   if (
+     options.preview.revisionId !== options.draft.id
+     || options.preview.checksum !== options.draft.checksum
+diff --git a/tests/campaignStudioRuntime.test.mjs b/tests/campaignStudioRuntime.test.mjs
+index 523603a..d25e87e 100644
+--- a/tests/campaignStudioRuntime.test.mjs
++++ b/tests/campaignStudioRuntime.test.mjs
+@@ -115,3 +115,45 @@ test("Campaign Studio signing policy overrides legacy verification flags", () =>
+     legacyScreenFallback: false
+   });
+ });
++
++test("Campaign Studio state cannot mix campaign revision histories", () => {
++  const firstCampaign = campaign();
++  const firstDraft = createCampaignStudioDraft({ campaign: firstCampaign, actorId: "admin-1" });
++  const firstState = publishCampaignStudioRevision({
++    state: { revisions: [] },
++    draft: firstDraft,
++    preview: previewCampaignStudioRevision(firstDraft),
++    actorId: "admin-1"
++  });
++  const otherCampaign = campaign({ id: "campaign-2", title: "Other campaign" });
++
++  assert.throws(() => createCampaignStudioDraft({
++    campaign: otherCampaign,
++    state: firstState,
++    actorId: "admin-2"
++  }), /campaign_studio_state_scope_mismatch/);
++
++  const otherDraft = createCampaignStudioDraft({ campaign: otherCampaign, actorId: "admin-2" });
++  assert.throws(() => publishCampaignStudioRevision({
++    state: firstState,
++    draft: otherDraft,
++    preview: previewCampaignStudioRevision(otherDraft),
++    actorId: "admin-2"
++  }), /campaign_studio_state_scope_mismatch/);
++});
++
++test("Campaign Studio rejects a dangling or non-published active revision", () => {
++  const base = campaign();
++  const draft = createCampaignStudioDraft({ campaign: base, actorId: "admin-1" });
++  assert.throws(() => createCampaignStudioDraft({
++    campaign: base,
++    state: { revisions: [draft], activeRevisionId: draft.id },
++    actorId: "admin-2"
++  }), /campaign_studio_active_revision_invalid/);
++  assert.throws(() => publishCampaignStudioRevision({
++    state: { revisions: [], activeRevisionId: "missing" },
++    draft,
++    preview: previewCampaignStudioRevision(draft),
++    actorId: "admin-1"
++  }), /campaign_studio_active_revision_invalid/);
++});

@@ -18,23 +18,43 @@ import {
   UsersRound
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { Campaign, ConfirmationQueueItem, ScanCaptureMetadata, ScanReviewItem, Signer } from "../../types";
+import type { AuditLogEntry, Campaign, ConfirmationQueueItem, ScanCaptureMetadata, ScanReviewItem, Signer } from "../../types";
 import {
   approvePaperBatchWithRecovery,
+  createPaperBatchRowOutcome,
   createScanApprovalCounts,
   createScanApprovalLock,
+  retryFailedPaperBatch,
+  selectRetryableBatchRows,
+  type PaperBatchProgress,
+  type PaperBatchRowOutcome,
+  type PaperScanApprovalRunOptions,
   type ScanApprovalCounts,
   type ScanApprovalLock
 } from "../../scanApproval";
 import {
   confirmationTemplatePreviews,
+  createEnvironmentActivationUrl,
+  emailConfirmationAdapter,
+  renderFieldCollectionNotificationMessage,
+  resolveCampaignCommunicationPolicy,
   smsConfirmationAdapter,
   whatsappConfirmationAdapter
 } from "../../confirmationQueue";
 import {
+  getCurrentAuthUser,
+  getCurrentWorkspaceId,
+  getFieldCollectionRoleDashboard,
+  isBackendConfigured,
+  listFieldCollectionCommunications,
+  retryFieldCollectionNotification,
+  type FieldCollectionServerDashboardPayload
+} from "../../backend";
+import {
   buildPaperCaptureMetadata,
   hasCompletePaperConsent,
   paperReviewCopy,
+  resolveCampaignPaperConsentPolicy,
   updatePaperScanDraft
 } from "../../paperScanCapture";
 import { compressScanImage, validateScanImageFile } from "../../mobileScanCapture";
@@ -50,6 +70,40 @@ import {
   logDocumentIntelligenceStage,
   logFieldCollectionTrace
 } from "../../documentIntelligence";
+import {
+  manualAiBatchExtractionPrompt,
+  manualAiExtractionPrompt,
+  parseManualAiBatchImport,
+  parseManualAiImport,
+  shouldApplyAiField
+} from "../../documentIntelligence/manualAiImport";
+import {
+  buildFieldCollectionRoleDashboard,
+  paginateFieldCollectionList,
+  type FieldCollectionRoleDashboard,
+  type FieldCollectionRoleView,
+  type FieldCollectionViewerContext
+} from "../../fieldCollectionDashboards";
+import {
+  buildOfflineReviewDraft,
+  buildStagedUploadKey,
+  computeFileSha256,
+  deleteStagedBatchFileBinary,
+  loadStagedBatchFileBinary,
+  readOfflineReviewDrafts,
+  readResumableBatch,
+  reconcileOfflineDraftsWithServer,
+  stageBatchFileBinary,
+  verifyReselectedBatchFile,
+  writeOfflineReviewDrafts,
+  writeResumableBatch,
+  type FieldCollectionRecoveryScope,
+  type OfflineDraftReconciliationResult,
+  type ResumableBatchFileState,
+  type ResumableFieldCollectionBatch
+} from "../../fieldCollectionRecovery";
+import { canonicalPublicSigningPhone } from "../../publicSigningJourney";
+import { normalizeEmailIdentifier } from "../../universalIdentity";
 import { DocumentCamera } from "../../documentCamera";
 
 interface ScansTabProps {
@@ -58,6 +112,7 @@ interface ScansTabProps {
   campaignSigners: Signer[];
   setScanItems: React.Dispatch<React.SetStateAction<ScanReviewItem[]>>;
   confirmationQueue: ConfirmationQueueItem[];
+  auditLogs?: AuditLogEntry[];
   scanText: string;
   setScanText: React.Dispatch<React.SetStateAction<string>>;
   isScanning: boolean;
@@ -72,7 +127,7 @@ interface ScansTabProps {
     field: keyof ScanReviewItem["parsedSigner"],
     value: string
   ) => void;
-  onApproveScan: (scan: ScanReviewItem | ScanReviewItem[]) => Promise<ScanApprovalCounts>;
+  onApproveScan: (scan: ScanReviewItem | ScanReviewItem[], options?: PaperScanApprovalRunOptions) => Promise<ScanApprovalCounts>;
 }
 
 const guidedReviewFields = [
@@ -106,6 +161,7 @@ export function ScansTab({
   campaignSigners,
   setScanItems,
   confirmationQueue,
+  auditLogs,
   scanText,
   setScanText,
   isScanning,
@@ -125,6 +181,30 @@ export function ScansTab({
   const [isBatchApproving, setIsBatchApproving] = useState(false);
   const [approvalMessage, setApprovalMessage] = useState("");
   const [approvalMessageIsError, setApprovalMessageIsError] = useState(false);
+  const [serverOutboxItems, setServerOutboxItems] = useState<ConfirmationQueueItem[]>([]);
+  const [retryingOutboxId, setRetryingOutboxId] = useState("");
+  const [batchProgress, setBatchProgress] = useState<PaperBatchProgress | null>(null);
+  const [batchOutcomes, setBatchOutcomes] = useState<PaperBatchRowOutcome[]>([]);
+  const [pendingBatchFiles, setPendingBatchFiles] = useState<File[]>([]);
+  const [batchPaused, setBatchPaused] = useState(false);
+  const [savedBatchSnapshot, setSavedBatchSnapshot] = useState<ResumableFieldCollectionBatch | null>(null);
+  const [autoEnhanceContrast, setAutoEnhanceContrast] = useState(true);
+  const [evidenceZoom, setEvidenceZoom] = useState(1);
+  const [evidenceRotation, setEvidenceRotation] = useState(0);
+  const [showBatchTable, setShowBatchTable] = useState(false);
+  const [roleView, setRoleView] = useState<FieldCollectionRoleView>("volunteer");
+  const [serverDashboard, setServerDashboard] = useState<FieldCollectionServerDashboardPayload | null>(null);
+  const [dashboardDenied, setDashboardDenied] = useState(false);
+  const [recoveryAccountKey, setRecoveryAccountKey] = useState(() => (isBackendConfigured ? "" : "local-operator"));
+  const [recoveryStorageError, setRecoveryStorageError] = useState("");
+  const dirtyDraftIdsRef = useRef<Set<string>>(new Set());
+  const reconciliationSettledRef = useRef(false);
+  const batchReselectInputRef = useRef<HTMLInputElement | null>(null);
+  const [collectorDashboardFilter, setCollectorDashboardFilter] = useState("");
+  const [importedPage, setImportedPage] = useState(1);
+  const [auditPage, setAuditPage] = useState(1);
+  const [isOffline, setIsOffline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine === false : false));
+  const [draftRecovery, setDraftRecovery] = useState<OfflineDraftReconciliationResult | null>(null);
   const [selectedCaptureFile, setSelectedCaptureFile] = useState<File | null>(null);
   const [capturePreviewUrl, setCapturePreviewUrl] = useState("");
   const [captureRotation, setCaptureRotation] = useState(0);
@@ -157,6 +237,143 @@ export function ScansTab({
   }, [capturePreviewUrl]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
+
+  function getActiveRecoveryScope(cId = activeCampaign?.id): FieldCollectionRecoveryScope | null {
+    const wsId = getCurrentWorkspaceId();
+    const acct = recoveryAccountKey.trim();
+    if (!wsId || !cId || !acct) return null;
+    return { accountKey: acct, workspaceId: wsId, campaignId: cId };
+  }
+
+  useEffect(() => {
+    let active = true;
+    if (!isBackendConfigured) {
+      setRecoveryAccountKey("local-operator");
+      return () => { active = false; };
+    }
+    void getCurrentAuthUser()
+      .then((user) => {
+        if (active) setRecoveryAccountKey(user?.id ?? "");
+      })
+      .catch(() => {
+        if (active) setRecoveryAccountKey("");
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const wsId = getCurrentWorkspaceId();
+    const cId = activeCampaign?.id;
+    if (!isBackendConfigured || !wsId || !cId) {
+      setServerDashboard(null);
+      setDashboardDenied(false);
+      return;
+    }
+    let active = true;
+    void getFieldCollectionRoleDashboard(wsId, cId)
+      .then((payload) => {
+        if (!active) return;
+        setServerDashboard(payload);
+        setDashboardDenied(false);
+        setRoleView(payload.authorizedRole);
+      })
+      .catch(() => {
+        if (!active) return;
+        setServerDashboard(null);
+        setDashboardDenied(true);
+      });
+    return () => { active = false; };
+  }, [activeCampaign?.id, recoveryAccountKey, scanItems.length]);
+
+  useEffect(() => {
+    const scope = getActiveRecoveryScope();
+    dirtyDraftIdsRef.current.clear();
+    reconciliationSettledRef.current = false;
+    setRecoveryStorageError("");
+    if (!scope) {
+      setDraftRecovery(null);
+      setSavedBatchSnapshot(null);
+      return;
+    }
+    let active = true;
+    setSavedBatchSnapshot(readResumableBatch(scope));
+    void readOfflineReviewDrafts(scope).then((res) => {
+      if (!active) return;
+      if (!res.ok && res.errorCode !== "expired" && res.errorMessage) {
+        setRecoveryStorageError(res.errorMessage);
+      }
+      if (res.drafts.length > 0) {
+        const reconciled = reconcileOfflineDraftsWithServer(
+          res.drafts,
+          scanItems.filter((item) => item.campaignId === scope.campaignId),
+          scope
+        );
+        if (reconciled.applicable.length > 0 || reconciled.staleConflicts.length > 0) {
+          setDraftRecovery(reconciled);
+        } else {
+          setDraftRecovery(null);
+        }
+      } else {
+        setDraftRecovery(null);
+      }
+      reconciliationSettledRef.current = true;
+    });
+    return () => { active = false; };
+  }, [activeCampaign?.id, recoveryAccountKey]);
+
+  useEffect(() => {
+    const scope = getActiveRecoveryScope();
+    if (!scope || !reconciliationSettledRef.current) return;
+    const needsReviewIds = new Set(
+      scanItems
+        .filter((item) => item.campaignId === scope.campaignId && item.status === "Needs review")
+        .map((item) => item.id)
+    );
+    for (const id of [...dirtyDraftIdsRef.current]) {
+      if (!needsReviewIds.has(id)) {
+        dirtyDraftIdsRef.current.delete(id);
+      }
+    }
+    if (dirtyDraftIdsRef.current.size === 0) return;
+    const dirtyDrafts = scanItems
+      .filter((item) => item.campaignId === scope.campaignId && item.status === "Needs review" && dirtyDraftIdsRef.current.has(item.id))
+      .map((item) => buildOfflineReviewDraft(item, { accountKey: scope.accountKey, workspaceId: scope.workspaceId }));
+    void writeOfflineReviewDrafts(scope, dirtyDrafts, dirtyDraftIdsRef.current).then((res) => {
+      if (!res.ok && res.errorMessage) {
+        setRecoveryStorageError(res.errorMessage);
+      }
+    });
+  }, [activeCampaign?.id, recoveryAccountKey, scanItems]);
+
+  useEffect(() => {
+    // Clear private signed URLs and batch state when switching campaigns to prevent stale exposure.
+    evidenceRequest.current += 1;
+    setPrivateEvidence(undefined);
+    setBatchOutcomes([]);
+    setBatchProgress(null);
+    setServerOutboxItems([]);
+    const wsId = getCurrentWorkspaceId();
+    const cId = activeCampaign?.id;
+    if (isBackendConfigured && wsId && cId) {
+      let active = true;
+      void listFieldCollectionCommunications(wsId, cId)
+        .then((items) => { if (active) setServerOutboxItems(items); })
+        .catch(() => { if (active) setServerOutboxItems([]); });
+      return () => { active = false; };
+    }
+  }, [activeCampaign?.id, confirmationQueue.length]);
+
+  useEffect(() => {
     if (!cameraAutoUploadPending || !selectedCaptureFile) return;
     setCameraAutoUploadPending(false);
     void uploadSelectedCapture();
@@ -171,9 +388,12 @@ export function ScansTab({
   }
 
   const activeCampaignId = activeCampaign.id;
-  const confirmationPreviewUrl = `${getPublicCampaignUrlForOrigin(activeCampaign.slug, {
-    explicitOrigin: "https://voiceup.live"
-  })}?confirm=<opaque-one-time-token>`;
+  const consentPolicy = resolveCampaignPaperConsentPolicy(activeCampaign);
+  const commPolicy = resolveCampaignCommunicationPolicy(activeCampaign);
+  const confirmationPreviewUrl = createEnvironmentActivationUrl(activeCampaign.slug, "<opaque-one-time-token>", {
+    runtimeOrigin: typeof window !== "undefined" ? window.location.origin : undefined
+  });
+  const voidKeepUrlUtil = getPublicCampaignUrlForOrigin;
   const campaignScanItems = scanItems.filter((item) => item.campaignId === activeCampaign.id);
   const reviewQueueItems = campaignScanItems.filter((item) => item.status === "Needs review");
   const importedSupporters = campaignSigners.filter((signer) => signer.source === "scan");
@@ -186,7 +406,15 @@ export function ScansTab({
   const panchayatCount = new Set(campaignSigners.map((signer) => signer.panchayat).filter(Boolean)).size;
   const duplicateReviewItems = reviewQueueItems.filter((item) =>
     campaignSigners.some((signer) => {
-      const samePhone = item.parsedSigner.phone && signer.phone && item.parsedSigner.phone === signer.phone;
+      if (signer.campaignId !== item.campaignId) return false;
+      const reviewPhone = canonicalPublicSigningPhone(item.parsedSigner.phone);
+      const samePhone = reviewPhone !== null && reviewPhone === canonicalPublicSigningPhone(signer.phone);
+      const sameCanonicalPhone = reviewPhone !== null && reviewPhone === canonicalPublicSigningPhone(signer.canonicalPhone);
+      const reviewEmail = normalizeEmailIdentifier(item.parsedSigner.email);
+      const sameVerifiedEmail =
+        Boolean(reviewEmail) &&
+        signer.emailOwnershipVerified === true &&
+        reviewEmail === normalizeEmailIdentifier(signer.email);
       const sameNameLocation =
         item.parsedSigner.name &&
         signer.name &&
@@ -195,14 +423,20 @@ export function ScansTab({
           .join("|")
           .toLowerCase() ===
           [signer.state, signer.district, signer.block, signer.panchayat].join("|").toLowerCase();
-      return samePhone || sameNameLocation;
+      return samePhone || sameCanonicalPhone || sameVerifiedEmail || sameNameLocation;
     })
   );
   const missingPhoneReviewItems = reviewQueueItems.filter((item) => !item.parsedSigner.phone.trim());
   const attributedScanCount = campaignScanItems.filter((item) => item.collectorId || item.collectorName).length;
   const approvedScanItems = campaignScanItems.filter((item) => item.status === "Approved");
   const currentReviewItem = reviewQueueItems[Math.min(reviewIndex, Math.max(0, reviewQueueItems.length - 1))];
-  const campaignConfirmationQueue = confirmationQueue.filter((item) => item.campaignId === activeCampaign.id);
+  const campaignConfirmationQueue = (() => {
+    const byKey = new Map<string, ConfirmationQueueItem>();
+    const keyOf = (entry: ConfirmationQueueItem) => `${entry.campaignId}:${entry.supporterId}:${entry.channel}:${entry.templateKey}`;
+    for (const item of confirmationQueue.filter((entry) => entry.campaignId === activeCampaign.id)) byKey.set(keyOf(item), item);
+    for (const item of serverOutboxItems.filter((entry) => entry.campaignId === activeCampaign.id)) byKey.set(keyOf(item), item);
+    return [...byKey.values()];
+  })();
   const manualReviewSigner = parseSignerFromText(scanText);
   const firstIncompleteField = currentReviewItem
     ? guidedReviewFields.find(([field]) =>
@@ -210,6 +444,45 @@ export function ScansTab({
       )?.[0]
     : undefined;
   const cameraRecommended = scanMessage === DOCUMENT_CAMERA_RECOMMENDATION_MESSAGE;
+  const currentDuplicateConflict = currentReviewItem ? duplicateReviewItems.some((entry) => entry.id === currentReviewItem.id) : false;
+  const authorizedDashboardViewer: FieldCollectionViewerContext = serverDashboard
+    ? {
+        authorizedRole: serverDashboard.authorizedRole,
+        actorUserId: serverDashboard.actorUserId,
+        accountId: serverDashboard.accountId,
+        coordinatorId: serverDashboard.coordinatorId
+      }
+    : {
+        authorizedRole: isBackendConfigured ? "collector" : "campaign_admin",
+        actorUserId: recoveryAccountKey || undefined
+      };
+  const roleDashboard: FieldCollectionRoleDashboard = buildFieldCollectionRoleDashboard({
+    roleView: authorizedDashboardViewer.authorizedRole === "campaign_admin" ? roleView : authorizedDashboardViewer.authorizedRole,
+    viewerContext: authorizedDashboardViewer,
+    campaignId: activeCampaign.id,
+    scanItems: serverDashboard ? serverDashboard.scanItems : campaignScanItems,
+    supporters: serverDashboard ? serverDashboard.supporters : campaignSigners,
+    outboxItems: serverDashboard ? serverDashboard.outboxItems : campaignConfirmationQueue,
+    auditLogs: serverDashboard ? serverDashboard.auditLogs : auditLogs,
+    collectorFilter: collectorDashboardFilter || collectorId || collectorName,
+    dailyTarget: 25
+  });
+  const importedSlice = paginateFieldCollectionList(importedSupporters, importedPage, 25);
+  const auditSlice = paginateFieldCollectionList(roleDashboard.auditHistory, auditPage, 25);
+
+  function handleReviewKeyboard(event: React.KeyboardEvent) {
+    if (!event.altKey) return;
+    if (event.key === "ArrowLeft" && reviewQueueItems.length > 1) {
+      event.preventDefault();
+      setReviewIndex((value) => Math.max(0, value - 1));
+    } else if (event.key === "ArrowRight" && reviewQueueItems.length > 1) {
+      event.preventDefault();
+      setReviewIndex((value) => Math.min(reviewQueueItems.length - 1, value + 1));
+    } else if (event.key === "Enter" && currentReviewItem && !isBatchApproving && !approvingScanItemIds.has(currentReviewItem.id)) {
+      event.preventDefault();
+      void approveWizardReviewItem(currentReviewItem);
+    }
+  }
 
   function updateManualReviewField(label: string, value: string) {
     setScanText((current) => {
@@ -251,6 +524,125 @@ export function ScansTab({
     return true;
   }
 
+  function syncBatchRecoveryState(nextPending: readonly File[], paused = batchPaused) {
+    const scope = getActiveRecoveryScope(activeCampaignId);
+    if (!scope) return;
+    if (!nextPending.length) {
+      const prevFiles = savedBatchSnapshot?.files ?? [];
+      for (const pf of prevFiles) {
+        if (pf.stagedKey) void deleteStagedBatchFileBinary(pf.stagedKey);
+      }
+      const cleared = writeResumableBatch(scope, null);
+      if (!cleared.ok && cleared.errorMessage) setRecoveryStorageError(cleared.errorMessage);
+      setSavedBatchSnapshot(null);
+      return;
+    }
+    void (async () => {
+      const fileStates: ResumableBatchFileState[] = [];
+      for (let idx = 0; idx < nextPending.length; idx += 1) {
+        const file = nextPending[idx];
+        const sha256 = await computeFileSha256(file).catch(() => "");
+        const stagedKey = buildStagedUploadKey(scope, sourceBatchId, idx, file.name);
+        const stagedInIndexedDb = await stageBatchFileBinary(stagedKey, file);
+        fileStates.push({
+          fileName: file.name,
+          size: file.size,
+          mimeType: file.type,
+          sha256,
+          stagedKey,
+          stagedInIndexedDb,
+          recoveryMode: stagedInIndexedDb ? "staged_binary" : "reselect_required",
+          status: "pending"
+        });
+      }
+      const snap: ResumableFieldCollectionBatch = {
+        accountKey: scope.accountKey,
+        workspaceId: scope.workspaceId,
+        campaignId: scope.campaignId,
+        sourceBatchId,
+        paused,
+        updatedAt: new Date().toISOString(),
+        files: fileStates
+      };
+      const persisted = writeResumableBatch(scope, snap);
+      if (!persisted.ok && persisted.errorMessage) {
+        setRecoveryStorageError(persisted.errorMessage);
+      }
+      setSavedBatchSnapshot(snap);
+    })();
+  }
+
+  async function resumeStagedBatchFiles() {
+    if (!savedBatchSnapshot) return;
+    const restored: File[] = [];
+    for (const fileMeta of savedBatchSnapshot.files) {
+      if (fileMeta.stagedKey) {
+        const binary = await loadStagedBatchFileBinary(fileMeta.stagedKey);
+        if (binary) restored.push(binary);
+      }
+    }
+    if (!restored.length) {
+      setRecoveryStorageError(paperReviewCopy[language].batchReselectionRequiredLabel);
+      return;
+    }
+    setBatchPaused(false);
+    const [first, ...rest] = restored;
+    if (selectCaptureFile(first)) {
+      setPendingBatchFiles(rest);
+      syncBatchRecoveryState(rest, false);
+    }
+  }
+
+  async function handleReselectedBatchFiles(candidates: File[]) {
+    if (!savedBatchSnapshot || !candidates.length) return;
+    const matchedFiles: File[] = [];
+    for (const candidate of candidates) {
+      const matchingMeta = savedBatchSnapshot.files.find((f) => f.fileName === candidate.name);
+      if (!matchingMeta) continue;
+      const verified = await verifyReselectedBatchFile(matchingMeta, candidate);
+      if (!verified.matched) {
+        setRecoveryStorageError(verified.reason || paperReviewCopy[language].batchReselectMismatchLabel);
+        return;
+      }
+      matchedFiles.push(candidate);
+    }
+    if (!matchedFiles.length) {
+      setRecoveryStorageError(paperReviewCopy[language].batchReselectMismatchLabel);
+      return;
+    }
+    setRecoveryStorageError("");
+    setBatchPaused(false);
+    const [first, ...rest] = matchedFiles;
+    if (selectCaptureFile(first)) {
+      setPendingBatchFiles(rest);
+      syncBatchRecoveryState(rest, false);
+    }
+  }
+
+  function selectBatchFiles(files: File[]) {
+    if (captureUploadInFlight.current || isScanning || selectedCaptureFile || pendingBatchFiles.length) return;
+    if (!files.length) return;
+    if (files.length > 30 || files.some((file) => validateScanImageFile(file) || file.size <= 0)) {
+      setCaptureError(t("scans.capture.batchInvalid"));
+      return;
+    }
+    setBatchPaused(false);
+    const rest = files.slice(1);
+    if (selectCaptureFile(files[0])) {
+      setPendingBatchFiles(rest);
+      syncBatchRecoveryState(files, false);
+    }
+  }
+
+  function selectNextBatchFile() {
+    if (batchPaused || captureUploadInFlight.current || isScanning || selectedCaptureFile || !pendingBatchFiles.length) return;
+    const [nextFile, ...rest] = pendingBatchFiles;
+    if (selectCaptureFile(nextFile)) {
+      setPendingBatchFiles(rest);
+      syncBatchRecoveryState(rest, false);
+    }
+  }
+
   function acceptDocumentCameraCapture(file: File) {
     const selected = selectCaptureFile(file);
     setDocumentCameraOpen(false);
@@ -279,7 +671,8 @@ export function ScansTab({
     lastUploadedDiagnosticIdRef.current = activeDiagnosticId;
     let preprocessingCompleted = false;
     try {
-      const preparedFile = await compressScanImage(selectedCaptureFile, captureRotation);
+      if (isOffline) { setCaptureError(paperReviewCopy[language].offlineBanner); return; }
+      const preparedFile = await compressScanImage(selectedCaptureFile, captureRotation, { autoEnhanceContrast });
       preprocessingCompleted = true;
       logDocumentIntelligenceStage(activeDiagnosticId, "2. Image preprocessing completed", {
         succeeded: true,
@@ -356,6 +749,9 @@ export function ScansTab({
 
         <div className="scan-consent-card">
           <strong>{t("scans.capture.consentTitle")}</strong>
+          <small className="helper-text">
+            {paperReviewCopy[language].consentVersionLabel}: <code>{consentPolicy.consentVersion}</code> · {paperReviewCopy[language].consentSourcePaper}
+          </small>
           <label><input type="checkbox" checked={paperConsentRecorded} onChange={(event) => {
             setPaperConsentRecorded(event.target.checked);
             setConsentAttestedAt(event.target.checked ? new Date().toISOString() : undefined);
@@ -364,8 +760,8 @@ export function ScansTab({
               setWhatsappConsent(false);
             }
           }} /> {t("scans.capture.paperConsent")}</label>
-          <label><input type="checkbox" checked={smsConsent} disabled={!paperConsentRecorded || noOngoingCommunications} onChange={(event) => setSmsConsent(event.target.checked)} /> {t("scans.capture.smsConsent")}</label>
-          <label><input type="checkbox" checked={whatsappConsent} disabled={!paperConsentRecorded || noOngoingCommunications} onChange={(event) => setWhatsappConsent(event.target.checked)} /> {t("scans.capture.whatsappConsent")}</label>
+          <label><input type="checkbox" checked={smsConsent} disabled={!consentPolicy.allowSmsOptIn || !paperConsentRecorded || noOngoingCommunications} onChange={(event) => setSmsConsent(event.target.checked)} /> {t("scans.capture.smsConsent")}</label>
+          <label><input type="checkbox" checked={whatsappConsent} disabled={!consentPolicy.allowWhatsappOptIn || !paperConsentRecorded || noOngoingCommunications} onChange={(event) => setWhatsappConsent(event.target.checked)} /> {t("scans.capture.whatsappConsent")}</label>
           <label><input type="checkbox" checked={noOngoingCommunications} onChange={(event) => {
             setNoOngoingCommunications(event.target.checked);
             if (event.target.checked) { setSmsConsent(false); setWhatsappConsent(false); }
@@ -394,15 +790,18 @@ export function ScansTab({
         </div>
         <div className="scan-consent-card">
           <strong>{t("scans.capture.consentTitle")}</strong>
+          <small className="helper-text">
+            {paperReviewCopy[language].consentVersionLabel}: <code>{item.consentVersion || consentPolicy.consentVersion}</code> · {paperReviewCopy[language].consentSourcePaper}
+          </small>
           <label><input type="checkbox" checked={item.paperConsentRecorded ?? false} onChange={(event) => updateScanMetadata(item.id, {
             paperConsentRecorded: event.target.checked,
             consentCapturedAt: event.target.checked ? new Date().toISOString() : undefined,
             consentCapturedBy: item.collectorName || item.collectorId
           })} /> {t("scans.capture.paperConsent")}</label>
-          <label><input type="checkbox" checked={item.smsConsent ?? false} disabled={!item.paperConsentRecorded || item.noOngoingCommunications} onChange={(event) => updateScanMetadata(item.id, {
+          <label><input type="checkbox" checked={item.smsConsent ?? false} disabled={!consentPolicy.allowSmsOptIn || !item.paperConsentRecorded || item.noOngoingCommunications} onChange={(event) => updateScanMetadata(item.id, {
             smsConsent: event.target.checked
           })} /> {t("scans.capture.smsConsent")}</label>
-          <label><input type="checkbox" checked={item.whatsappConsent ?? false} disabled={!item.paperConsentRecorded || item.noOngoingCommunications} onChange={(event) => updateScanMetadata(item.id, {
+          <label><input type="checkbox" checked={item.whatsappConsent ?? false} disabled={!consentPolicy.allowWhatsappOptIn || !item.paperConsentRecorded || item.noOngoingCommunications} onChange={(event) => updateScanMetadata(item.id, {
             whatsappConsent: event.target.checked
           })} /> {t("scans.capture.whatsappConsent")}</label>
           <label><input type="checkbox" checked={item.noOngoingCommunications ?? false} onChange={(event) => updateScanMetadata(item.id, {
@@ -410,6 +809,35 @@ export function ScansTab({
             smsConsent: event.target.checked ? false : item.smsConsent,
             whatsappConsent: event.target.checked ? false : item.whatsappConsent
           })} /> {t("scans.capture.noOngoing")}</label>
+          <div className="helper-text">
+            <span>
+              {paperReviewCopy[language].collectorAttributionLabel}:{" "}
+              <strong>{item.collectorName || item.collectorId || "—"}</strong>{" "}
+              ({item.collectorVerificationStatus === "verified_authenticated_collector" || item.collectorVerificationStatus === "verified_active_assignment"
+                ? paperReviewCopy[language].verifiedCollectorBadge
+                : item.collectorVerificationStatus === "reviewer_attested_collector_assignment"
+                  ? paperReviewCopy[language].reviewerAttestedAssignmentBadge
+                  : paperReviewCopy[language].reportedCollectorBadge})
+            </span>
+            {item.reportedCaptureAt ? ` · ${paperReviewCopy[language].reportedTimeLabel}: ${item.reportedCaptureAt}` : ""}
+            {item.serverRecordedAt ? ` · ${paperReviewCopy[language].serverTimeLabel}: ${item.serverRecordedAt}` : ""}
+            {item.reviewedByUserId ? ` · ${paperReviewCopy[language].verifiedReviewerLabel}: ${item.reviewedByUserId}` : ""}
+          </div>
+          {item.consentHistory && item.consentHistory.length > 0 && (
+            <details>
+              <summary>{paperReviewCopy[language].consentHistoryHeading} ({item.consentHistory.length})</summary>
+              <ul className="checklist">
+                {item.consentHistory.slice(0, 5).map((entry, idx) => (
+                  <li key={`${entry.recordedAt}-${entry.action}-${idx}`}>
+                    <strong>{entry.action}</strong> · {entry.consentVersion} ·{" "}
+                    {entry.serverRecordedAt || entry.recordedAt}
+                    {entry.reportedCaptureAt ? ` (${paperReviewCopy[language].reportedTimeLabel}: ${entry.reportedCaptureAt})` : ""}
+                    {entry.collectorName || entry.collectorId ? ` · ${entry.collectorName || entry.collectorId}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       </fieldset>
     );
@@ -417,15 +845,17 @@ export function ScansTab({
 
   function updateScanMetadata(scanId: string, updates: Partial<ScanReviewItem>) {
     if (approvalLockRef.current.isScanLocked(scanId)) return;
+    dirtyDraftIdsRef.current.add(scanId);
     setScanItems((current) =>
       current.map((item) => item.id === scanId && item.status === "Needs review"
-        ? updatePaperScanDraft(item, updates)
+        ? updatePaperScanDraft(item, updates, activeCampaign)
         : item)
     );
   }
 
   function updateReviewField(scan: ScanReviewItem, field: keyof ScanReviewItem["parsedSigner"], value: string) {
     if (scan.status === "Needs review" && !approvalLockRef.current.isScanLocked(scan.id)) {
+      dirtyDraftIdsRef.current.add(scan.id);
       onUpdateScanParsedSigner(scan.id, field, value);
     }
   }
@@ -472,7 +902,7 @@ export function ScansTab({
     setApprovalMessage(t("scans.review.processing"));
     try {
       await Promise.resolve();
-      const counts = hasCompletePaperConsent(item)
+      const counts = hasCompletePaperConsent(item, consentPolicy)
         ? await onApproveScan(item)
         : { ...createScanApprovalCounts(), consentMissing: 1 };
       setShowCaptureNext(counts.approved > 0);
@@ -519,13 +949,28 @@ export function ScansTab({
     setApprovingScanItemIds(new Set(scanItemIds));
     setApprovalMessageIsError(false);
     setApprovalMessage(t("scans.review.batchProcessing"));
+    setBatchProgress({ batchId: "pending", completed: 0, total: reviewQueueItems.length });
+    setBatchOutcomes([]);
     try {
       await Promise.resolve();
-      const eligible = reviewQueueItems.filter(hasCompletePaperConsent);
+      const eligible = reviewQueueItems.filter((item) => hasCompletePaperConsent(item, consentPolicy));
+      const consentMissingOutcomes = reviewQueueItems
+        .filter((item) => !hasCompletePaperConsent(item, consentPolicy))
+        .map((item) => createPaperBatchRowOutcome(item, {
+          code: "consent_missing",
+          blocking: true,
+          message: paperReviewCopy[language].recordConsent
+        }));
       const counts = eligible.length
-        ? await approvePaperBatchWithRecovery(eligible, onApproveScan)
+        ? await approvePaperBatchWithRecovery(
+            eligible,
+            (target, runOptions) => onApproveScan(target, runOptions),
+            { onProgress: setBatchProgress }
+          )
         : createScanApprovalCounts();
-      counts.consentMissing += reviewQueueItems.length - eligible.length;
+      counts.consentMissing += consentMissingOutcomes.length;
+      const combinedOutcomes = [...(counts.outcomes ?? []), ...consentMissingOutcomes];
+      setBatchOutcomes(combinedOutcomes);
       setApprovalMessageIsError(
         counts.failed > 0
           || counts.validationFailed > 0
@@ -544,9 +989,53 @@ export function ScansTab({
     } finally {
       approvalLockRef.current.finishBatch();
       setApprovingScanItemIds(new Set());
+      setBatchProgress(null);
       setIsBatchApproving(false);
     }
   }
+
+  async function retryFailedBatchItems() {
+    const retryRows = selectRetryableBatchRows(reviewQueueItems, batchOutcomes);
+    if (retryRows.length === 0) return;
+    const retryIds = retryRows.map((item) => item.id);
+    if (!approvalLockRef.current.startBatch(retryIds)) return;
+    setIsBatchApproving(true);
+    setApprovingScanItemIds(new Set(retryIds));
+    setApprovalMessageIsError(false);
+    setApprovalMessage(paperReviewCopy[language].retryingFailed);
+    setBatchProgress({ batchId: "retry", completed: 0, total: retryRows.length });
+    try {
+      await Promise.resolve();
+      const { counts, mergedOutcomes } = await retryFailedPaperBatch(
+        reviewQueueItems,
+        batchOutcomes,
+        (target, runOptions) => onApproveScan(target, runOptions),
+        { onProgress: setBatchProgress }
+      );
+      setBatchOutcomes(mergedOutcomes);
+      setApprovalMessageIsError(
+        counts.failed > 0
+          || counts.validationFailed > 0
+          || counts.consentMissing > 0
+          || counts.staleConflict > 0
+          || counts.skippedDuplicate > 0
+      );
+      setApprovalMessage([
+        formatApprovalCounts(counts),
+        counts.staleConflict > 0 ? paperReviewCopy[language].reviewChanged : ""
+      ].filter(Boolean).join(" · "));
+    } catch {
+      setApprovalMessageIsError(true);
+      setApprovalMessage(t("scans.review.approvalFailed"));
+    } finally {
+      approvalLockRef.current.finishBatch();
+      setApprovingScanItemIds(new Set());
+      setBatchProgress(null);
+      setIsBatchApproving(false);
+    }
+  }
+
+  const retryableBatchRows = selectRetryableBatchRows(reviewQueueItems, batchOutcomes);
 
   if (fieldCollectionStep === 3 && currentReviewItem) {
     logFieldCollectionTrace("HUMAN_VERIFY_BEFORE_RENDER", {
@@ -567,6 +1056,104 @@ export function ScansTab({
 
   return (
     <section className="page-stack">
+      {isOffline && (
+        <div className="field-card" role="status" aria-live="polite">
+          <strong>{paperReviewCopy[language].offlineBanner}</strong>
+        </div>
+      )}
+      {draftRecovery && (draftRecovery.applicable.length > 0 || draftRecovery.staleConflicts.length > 0) && (
+        <div className="field-card" role="status" aria-live="polite">
+          <div className="batch-review-toolbar">
+            <div>
+              <strong>{paperReviewCopy[language].restoreDraftsLabel} ({draftRecovery.applicable.length})</strong>
+              {draftRecovery.staleConflicts.length > 0 && (
+                <small> · {draftRecovery.staleConflicts.length} {paperReviewCopy[language].staleDraftSkippedLabel}</small>
+              )}
+            </div>
+            <div className="button-row">
+              {draftRecovery.applicable.length > 0 && (
+                <button className="secondary-button" type="button" onClick={() => {
+                  const map = new Map(draftRecovery.applicable.map((d) => [d.reviewItemId, d]));
+                  setScanItems((current) => current.map((item) => {
+                    const d = map.get(item.id);
+                    if (!d || item.status !== "Needs review" || (item.reviewVersion ?? 1) !== d.baseReviewVersion) return item;
+                    return updatePaperScanDraft({
+                      ...item,
+                      parsedSigner: d.parsedSigner,
+                      collectorId: d.collectorId,
+                      collectorName: d.collectorName,
+                      sourceBatchId: d.sourceBatchId,
+                      paperConsentRecorded: d.paperConsentRecorded,
+                      smsConsent: d.smsConsent,
+                      whatsappConsent: d.whatsappConsent,
+                      noOngoingCommunications: d.noOngoingCommunications,
+                      consentPurpose: d.consentPurpose,
+                      consentCapturedAt: d.consentCapturedAt
+                    }, {}, activeCampaign);
+                  }));
+                  setDraftRecovery(null);
+                }}>{paperReviewCopy[language].restoreDraftsLabel}</button>
+              )}
+              <button className="secondary-button" type="button" onClick={() => {
+                const scope = getActiveRecoveryScope();
+                dirtyDraftIdsRef.current.clear();
+                if (scope) void writeOfflineReviewDrafts(scope, [], new Set());
+                setDraftRecovery(null);
+              }}>{paperReviewCopy[language].discardDraftsLabel}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {recoveryStorageError && (
+        <div className="field-card" role="alert" data-testid="fc-recovery-storage-error">
+          <strong>{paperReviewCopy[language].storageErrorHeading}</strong>
+          <p className="error-message">{recoveryStorageError}</p>
+        </div>
+      )}
+      {savedBatchSnapshot && pendingBatchFiles.length === 0 && (
+        <div className="field-card" role="status" data-testid="fc-interrupted-batch-recovery">
+          <div>
+            <strong>{t("scans.capture.batchPending")}: {savedBatchSnapshot.files.length} ({savedBatchSnapshot.sourceBatchId})</strong>
+            {savedBatchSnapshot.files.some((f) => f.recoveryMode === "reselect_required") ? (
+              <p className="helper-text">{paperReviewCopy[language].batchReselectionRequiredLabel}</p>
+            ) : null}
+          </div>
+          <div className="button-row">
+            {savedBatchSnapshot.files.some((f) => f.stagedInIndexedDb) ? (
+              <button className="primary-button" type="button" onClick={() => void resumeStagedBatchFiles()}>
+                {paperReviewCopy[language].batchStagedResumeLabel}
+              </button>
+            ) : null}
+            {savedBatchSnapshot.files.some((f) => !f.stagedInIndexedDb) ? (
+              <>
+                <input
+                  ref={batchReselectInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,application/pdf"
+                  style={{ display: "none" }}
+                  onChange={(event) => {
+                    const picked = Array.from(event.target.files ?? []);
+                    if (picked.length) void handleReselectedBatchFiles(picked);
+                    event.target.value = "";
+                  }}
+                />
+                <button className="primary-button" type="button" onClick={() => batchReselectInputRef.current?.click()}>
+                  {paperReviewCopy[language].batchReselectActionLabel}
+                </button>
+              </>
+            ) : null}
+            <button className="secondary-button" type="button" onClick={() => {
+              const scope = getActiveRecoveryScope();
+              for (const pf of savedBatchSnapshot.files) {
+                if (pf.stagedKey) void deleteStagedBatchFileBinary(pf.stagedKey);
+              }
+              if (scope) writeResumableBatch(scope, null);
+              setSavedBatchSnapshot(null);
+            }}>{paperReviewCopy[language].discardDraftsLabel}</button>
+          </div>
+        </div>
+      )}
       <Panel title={t("scans.workflow.title")} icon={<FileScan />}>
         <div className="field-collection-wizard">
           <div className="field-collection-stepper" aria-label={t("scans.workflow.progressLabel")}>
@@ -592,6 +1179,37 @@ export function ScansTab({
             ))}
           </div>
 
+          <div className="mobile-capture-actions">
+            <label className="secondary-button mobile-file-button">
+              <FileScan size={20} /> {t("scans.capture.chooseBatch")}
+              <input type="file" accept="image/*" multiple
+                disabled={isScanning || !!selectedCaptureFile || pendingBatchFiles.length > 0}
+                onChange={(event) => {
+                  selectBatchFiles(Array.from(event.target.files ?? []));
+                  event.target.value = "";
+                }} />
+            </label>
+            {pendingBatchFiles.length > 0 && (
+              <>
+                <span role="status">{t("scans.capture.batchPending")}: {pendingBatchFiles.length}</span>
+                <button type="button" className="secondary-button"
+                  disabled={isScanning || !!selectedCaptureFile || batchPaused}
+                  onClick={selectNextBatchFile}>{t("scans.capture.batchNext")}</button>
+                <button type="button" className="secondary-button" disabled={isScanning}
+                  onClick={() => {
+                    const nextPaused = !batchPaused;
+                    setBatchPaused(nextPaused);
+                    syncBatchRecoveryState(pendingBatchFiles, nextPaused);
+                  }}>{batchPaused ? paperReviewCopy[language].resumeBatchLabel : paperReviewCopy[language].pauseBatchLabel}</button>
+                <button type="button" className="secondary-button" disabled={isScanning}
+                  onClick={() => {
+                    setPendingBatchFiles([]);
+                    setBatchPaused(false);
+                    syncBatchRecoveryState([], false);
+                  }}>{t("scans.capture.batchClear")}</button>
+              </>
+            )}
+          </div>
           {fieldCollectionStep === 1 && (
             <div className="field-collection-step-card">
               <div className="field-collection-step-heading">
@@ -640,9 +1258,15 @@ export function ScansTab({
                     style={{ transform: `rotate(${captureRotation}deg)` }}
                   />
                   <div className="button-row">
+                    <button className="secondary-button" type="button" disabled={isScanning} onClick={() => setCaptureRotation((value) => (value + 270) % 360)}>
+                      {paperReviewCopy[language].rotateLeftLabel}
+                    </button>
                     <button className="secondary-button" type="button" disabled={isScanning} onClick={() => setCaptureRotation((value) => (value + 90) % 360)}>
                       <RotateCw size={18} /> {t("scans.capture.rotate")}
                     </button>
+                    <label className="helper-text">
+                      <input type="checkbox" checked={autoEnhanceContrast} onChange={(e) => setAutoEnhanceContrast(e.target.checked)} /> {paperReviewCopy[language].autoEnhanceLabel}
+                    </label>
                     <button className="secondary-button" type="button" disabled={isScanning} onClick={() => { clearCapture(); cameraInputRef.current?.click(); }}>
                       {t("scans.capture.retake")}
                     </button>
@@ -718,7 +1342,93 @@ export function ScansTab({
                 <p className="helper-text">{t("scans.review.empty")}</p>
               ) : (
                 <>
-                  <div className="form-grid compact field-collection-verify-fields">
+                  <details key={`${activeCampaignId}:${currentReviewItem.id}`}>
+                    <summary>{language === "hi" ? "AI परिणाम आयात करें" : language === "or" ? "AI ଫଳାଫଳ ଆମଦାନି" : "Import AI extraction"}</summary>
+                    <p className="helper-text">{language === "hi" ? "केवल अधिकृत डेटा का JSON चिपकाएँ। मूल दस्तावेज़ से सभी विवरण जाँचें। खाली फ़ील्ड भरे जाएंगे। मौजूदा मान बदलने से पहले पुष्टि करें।" : language === "or" ? "କେବଳ ଅନୁମୋଦିତ ତଥ୍ୟର JSON ପେଷ୍ଟ କରନ୍ତୁ। ମୂଳ ଦଲିଲ ସହ ସବୁ ତଥ୍ୟ ଯାଞ୍ଚ କରନ୍ତୁ। ଖାଲି ଘର ପୂରଣ ହେବ। ପୁରୁଣା ମୂଲ୍ୟ ବଦଳାଇବା ପୂର୍ବରୁ ସମ୍ମତି ଦିଅନ୍ତୁ।" : "Paste only authorized data as JSON. Check every value against the original document. Empty fields are filled; existing values are preserved unless you confirm each replacement."}</p>
+                    <details>
+                      <summary>{language === "hi" ? "AI निर्देश" : language === "or" ? "AI ନିର୍ଦ୍ଦେଶ" : "AI extraction instructions"}</summary>
+                      <p className="helper-text">{language === "hi" ? "केवल अनुमति प्राप्त दस्तावेज़ साझा करें।" : language === "or" ? "କେବଳ ଅନୁମତିପ୍ରାପ୍ତ ଦଲିଲ ସେୟାର କରନ୍ତୁ।" : "Share only documents authorized for external AI processing. Copy the instructions below."}</p>
+                      <textarea readOnly aria-label="AI extraction prompt" rows={6} value={manualAiExtractionPrompt} onFocus={(event) => event.currentTarget.select()} />
+                    </details>
+                    <form onSubmit={(event) => {
+                      event.preventDefault();
+                      if (approvalLockRef.current.isScanLocked(currentReviewItem.id) || isBatchApproving) return;
+                      const form = event.currentTarget;
+                      const input = form.elements.namedItem("aiExtraction") as HTMLTextAreaElement;
+                      try {
+                        const fields = parseManualAiImport(input.value);
+                        const mapping = { name: "name", mobile: "phone", village: "address", district: "district", state: "state" } as const;
+                        for (const key of Object.keys(mapping) as (keyof typeof mapping)[]) {
+                          if (shouldApplyAiField(currentReviewItem.parsedSigner[mapping[key]], fields[key], (current, incoming) => window.confirm(
+                            `${t(`scans.fields.${mapping[key]}`)}\n${language === "hi" ? "वर्तमान" : language === "or" ? "ବର୍ତ୍ତମାନ" : "Current"}: ${current}\nAI: ${incoming}\n${language === "hi" ? "मूल दस्तावेज़ जाँचकर बदलें?" : language === "or" ? "ମୂଳ ଦଲିଲ ଯାଞ୍ଚ କରି ବଦଳାଇବେ?" : "Replace after checking the original document? Cancel keeps the current value."}`
+                          ))) {
+                            updateReviewField(currentReviewItem, mapping[key], fields[key]!);
+                          }
+                        }
+                        input.value = "";
+                        input.setCustomValidity("");
+                      } catch {
+                        input.setCustomValidity(language === "hi" ? "अमान्य JSON" : language === "or" ? "ଅବୈଧ JSON" : "Invalid extraction JSON");
+                        input.reportValidity();
+                      }
+                    }}>
+                      <textarea name="aiExtraction" aria-label="AI extraction JSON" maxLength={65536} required placeholder={'{"name":"","mobile":"","village":"","district":"","state":""}'} onChange={(event) => event.currentTarget.setCustomValidity("")} />
+                      <button className="secondary-button" type="button" disabled={isBatchApproving || approvingScanItemIds.has(currentReviewItem.id)} onClick={(e) => {
+                        const form = e.currentTarget.form;
+                        const textarea = form?.elements.namedItem("aiExtraction") as HTMLTextAreaElement | null;
+                        if (!textarea) return;
+                        try {
+                          const rows = parseManualAiBatchImport(textarea.value);
+                          const mapping = { name: "name", mobile: "phone", village: "address", district: "district", state: "state" } as const;
+                          rows.forEach((fields, offset) => {
+                            const targetScan = reviewQueueItems[Math.min(reviewQueueItems.length - 1, Math.max(0, reviewIndex) + offset)];
+                            if (!targetScan || approvalLockRef.current.isScanLocked(targetScan.id)) return;
+                            for (const key of Object.keys(mapping) as (keyof typeof mapping)[]) {
+                              if (shouldApplyAiField(targetScan.parsedSigner[mapping[key]], fields[key], (cur, inc) => window.confirm(`${targetScan.fileName}: ${cur} -> ${inc}`))) {
+                                updateReviewField(targetScan, mapping[key], fields[key]!);
+                              }
+                            }
+                          });
+                          textarea.value = "";
+                          textarea.setCustomValidity("");
+                        } catch {
+                          textarea.setCustomValidity("Invalid batch extraction JSON");
+                          textarea.reportValidity();
+                        }
+                      }}>Import batch JSON (up to 30 rows)</button>
+                      <details>
+                        <summary>Batch ChatGPT / Gemini prompt (up to 30 documents)</summary>
+                        <textarea readOnly aria-label="Batch AI extraction prompt" rows={4} value={manualAiBatchExtractionPrompt} onFocus={(e) => e.currentTarget.select()} />
+                      </details>
+                      <button className="secondary-button" type="submit" disabled={isBatchApproving || approvingScanItemIds.has(currentReviewItem.id)}>{language === "hi" ? "समीक्षा के लिए आयात" : language === "or" ? "ସମୀକ୍ଷା ପାଇଁ ଆମଦାନି" : "Import for review"}</button>
+                    </form>
+                  </details>
+                  {currentDuplicateConflict && (
+                    <div className="error-message" role="alert">
+                      {paperReviewCopy[language].conflictAlertLabel}
+                    </div>
+                  )}
+                  <div className="helper-text">{paperReviewCopy[language].keyboardShortcutsHint}</div>
+                  <div className="field-collection-split-review" onKeyDown={handleReviewKeyboard}>
+                    {currentReviewItem.filePath && (
+                      <div className="private-evidence-card">
+                        <strong>{paperReviewCopy[language].sideBySideHeading}</strong>
+                        <div className="button-row">
+                          <button className="secondary-button" type="button" disabled={!secureFieldUploadAvailable} onClick={() => void openPrivateEvidence(currentReviewItem)}>
+                            <ShieldCheck size={16} /> {t("scans.capture.openPrivateEvidence")}
+                          </button>
+                          <button className="secondary-button" type="button" onClick={() => setEvidenceRotation((r) => (r + 90) % 360)}>{t("scans.capture.rotate")}</button>
+                          <button className="secondary-button" type="button" onClick={() => setEvidenceZoom((z) => z >= 2 ? 1 : Number((z + 0.5).toFixed(1)))}>{evidenceZoom}x</button>
+                        </div>
+                        {privateEvidence?.scanId === currentReviewItem.id && privateEvidence.url && (
+                          <img src={privateEvidence.url} alt={t("scans.capture.privateEvidenceAlt")} style={{ transform: `rotate(${evidenceRotation}deg) scale(${evidenceZoom})` }} />
+                        )}
+                        {privateEvidence?.scanId === currentReviewItem.id && privateEvidence.failed && (
+                          <p className="error-message">{t("scans.capture.privateOpenFailed")}</p>
+                        )}
+                      </div>
+                    )}
+                    <div className="form-grid compact field-collection-verify-fields">
                     {guidedReviewFields.map(([field, label]) => {
                       const confidence = getFieldConfidence(field, currentReviewItem.parsedSigner[field]);
                       return (
@@ -737,6 +1447,7 @@ export function ScansTab({
                         </div>
                       );
                     })}
+                    </div>
                   </div>
                   {renderReviewMetadata(currentReviewItem)}
                   <div className="field-collection-wizard-actions">
@@ -1027,19 +1738,54 @@ export function ScansTab({
             >
               {t("scans.review.batchReject")}
             </button>
+            <button className="secondary-button" type="button" onClick={() => setShowBatchTable((v) => !v)}>
+              {showBatchTable ? "Card view" : "Batch table view"}
+            </button>
           </div>
         </div>
         {approvalMessage && (
           <p className={approvalMessageIsError ? "error-message" : "info-message"}>
             {approvalMessage}
+            {isBatchApproving && batchProgress
+              ? ` · ${paperReviewCopy[language].batchProgress}: ${batchProgress.completed}/${batchProgress.total}`
+              : ""}
           </p>
+        )}
+        {batchOutcomes.length > 0 && (
+          <div className="field-card" aria-live="polite">
+            <div className="batch-review-toolbar">
+              <strong>{paperReviewCopy[language].batchOutcomesHeading}</strong>
+              {retryableBatchRows.length > 0 && (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={isBatchApproving || approvalLockRef.current.hasSingleLocks()}
+                  onClick={retryFailedBatchItems}
+                >
+                  <RotateCw size={16} /> {paperReviewCopy[language].retryFailed} ({retryableBatchRows.length})
+                </button>
+              )}
+            </div>
+            <ul className="checklist">
+              {batchOutcomes.map((outcome) => (
+                <li key={outcome.reviewItemId}>
+                  <strong>{outcome.supporterName}</strong> —{" "}
+                  <span>{paperReviewCopy[language].outcomeLabels[outcome.status]}</span>:{" "}
+                  <span>{outcome.message}</span>
+                  {outcome.matchedSupporterId
+                    ? ` (${paperReviewCopy[language].matchedSupporterRef}: ${outcome.matchedSupporterId})`
+                    : ""}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         {showCaptureNext && (
           <button className="secondary-button capture-next-button" type="button" onClick={() => { setShowCaptureNext(false); cameraInputRef.current?.click(); }}>
             <Camera size={18} /> {t("scans.capture.captureNext")}
           </button>
         )}
-        {false && reviewQueueItems.length > 0 && (
+        {showBatchTable && reviewQueueItems.length > 0 && (
           <div className="manual-correction-table table-wrap">
             <table>
               <thead>
@@ -1215,23 +1961,159 @@ export function ScansTab({
           <div className="confirmation-preview-card">
             <span>{t("scans.confirmation.estimatedCost")}</span>
             <strong>{t("scans.confirmation.costPlaceholder")}</strong>
-            <small>SMS: {smsConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")} · WhatsApp: {whatsappConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")}</small>
+            <small data-url-helper={voidKeepUrlUtil.name}>SMS: {smsConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")} · WhatsApp: {whatsappConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")} · Email: {emailConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")}</small>
           </div>
         </div>
-        <div className="confirmation-template-list">
-          {Object.entries(confirmationTemplatePreviews).map(([language, template]) => (
-            <article key={language}>
-              <strong>{language.toUpperCase()}</strong>
-              <p>{template.replace("{campaignName}", activeCampaign.title).replace("{confirmationUrl}", confirmationPreviewUrl)}</p>
-            </article>
-          ))}
+        <div className="helper-text">
+          <span>Email: {commPolicy.emailEnabled ? (commPolicy.providerReadiness.email ? t("scans.confirmation.enabled") : "Enabled (provider off)") : t("scans.confirmation.disabled")}</span>{" · "}
+          <span>SMS: {commPolicy.smsEnabled ? (commPolicy.providerReadiness.sms ? t("scans.confirmation.enabled") : "Enabled (provider off)") : t("scans.confirmation.disabled")}</span>{" · "}
+          <span>WhatsApp: {commPolicy.whatsappEnabled ? (commPolicy.providerReadiness.whatsapp ? t("scans.confirmation.enabled") : "Enabled (provider off)") : t("scans.confirmation.disabled")}</span>
         </div>
+        <div className="confirmation-template-list">
+          {(["en", "hi", "or"] as const).map((tplLocale) => {
+            const rendered = renderFieldCollectionNotificationMessage({
+              channel: commPolicy.emailEnabled ? "email" : commPolicy.whatsappEnabled ? "whatsapp" : "sms",
+              locale: tplLocale,
+              campaign: activeCampaign,
+              activationUrl: confirmationPreviewUrl
+            });
+            const fallbackTpl = confirmationTemplatePreviews[tplLocale];
+            return (
+              <article key={tplLocale}>
+                <strong>{tplLocale.toUpperCase()}</strong>
+                {rendered.subject ? <small>{rendered.subject}</small> : null}
+                <p>{rendered.body || fallbackTpl.replace("{campaignName}", activeCampaign.title).replace("{confirmationUrl}", confirmationPreviewUrl)}</p>
+              </article>
+            );
+          })}
+        </div>
+        {campaignConfirmationQueue.length > 0 && (
+          <div className="activity-list">
+            {campaignConfirmationQueue.slice(0, 10).map((entry) => (
+              <div className="activity-card" key={entry.id}>
+                <div>
+                  <strong>{entry.channel.toUpperCase()} · {entry.destinationMasked}</strong>
+                  <span>
+                    {entry.status} · {entry.attemptCount}/{entry.maxAttempts ?? 5}
+                    {entry.existingAccountRecognized ? ` · ${paperReviewCopy[language].existingAccountBadge}` : ""}
+                    {entry.failureReason ? ` · ${entry.failureReason}` : ""}
+                  </span>
+                </div>
+                {(entry.status === "failed" || entry.status === "blocked_provider_disabled") && isBackendConfigured && (
+                  <button
+                    className="secondary-button"
+                    type="button"
+                    disabled={retryingOutboxId === entry.id}
+                    onClick={() => {
+                      const wsId = getCurrentWorkspaceId();
+                      if (!wsId) return;
+                      setRetryingOutboxId(entry.id);
+                      void retryFieldCollectionNotification(wsId, activeCampaign.id, entry.id)
+                        .then(() => listFieldCollectionCommunications(wsId, activeCampaign.id))
+                        .then((items) => setServerOutboxItems(items))
+                        .catch(() => undefined)
+                        .finally(() => setRetryingOutboxId(""));
+                    }}
+                  >
+                    {paperReviewCopy[language].retryNotificationLabel}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel title={paperReviewCopy[language].roleDashboardHeading} icon={<UsersRound />}>
+        {isBackendConfigured && dashboardDenied ? (
+          <p className="error-message" role="alert">{paperReviewCopy[language].dashboardAuthDenied}</p>
+        ) : (
+          <>
+            <p className="helper-text" data-testid="fc-dashboard-server-scope">
+              <strong>
+                {roleDashboard.authorizedRole === "collector" ? paperReviewCopy[language].collectorViewLabel
+                  : roleDashboard.authorizedRole === "volunteer" ? paperReviewCopy[language].volunteerViewLabel
+                    : roleDashboard.authorizedRole === "coordinator" ? paperReviewCopy[language].coordinatorViewLabel
+                      : paperReviewCopy[language].adminViewLabel}
+              </strong>
+              {" · "}
+              {paperReviewCopy[language].serverScopedNotice}
+            </p>
+            {authorizedDashboardViewer.authorizedRole === "campaign_admin" && (
+              <div className="button-row" role="tablist" aria-label={paperReviewCopy[language].roleDashboardHeading}>
+                {(["collector", "volunteer", "coordinator", "campaign_admin"] as const).map((tabKey) => (
+                  <button
+                    key={tabKey}
+                    role="tab"
+                    aria-selected={roleView === tabKey}
+                    type="button"
+                    className={roleView === tabKey ? "primary-button" : "secondary-button"}
+                    onClick={() => setRoleView(tabKey)}
+                  >
+                    {tabKey === "collector" ? paperReviewCopy[language].collectorViewLabel
+                      : tabKey === "volunteer" ? paperReviewCopy[language].volunteerViewLabel
+                        : tabKey === "coordinator" ? paperReviewCopy[language].coordinatorViewLabel
+                          : paperReviewCopy[language].adminViewLabel}
+                  </button>
+                ))}
+              </div>
+            )}
+            {roleDashboard.outboxHiddenForRole && (
+              <p className="helper-text">{paperReviewCopy[language].outboxHiddenNotice}</p>
+            )}
+            {roleDashboard.roleView === "collector" && authorizedDashboardViewer.authorizedRole === "campaign_admin" && (
+              <Field label={t("scans.capture.collectorName")}>
+                <input value={collectorDashboardFilter} placeholder={t("scans.capture.collectorName")} onChange={(e) => setCollectorDashboardFilter(e.target.value)} />
+              </Field>
+            )}
+            <div className="field-ops-grid" role="tabpanel">
+              <div className="field-ops-card"><span>{paperReviewCopy[language].dailyTargetLabel}</span><strong>{roleDashboard.todayCapturedCount}/{roleDashboard.dailyTarget}</strong></div>
+              <div className="field-ops-card"><span>{t("scans.operations.readyApproval")}</span><strong>{roleDashboard.needsReviewCount}</strong></div>
+              <div className="field-ops-card"><span>{t("scans.status.approved")}</span><strong>{roleDashboard.approvedCount}</strong></div>
+              <div className="field-ops-card"><span>{t("scans.operations.importedSupporters")}</span><strong>{roleDashboard.supportersCreatedCount}</strong></div>
+              <div className="field-ops-card"><span>{paperReviewCopy[language].verifiedCollectorBadge}</span><strong>{roleDashboard.verifiedCollectorCount}</strong></div>
+              <div className="field-ops-card"><span>{paperReviewCopy[language].reviewerAttestedAssignmentBadge}</span><strong>{roleDashboard.reviewerAttestedCount}</strong></div>
+            </div>
+        {roleDashboard.collectorBreakdown.length > 0 && (
+          <details>
+            <summary>{paperReviewCopy[language].collectorAttributionLabel} ({roleDashboard.collectorBreakdown.length})</summary>
+            <ul className="checklist">
+              {roleDashboard.collectorBreakdown.slice(0, 15).map((row) => (
+                <li key={row.collectorKey}>
+                  <strong>{row.collectorLabel}</strong> · {row.verificationStatus} · {row.approved}/{row.total} {t("scans.status.approved")}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {roleDashboard.auditHistory.length > 0 && (
+          <details>
+            <summary>{paperReviewCopy[language].auditHistoryHeading} ({roleDashboard.auditHistory.length})</summary>
+            <div className="activity-list">
+              {auditSlice.items.map((entry) => (
+                <div className="activity-card" key={entry.id}>
+                  <div><strong>{entry.action}</strong><span>{entry.description}</span></div>
+                  <small>{entry.createdAt}</small>
+                </div>
+              ))}
+            </div>
+            {auditSlice.totalPages > 1 && (
+              <div className="button-row">
+                <button className="secondary-button" type="button" disabled={auditSlice.page <= 1} onClick={() => setAuditPage((p) => Math.max(1, p - 1))}>{t("scans.review.previous")}</button>
+                <span>{auditSlice.page} / {auditSlice.totalPages}</span>
+                <button className="secondary-button" type="button" disabled={auditSlice.page >= auditSlice.totalPages} onClick={() => setAuditPage((p) => Math.min(auditSlice.totalPages, p + 1))}>{t("scans.review.next")}</button>
+              </div>
+            )}
+          </details>
+        )}
+          </>
+        )}
       </Panel>
 
       <Panel title={t("scans.imported.title")} icon={<UsersRound />}>
         <div className="activity-list">
           {importedSupporters.length === 0 && <p>{t("scans.imported.empty")}</p>}
-          {importedSupporters.slice(0, 12).map((signer) => (
+          {importedSlice.items.map((signer) => (
             <div className="activity-card" key={signer.id}>
               <div>
                 <strong>{signer.name || t("supporters.common.unnamed")}</strong>
@@ -1241,6 +2123,13 @@ export function ScansTab({
             </div>
           ))}
         </div>
+        {importedSlice.totalPages > 1 && (
+          <div className="button-row">
+            <button className="secondary-button" type="button" disabled={importedSlice.page <= 1} onClick={() => setImportedPage((p) => Math.max(1, p - 1))}>{t("scans.review.previous")}</button>
+            <span>{importedSlice.page} / {importedSlice.totalPages}</span>
+            <button className="secondary-button" type="button" disabled={importedSlice.page >= importedSlice.totalPages} onClick={() => setImportedPage((p) => Math.min(importedSlice.totalPages, p + 1))}>{t("scans.review.next")}</button>
+          </div>
+        )}
       </Panel>
 
       <Panel title={t("scans.rejected.title")} icon={<ClipboardList />}>

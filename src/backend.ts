@@ -1,6 +1,13 @@
 import { createWorkspaceAuthEventGuard } from "./workspaceAuthEventGuard";
+import { workspaceHydrationDeadline } from "./workspaceHydration";
+import { purgeGrowthExecutionStorage } from "./growth/commands/storage";
 import { canonicalPublicSigningPhone } from "../supabase/functions/voiceup-public-signing/phone";
+import type { CampaignStudioConfiguration, CampaignStudioEditorRevision, CampaignStudioEditorState } from "./campaignStudio/editor";
+
 import { getVoiceupSupabaseClient } from "./voiceupSupabaseClient";
+import { discoverAdministrativeAdmission, type AdministrativePortal, type AdministrativeAdmission } from "./businessOs/roles/administrativeContextClient";
+import { discoverAdministrativeAdmissionOutcome } from "./businessOs/roles/administrativeAdmissionOutcome";
+import { resolvePortalAdmission } from "./businessOs/roles/administrativeAdmissionResolution";
 import { getSaasAdminPasswordRecoveryRedirectTo } from "./adminPasswordRecoveryRedirect";
 import {
   normalizePublicCampaignSlug,
@@ -12,8 +19,11 @@ import type {
   AuthorityRule,
   Campaign,
   CommercialPackage,
+  ConfirmationQueueItem,
   IntegrationSettings,
   Organization,
+  PaperCollectorVerificationStatus,
+  PaperConsentHistoryEntry,
   ParticipationRequest,
   ParticipationRequestSubmission,
   PublicParticipationRequest,
@@ -53,6 +63,10 @@ import {
   type WorkspaceEditingContext,
   type WorkspaceEditingIdentity
 } from "./workspaceEditingContext";
+import {
+  reconcileWorkspaceSaveBaseline,
+  type WorkspaceBaselineReconciliationResult
+} from "./workspaceBaselineSync";
 import {
   finalizeVerifiedWorkspaceLoad,
   resolveWorkspaceSelectionLifecycle,
@@ -288,6 +302,9 @@ export type ScanApprovalResultCode =
   | "approval_already_completed"
   | "existing_supporter_returned"
   | "exact_phone_duplicate_blocked"
+  | "verified_account_duplicate_blocked"
+  | "verified_email_duplicate_blocked"
+  | "conflicting_identity_blocked"
   | "same_source_row_blocked"
   | "already_approved"
   | "validation_failed"
@@ -304,6 +321,40 @@ export interface ScanApprovalRpcResult {
   reviewItemId: string;
   supporterId?: string;
   matchedSupporterId?: string;
+  collectorVerificationStatus?: PaperCollectorVerificationStatus;
+  activationGrantId?: string;
+  activationToken?: string;
+  existingAccountRecognized?: boolean;
+  alreadyLinked?: boolean;
+  requiresReSigning?: boolean;
+  queuedNotifications?: number;
+  blockedNotifications?: number;
+}
+
+export interface PaperSupporterActivationResolution {
+  valid: boolean;
+  code?: string;
+  status?: string;
+  workspaceId?: string;
+  campaignId?: string;
+  campaignSlug?: string;
+  campaignTitle?: string;
+  supporterId?: string;
+  supporterDisplayName?: string;
+  paperApproved?: boolean;
+  requiresReSigning?: boolean;
+  existingAccountRecognized?: boolean;
+  alreadyLinked?: boolean;
+  approvedAt?: string;
+}
+
+export interface PaperSupporterActivationClaimResult {
+  claimed: boolean;
+  alreadyLinked: boolean;
+  requiresReSigning: false;
+  workspaceId?: string;
+  campaignId?: string;
+  supporterId?: string;
 }
 
 export interface ApproveScanReviewItemRequest {
@@ -325,6 +376,10 @@ export interface ApproveScanReviewItemRequest {
     consentPurpose?: string;
     consentCapturedAt?: string;
     consentCapturedBy?: string;
+    consentVersion?: string;
+    consentTextSnapshot?: string;
+    consentSource?: "paper_field_collection";
+    consentHistory?: PaperConsentHistoryEntry[];
   };
 }
 
@@ -359,6 +414,9 @@ const supabase = isBackendConfigured
   : null;
 
 const workspaceEditingContexts = new WorkspaceEditingContextCoordinator();
+let workspaceViewLease: { contextId: string; expiresAt: number; authorizationScope: string } | null = null;
+let workspaceAuthPrincipal: string | null | undefined;
+let workspaceAuthExpiresAt = 0;
 const workspaceSaveQueue = new WorkspaceContextSaveQueue();
 const workspaceContextInvalidationListeners = new Set<(reason: WorkspaceContextInvalidationReason) => void>();
 
@@ -377,6 +435,8 @@ const shouldInvalidateWorkspaceAuth = createWorkspaceAuthEventGuard();
 
 if (supabase) {
   supabase.auth.onAuthStateChange((event, session) => {
+    workspaceAuthPrincipal = session?.user?.id ?? null;
+    workspaceAuthExpiresAt = session?.expires_at ? session.expires_at * 1000 : 0;
     if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
       setPasswordRecoverySession(session.user.id);
     } else if (event === "SIGNED_OUT") {
@@ -414,6 +474,43 @@ export function getPlatformCampaignCatalogClient() {
 
 export const isSupabaseAuthAvailable = Boolean(supabase);
 export const isSupabaseStorageAvailable = Boolean(supabase);
+
+/** Portal discovery only; does not grant workspace or resource access. */
+export async function loadAdministrativeAdmission(portal: AdministrativePortal): Promise<AdministrativeAdmission | null> {
+  try {
+    const client = requireSupabase();
+    return await discoverAdministrativeAdmission(portal, (name, options) =>
+      client.functions.invoke<unknown>(name, options)
+    );
+  } catch {
+    return null;
+  }
+}
+
+export async function loadPortalAdmission(
+  portal: AdministrativePortal,
+  accountId: string
+): Promise<AdministrativeAdmission | null> {
+  return resolvePortalAdmission(portal, accountId, {
+    discoverOutcome: async (requested) => {
+      try {
+        const client = requireSupabase();
+        return await discoverAdministrativeAdmissionOutcome(requested, (name, options) =>
+          client.functions.invoke<unknown>(name, options)
+        );
+      } catch {
+        return { outcome: "unavailable" };
+      }
+    },
+    getVerifiedAccountId: async () => (await getCurrentAuthUser())?.id ?? null,
+    isPlatformOwner: async () => (await getAuthContext()).platformAdmin === true
+  });
+}
+
+export const administrativeAdmissionDependencies = {
+  getAccountId: async (): Promise<string | null> => (await getCurrentAuthUser())?.id ?? null,
+  discover: loadPortalAdmission
+};
 
 function requireSupabase() {
   if (!supabase) throw new Error("Supabase is not configured.");
@@ -571,6 +668,8 @@ function publicAuthoritiesForCampaign(state: VoiceupRemoteState, campaign: Campa
 interface WorkspaceStateSnapshot {
   state: VoiceupRemoteState | null;
   updatedAt: string | null;
+  authorizationExpiresAt?: string | null;
+  authorizationScope?: string;
 }
 
 interface WorkspaceSaveBaseline {
@@ -586,6 +685,41 @@ export interface AuthorizedWorkspaceStateLoad {
   state: VoiceupRemoteState | null;
 }
 
+export function isWorkspaceEditingContextCurrent(context: WorkspaceEditingContext | null): boolean {
+  return Boolean(context && workspaceEditingContexts.isCurrent(context)
+    && readSelectedWorkspaceId() === context.workspaceId
+    && workspaceViewLease?.contextId === context.contextId
+    && Date.now() < workspaceViewLease.expiresAt
+    && (context.authenticationKind !== "supabase" || (
+      workspaceAuthPrincipal === context.principalId
+      && (!workspaceAuthExpiresAt || Date.now() < workspaceAuthExpiresAt)
+    )));
+}
+
+export function getWorkspaceHydrationDeadline(): number {
+  return Math.min(workspaceViewLease?.expiresAt ?? 0,
+    workspaceAuthExpiresAt || Infinity);
+}
+
+/** Renew only authority; never replace unsaved workspace state during a background check. */
+export async function revalidateWorkspaceHydration(context: WorkspaceEditingContext): Promise<void> {
+  return coalesceBackendRead(`hydrate:proof:${backendAuthorizationGeneration}:${context.principalId}:${context.workspaceId}:${context.contextId}`, async () => {
+  const lease = workspaceViewLease;
+  const identity = await captureWorkspaceEditingIdentity(context.workspaceId);
+  workspaceEditingContexts.requireCurrent(context, identity);
+  const proof = await readWorkspaceSnapshotById(identity.workspaceId, identity.customerSessionToken);
+  const completionIdentity = await captureWorkspaceEditingIdentity(context.workspaceId);
+  workspaceEditingContexts.requireCurrent(context, completionIdentity);
+  if (!lease || lease !== workspaceViewLease || !proof.authorizationScope
+    || proof.authorizationScope !== lease.authorizationScope) {
+    throw new WorkspaceEditingContextError("Workspace authorization changed.", "stale_context");
+  }
+  const expiresAt = workspaceHydrationDeadline(Date.now(), proof.authorizationExpiresAt);
+  if (expiresAt <= Date.now()) throw new WorkspaceEditingContextError("Workspace authorization expired.", "invalid_identity");
+  workspaceViewLease = { ...lease, expiresAt };
+  }, 0);
+}
+
 export function subscribeWorkspaceEditingContextInvalidation(
   listener: (reason: WorkspaceContextInvalidationReason) => void
 ): () => void {
@@ -593,12 +727,56 @@ export function subscribeWorkspaceEditingContextInvalidation(
   return () => workspaceContextInvalidationListeners.delete(listener);
 }
 
+const INFLIGHT_BACKEND_READS = new Map<string, Promise<unknown>>();
+const SHORT_BACKEND_READ_CACHE = new Map<string, { value: unknown; expiresAt: number }>();
+const SHORT_READ_TTL_MS = 2_000;
+let backendAuthorizationGeneration = 0;
+
+function clearBackendReadCache(): void {
+  INFLIGHT_BACKEND_READS.clear();
+  SHORT_BACKEND_READ_CACHE.clear();
+}
+
+async function coalesceBackendRead<T>(
+  key: string,
+  loader: () => Promise<T>,
+  ttlMs = SHORT_READ_TTL_MS
+): Promise<T> {
+  const cached = SHORT_BACKEND_READ_CACHE.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value as T;
+  }
+  const existing = INFLIGHT_BACKEND_READS.get(key);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+  const generation = backendAuthorizationGeneration;
+  const promise = loader()
+    .then((result) => {
+      if (ttlMs > 0 && generation === backendAuthorizationGeneration) {
+        SHORT_BACKEND_READ_CACHE.set(key, { value: result, expiresAt: Date.now() + ttlMs });
+      }
+      return result;
+    })
+    .finally(() => {
+      if (INFLIGHT_BACKEND_READS.get(key) === promise) INFLIGHT_BACKEND_READS.delete(key);
+    });
+  INFLIGHT_BACKEND_READS.set(key, promise);
+  return promise;
+}
+
 export function invalidateWorkspaceEditingContext(
   reason: WorkspaceContextInvalidationReason = "manual",
   notify = true
 ): void {
   workspaceEditingContexts.invalidate(reason);
+  backendAuthorizationGeneration += 1;
+  workspaceViewLease = null;
   workspaceSaveBaselines.clear();
+  clearBackendReadCache();
+  if (reason === "logout" || reason === "authentication_changed") {
+    purgeGrowthExecutionStorage();
+  }
   if (notify) {
     for (const listener of workspaceContextInvalidationListeners) listener(reason);
   }
@@ -618,6 +796,8 @@ async function readWorkspaceSnapshotById(
   const { data, error, response } = await client.functions.invoke<{
     state?: VoiceupRemoteState | null;
     updatedAt?: string | null;
+    authorizationExpiresAt?: string | null;
+    authorizationScope?: string;
     error?: string;
     code?: string;
   }>("voiceup-workspace-state", {
@@ -634,7 +814,9 @@ async function readWorkspaceSnapshotById(
   if (data?.error) throw new WorkspaceSaveError(data.error, response?.status, data.code);
   return {
     state: data?.state ?? null,
-    updatedAt: data?.updatedAt ? String(data.updatedAt) : null
+    updatedAt: data?.updatedAt ? String(data.updatedAt) : null,
+    authorizationExpiresAt: data?.authorizationExpiresAt ?? null,
+    authorizationScope: data?.authorizationScope
   };
 }
 
@@ -762,8 +944,11 @@ interface WorkspaceMembershipContext {
 
 async function resolveWorkspaceMembershipContext(
   userId: string,
-  preferredWorkspaceId = readWorkspaceId()
+  preferredWorkspaceId = readWorkspaceId(),
+  requireFresh = false
 ): Promise<WorkspaceMembershipContext> {
+  const generation = backendAuthorizationGeneration;
+  const load = async (): Promise<WorkspaceMembershipContext> => {
   const { data: orgMembership, error: orgMembershipError } = await requireSupabase()
     .from("organization_members")
     .select("role")
@@ -806,6 +991,14 @@ async function resolveWorkspaceMembershipContext(
     platformAdmin,
     role
   };
+  };
+  const result = await (requireFresh ? load() : coalesceBackendRead(
+    `auth:membership:${generation}:${userId}:${preferredWorkspaceId}`, load, 0
+  ));
+  if (generation !== backendAuthorizationGeneration) {
+    throw new WorkspaceEditingContextError("Authentication changed during membership verification.", "stale_context");
+  }
+  return result;
 }
 
 async function resolveWorkspaceId(): Promise<string | null> {
@@ -821,6 +1014,259 @@ async function resolveWorkspaceId(): Promise<string | null> {
   const customerSessionToken = readCustomerSessionToken();
   const selectedWorkspaceId = readCustomerSessionWorkspaceId();
   return customerSessionToken && selectedWorkspaceId ? selectedWorkspaceId : null;
+}
+
+async function callCampaignStudioEditor(
+  operation: "state" | "save" | "publish",
+  workspaceId: string,
+  campaignId: string,
+  parameters: Record<string, unknown> = {}
+): Promise<CampaignStudioEditorState> {
+  const { data, error } = await requireSupabase().rpc("voiceup_campaign_studio_editor_" + operation, {
+    p_workspace_id: workspaceId,
+    p_campaign_id: campaignId,
+    ...parameters
+  });
+  if (error) throw new Error(error.message);
+  if (!data || typeof data !== "object" || !Array.isArray(data.revisions)) {
+    throw new Error("campaign_studio_unavailable");
+  }
+  return data as CampaignStudioEditorState;
+}
+
+export interface StudioLifecycle {
+  availability?: import("./campaignStudio/lifecycle").CampaignAvailability;
+  status: Campaign["status"];
+  archived: boolean;
+  token: string;
+}
+
+async function callStudioLifecycle(operation: "lifecycle_state" | "transition_lifecycle", parameters: Record<string, unknown>): Promise<StudioLifecycle> {
+  const { data, error } = await requireSupabase().rpc("voiceup_cp2_" + operation, parameters);
+  if (error) throw new Error(error.message);
+  if (!data || typeof data.token !== "string" || typeof data.archived !== "boolean" ||
+      !["Draft", "Published", "Paused", "Closed"].includes(data.status)) throw new Error("cp2_lifecycle_unavailable");
+  return data as StudioLifecycle;
+}
+
+export function readStudioLifecycle(workspaceId: string, campaignId: string) {
+  return callStudioLifecycle("lifecycle_state", { p_workspace_id: workspaceId, p_campaign_id: campaignId });
+}
+
+export function transitionStudioLifecycle(workspaceId: string, campaignId: string, action: "pause" | "resume" | "complete", token: string) {
+  return callStudioLifecycle("transition_lifecycle", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_action: action, p_token: token
+  });
+}
+
+export interface StudioFeatureGovernance {
+  canSetPolicy: boolean;
+  canAllocate: boolean;
+  features: Array<{
+    featureKey: string;
+    policyConfigured: boolean;
+    enabled: boolean;
+    providerKey: string | null;
+    governanceSupported?: boolean;
+    providers?: Array<{ key: string; operational: boolean }>;
+    status?: "legacy" | "disabled" | "configuration_required" | "not_allocated" | "exhausted" | "available";
+    allocation: { startsAt: string; endsAt: string; quota: number; used: number; remaining?: number;
+      commercialModel?: import("./campaignStudio/commercial").CommercialModel; unitPriceMinor?: number; budgetMinor?: number | null } | null;
+  }>;
+  history?: Array<{ feature_key: string; starts_at: string; ends_at: string; quota: number; used: number }>;
+  recentAudit: Array<{ id: number; action: string; resource_key: string; recorded_at: string }>;
+}
+
+export async function readStudioFeatureGovernance(workspaceId: string, campaignId: string): Promise<StudioFeatureGovernance> {
+  const { data, error } = await requireSupabase().rpc("voiceup_cp2_features", { p_workspace_id: workspaceId, p_campaign_id: campaignId });
+  if (error) throw new Error(error.message);
+  if (!data || !Array.isArray(data.features) || !Array.isArray(data.recentAudit)) throw new Error("cp2_feature_unavailable");
+  return data as StudioFeatureGovernance;
+}
+
+export async function saveStudioFeaturePolicy(workspaceId: string, campaignId: string, feature: string, enabled: boolean, provider: string | null) {
+  const { error } = await requireSupabase().rpc("voiceup_cp2_set_feature_policy", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_feature: feature, p_enabled: enabled, p_provider: provider
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function saveStudioFeatureAllocation(workspaceId: string, campaignId: string, feature: string, start: string, end: string, quota: number) {
+  const { error } = await requireSupabase().rpc("voiceup_cp2_set_feature_allocation", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_feature: feature, p_start: start, p_end: end, p_quota: quota
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function saveStudioCommercialAllocation(workspaceId: string, campaignId: string, feature: string, start: string,
+  model: import("./campaignStudio/commercial").CommercialModel, price: number, budget: number | null) {
+  const { error } = await requireSupabase().rpc("voiceup_cp2_set_commercial_allocation", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_feature: feature, p_start: start,
+    p_model: model, p_unit_price_minor: price, p_budget_minor: budget
+  });
+  if (error) throw new Error(error.message);
+}
+
+export interface StudioDelegation {
+  id: string;
+  userId: string;
+  expiresAt: string | null;
+  jurisdiction: { labelSnapshot: string } | null;
+}
+
+export async function loadStudioDelegations(workspaceId: string, campaignId: string): Promise<StudioDelegation[]> {
+  const { data, error } = await requireSupabase().rpc("voiceup_cp2_list_delegations", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId
+  });
+  if (error) throw new Error(error.message);
+  if (!Array.isArray(data)) throw new Error("cp2_delegation_unavailable");
+  return data as StudioDelegation[];
+}
+
+export async function assignStudioExistingMember(workspaceId: string, campaignId: string, userId: string) {
+  const { error } = await requireSupabase().rpc("voiceup_cp2_assign_existing_member", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_user_id: userId
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function updateStudioDelegation(
+  workspaceId: string, campaignId: string, id: string, expiry: string | null,
+  jurisdiction: import("./businessOs/location/persistence/PersistedLocationReference").PersistedCanonicalLocationReference | null | undefined,
+  revoke: boolean
+) {
+  const { error } = await requireSupabase().rpc("voiceup_cp2_update_delegation", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_assignment_id: id, p_expires_at: expiry,
+    p_replace_jurisdiction: jurisdiction !== undefined, p_jurisdiction: jurisdiction ?? null, p_revoke: revoke
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function loadCampaignStudioEditor(campaignId: string) {
+  const workspaceId = await resolveWorkspaceId();
+  if (!workspaceId) throw new Error("campaign_studio_forbidden");
+  const state = await callCampaignStudioEditor("state", workspaceId, campaignId);
+  const { data: context, error } = await requireSupabase().rpc("voiceup_cp2_configuration_context", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId
+  });
+  if (error) throw new Error(error.message);
+  return { workspaceId, state: { ...state, context } as CampaignStudioEditorState };
+}
+
+export interface CampaignPlanWorkItem {
+  id: string;
+  assignmentId: string;
+  title: string;
+  target: number;
+  progress: number;
+  startsOn: string;
+  dueOn: string;
+  revision: number;
+  location: string;
+  responsible: string;
+  status: "scheduled" | "active" | "overdue" | "complete";
+  canReport: boolean;
+}
+
+export interface CampaignPlanWork {
+  workspaceId: string;
+  canManage: boolean;
+  location: string | null;
+  assignees: Array<{ id: string; role: string; label: string }>;
+  work: CampaignPlanWorkItem[];
+}
+
+type CampaignPlanWorkChange =
+  | { requestId: string; assignmentId: string; title: string; target: number; startsOn: string; dueOn: string }
+  | { id: string; revision: number; assignmentId: string }
+  | { id: string; revision: number; progress: number };
+
+export async function loadCampaignPlanWork(campaignId: string): Promise<CampaignPlanWork> {
+  const generation = backendAuthorizationGeneration;
+  const workspaceId = await resolveWorkspaceId();
+  if (!workspaceId || generation !== backendAuthorizationGeneration) throw new Error("plan_access_required");
+  const { data, error } = await requireSupabase().rpc("voiceup_read_campaign_plan_work", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId
+  });
+  if (error) throw new Error(error.message);
+  if (generation !== backendAuthorizationGeneration || !Array.isArray(data?.work) || !Array.isArray(data?.assignees)) {
+    throw new Error("plan_unavailable");
+  }
+  return { ...data, workspaceId };
+}
+
+export async function saveCampaignPlanWork(workspaceId: string, campaignId: string, change: CampaignPlanWorkChange) {
+  const generation = backendAuthorizationGeneration;
+  if (await resolveWorkspaceId() !== workspaceId || generation !== backendAuthorizationGeneration) {
+    throw new Error("plan_access_required");
+  }
+  const { error } = await requireSupabase().rpc("voiceup_save_campaign_plan_work", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId,
+    p_id: "id" in change ? change.id : null,
+    p_create_id: "requestId" in change ? change.requestId : null,
+    p_revision: "revision" in change ? change.revision : null,
+    p_assignment_id: "assignmentId" in change ? change.assignmentId : null,
+    p_title: "title" in change ? change.title : null,
+    p_target: "target" in change ? change.target : null,
+    p_progress: "progress" in change ? change.progress : null,
+    p_starts_on: "startsOn" in change ? change.startsOn : null,
+    p_due_on: "dueOn" in change ? change.dueOn : null
+  });
+  if (error) throw new Error(error.message);
+  if (generation !== backendAuthorizationGeneration) throw new Error("plan_access_required");
+}
+
+export async function saveCampaignStudioDraft(workspaceId: string, campaign: Campaign, expected: Campaign | null): Promise<Campaign> {
+  const { data, error } = await requireSupabase().rpc("voiceup_cp2_save_campaign_draft", {
+    p_workspace_id: workspaceId, p_campaign: { ...campaign, adminPasscode: "", status: "Draft" }, p_expected_campaign: expected
+  });
+  if (error) throw new Error(error.message);
+  if (!data || data.id !== campaign.id || data.slug !== campaign.slug || data.status !== "Draft") throw new Error("campaign_studio_draft_invalid");
+  return data as Campaign;
+}
+
+export function saveCampaignStudioEditor(
+  workspaceId: string,
+  campaignId: string,
+  expected: CampaignStudioEditorState,
+  configuration: CampaignStudioConfiguration | null,
+  restoreRevisionId?: string
+) {
+  return callCampaignStudioEditor("save", workspaceId, campaignId, {
+    p_expected_revision_id: expected.revisions[0]?.id ?? null,
+    p_expected_current_checksum: expected.currentChecksum,
+    p_configuration: configuration,
+    p_restore_revision_id: restoreRevisionId ?? null
+  });
+}
+
+export function publishCampaignStudioEditor(
+  workspaceId: string,
+  campaignId: string,
+  preview: CampaignStudioEditorRevision
+) {
+  return callCampaignStudioEditor("publish", workspaceId, campaignId, {
+    p_revision_id: preview.id,
+    p_expected_checksum: preview.checksum
+  });
+}
+
+export async function loadMoreCampaignStudioRevisions(workspaceId: string, campaignId: string, before: number) {
+  const { data, error } = await requireSupabase().rpc("voiceup_campaign_studio_editor_history", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_before: before, p_limit: 30
+  });
+  if (error) throw new Error(error.message);
+  if (!Array.isArray(data)) throw new Error("campaign_studio_unavailable");
+  return data as CampaignStudioEditorRevision[];
+}
+
+export async function loadCampaignStudioPreview(workspaceId: string, campaignId: string, revision: CampaignStudioEditorRevision) {
+  const { data, error } = await requireSupabase().rpc("voiceup_campaign_studio_editor_preview", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_revision_id: revision.id, p_checksum: revision.checksum
+  });
+  if (error) throw new Error(error.message);
+  if (!data?.campaign || data.campaign.id !== campaignId) throw new Error("campaign_studio_unavailable");
+  return data as PublicCampaignPayload;
 }
 
 async function resolveLocationCatalogWorkspaceId(requestedWorkspaceId: string): Promise<string | null> {
@@ -853,19 +1299,20 @@ export async function invokeWorkspaceLocationCatalog(
   if (!workspaceId) {
     throw new Error("Authenticated workspace access is required.");
   }
-  // The catalog Edge function verifies the authenticated user and exact
-  // workspace authorization before executing every catalog request.
-  const { data, error } = await client.functions.invoke(
-    "voiceup-location-catalog-v1",
-    {
-      body: {
-        ...request,
-        access: { type: "workspace", workspaceId }
+  const cacheKey = `loc:ws:${workspaceId}:${JSON.stringify(request)}`;
+  return coalesceBackendRead(cacheKey, async () => {
+    const { data, error } = await client.functions.invoke(
+      "voiceup-location-catalog-v1",
+      {
+        body: {
+          ...request,
+          access: { type: "workspace", workspaceId }
+        }
       }
-    }
-  );
-  if (error) throw new Error("Canonical location catalog could not be loaded.");
-  return data;
+    );
+    if (error) throw new Error("Canonical location catalog could not be loaded.");
+    return data;
+  }, 5_000);
 }
 
 /**
@@ -954,11 +1401,14 @@ export async function getCurrentAuthUser() {
  */
 export async function getCurrentAuthSession(): Promise<{ userId: string } | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.auth.getSession();
-  if (error) return null;
-  const session = data.session;
-  if (!session?.user?.id || !session.access_token) return null;
-  return { userId: session.user.id };
+  return coalesceBackendRead("auth:session", async () => {
+    if (!supabase) return null;
+    const { data, error } = await supabase.auth.getSession();
+    if (error) return null;
+    const session = data.session;
+    if (!session?.user?.id || !session.access_token) return null;
+    return { userId: session.user.id };
+  }, 1_500);
 }
 
 export async function verifySecureFieldUploadAccess(
@@ -1231,51 +1681,64 @@ export async function getAuthContext(): Promise<VoiceupAccessContext> {
       workspaceId: fallbackWorkspaceId
     };
   }
-
-  const { data: userData, error: userError } = await supabase.auth.getUser();
+  const client = supabase;
+  const workspaceHint = readCustomerSessionWorkspaceId() || readWorkspaceId();
+  const generation = backendAuthorizationGeneration;
+  const { data: userData, error: userError } = await coalesceBackendRead(
+    `auth:verified-user:${generation}`, () => client.auth.getUser(), 0
+  );
   const user = userError ? null : userData.user;
-
-  if (!user) {
-    const workspaceId = readCustomerSessionWorkspaceId();
-    const customerSessionToken = readCustomerSessionToken();
-    if (workspaceId && customerSessionToken) {
-      const { data, error } = await supabase.functions.invoke<{
-        ok?: boolean;
-        role?: string;
-      }>("voiceup-workspace-state", {
-        body: { action: "access", workspaceId, customerSessionToken }
-      });
-      if (!error && data?.ok) {
-        return {
-          platformAdmin: false,
-          workspaceMember: false,
-          customerWorkspace: true,
-          role: data.role ?? "customer_admin",
-          email: "",
-          workspaceId
-        };
-      }
-    }
-    return {
-      platformAdmin: false,
-      workspaceMember: false,
-      customerWorkspace: false,
-      role: "",
-      email: "",
-      workspaceId: fallbackWorkspaceId
-    };
+  if (generation !== backendAuthorizationGeneration) {
+    throw new WorkspaceEditingContextError("Authentication changed during authorization.", "stale_context");
   }
+  const context = await coalesceBackendRead(`auth:context:${generation}:${user?.id ?? "anonymous"}:${workspaceHint}`, async () => {
 
-  const membership = await resolveWorkspaceMembershipContext(user.id);
+    if (!user) {
+      const workspaceId = readCustomerSessionWorkspaceId();
+      const customerSessionToken = readCustomerSessionToken();
+      if (workspaceId && customerSessionToken) {
+        const { data, error } = await client.functions.invoke<{
+          ok?: boolean;
+          role?: string;
+        }>("voiceup-workspace-state", {
+          body: { action: "access", workspaceId, customerSessionToken }
+        });
+        if (!error && data?.ok) {
+          return {
+            platformAdmin: false,
+            workspaceMember: false,
+            customerWorkspace: true,
+            role: data.role ?? "customer_admin",
+            email: "",
+            workspaceId
+          };
+        }
+      }
+      return {
+        platformAdmin: false,
+        workspaceMember: false,
+        customerWorkspace: false,
+        role: "",
+        email: "",
+        workspaceId: fallbackWorkspaceId
+      };
+    }
 
-  return {
-    platformAdmin: membership.platformAdmin,
-    workspaceMember: membership.workspaceMember,
-    customerWorkspace: false,
-    role: membership.role,
-    email: user.email ?? "",
-    workspaceId: membership.workspaceId || ""
-  };
+    const membership = await resolveWorkspaceMembershipContext(user.id);
+
+    return {
+      platformAdmin: membership.platformAdmin,
+      workspaceMember: membership.workspaceMember,
+      customerWorkspace: false,
+      role: membership.role,
+      email: user.email ?? "",
+      workspaceId: membership.workspaceId || ""
+    };
+  }, 0);
+  if (generation !== backendAuthorizationGeneration) {
+    throw new WorkspaceEditingContextError("Authentication changed during authorization.", "stale_context");
+  }
+  return context;
 }
 
 export async function signInWithSupabase(email: string, password: string) {
@@ -1346,6 +1809,7 @@ export async function updatePasswordFromRecovery(newPassword: string): Promise<v
 
 export async function signOutSupabase() {
   invalidateWorkspaceEditingContext("logout");
+  purgeGrowthExecutionStorage();
   if (!supabase) return;
   await supabase.auth.signOut();
 }
@@ -1360,6 +1824,12 @@ async function captureWorkspaceEditingIdentityResolution(
   synchronizeAuthenticatedSelection = false
 ): Promise<CapturedWorkspaceEditingIdentity> {
   const authSession = await getCurrentAuthSession();
+  if (authSession) {
+    const { data, error } = await requireSupabase().auth.getUser();
+    if (error || data.user?.id !== authSession.userId) {
+      throw new WorkspaceEditingContextError("Workspace authentication could not be verified.", "invalid_identity");
+    }
+  }
   const persistedWorkspaceId = readSelectedWorkspaceId();
   const customerSessionToken = readCustomerSessionToken();
   const customerSessionWorkspaceId = readCustomerSessionWorkspaceId();
@@ -1392,7 +1862,7 @@ async function captureWorkspaceEditingIdentityResolution(
   }
 
   const workspaceId = authSession?.userId
-    ? (await resolveWorkspaceMembershipContext(authSession.userId, preferredWorkspaceId)).workspaceId
+    ? (await resolveWorkspaceMembershipContext(authSession.userId, preferredWorkspaceId, true)).workspaceId
     : customerSessionToken ? customerSessionWorkspaceId : "";
   if (!workspaceId || (expectedWorkspaceId && workspaceId !== expectedWorkspaceId)) {
     throw new WorkspaceEditingContextError(
@@ -1441,6 +1911,10 @@ export async function loadRemoteState(): Promise<AuthorizedWorkspaceStateLoad | 
     true
   );
   const currentIdentity = currentCapture.identity;
+  if (!snapshot.authorizationScope
+    || workspaceHydrationDeadline(Date.now(), snapshot.authorizationExpiresAt) <= Date.now()) {
+    throw new WorkspaceEditingContextError("Workspace authorization proof is missing or expired.", "invalid_identity");
+  }
   if (
     currentIdentity.selectedWorkspaceId !== initialIdentity.selectedWorkspaceId
     || currentIdentity.principalId !== initialIdentity.principalId
@@ -1462,6 +1936,11 @@ export async function loadRemoteState(): Promise<AuthorizedWorkspaceStateLoad | 
     }
   });
   const baselineState = snapshot.state ?? {};
+  workspaceViewLease = {
+    contextId: context.contextId,
+    expiresAt: workspaceHydrationDeadline(Date.now(), snapshot.authorizationExpiresAt),
+    authorizationScope: snapshot.authorizationScope ?? ""
+  };
   workspaceSaveBaselines.set(context.contextId, {
     serverState: baselineState,
     clientState: baselineState,
@@ -1552,6 +2031,28 @@ async function performRemoteStateSave(
     updatedAt: data.updatedAt ?? expectedUpdatedAt
   });
   return "saved";
+}
+
+/**
+ * Reconciles the local workspace save baseline against the latest authoritative
+ * server snapshot after direct RPC mutations (such as paper scan approval)
+ * using serialized queue execution, three-way merge over actual client state,
+ * and pre/post-async editing context validation.
+ */
+export function syncWorkspaceSaveBaseline(
+  originatingContext: WorkspaceEditingContext,
+  currentClientState: VoiceupRemoteState
+): Promise<WorkspaceBaselineReconciliationResult<VoiceupRemoteState> | null> {
+  if (!supabase) return Promise.resolve(null);
+  return reconcileWorkspaceSaveBaseline({
+    originatingContext,
+    currentClientState,
+    coordinator: workspaceEditingContexts,
+    saveQueue: workspaceSaveQueue,
+    baselines: workspaceSaveBaselines,
+    captureIdentity: captureWorkspaceEditingIdentity,
+    readSnapshot: readWorkspaceSnapshotById
+  });
 }
 
 export function saveRemoteState(
@@ -2273,10 +2774,22 @@ export async function getOnboardingOtpPolicy(): Promise<OnboardingOtpPolicy> {
   return data;
 }
 
+export async function issueOnboardingEmailProof(): Promise<string> {
+  const client = requireSupabase();
+  const { data, error } = await client.functions.invoke<{ verificationToken?: string; error?: string }>("voiceup-otp", {
+    body: { action: "issue_onboarding_email_proof", purpose: "onboarding" }
+  });
+  if (error || data?.error || !data?.verificationToken) {
+    throw new Error(data?.error || "Fresh email verification could not be established.");
+  }
+  return data.verificationToken;
+}
+
 export async function updateOnboardingOtpPolicy(input: {
   scope: "platform" | "application";
   verificationRequired: boolean;
   enabledChannels: OnboardingOtpChannel[];
+  defaultChannel: OnboardingOtpChannel;
 }): Promise<OnboardingOtpPolicy> {
   const client = requireSupabase();
   const { data, error } = await client.functions.invoke<OnboardingOtpPolicy & { error?: string }>("voiceup-otp", {
@@ -2708,18 +3221,84 @@ export async function uploadPrivateFileToStorage(bucket: string, path: string, f
 
 export async function createSignedStorageUrl(bucket: string, path: string, expiresInSeconds = 300) {
   if (!supabase) throw new Error("Supabase is not configured.");
+  const trimmedPath = path.trim();
+  if (
+    !trimmedPath
+    || /^(?:data:|blob:|https?:|file:|\/\/|\\)/i.test(trimmedPath)
+    || trimmedPath.startsWith("/")
+    || trimmedPath.includes("..")
+  ) {
+    throw new Error("Invalid private storage object path.");
+  }
   const user = await getCurrentAuthUser();
   if (!user) throw new Error("Authenticated workspace access is required before opening files.");
   const workspaceId = await resolveSecureStorageWorkspaceId();
-  if (!workspaceId || !path.startsWith(`${workspaceId}/`)) {
+  if (!workspaceId || !trimmedPath.startsWith(`${workspaceId}/`)) {
     throw new Error("The requested file is outside the authenticated workspace.");
   }
 
   const { data, error } = await supabase.storage
     .from(bucket)
-    .createSignedUrl(path, Math.max(60, Math.min(expiresInSeconds, 600)));
+    .createSignedUrl(trimmedPath, Math.max(60, Math.min(expiresInSeconds, 600)));
   if (error || !data?.signedUrl) throw new Error(error?.message || "Unable to create signed file URL.");
   return data.signedUrl;
+}
+
+export interface AuthorizedPrivateScanEvidenceResult {
+  authorized: boolean;
+  bucket: "campaign-private";
+  objectPath: string;
+}
+
+/**
+ * Authorizes access to a private campaign scan evidence file on the server
+ * (verifying workspace, campaign assignment, and safe object key scoping, and
+ * recording an immutable audit entry) before minting a short-lived signed URL.
+ */
+export async function authorizePrivateScanEvidence(input: {
+  workspaceId: string;
+  campaignId: string;
+  reviewItemId: string;
+}): Promise<AuthorizedPrivateScanEvidenceResult> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc("voiceup_authorize_private_scan_evidence", {
+    p_workspace_id: input.workspaceId,
+    p_campaign_id: input.campaignId,
+    p_review_item_id: input.reviewItemId
+  });
+  const payload = data as Partial<AuthorizedPrivateScanEvidenceResult> | null;
+  if (error || !payload?.authorized || !payload.objectPath) {
+    throw new Error(error?.message || "Private evidence access was denied for this campaign.");
+  }
+  return {
+    authorized: true,
+    bucket: "campaign-private",
+    objectPath: payload.objectPath
+  };
+}
+
+export async function openAuthorizedPrivateScanEvidence(
+  workspaceId: string,
+  campaignId: string,
+  scan: Pick<ScanReviewItem, "id" | "campaignId" | "filePath">,
+  expiresInSeconds = 300
+): Promise<string> {
+  const filePath = scan.filePath?.trim() ?? "";
+  if (
+    !filePath
+    || /^(?:data:|blob:|https?:|file:|\/\/|\\)/i.test(filePath)
+    || filePath.includes("..")
+    || !filePath.startsWith(`${workspaceId}/${campaignId}/`)
+    || scan.campaignId !== campaignId
+  ) {
+    throw new Error("Private evidence path does not belong to the authorized workspace and campaign.");
+  }
+  const authorized = await authorizePrivateScanEvidence({
+    workspaceId,
+    campaignId,
+    reviewItemId: scan.id
+  });
+  return createSignedStorageUrl("campaign-private", authorized.objectPath, expiresInSeconds);
 }
 
 
@@ -2756,4 +3335,119 @@ export async function invokeCampaignNotificationPolicies(
   }
 
   return data;
+}
+
+export async function authorityResearchWritesSupported(): Promise<boolean> {
+  const { data, error } = await requireSupabase().rpc("voiceup_authority_research_writes_supported");
+  return !error && data === true;
+}
+
+export async function discoverCampaignAuthority(workspaceId: string, campaignId: string,
+  field?: import("../supabase/functions/_shared/publicOfficeholderProfiles.ts").PublicProfileField) {
+  if (getCurrentWorkspaceId() !== workspaceId) throw new Error("authority_scope_changed");
+  const { data, error } = await requireSupabase().functions.invoke<{
+    discovery: import("../supabase/functions/_shared/odishaAuthorityDiscovery.ts").OdishaAuthorityDiscovery;
+    locationReference: import("./businessOs/location/persistence/PersistedLocationReference.ts").PersistedCanonicalLocationReference;
+  }>("voiceup-authority-discovery", { body: { workspaceId, campaignId, ...(field ? { field } : {}) } });
+  if (error || !data?.discovery || !data.locationReference || getCurrentWorkspaceId() !== workspaceId) {
+    throw new Error("authority_discovery_unavailable");
+  }
+  return data;
+}
+
+export async function listFieldCollectionCommunications(
+  workspaceId: string,
+  campaignId: string
+): Promise<ConfirmationQueueItem[]> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc("voiceup_list_field_collection_communications", {
+    p_workspace_id: workspaceId,
+    p_campaign_id: campaignId
+  });
+  if (error || !data || typeof data !== "object") {
+    throw new Error(error?.message || "Could not load Field Collection communication outbox.");
+  }
+  const items = (data as { items?: ConfirmationQueueItem[] }).items;
+  return Array.isArray(items) ? items : [];
+}
+
+export async function retryFieldCollectionNotification(
+  workspaceId: string,
+  campaignId: string,
+  outboxId: string
+): Promise<{ retried: boolean; status?: string; attemptCount?: number; message?: string }> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc("voiceup_retry_field_collection_notification", {
+    p_workspace_id: workspaceId,
+    p_campaign_id: campaignId,
+    p_outbox_id: outboxId
+  });
+  if (error || !data || typeof data !== "object") {
+    throw new Error(error?.message || "Could not retry Field Collection notification.");
+  }
+  return data as { retried: boolean; status?: string; attemptCount?: number; message?: string };
+}
+
+export async function resolvePaperSupporterActivation(
+  activationToken: string
+): Promise<PaperSupporterActivationResolution> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc("voiceup_resolve_paper_supporter_activation", {
+    p_activation_token: activationToken
+  });
+  if (error || !data || typeof data !== "object") {
+    return { valid: false, code: "activation_lookup_failed" };
+  }
+  return data as PaperSupporterActivationResolution;
+}
+
+export async function claimPaperSupporterActivation(
+  activationToken: string
+): Promise<PaperSupporterActivationClaimResult> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc("voiceup_claim_paper_supporter_activation", {
+    p_activation_token: activationToken
+  });
+  if (error || !data || typeof data !== "object") {
+    throw new Error(error?.message || "Could not activate paper supporter account access.");
+  }
+  return data as PaperSupporterActivationClaimResult;
+}
+
+export interface FieldCollectionServerDashboardPayload {
+  authorizedRole: "collector" | "volunteer" | "coordinator" | "campaign_admin";
+  actorUserId?: string;
+  accountId?: string;
+  coordinatorId?: string;
+  jurisdictionScoped: boolean;
+  scanItems: ScanReviewItem[];
+  supporters: Signer[];
+  outboxItems: ConfirmationQueueItem[];
+  auditLogs: AuditLogEntry[];
+}
+
+export async function getFieldCollectionRoleDashboard(
+  workspaceId: string,
+  campaignId: string
+): Promise<FieldCollectionServerDashboardPayload> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc("voiceup_get_field_collection_dashboard", {
+    p_workspace_id: workspaceId,
+    p_campaign_id: campaignId
+  });
+  if (error || !data || typeof data !== "object" || !(data as { authorizedRole?: string }).authorizedRole) {
+    throw new Error(error?.message || "Unauthorized Field Collection dashboard access.");
+  }
+  const payload = data as Partial<FieldCollectionServerDashboardPayload>;
+  return {
+    authorizedRole: payload.authorizedRole!,
+    actorUserId: payload.actorUserId,
+    accountId: payload.accountId,
+    coordinatorId: payload.coordinatorId,
+    jurisdictionScoped: Boolean(payload.jurisdictionScoped),
+    scanItems: Array.isArray(payload.scanItems) ? payload.scanItems : [],
+    supporters: Array.isArray(payload.supporters) ? payload.supporters : [],
+    outboxItems: Array.isArray(payload.outboxItems) ? payload.outboxItems : [],
+    auditLogs: Array.isArray(payload.auditLogs) ? payload.auditLogs : []
+  };
 }

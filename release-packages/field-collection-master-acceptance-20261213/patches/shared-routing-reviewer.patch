@@ -1,0 +1,29 @@
+# Reviewed Shared Integration Patch for Desktop Codex
+# Base: VOICEUP-CONSOLIDATION-20261122 (post Desktop Codex FieldCollectionRoute integration)
+#
+# Reconciliation Status of C:\Users\debas\Downloads\FC-A-SHARED-ROUTING-PROPOSED.patch:
+#   - src/App.tsx: ALREADY INTEGRATED via resolveFieldCollectionRoute() + <FieldCollectionRoute />.
+#   - src/accountAccess.ts: ALREADY INTEGRATED via getOperationalFieldDestinations() + field_collection kind.
+#   - Do NOT re-apply FC-A-SHARED-ROUTING-PROPOSED.patch (its hunks are superseded).
+#
+# Proposed Additive Enhancement:
+#   Allow campaign-scoped "reviewer" assignments in workspaceMemberships[].campaignAssignments
+#   to receive a direct Field Collection Portal destination without requiring campaign_admin.
+
+--- a/src/accountAccess.ts
++++ b/src/accountAccess.ts
+@@ -518,6 +518,14 @@ function getOperationalFieldDestinations(manifest: VoiceupAccessManifest): Acces
+   for (const item of manifest.coordinatorBindings) {
+     if (item.status === "active") for (const campaignId of item.campaignIds) add(item.workspaceId, campaignId);
+   }
++  for (const membership of manifest.workspaceMemberships) {
++    for (const assignment of membership.campaignAssignments) {
++      if (assignment.applicationKey === "voiceup" && assignment.resourceType === "campaign"
++        && (assignment.role === "reviewer" || assignment.role === "field_officer")) {
++        add(membership.workspaceId, assignment.resourceId);
++      }
++    }
++  }
+   return [...scopes.values()].map(({ workspaceId, campaignId }) => ({
+     id: `field-collection:${JSON.stringify([workspaceId, campaignId])}`,
+     kind: "field_collection" as const,

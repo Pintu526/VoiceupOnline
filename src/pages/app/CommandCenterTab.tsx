@@ -36,6 +36,7 @@ import type {
   ScanReviewItem,
   Signer
 } from "../../types";
+import { ExecutiveCommandOverview } from "./ExecutiveCommandOverview";
 import { Panel } from "../../ui/Panel";
 import { getLocationGovernance } from "../../utils/campaign";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -61,6 +62,7 @@ interface CommandCenterTabProps {
   onOpenOrganise?: () => void;
   onOpenFieldCollection: () => void;
   onOpenEngagement: () => void;
+  onOpenGrow?: () => void;
   onOpenAuthorities: () => void;
   onOpenSaas: () => void;
   onOpenMovement: () => void;
@@ -137,6 +139,7 @@ export function CommandCenterTab({
   onOpenOrganise,
   onOpenFieldCollection,
   onOpenEngagement,
+  onOpenGrow,
   onOpenAuthorities,
   onOpenSaas,
   onOpenMovement,
@@ -293,7 +296,10 @@ export function CommandCenterTab({
     : "--";
 
   return (
-    <section className="page-stack command-center">
+    <ExecutiveCommandOverview campaign={activeCampaign} signers={campaignSigners} actions={actionBoard}
+      openCampaigns={onOpenCampaigns} openOrganise={onOpenOrganise} openPlan={onOpenPlan} openAct={onOpenAct}
+      openFund={onOpenFund} openProve={onOpenProve} openGrow={onOpenGrow}>
+      <section className="page-stack command-center" aria-label={t("framework.command.title")}>
       <Panel title={t("framework.command.title")} icon={<Crosshair />}>
         <div className="vboss-command-heading">
           <div>
@@ -515,7 +521,8 @@ export function CommandCenterTab({
         </section>
       </Panel>
 
-    </section>
+      </section>
+    </ExecutiveCommandOverview>
   );
 }
 

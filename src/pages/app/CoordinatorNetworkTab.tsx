@@ -645,6 +645,7 @@ export function CoordinatorNetworkTab({
 
   return (
     <section
+      data-view={view}
       className={`page-stack coordinator-network${snapshot.canManage && !draft ? " coordinator-network-has-fab" : ""}`}
       aria-busy={loading}
     >

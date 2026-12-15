@@ -1689,6 +1689,7 @@ export function AppShell({
                 onOpenOrganise={canAccessWorkspaceTab("coordinators") ? () => requestTabChange("coordinators") : undefined}
                 onOpenFieldCollection={() => requestTabChange("scans")}
                 onOpenEngagement={() => requestTabChange("engagement")}
+                onOpenGrow={canAccessWorkspaceTab("growth") ? () => requestTabChange("growth") : undefined}
                 onOpenAuthorities={() => requestTabChange("campaigns")}
                 onOpenSaas={() => requestTabChange("saas")}
                 onOpenMovement={() => requestTabChange("movement")}

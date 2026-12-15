@@ -3368,6 +3368,7 @@
       "archivedOn": "Archived on"
     },
     "nav": {
+      "campaigns": "Campaigns",
       "dashboard": "Dashboard",
       "commandCenter": "Command Center",
       "campaignAdmin": "Campaign admin",

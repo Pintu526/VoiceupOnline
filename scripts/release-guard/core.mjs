@@ -28,6 +28,8 @@ function commandCheck(id, label, commandResult) {
   return check(id, CHECK_STATUS.VERIFIED, label + " passed.", commandResult);
 }
 
+import { recoveryCheck } from "./recovery.mjs";
+
 export function evaluateReleaseState(input) {
   const checks = [];
   const policy = input.policy;
@@ -282,14 +284,22 @@ export function evaluateReleaseState(input) {
         missing: input.rollback?.missing ?? ["rollback-evidence"]
       }));
 
-  const deploymentAuthorizationRequired = ["release", "production"].includes(input.mode);
-  if (!deploymentAuthorizationRequired) {
-    checks.push(check("deployment_authorization", CHECK_STATUS.NOT_YET_ENFORCED,
-      "Deployment authorization is intentionally outside pull-request validation.", {}, false));
-  } else {
+  if (input.mode === "production") {
+    const production = policy.production;
+    const target = production?.recoveryTarget ?? (
+      production?.forbiddenSupabaseRefs?.length === 1 ? production.forbiddenSupabaseRefs[0] : undefined
+    );
+    const result = recoveryCheck(input.recovery, {
+      environment: "production", target, commit: input.git?.commit,
+      expectedSha256: input.recoverySha256, scope: input.recoveryScope, phase: "window"
+    });
+    checks.push(check("recovery", result.ok ? CHECK_STATUS.VERIFIED : CHECK_STATUS.BLOCKED,
+      "Production recovery receipt and change window", result));
     checks.push(input.deploymentAuthorization === true
-      ? check("deployment_authorization", CHECK_STATUS.VERIFIED, "Explicit deployment authorization is present.")
-      : check("deployment_authorization", CHECK_STATUS.BLOCKED, "Explicit deployment authorization is absent."));
+      ? check("deployment_authorization", CHECK_STATUS.VERIFIED, "Explicit Production deployment authorization is present.")
+      : check("deployment_authorization", CHECK_STATUS.BLOCKED, "Explicit Production deployment authorization is absent."));
+  } else if (!["pr", "release"].includes(input.mode)) {
+    checks.push(check("release_mode", CHECK_STATUS.FAILED, "Unknown validation mode."));
   }
 
   const requiredChecks = checks.filter((item) => item.required);

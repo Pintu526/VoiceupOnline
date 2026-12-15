@@ -1,5 +1,7 @@
 # Deployment
 
+> **Owner amendment effective 15 December 2026.** Verify the applicable recovery receipt before any release. A build or a preview does not authorize a deployment. [Master recovery and release rules](release-governance/MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
+
 ## Target
 
 The project is configured for Vercel as a Vite single-page application.

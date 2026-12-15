@@ -261,15 +261,15 @@ test("K1. invalid public phones are rejected before browser invocation and every
   assert.match(atomicMigrationSource, /\^\[0-9\]\{8,15\}\$/);
 });
 
-test("K2. only configured GSAA public signing returns a screen OTP", () => {
+test("K2. only configured public signing returns a screen OTP", () => {
   const requestOtpSource = backendSource.slice(
     backendSource.indexOf("export async function requestCommunicationOtp("),
     backendSource.indexOf("export async function requestOtp(")
   );
-  assert.match(otpFunctionSource, /const SHOW_GSAA_OTP = Deno\.env\.get\("VOICEUP_SHOW_OTP"\) === "true"/);
+  assert.match(otpFunctionSource, /const verificationPolicy = resolveCampaignVerificationPolicy\(canonicalCampaign \?\? \{\}\)/);
   assert.match(
     otpFunctionSource,
-    /purpose === "public-signing" &&[\s\S]*SHOW_GSAA_OTP &&[\s\S]*SCREEN_OTP_SLUGS\.has\(canonicalPublicSlug\)[\s\S]*\? \{ otp: code \}/
+    /purpose === "public-signing" &&\s*verificationPolicy\.screenEnabled[\s\S]*\? \{ otp: code \}/
   );
   assert.match(requestOtpSource, /const returnedOtp = extractReturnedOtp\(invokeBody\) \?\? extractReturnedOtp\(data\)/);
   assert.match(requestOtpSource, /otp:\s*returnedOtp/);

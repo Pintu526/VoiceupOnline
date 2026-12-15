@@ -349,7 +349,7 @@ test("GSAA screen OTP bypasses SMS while every non-screen OTP still fails closed
 
   assert.match(otpSource, /Deno\.env\.get\("MSG91AUTHKEY"\)/);
   assert.match(otpSource, /Deno\.env\.get\("MSG91WIDGETID"\)/);
-  assert.match(otpSource, /const SHOW_GSAA_OTP = Deno\.env\.get\("VOICEUP_SHOW_OTP"\) === "true"/);
+  assert.match(otpSource, /const verificationPolicy = resolveCampaignVerificationPolicy\(canonicalCampaign \?\? \{\}\)/);
   assert.match(
     sendResponseSource,
     /\.\.\.\(isScreenOtp[\s\S]*\? \{ otp: code \}[\s\S]*: \{\}\)/

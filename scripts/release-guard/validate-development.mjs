@@ -271,6 +271,9 @@ const input = {
   buildArtifacts,
   commands,
   rollback,
+  recovery: args["recovery-file"] ? readJson(resolve(args["recovery-file"])) : null,
+  recoverySha256: process.env.VOICEUP_RECOVERY_SHA256,
+  recoveryScope: process.env.VOICEUP_CHANGE_SCOPE,
   deploymentAuthorization: process.env.VOICEUP_DEPLOYMENT_AUTHORIZED === "true"
 };
 

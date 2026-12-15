@@ -11,6 +11,7 @@ export type CampaignVerificationMethod = "screen_otp" | "phone_otp" | "direct";
 
 export interface CampaignVerificationPolicyInput {
   screenOtpEnabled?: boolean;
+  studioVerificationUsesCampaignFlags?: boolean;
   smsOtpEnabled?: boolean;
   studioPolicy?: {
     signing: { verification: "screen_challenge" | "mobile_otp" };
@@ -77,7 +78,7 @@ export function normalizeLoginIdentifier(value: string): NormalizedLoginIdentifi
 export function resolveCampaignVerificationPolicy(
   campaign: CampaignVerificationPolicyInput
 ): CampaignVerificationPolicy {
-  if (campaign.studioPolicy) {
+  if (campaign.studioPolicy && campaign.studioVerificationUsesCampaignFlags !== true) {
     const screenEnabled = campaign.studioPolicy.signing.verification === "screen_challenge";
     const smsEnabled = campaign.studioPolicy.signing.verification === "mobile_otp";
     return {
@@ -88,13 +89,13 @@ export function resolveCampaignVerificationPolicy(
       legacyScreenFallback: false
     };
   }
-  const legacyScreenFallback = campaign.screenOtpEnabled === undefined;
+  const legacyScreenFallback = false;
   const screenEnabled = campaign.screenOtpEnabled === true;
   const smsEnabled = campaign.smsOtpEnabled === true;
   return {
     screenEnabled,
     smsEnabled,
-    direct: !legacyScreenFallback && !screenEnabled && !smsEnabled,
+    direct: (campaign.screenOtpEnabled === undefined || campaign.screenOtpEnabled === false) && (campaign.smsOtpEnabled === undefined || campaign.smsOtpEnabled === false),
     selectableMethods: [
       ...(screenEnabled ? ["screen_otp" as const] : []),
       ...(smsEnabled ? ["phone_otp" as const] : [])

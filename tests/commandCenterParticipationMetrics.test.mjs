@@ -17,6 +17,7 @@ function render({campaignSigners=[],scanItems=[],activeCampaign={id:'campaign-a'
     if(name.includes('ui/Panel'))return{Panel:'panel'};
     if(name.includes('campaignShowcaseCatalog'))return{campaignReadinessLabels:{},campaignShowcaseCopy:localized,campaignShowcaseModules:[],campaignShowcaseTracks:[]};
     if(name.includes('campaignCompletion'))return{campaignCapabilityAssessments:[],campaignCompletionLabels:localized,getCampaignCompletionSummary:()=>({totalCapabilities:0,developmentCompletionPercent:null,productionReadinessPercent:null,productionUnassessedCapabilityCount:0,unassessedCapabilityCount:0,unassessedCriterionCount:0,statusCounts:{},trackCompletion:{}})};
+    if(name.includes('ExecutiveCommandOverview'))return{ExecutiveCommandOverview:'executive-overview'};
     throw Error(`Unexpected dependency ${name}`);
   }});
   vm.runInContext(code,ctx);

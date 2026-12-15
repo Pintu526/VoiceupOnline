@@ -95,6 +95,15 @@ jobs:
           test "$CONFIRMED_PROJECT_ID" = "seseeabxmnsrhghthemd"
           test "$PRODUCTION_DEPLOYMENT_AUTHORIZED" = "true"
 
+      - name: Verify protected Production recovery receipt
+        env:
+          VOICEUP_RECOVERY_RECEIPT: ${{ secrets.VOICEUP_PRODUCTION_RECOVERY_RECEIPT }}
+          VOICEUP_RECOVERY_SHA256: ${{ vars.VOICEUP_PRODUCTION_RECOVERY_SHA256 }}
+          VOICEUP_RECOVERY_TARGET: ${{ inputs.confirm_project_id }}
+          VOICEUP_RECOVERY_COMMIT: ${{ inputs.release_commit }}
+          VOICEUP_CHANGE_SCOPE: edge:voiceup-otp,voiceup-public-signing
+        run: node scripts/release-guard/verify-production-recovery.mjs
+
       - name: Deploy voiceup-otp
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

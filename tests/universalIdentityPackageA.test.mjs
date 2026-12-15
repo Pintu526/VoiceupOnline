@@ -169,7 +169,7 @@ test("all four campaign verification combinations preserve truthful direct and s
     assert.deepEqual(policy.selectableMethods, methods);
     assert.equal(policy.direct, !screen && !sms);
   }
-  assert.equal(resolveCampaignVerificationPolicy({}).direct, false);
+  assert.equal(resolveCampaignVerificationPolicy({}).direct, true);
   assert.equal(normalizeLoginIdentifier("not-a-phone12345678")?.kind, "chosen_user_id");
   assert.equal(isPackageBFutureIdentityContract({ referrerApprovalStatus: "pending", profileCompletionStatus: "complete", promotionEligible: true, gauPointsEligible: false, certificateDownloadEligible: false }), false);
 });

@@ -1,5 +1,7 @@
 # Voiceup Bharat Production Go-Live Runbook
 
+> **Owner amendment effective 15 December 2026.** Historical runbook. The daily JSON export and rollback advice in steps 5 and Phase 3 are superseded. A workspace export alone cannot restore a system. Use the Production controls and separate approval in the linked policy. [Master recovery and release rules](release-governance/MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
+
 This runbook is written for a non-technical founder/operator. Follow it in order. Do not skip the verification steps.
 
 ## Current safe launch position

@@ -298,7 +298,7 @@ export function CommandCenterTab({
   return (
     <ExecutiveCommandOverview campaign={activeCampaign} signers={campaignSigners} actions={actionBoard}
       openCampaigns={onOpenCampaigns} openOrganise={onOpenOrganise} openPlan={onOpenPlan} openAct={onOpenAct}
-      openFund={onOpenFund} openProve={onOpenProve} openGrow={onOpenGrow}>
+      openFund={onOpenFund} openProve={onOpenProve} openGrow={onOpenGrow} sources={{ scans: onOpenAct ? campaignScanItems : undefined, openField: onOpenAct ? onOpenFieldCollection : undefined, openEngagement: onOpenEngagement, openActivity: onOpenActivity, canSeeRewards: false }}>
       <section className="page-stack command-center" aria-label={t("framework.command.title")}>
       <Panel title={t("framework.command.title")} icon={<Crosshair />}>
         <div className="vboss-command-heading">

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ExecutiveIntelligencePanel, useIntelligenceLabels, type ExecutiveSources } from "./ExecutiveIntelligencePanel";
+import { aggregateExecutive, periods, reportingRange, type Period } from "./executiveIntelligence";
 import { Activity, ArrowRight, BadgeCheck, Crosshair, Flag, Globe2, ListChecks, Maximize2, ScanLine, UsersRound } from "lucide-react";
 import { getCurrentWorkspaceId, loadCoordinatorNetwork } from "../../backend";
 import { OrganiseMapView, type OrganiseMapMetric } from "../../businessOs/geography/OrganiseMapView";
@@ -48,7 +50,7 @@ const emptyNetwork = (workspaceId: string): CoordinatorNetworkSnapshot => ({
 });
 
 export function ExecutiveCommandOverview({
-  campaign, signers, actions, openCampaigns, openOrganise, openPlan, openAct, openFund, openProve, openGrow, children
+  campaign, signers, actions, openCampaigns, openOrganise, openPlan, openAct, openFund, openProve, openGrow, sources, children
 }: {
   campaign?: Campaign;
   signers: Signer[];
@@ -60,6 +62,7 @@ export function ExecutiveCommandOverview({
   openFund: () => void;
   openProve: () => void;
   openGrow?: () => void;
+  sources: ExecutiveSources;
   children: React.ReactNode;
 }) {
   const { t, language } = useTranslation();
@@ -70,11 +73,22 @@ export function ExecutiveCommandOverview({
   const [view, setView] = useState<View>("overview");
   const [layer, setLayer] = useState<Layer>("act");
   const [mapMetric, setMapMetric] = useState<OrganiseMapMetric>("supporters");
-  const [days, setDays] = useState(30);
-  const [cumulative, setCumulative] = useState(false);
+  const { label } = useIntelligenceLabels();
+  const [period, setPeriod] = useState<Period>("month");
+  const [from, setFrom] = useState("");
+  const [through, setThrough] = useState("");
+  const [region, setRegion] = useState<{ id: string; label: string } | null>(null);
+  const [mapReset, setMapReset] = useState(0);
+  const now = useMemo(() => Date.now(), [campaign?.id, period, from, through]);
+  const range = useMemo(() => reportingRange(period, now, from, through), [period, now, from, through]);
+  const mapSigners = useMemo(() => !range ? [] : signers.filter(signer => {
+    const date = Date.parse(signer.signedAt);
+    return signer.campaignId === campaign?.id && (date >= range.start && date < range.end || range.start === -Infinity && !Number.isFinite(date));
+  }), [signers, campaign?.id, range]);
   const [network, setNetwork] = useState<CoordinatorNetworkSnapshot | null>(null);
   const presentation = useRef<HTMLElement>(null);
-  const activeNetwork = network?.workspaceId === workspace ? network : null;
+  const activeNetwork = openOrganise && network?.workspaceId === workspace ? network : null;
+  const [activeVolunteers, setActiveVolunteers] = useState<number | null>(null);
   useEffect(() => {
     if (!workspace || !openOrganise || !campaign?.id) return;
     let current = true;
@@ -88,9 +102,24 @@ export function ExecutiveCommandOverview({
     .map(link => link.coordinatorId)), [activeNetwork, campaign?.id]);
   const appointed = activeNetwork ? new Set(activeNetwork.coordinators
     .filter(person => person.status === "active" && linked.has(person.id)).map(person => person.id)).size : null;
-  const facts = useMemo(() => executiveSignatureMetrics(signers, campaign?.id ?? "", days), [signers, campaign?.id, days]);
+  const facts = useMemo(() => {
+    const base = executiveSignatureMetrics(mapSigners, campaign?.id ?? "", 30, now);
+    if (!range) return base;
+    const scoped = aggregateExecutive({
+      campaignId: campaign?.id ?? "",
+      workspaceId: workspace,
+      region: region?.id ?? "",
+      range, now, signers
+    });
+    return { ...base, total: scoped.count, verified: scoped.status.verified };
+  }, [mapSigners, campaign?.id, now, workspace, region?.id, range, signers]);
   const goal = campaign?.goal && campaign.goal > 0 ? campaign.goal : null;
-  const pct = goal && campaign ? facts.total / goal * 100 : null;
+  const lifetimeTotal = new Set(signers.filter(signer =>
+    signer.campaignId === campaign?.id &&
+    signer.status !== "duplicate" &&
+    signer.status !== "rejected"
+  ).map(signer => signer.id)).size;
+  const pct = goal && campaign ? lifetimeTotal / goal * 100 : null;
   const dateLabel = (ms: number) => new Intl.DateTimeFormat(language, { month: "short", day: "numeric", timeZone: "UTC" }).format(ms);
   const number = (n: number | null) => n === null || !campaign ? "—" : n.toLocaleString(language);
   const changeView = (key: View) => {
@@ -105,14 +134,11 @@ export function ExecutiveCommandOverview({
     { icon: UsersRound, label: t("enterpriseUx.metrics.supporters"), value: facts.total, color: "indigo", go: () => changeView("performance") },
     { icon: BadgeCheck, label: t("enterpriseUx.metrics.verified"), value: facts.verified, color: "green", go: () => { setLayer("prove"); setMapMetric("verified"); changeView("geography"); } },
     { icon: Crosshair, label: text.goal, value: goal, color: "blue", go: openPlan },
-    { icon: Activity, label: text.recent, value: facts.recent, color: "violet", go: () => changeView("performance") },
+    { icon: Activity, label: label("records"), value: facts.total, color: "violet", go: () => changeView("performance") },
     { icon: Globe2, label: text.mapped, value: facts.locations, color: "teal", go: () => changeView("geography") },
     { icon: UsersRound, label: t("enterpriseUx.metrics.coordinators"), value: appointed, color: "amber", go: openOrganise }
   ];
-  const max = facts.points.reduce((top, day) => Math.max(top, cumulative ? day.cumulative : day.value), 1);
-  const line = facts.points.map((day, i) =>
-    (12 + i / Math.max(1, facts.points.length - 1) * 576) + "," + (112 - (cumulative ? day.cumulative : day.value) / max * 98)
-  ).join(" ");
+
   return <section className="exec-workspace" ref={presentation} aria-label={text.executive}>
     <header className="exec-hero">
       <div><span className="exec-eyebrow"><Flag size={14} /> {text.executive}</span>
@@ -123,15 +149,24 @@ export function ExecutiveCommandOverview({
         </div>
       </div>
       <div className="exec-header-actions">
-        <label><span>{text.range}</span><select value={days} onChange={event => setDays(Number(event.target.value))}>
-          {[7, 30, 90].map(period => <option value={period} key={period}>{text.window(period)}</option>)}
-        </select></label>
         <button type="button" aria-label={text.full} title={text.full} onClick={() => {
           if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
           else void presentation.current?.requestFullscreen().catch(() => {});
         }}><Maximize2 size={18} /></button>
       </div>
     </header>
+    <div className="exec-filters">
+      {sources.selectCampaign && sources.campaigns && sources.campaigns.length > 1 && <label>{label("campaign")} <select value={campaign?.id ?? ""} onChange={event => sources.selectCampaign?.(event.target.value)}>
+        {sources.campaigns.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+      </select></label>}
+      <label>{label("period")} <select value={period} onChange={event => setPeriod(event.target.value as Period)}>
+        {periods.map(key => <option key={key} value={key}>{label(key)}</option>)}
+      </select></label>
+      {period === "custom" && <><label>{label("from")} <input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
+        <label>{label("through")} <input type="date" value={through} min={from} onChange={event => setThrough(event.target.value)} /></label></>}
+      <div className="exec-region">{label("region")} · {region?.label ?? label("allRegions")} <button type="button" onClick={() => changeView("geography")}>{label("selectRegion")}</button>
+        {region && <button type="button" onClick={() => { setRegion(null); setMapReset(value => value + 1); }}>{label("clear")}</button>}</div>
+    </div>
     <nav className="exec-tabs" aria-label={text.executive}>
       {tabs.map(([key, label]) => <button type="button" key={key} aria-current={view === key ? "page" : undefined}
         onClick={() => changeView(key)}>{label}</button>)}
@@ -140,6 +175,12 @@ export function ExecutiveCommandOverview({
       {kpis.map(({ icon: Icon, label, value, go, color }) => <button type="button" className={"exec-kpi " + color}
         key={label} onClick={go} disabled={!go}><Icon size={19} /><span>{label}</span><strong>{number(value)}</strong></button>)}
     </div>
+    {campaign && range && <div hidden={view !== "overview" && view !== "performance"}>
+      <ExecutiveIntelligencePanel campaign={campaign} signers={signers} range={range} now={now} region={region?.id ?? ""}
+        workspace={workspace} network={activeNetwork} sources={sources} mode={view === "performance" ? "performance" : "overview"}
+        onNavigate={modules} activeVolunteers={activeVolunteers} />
+    </div>}
+    {!range && <p role="status">{label("invalid")}</p>}
     <div className="exec-primary" hidden={view !== "overview" && view !== "geography"}>
       <section className="exec-card exec-geography">
         <header><div><h3>{text.geography}</h3><small>{text.coverage}</small></div>
@@ -152,7 +193,8 @@ export function ExecutiveCommandOverview({
         </header>
         {!layerMetrics[layer] && <div className="exec-context-note" role="status">{text.missing}
           {modules[layer] && <button type="button" onClick={modules[layer]}>{layerLabel(layer)} <ArrowRight size={14} /></button>}</div>}
-        <div hidden={!layerMetrics[layer]}><OrganiseMapView campaign={campaign} signers={signers}
+        <div hidden={!layerMetrics[layer]}><OrganiseMapView key={mapReset} campaign={campaign} signers={mapSigners}
+          onRegionChange={setRegion} onVolunteerTotalChange={setActiveVolunteers}
           snapshot={activeNetwork ?? emptyNetwork(workspace)} coordinatorDataAvailable={activeNetwork !== null}
           selectedMetric={mapMetric} onMetricChange={setMapMetric} language={language} /></div>
       </section>
@@ -169,27 +211,6 @@ export function ExecutiveCommandOverview({
         </section>}
       </aside>
     </div>
-    {(view === "overview" || view === "performance") && <section className="exec-card exec-trend">
-      <header><div><h3>{text.performance}</h3><small>{text.source}</small></div>
-        <select aria-label={text.performance} value={cumulative ? "cumulative" : "daily"} onChange={event => setCumulative(event.target.value === "cumulative")}>
-          <option value="daily">{text.daily}</option><option value="cumulative">{text.cumulative}</option>
-        </select>
-      </header>
-      <div className="exec-trend-values"><span>{text.recent} <strong>{number(facts.recent)}</strong></span>
-        <span>{text.previous} <strong>{number(facts.previous)}</strong></span>
-        <span><ScanLine size={15} /> {t("enterpriseUx.metrics.fieldCollection")} <strong>{number(facts.field)}</strong></span>
-        <span>{text.referrals} <strong>{number(facts.referrals)}</strong></span></div>
-      {facts.recent || (cumulative && facts.points[0]?.cumulative) ? <>
-        <svg className="exec-chart" viewBox="0 0 600 128" role="img" aria-label={cumulative ? text.cumulative : text.daily}>
-          {[14, 47, 79, 112].map(y => <path key={y} d={"M12 " + y + "H588"} className="exec-chart-grid" />)}
-          <polygon points={"12,112 " + line + " 588,112"} className="exec-chart-area" />
-          <polyline points={line} className="exec-chart-line" />
-        </svg>
-        <div className="exec-chart-labels"><span>{dateLabel(facts.points[0].date)}</span><span>{dateLabel(facts.points[facts.points.length - 1].date)}</span></div>
-      </> : <p>{text.empty}</p>}
-      <details><summary>{text.level}</summary><ul className="exec-trend-data">{facts.points.map(day =>
-        <li key={day.date}>{dateLabel(day.date)} <strong>{number(cumulative ? day.cumulative : day.value)}</strong></li>)}</ul></details>
-    </section>}
     {view === "evidence" && children}
   </section>;
 }

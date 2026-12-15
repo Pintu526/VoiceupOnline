@@ -157,9 +157,18 @@ test("failing build fails release", () => {
   assertViolation((state) => { state.commands.build.exitCode = 1; }, "build", CHECK_STATUS.FAILED);
 });
 
-test("missing deployment authorization blocks release", () => {
+test("Development release needs no separate deployment approval or recovery receipt", () => {
+  const state = baseState();
+  state.mode = "release";
+  state.deploymentAuthorization = false;
+  const result = evaluateReleaseState(state);
+  assert.equal(result.overall, "PASS");
+  assert.ok(!result.checks.some(({ id }) => id === "deployment_authorization" || id === "recovery"));
+});
+
+test("Production keeps explicit deployment authorization", () => {
   assertViolation((state) => {
-    state.mode = "release";
+    state.mode = "production";
     state.deploymentAuthorization = false;
   }, "deployment_authorization", CHECK_STATUS.BLOCKED);
 });

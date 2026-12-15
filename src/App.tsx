@@ -1830,7 +1830,7 @@ function App() {
       goal,
       status: "Published",
       consentText: "I consent to this organization storing my details and using them only for this campaign.",
-      screenOtpEnabled: true,
+      screenOtpEnabled: false,
       smsOtpEnabled: false,
       requiredFields: ["name", "phone"],
       requiredFieldsLockedBySaas: false,
@@ -2234,7 +2234,7 @@ function App() {
       status: "Draft",
       consentText:
         "I consent to this organization storing my details and using them only for this campaign submission.",
-      screenOtpEnabled: true,
+      screenOtpEnabled: false,
       smsOtpEnabled: false,
       requiredFields: ["name", "phone"],
       requiredFieldsLockedBySaas: false,

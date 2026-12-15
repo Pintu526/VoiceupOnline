@@ -1,5 +1,7 @@
 # CampaignOS master completion tracker
 
+> **Owner amendment effective 15 December 2026.** Apply independent recovery acceptance to every module. Existing entries retain their historical scope, dates and evidence. [Master recovery and release rules](../../release-governance/MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
+
 ## CP1-B/C/D functional integration — 9 December 2026
 
 Status: **FUNCTIONAL SOURCE COMPLETE; INTEGRATED LOCAL DATABASE CERTIFIED; CP1 RELEASE CERTIFICATION BLOCKED.** Work remains exclusively in the isolated continuation workspace. The CP1 integration patch is based on certified HEAD `c686b4f6c0a5f0aa819cbb36b1399fb8ce6566e6`; during final packaging the authoritative branch had independently advanced to Engine-owned HEAD `57fc50bfcbbe8392113f14d8daff5207e3092443`. No CP1 write to that workspace, commit, push, deployment, production access or paid service occurred.

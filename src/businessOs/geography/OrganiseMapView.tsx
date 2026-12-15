@@ -20,11 +20,13 @@ const copy = {
 } as const;
 
 export function OrganiseMapView({
-  campaign, signers, snapshot, language, selectedMetric, onMetricChange, coordinatorDataAvailable = true
+  campaign, signers, snapshot, language, selectedMetric, onMetricChange, onRegionChange, onVolunteerTotalChange, coordinatorDataAvailable = true
 }: {
   campaign?: Campaign; signers: Signer[]; snapshot: CoordinatorNetworkSnapshot; language: Language;
   selectedMetric?: OrganiseMapMetric; onMetricChange?: (metric: OrganiseMapMetric) => void;
   coordinatorDataAvailable?: boolean;
+  onRegionChange?: (region: { id: string; label: string } | null) => void;
+  onVolunteerTotalChange?: (count: number | null) => void;
 }) {
   const text = copy[language] ?? copy.en;
   const workspaceId = getCurrentWorkspaceId();
@@ -48,12 +50,26 @@ export function OrganiseMapView({
   const parentId = parent?.nodeId ?? "in";
   const nodes = loadedParent === parentId ? loadedNodes : [];
   const campaignId = campaign?.id ?? "";
+  useEffect(() => {
+    const region = selected ?? parent;
+    onRegionChange?.(
+      referenceState || referenceRegion || !region
+        ? null
+        : { id: region.nodeId, label: region.label }
+    );
+  }, [selected, parent, referenceState, referenceRegion, onRegionChange]);
   const volunteerScope = JSON.stringify([workspaceId, campaignId]);
   const [volunteerResult, setVolunteerResult] = useState<{
     scope: string;
     entries: { accountId: string; ids: readonly string[] }[] | null;
   } | null>(null);
   const volunteers = volunteerResult?.scope === volunteerScope ? volunteerResult.entries : null;
+
+  useEffect(() => {
+    onVolunteerTotalChange?.(
+      volunteers ? new Set(volunteers.map(row => row.accountId)).size : null
+    );
+  }, [volunteers, onVolunteerTotalChange]);
 
   useEffect(() => {
     if (!workspaceId || !campaignId) return;

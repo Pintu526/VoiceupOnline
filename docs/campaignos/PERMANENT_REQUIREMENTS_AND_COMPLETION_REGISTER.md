@@ -1,5 +1,7 @@
 # VoiceUp CampaignOS — Permanent Requirements & Completion Register
 
+> **Owner amendment effective 15 December 2026.** Apply independent recovery acceptance to every module. Existing entries retain their historical scope, dates and evidence. [Master recovery and release rules](../../release-governance/MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
+
 **Governing Directive:** VoiceUp CampaignOS Permanent Master Implementation, Integration, Quality and Release Completion Directive (`MASTER FINAL 1.0`)  
 **Authoritative Workspace:** `D:\VoiceupOnline-ReleaseCandidates\VOICEUP-CONSOLIDATION-20261122`  
 **Repository / Branch:** `https://github.com/Pintu526/VoiceupOnline.git` · `release/campaignos-launch-preparation-20261116`  

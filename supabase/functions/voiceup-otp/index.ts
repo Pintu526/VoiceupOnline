@@ -1,3 +1,4 @@
+import { resolveCampaignVerificationPolicy } from "../_shared/campaignVerificationPolicy.ts";
   import {
     corsHeaders,
     createAdminClient,
@@ -40,8 +41,6 @@
   const DEV_MODE = Deno.env.get("DEV_MODE") === "true";
   // Platform-controlled, disabled-by-default. A campaign opt-in cannot override this.
   const SMS_OTP_PLATFORM_ENABLED = Deno.env.get("VOICEUP_SMS_OTP_ENABLED") === "true";
-  const SHOW_GSAA_OTP = Deno.env.get("VOICEUP_SHOW_OTP") === "true";
-  const SCREEN_OTP_SLUGS = new Set(["GSAA", "gau-samman-ahvaan-abhiyan"]);
   const issueOnboardingEmailProof = createOnboardingEmailProofIssuer();
 
   function createOtpCode() {
@@ -339,19 +338,18 @@
       }
       // Read the setting from the server-resolved, published campaign snapshot.
       // Never trust a browser-supplied metadata flag or workspace ID.
+      const verificationPolicy = resolveCampaignVerificationPolicy(canonicalCampaign ?? {});
       const smsOtpEnabled = purpose === "public-signing" &&
-        canonicalCampaign?.smsOtpEnabled === true;
+        verificationPolicy.smsEnabled;
       const phoneHash = await sha256Hex(`${workspaceId}:${identifier}`);
-      const configuredScreenOtp = canonicalCampaign?.screenOtpEnabled;
+
       const requestedVerificationMethod = metadata?.verificationMethod === "phone_otp"
         ? "phone_otp"
         : metadata?.verificationMethod === "screen_otp"
           ? "screen_otp"
           : null;
       const screenOtpEnabled = purpose === "public-signing" &&
-        (typeof configuredScreenOtp === "boolean"
-          ? configuredScreenOtp
-          : SHOW_GSAA_OTP && SCREEN_OTP_SLUGS.has(canonicalPublicSlug));
+        verificationPolicy.screenEnabled;
       const isScreenOtp = purpose === "public-signing" &&
         screenOtpEnabled && requestedVerificationMethod !== "phone_otp";
       if (purpose === "public-signing" && requestedVerificationMethod === "screen_otp" && !screenOtpEnabled) {

@@ -2248,18 +2248,18 @@ export function CampaignsTab({
                 <div className="wide">
                   <Field label="Screen verification">
                     <select
-                      value={campaignDraft.screenOtpEnabled === undefined ? "legacy" : campaignDraft.screenOtpEnabled ? "enabled" : "disabled"}
+                      value={campaignDraft.screenOtpEnabled === true ? "enabled" : "disabled"}
                       onChange={(e) => setCampaignDraft({
                         ...campaignDraft,
-                        screenOtpEnabled: e.target.value === "legacy" ? undefined : e.target.value === "enabled"
+                        screenOtpEnabled: e.target.value === "enabled"
                       })}
                     >
-                      <option value="legacy">Existing policy (migration pending)</option>
-                      <option value="enabled">Enabled</option>
-                      <option value="disabled">Disabled</option>
+
+                      <option value="enabled">ON</option>
+                      <option value="disabled">OFF</option>
                     </select>
                   </Field>
-                  <small>Screen verification does not verify mobile number ownership. This setting requires the integrated server policy before release.</small>
+                  <small>Screen verification does not verify mobile number ownership. Default: OFF. SMS verification is configured separately.</small>
                 </div>
 
                 <div className="wide">

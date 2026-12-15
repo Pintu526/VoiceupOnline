@@ -1,3 +1,4 @@
+import { resolveCampaignVerificationPolicy, type CampaignVerificationConfiguration } from "../_shared/campaignVerificationPolicy.ts";
 import { normalizePublicSigningPhone } from "./phone.ts";
 
 export const CONSENT_REQUIRED_CODE = "consent_required" as const;
@@ -10,23 +11,23 @@ export function duplicateSubmissionError(code: string): { status: number; messag
   return { status: 409, message: "Support cannot be added again with this mobile number." };
 }
 
-export interface CampaignVerificationConfiguration {
-  screenOtpEnabled?: unknown;
-  smsOtpEnabled?: unknown;
-}
+export type { CampaignVerificationConfiguration };
 
-export function isDirectParticipationPolicy(campaign: CampaignVerificationConfiguration): boolean {
-  // Missing screen policy is legacy and must never silently downgrade security.
-  return campaign.screenOtpEnabled === false && campaign.smsOtpEnabled !== true;
+export function isDirectParticipationPolicy(
+  campaign: CampaignVerificationConfiguration
+): boolean {
+  return resolveCampaignVerificationPolicy(campaign).direct;
 }
 
 export function availableCampaignVerificationMethods(
   campaign: CampaignVerificationConfiguration
 ): Array<"screen_otp" | "phone_otp" | "direct"> {
-  if (isDirectParticipationPolicy(campaign)) return ["direct"];
+  const policy = resolveCampaignVerificationPolicy(campaign);
+  if (policy.direct) return ["direct"];
+
   const methods: Array<"screen_otp" | "phone_otp"> = [];
-  if (campaign.screenOtpEnabled === true) methods.push("screen_otp");
-  if (campaign.smsOtpEnabled === true) methods.push("phone_otp");
+  if (policy.screenEnabled) methods.push("screen_otp");
+  if (policy.smsEnabled) methods.push("phone_otp");
   return methods;
 }
 

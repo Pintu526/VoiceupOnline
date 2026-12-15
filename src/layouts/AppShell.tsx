@@ -1880,7 +1880,7 @@ export function AppShell({
                 ]}
               />}
               <Suspense fallback={<ModuleSkeleton label="Loading Coordinator Network" />}>
-                <CoordinatorNetworkTab campaigns={campaigns} activeCampaign={activeCampaign} locationOverrides={locationOverrides} locationDeletions={locationDeletions} />
+                <CoordinatorNetworkTab campaigns={campaigns} activeCampaign={activeCampaign} signers={signers} locationOverrides={locationOverrides} locationDeletions={locationDeletions} />
               </Suspense>
             </>
           )}

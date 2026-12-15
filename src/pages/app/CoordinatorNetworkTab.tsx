@@ -20,7 +20,8 @@ import {
   UserCheck,
   UsersRound
 } from "lucide-react";
-import type { Campaign } from "../../types";
+import type { Campaign, Signer } from "../../types";
+import { OrganiseMapView } from "../../businessOs/geography/OrganiseMapView";
 import type { LocationDeletions, LocationOverrides, LocationWithPin } from "../../geography";
 import { getCurrentWorkspaceId } from "../../backend";
 import { getVoiceupSupabaseClient } from "../../voiceupSupabaseClient";
@@ -74,11 +75,12 @@ import { Panel } from "../../ui/Panel";
 interface CoordinatorNetworkTabProps {
   campaigns: Campaign[];
   activeCampaign?: Campaign;
+  signers: Signer[];
   locationOverrides: LocationOverrides;
   locationDeletions: LocationDeletions;
 }
 
-type CoordinatorView = "dashboard" | "directory" | "profile" | "tree" | "activity" | "roles";
+type CoordinatorView = "dashboard" | "directory" | "profile" | "tree" | "activity" | "roles" | "map";
 
 interface LifecycleWizardState {
   action: CoordinatorLifecycleAction;
@@ -92,7 +94,7 @@ interface LifecycleWizardState {
   error: string;
 }
 
-const coordinatorViews: Exclude<CoordinatorView, "profile">[] = ["dashboard", "directory", "roles", "tree", "activity"];
+const coordinatorViews: Exclude<CoordinatorView, "profile">[] = ["dashboard", "map", "directory", "roles", "tree", "activity"];
 
 const roleLabels: Record<CoordinatorRole, string> = {
   national_coordinator: "National Coordinator",
@@ -243,6 +245,7 @@ function CoordinatorTreeBranch({
 export function CoordinatorNetworkTab({
   campaigns,
   activeCampaign,
+  signers,
   locationOverrides,
   locationDeletions
 }: CoordinatorNetworkTabProps) {
@@ -677,7 +680,7 @@ export function CoordinatorNetworkTab({
               onClick={() => setView(item)}
               onKeyDown={(event) => handleViewKeyDown(event, item)}
             >
-              {item === "dashboard" ? "Dashboard" : item === "directory" ? "Directory" : item === "tree" ? "Tree View" : "Activity Log"}
+              {item === "map" ? (language === "hi" ? "मानचित्र" : language === "or" ? "ମାନଚିତ୍ର" : "Map View") : item === "dashboard" ? "Dashboard" : item === "directory" ? "Directory" : item === "roles" ? "Roles" : item === "tree" ? "Tree View" : "Activity Log"}
             </button>
           ))}
         </nav>
@@ -874,6 +877,7 @@ export function CoordinatorNetworkTab({
         </Panel>
       )}
 
+      {view === "map" && <OrganiseMapView campaign={activeCampaign} signers={signers} snapshot={snapshot} language={language} />}
       {view === "dashboard" && commandCenter && (
         <div className="coordinator-view-panel coordinator-dashboard" id="coordinator-dashboard-panel" role="tabpanel">
           <div className="coordinator-command-heading">

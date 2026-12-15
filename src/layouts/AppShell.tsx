@@ -188,6 +188,7 @@ interface AppShellProps {
   // Campaign selection
   campaigns: Campaign[];
   activeCampaignId: string;
+  fieldCollectionWorkspaceId?: string;
   setActiveCampaignId: React.Dispatch<React.SetStateAction<string>>;
   activeCampaign: Campaign | undefined;
   campaignDraft: Campaign | null;
@@ -348,6 +349,7 @@ export function AppShell({
   setToast,
   campaigns,
   activeCampaignId,
+  fieldCollectionWorkspaceId,
   setActiveCampaignId,
   activeCampaign,
   campaignDraft,
@@ -754,6 +756,24 @@ export function AppShell({
     }
   }, [campaignCreationBlockReason, canUseAiCopilot]);
 
+  function openFieldCollectionPortal() {
+    if (!canUseFieldCollection || !canPreviewDeferredCampaignOperations()) {
+      requestTabChange("scans");
+      return;
+    }
+
+    if (!fieldCollectionWorkspaceId || !activeCampaignId) {
+      window.location.assign("/field-collection");
+      return;
+    }
+
+    const params = new URLSearchParams({
+      workspaceId: fieldCollectionWorkspaceId,
+      campaignId: activeCampaignId
+    });
+
+    window.location.assign(`/field-collection?${params.toString()}`);
+  }
   function requestTabChange(tab: Tab) {
     if (isCampaignAdminRoute && (tab === "saas" || tab === "ideas")) {
       setOperationNotice({
@@ -1687,7 +1707,7 @@ export function AppShell({
                 onOpenPlan={() => requestTabChange("plan")}
                 onOpenAct={canPreviewDeferredCampaignOperations() ? () => requestTabChange("act") : undefined}
                 onOpenOrganise={canAccessWorkspaceTab("coordinators") ? () => requestTabChange("coordinators") : undefined}
-                onOpenFieldCollection={() => requestTabChange("scans")}
+                onOpenFieldCollection={openFieldCollectionPortal}
                 onOpenEngagement={() => requestTabChange("engagement")}
                 onOpenGrow={canAccessWorkspaceTab("growth") ? () => requestTabChange("growth") : undefined}
                 onOpenAuthorities={() => requestTabChange("campaigns")}
@@ -1759,7 +1779,7 @@ export function AppShell({
                 canUsePublicSigning={hasWorkspaceFeature("public_signing")}
                 canUseCommunicationHub={hasWorkspaceFeature("communication_hub")}
                 canUseGrowth={canOpenGrowthModule}
-                onOpenFieldCollection={() => requestTabChange("scans")}
+                onOpenFieldCollection={openFieldCollectionPortal}
                 onOpenPublicSigning={() => requestTabChange("public")}
                 onOpenEngagement={() => requestTabChange("engagement")}
                 onOpenGrowthActionCenter={() => requestTabChange("growth")}

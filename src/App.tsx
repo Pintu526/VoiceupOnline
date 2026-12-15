@@ -4994,6 +4994,7 @@ function App() {
         setToast={setToast}
         campaigns={campaigns}
         activeCampaignId={activeCampaignId}
+        fieldCollectionWorkspaceId={getSelectedWorkspaceId() ?? undefined}
         setActiveCampaignId={setActiveCampaignId}
         activeCampaign={activeCampaign}
         campaignDraft={campaignDraft}

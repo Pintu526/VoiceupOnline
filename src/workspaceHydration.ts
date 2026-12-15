@@ -21,3 +21,88 @@ export function workspaceHydrationDeadline(now: number, authorizationExpiresAt?:
   const hasExpiry = authorizationExpiresAt !== undefined && authorizationExpiresAt !== null;
   return Math.min(now + 30_000, hasExpiry ? (Number.isFinite(expires) ? expires : now) : Infinity);
 }
+
+interface WorkspaceAuthorizationRenewal {
+  deadline: () => number;
+  renew: () => Promise<void>;
+  onVisibilityChanged: () => void;
+  onRejected: () => void;
+  isOnline: () => boolean;
+  now: () => number;
+  setTimer: (callback: () => void, delay: number) => number;
+  clearTimer: (timer: number) => void;
+}
+
+const RENEWAL_LEAD_MS = 5_000;
+
+/** Recheck ahead of the deadline and paint only when the proof actually expires or returns. */
+export function scheduleWorkspaceAuthorization(options: WorkspaceAuthorizationRenewal) {
+  let disposed = false;
+  let inFlight = false;
+  let expired = false;
+  let renewalTimer: number | undefined;
+  let expiryTimer: number | undefined;
+
+  function clearTimers() {
+    if (renewalTimer !== undefined) options.clearTimer(renewalTimer);
+    if (expiryTimer !== undefined) options.clearTimer(expiryTimer);
+  }
+
+  function syncVisibility() {
+    const isExpired = options.deadline() <= options.now();
+    if (isExpired === expired) return;
+    expired = isExpired;
+    options.onVisibilityChanged();
+  }
+
+  function enforceDeadline() {
+    if (disposed) return;
+    const remaining = options.deadline() - options.now();
+    if (remaining > 0) {
+      expiryTimer = options.setTimer(enforceDeadline, remaining);
+    } else {
+      syncVisibility();
+    }
+  }
+
+  function schedule() {
+    clearTimers();
+    enforceDeadline();
+    const remaining = options.deadline() - options.now();
+    if (remaining > 0) {
+      // A fixed server expiry may be near. Avoid repeatedly hitting it with zero-delay renewals.
+      const delay = remaining > RENEWAL_LEAD_MS ? remaining - RENEWAL_LEAD_MS : remaining;
+      renewalTimer = options.setTimer(check, delay);
+    } else {
+      renewalTimer = options.setTimer(check, 0);
+    }
+  }
+
+  async function check() {
+    if (disposed) return;
+    syncVisibility();
+    if (inFlight || !options.isOnline()) return;
+    if (renewalTimer !== undefined) options.clearTimer(renewalTimer);
+    inFlight = true;
+    try {
+      await options.renew();
+      if (!disposed) {
+        syncVisibility();
+        schedule();
+      }
+    } catch {
+      if (!disposed) options.onRejected();
+    } finally {
+      inFlight = false;
+    }
+  }
+
+  schedule();
+  return {
+    check,
+    dispose() {
+      disposed = true;
+      clearTimers();
+    }
+  };
+}

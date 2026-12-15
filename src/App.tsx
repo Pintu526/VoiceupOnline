@@ -5,7 +5,7 @@ import SharedMediaPage from "./pages/SharedMediaPage.tsx";
 import { FieldCollectionRoute } from "./components/FieldCollectionRoute";
 import type { Tab } from "./components/NavButton";
 import { purgeGrowthExecutionStorage } from "./growth/commands/storage";
-import { canRenderWorkspaceHydration } from "./workspaceHydration";
+import { canRenderWorkspaceHydration, scheduleWorkspaceAuthorization } from "./workspaceHydration";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import * as Toast from "@radix-ui/react-toast";
 import {
@@ -1116,37 +1116,24 @@ function App() {
 
   useEffect(() => {
     if (!isBackendConfigured || !usesWorkspaceHydration || !workspaceEditingContext) return;
-    let cancelled = false;
-    let inFlight = false;
-    let timer: number | undefined;
-    const schedule = () => {
-      timer = window.setTimeout(revalidate, Math.max(0, getWorkspaceHydrationDeadline() - Date.now()));
+    const renewal = scheduleWorkspaceAuthorization({
+      deadline: () => getWorkspaceHydrationDeadline(workspaceEditingContext),
+      renew: () => revalidateWorkspaceHydration(workspaceEditingContext),
+      onVisibilityChanged: () => setWorkspaceViewEpoch(value => value + 1),
+      onRejected: () => invalidateWorkspaceEditingContext("manual"),
+      isOnline: () => navigator.onLine,
+      now: Date.now,
+      setTimer: (callback, delay) => window.setTimeout(callback, delay),
+      clearTimer: timer => window.clearTimeout(timer)
+    });
+    const onVisible = () => {
+      if (document.visibilityState === "visible") renewal.check();
     };
-    const revalidate = async () => {
-      if (cancelled || inFlight) return;
-      window.clearTimeout(timer);
-      inFlight = true;
-      setWorkspaceViewEpoch(value => value + 1);
-      try {
-        await revalidateWorkspaceHydration(workspaceEditingContext);
-        if (!cancelled) {
-          setWorkspaceViewEpoch(value => value + 1);
-          schedule();
-        }
-      } catch {
-        if (!cancelled) invalidateWorkspaceEditingContext("manual");
-      } finally { inFlight = false; }
-    };
-    const onVisible = () => { if (document.visibilityState === "visible") revalidate(); };
-    schedule();
-    window.addEventListener("online", revalidate);
-    window.addEventListener("offline", revalidate);
+    window.addEventListener("online", renewal.check);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      window.removeEventListener("online", revalidate);
-      window.removeEventListener("offline", revalidate);
+      renewal.dispose();
+      window.removeEventListener("online", renewal.check);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [workspaceEditingContext]);

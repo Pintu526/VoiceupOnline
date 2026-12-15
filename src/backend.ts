@@ -696,9 +696,10 @@ export function isWorkspaceEditingContextCurrent(context: WorkspaceEditingContex
     )));
 }
 
-export function getWorkspaceHydrationDeadline(): number {
-  return Math.min(workspaceViewLease?.expiresAt ?? 0,
-    workspaceAuthExpiresAt || Infinity);
+export function getWorkspaceHydrationDeadline(context: WorkspaceEditingContext): number {
+  if (workspaceViewLease?.contextId !== context.contextId) return 0;
+  return Math.min(workspaceViewLease.expiresAt,
+    context.authenticationKind === "supabase" ? workspaceAuthExpiresAt || Infinity : Infinity);
 }
 
 /** Renew only authority; never replace unsaved workspace state during a background check. */

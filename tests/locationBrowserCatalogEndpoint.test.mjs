@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createLocationBrowserCatalogHandler } from "../supabase/functions/voiceup-location-catalog-v1/index.ts";
+import { createLocationBrowserCatalogHandler, locationCatalogAllowedOrigins } from "../supabase/functions/voiceup-location-catalog-v1/index.ts";
 
 const allowedOrigin = "https://app.voiceup.test";
 const version = "lgd-2026-08-27";
@@ -439,4 +439,15 @@ test("revised LGD release rejects stale parent identity", async () => {
   assert.deepEqual(await payload(response), {
     error: "mixed_or_invalid_canonical_response"
   });
+});
+
+test("staging and loopback catalog origins are scoped to the exact Development project", () => {
+  const stage = "https://voiceup-staging.pages.dev";
+  const dev = locationCatalogAllowedOrigins("https://existing.example", "https://ravweavcfrpiykfgtmbf.supabase.co/");
+  assert.ok(dev.has(stage));
+  assert.ok(dev.has("http://localhost:5173"));
+  assert.ok(dev.has("https://existing.example"));
+  for (const url of ["", "https://other.supabase.co", "https://ravweavcfrpiykfgtmbf.supabase.co.attacker.example"]) {
+    assert.deepEqual([...locationCatalogAllowedOrigins("https://existing.example", url)], ["https://existing.example"]);
+  }
 });

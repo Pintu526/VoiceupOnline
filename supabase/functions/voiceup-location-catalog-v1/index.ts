@@ -456,12 +456,21 @@ function serverLocationClient(): LocationApiClient {
   });
 }
 
+export function locationCatalogAllowedOrigins(configured: string, supabaseUrl: string): ReadonlySet<string> {
+  const origins = new Set(configured.split(",").map(value => value.trim()).filter(Boolean));
+  // This exact project serves the separate Cloudflare staging project and local Admin.
+  if (supabaseUrl.trim().replace(/\/+$/u, "") === "https://ravweavcfrpiykfgtmbf.supabase.co") {
+    origins.add("https://voiceup-staging.pages.dev");
+    origins.add("http://localhost:5173");
+    origins.add("http://127.0.0.1:5173");
+  }
+  return origins;
+}
+
 if (typeof Deno !== "undefined") {
-  const allowedOrigins = new Set(
-    (Deno.env.get("LOCATION_BROWSER_CATALOG_ALLOWED_ORIGINS") ?? "")
-      .split(",")
-      .map((value) => value.trim())
-      .filter(Boolean)
+  const allowedOrigins = locationCatalogAllowedOrigins(
+    Deno.env.get("LOCATION_BROWSER_CATALOG_ALLOWED_ORIGINS") ?? "",
+    Deno.env.get("SUPABASE_URL") ?? ""
   );
   Deno.serve(async (request) => {
     try {

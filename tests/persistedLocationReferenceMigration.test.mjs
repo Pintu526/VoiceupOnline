@@ -50,6 +50,7 @@ test("only authorized Location closure consumers import the persistence contract
   assert.deepEqual(imports.map((path) => path.replaceAll("\\", "/")).map((path) => path.slice(path.indexOf("/src/") + 1)).sort(), [
     "src/App.tsx",
     "src/backend.ts",
+    "src/businessOs/geography/OrganiseGeographicMetrics.ts",
     "src/businessOs/location/server/PersistedLocationReferenceValidator.ts",
     "src/businessOs/location/ui/CanonicalLocationLegacyAdapter.ts",
     "src/businessOs/location/ui/PublicCampaignCanonicalLocationDisplay.tsx",

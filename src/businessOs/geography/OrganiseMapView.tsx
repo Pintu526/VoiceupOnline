@@ -28,7 +28,7 @@ export function OrganiseMapView({ campaign, signers, snapshot, language }: { cam
   const [selected, setSelected] = useState<LocationBrowserCanonicalNode | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
-  const parentId = path.at(-1)?.nodeId ?? "in";
+  const parentId = path[path.length - 1]?.nodeId ?? "in";
   useEffect(() => {
     let live = true;
     setStatus("loading"); setNodes([]); setSelected(null); setQuery("");

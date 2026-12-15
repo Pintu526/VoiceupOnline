@@ -144,12 +144,12 @@ async function main() {
         ('${batch2}', '${ws1}', '${camp1}', '${col1}', array['India','Odisha','Khordha'], 'upload', 'queued', 1);
 
       insert into public.voiceup_field_collection_source_documents (document_id, workspace_id, campaign_id, batch_id, collector_user_id, source_mime_type, source_filename, file_sha256, byte_size, page_count, private_storage_path, upload_verified) values
-        ('${doc1}', '${ws1}', '${camp1}', '${batch1}', '${col1}', 'application/pdf', 'cert.pdf', repeat('a', 64), 4096, 2, '${ws1}/${camp1}/cert.pdf', true);
+        ('${doc1}', '${ws1}', '${camp1}', '${batch1}', '${col1}', 'application/pdf', 'cert.pdf', repeat('a', 64), 4096, 2, '${ws1}/${camp1}/source-pdfs/${batch1}/cert.pdf', true);
 
       insert into public.voiceup_field_collection_sheets (sheet_id, batch_id, workspace_id, campaign_id, collector_user_id, jurisdiction_path, source_kind, source_filename, source_page_number, source_page_count, original_document_id, original_document_sha256, original_document_storage_path, file_sha256, byte_size, private_storage_path) values
-        ('${sheet1}', '${batch1}', '${ws1}', '${camp1}', '${col1}', array['India','Odisha','Khordha'], 'pdf_page', 'cert.pdf#page-1.jpg', 1, 2, '${doc1}', repeat('a', 64), '${ws1}/${camp1}/cert.pdf', repeat('b', 64), 1024, '${ws1}/${camp1}/s1.jpg'),
-        ('${sheet2}', '${batch2}', '${ws1}', '${camp1}', '${col1}', array['India','Odisha','Khordha'], 'upload', 's2.jpg', 1, 1, null, null, null, repeat('c', 64), 1024, '${ws1}/${camp1}/s2.jpg'),
-        ('${zeroSheet}', '${batch1}', '${ws1}', '${camp1}', '${col1}', array['India','Odisha','Khordha'], 'pdf_page', 'cert.pdf#page-2.jpg', 2, 2, '${doc1}', repeat('a', 64), '${ws1}/${camp1}/cert.pdf', repeat('d', 64), 1024, '${ws1}/${camp1}/z.jpg');
+        ('${sheet1}', '${batch1}', '${ws1}', '${camp1}', '${col1}', array['India','Odisha','Khordha'], 'pdf_page', 'cert.pdf#page-1.jpg', 1, 2, '${doc1}', repeat('a', 64), '${ws1}/${camp1}/source-pdfs/${batch1}/cert.pdf', repeat('b', 64), 1024, '${ws1}/${camp1}/batches/${batch1}/s1.jpg'),
+        ('${sheet2}', '${batch2}', '${ws1}', '${camp1}', '${col1}', array['India','Odisha','Khordha'], 'upload', 's2.jpg', 1, 1, null, null, null, repeat('c', 64), 1024, '${ws1}/${camp1}/batches/${batch2}/s2.jpg'),
+        ('${zeroSheet}', '${batch1}', '${ws1}', '${camp1}', '${col1}', array['India','Odisha','Khordha'], 'pdf_page', 'cert.pdf#page-2.jpg', 2, 2, '${doc1}', repeat('a', 64), '${ws1}/${camp1}/source-pdfs/${batch1}/cert.pdf', repeat('d', 64), 1024, '${ws1}/${camp1}/batches/${batch1}/z.jpg');
 
       insert into public.voiceup_field_collection_jobs (job_id, workspace_id, campaign_id, batch_id, sheet_id, job_kind, status, attempts, lease_owner, leased_until) values
         ('${jobExpired}', '${ws1}', '${camp1}', '${batch1}', '${sheet1}', 'ocr_extract', 'leased', 1, 'worker-stale', now() - interval '10 seconds'),
@@ -330,7 +330,7 @@ async function main() {
     // 14 & 15. Original evidence linkage & retry idempotency
     await assert.rejects(
       () => runPsqlSession(asAuthenticatedTx(col1, `
-        select public.voiceup_fc_register_sheet_v1('${ws1}', '${camp1}', '${batch1}', 'pdf_page', 'no-doc.pdf#p1.jpg', 1, repeat('f', 64), 1024, '${ws1}/${camp1}/nd.jpg', '{}'::jsonb);
+        select public.voiceup_fc_register_sheet_v1('${ws1}', '${camp1}', '${batch1}', 'pdf_page', 'no-doc.pdf#p1.jpg', 1, repeat('f', 64), 1024, '${ws1}/${camp1}/batches/${batch1}/nd.jpg', '{}'::jsonb);
       `)),
       /fc_pdf_original_evidence_required/
     );

@@ -23,6 +23,7 @@ export interface FieldCollectionActorAuthorization {
   canReview: boolean;
   canApprove: boolean;
   canAssign?: boolean;
+  campaignWide?: boolean;
   jurisdictionScoped: boolean;
   jurisdictionPath: string[];
 }

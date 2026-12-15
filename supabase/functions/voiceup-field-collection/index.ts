@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
     // Create a user-scoped Supabase client forwarding caller JWT so auth.uid() RPCs remain caller-enforced
     const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.57.4");
     const url = Deno.env.get("SUPABASE_URL") ?? "";
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
     const callerClient = createClient(url, anonKey, {
       global: { headers: { Authorization: getBearerToken(req) } },
       auth: { persistSession: false, autoRefreshToken: false }
@@ -184,14 +184,25 @@ Deno.serve(async (req) => {
       );
     }
 
+    // Bind interactive worker identities to the authenticated actor.
+    if (!isConfiguredCronWorker && WORKER_ACTIONS.has(action)) {
+      const suppliedWorkerId = String(body.workerId ?? "").trim();
+      if (suppliedWorkerId) {
+        if (!user) return jsonResponse({ code: "unauthorized" }, 401);
+        const prefix = `${user.id}:`;
+        const localId = suppliedWorkerId.startsWith(prefix)
+          ? suppliedWorkerId.slice(prefix.length)
+          : suppliedWorkerId;
+        body.workerId = `${prefix}${localId.slice(0, 80)}`;
+      }
+    }
+
     if (action === "get_portal_context") {
       const [
-        { data: batches },
-        { count: activeQueueCount },
-        { count: failedJobCount },
-        { data: summary },
-        { data: templates },
-        { data: rules }
+        { data: batches, error: batchesError },
+        { data: summary, error: summaryError },
+        { data: templates, error: templatesError },
+        { data: rules, error: rulesError }
       ] = await Promise.all([
         callerClient
           .from("voiceup_field_collection_batches")
@@ -200,18 +211,6 @@ Deno.serve(async (req) => {
           .eq("campaign_id", campaignId)
           .order("updated_at", { ascending: false })
           .limit(25),
-        admin
-          .from("voiceup_field_collection_jobs")
-          .select("job_id", { count: "exact", head: true })
-          .eq("workspace_id", workspaceId)
-          .eq("campaign_id", campaignId)
-          .in("status", ["queued", "leased", "retry_scheduled"]),
-        admin
-          .from("voiceup_field_collection_jobs")
-          .select("job_id", { count: "exact", head: true })
-          .eq("workspace_id", workspaceId)
-          .eq("campaign_id", campaignId)
-          .in("status", ["retry_scheduled", "dead_letter"]),
         callerClient.rpc("voiceup_fc_operational_summary_v1", {
           p_workspace_id: workspaceId,
           p_campaign_id: campaignId
@@ -234,11 +233,18 @@ Deno.serve(async (req) => {
           .limit(50)
       ]);
 
+      if (batchesError ||
+          summaryError || templatesError || rulesError) {
+        return jsonResponse({
+          code: "fc_portal_context_unavailable"
+        }, 503);
+      }
+
       return jsonResponse({
         authorization: authContext,
         recentBatches: batches ?? [],
-        activeQueueDepth: activeQueueCount ?? 0,
-        failedJobsCount: failedJobCount ?? 0,
+        activeQueueDepth: summary?.activeQueueDepth ?? null,
+        failedJobsCount: summary?.failedJobsCount ?? null,
         operationalSummary: summary ?? null,
         layoutTemplates: templates ?? [],
         correctionRules: rules ?? []
@@ -412,7 +418,11 @@ Deno.serve(async (req) => {
       const pathCache = new Map<string, string>();
       const signPrivatePath = async (storagePath: unknown): Promise<string | null> => {
         const path = typeof storagePath === "string" ? storagePath : "";
-        if (!path) return null;
+        const expectedPrefix = `${sanitizePathSegment(workspaceId)}/${sanitizePathSegment(campaignId)}/`;
+        if (!path || !path.startsWith(expectedPrefix)
+          || path.split("/").some(segment => segment === "." || segment === "..")) {
+          return null;
+        }
         if (!pathCache.has(path)) {
           const { data: signed } = await admin.storage.from("campaign-private").createSignedUrl(path, 300);
           if (signed?.signedUrl) pathCache.set(path, signed.signedUrl);
@@ -568,7 +578,14 @@ Deno.serve(async (req) => {
       const workerId = String(body.workerId ?? `worker-${user?.id ?? "svc"}`).slice(0, 120);
       const jobKind = String(body.jobKind ?? "ocr_extract");
       const limit = Math.max(1, Math.min(20, Math.trunc(Number(body.limit ?? 5))));
-      const { data: claimed, error: claimErr } = await admin.rpc("voiceup_fc_dequeue_campaign_jobs_v1", {
+      const claimClient = isConfiguredCronWorker ? admin : callerClient;
+      const claimFunction = isConfiguredCronWorker
+        ? "voiceup_fc_dequeue_campaign_jobs_v1"
+        : "voiceup_fc_dequeue_scoped_jobs_v1";
+      if (!isConfiguredCronWorker && !body.workerId) {
+        return jsonResponse({ code: "fc_worker_id_required" }, 400);
+      }
+      const { data: claimed, error: claimErr } = await (claimClient.rpc as typeof callerClient.rpc)(claimFunction, {
         p_worker_id: workerId,
         p_workspace_id: workspaceId,
         p_campaign_id: campaignId,
@@ -582,14 +599,32 @@ Deno.serve(async (req) => {
 
       const jobs = Array.isArray(claimed) ? claimed : [];
       const jobsWithEvidence = await Promise.all(
-        jobs.map(async (job: { sheet_id?: string | null }) => {
-          if (!job.sheet_id) return job;
+        jobs.map(async (job: { sheet_id?: string | null; batch_id?: string | null }) => {
+          if (!job.sheet_id || !job.batch_id) return job;
           const { data: sheet } = await admin
             .from("voiceup_field_collection_sheets")
             .select("sheet_id, private_storage_path, file_sha256, byte_size, image_width, image_height, source_filename, source_page_number, source_page_count, original_document_id, original_document_sha256, original_document_storage_path")
             .eq("sheet_id", job.sheet_id)
+            .eq("batch_id", job.batch_id)
+            .eq("workspace_id", workspaceId)
+            .eq("campaign_id", campaignId)
             .maybeSingle();
           if (!sheet?.private_storage_path) return job;
+
+          const prefix = `${sanitizePathSegment(workspaceId)}/${sanitizePathSegment(campaignId)}/`;
+
+          const validPath = (path: string, folder: string) =>
+            path.startsWith(`${prefix}${folder}/${job.batch_id}/`) &&
+            !path.split("/").some(segment => segment === "." || segment === "..");
+
+          if (!validPath(sheet.private_storage_path, "batches")) {
+            return job;
+          }
+
+          if (sheet.original_document_storage_path &&
+              !validPath(sheet.original_document_storage_path, "source-pdfs")) {
+            return job;
+          }
           const [{ data: signed }, signedDocRes] = await Promise.all([
             admin.storage.from("campaign-private").createSignedUrl(sheet.private_storage_path, 300),
             sheet.original_document_storage_path
@@ -617,12 +652,33 @@ Deno.serve(async (req) => {
       const jobId = String(body.jobId ?? "").trim();
       const { data: scopedJob } = await admin
         .from("voiceup_field_collection_jobs")
-        .select("job_id")
+        .select("job_id, batch_id, lease_owner")
         .eq("job_id", jobId)
         .eq("workspace_id", workspaceId)
         .eq("campaign_id", campaignId)
         .maybeSingle();
       if (!scopedJob) return jsonResponse({ code: "fc_job_not_found" }, 404);
+
+      if (!isConfiguredCronWorker) {
+        if (!user || !body.workerId ||
+            scopedJob.lease_owner !== String(body.workerId) ||
+            !String(body.workerId).startsWith(`${user.id}:`)) {
+          return jsonResponse({ code: "fc_lease_forbidden" }, 403);
+        }
+
+        const { data: visibleBatch, error: scopeError } = await callerClient
+          .from("voiceup_field_collection_batches")
+          .select("batch_id")
+          .eq("batch_id", scopedJob.batch_id)
+          .eq("workspace_id", workspaceId)
+          .eq("campaign_id", campaignId)
+          .maybeSingle();
+
+        if (scopeError || !visibleBatch) {
+          return jsonResponse({ code: "fc_lease_scope_forbidden" }, 403);
+        }
+      }
+
 
       const { data: ok, error: hbErr } = await admin.rpc("voiceup_fc_heartbeat_job_v1", {
         p_job_id: jobId,
@@ -640,12 +696,33 @@ Deno.serve(async (req) => {
       const jobId = String(body.jobId ?? "").trim();
       const { data: scopedJob } = await admin
         .from("voiceup_field_collection_jobs")
-        .select("job_id")
+        .select("job_id, batch_id, lease_owner")
         .eq("job_id", jobId)
         .eq("workspace_id", workspaceId)
         .eq("campaign_id", campaignId)
         .maybeSingle();
       if (!scopedJob) return jsonResponse({ code: "fc_job_not_found" }, 404);
+
+      if (!isConfiguredCronWorker) {
+        if (!user || !body.workerId ||
+            scopedJob.lease_owner !== String(body.workerId) ||
+            !String(body.workerId).startsWith(`${user.id}:`)) {
+          return jsonResponse({ code: "fc_lease_forbidden" }, 403);
+        }
+
+        const { data: visibleBatch, error: scopeError } = await callerClient
+          .from("voiceup_field_collection_batches")
+          .select("batch_id")
+          .eq("batch_id", scopedJob.batch_id)
+          .eq("workspace_id", workspaceId)
+          .eq("campaign_id", campaignId)
+          .maybeSingle();
+
+        if (scopeError || !visibleBatch) {
+          return jsonResponse({ code: "fc_lease_scope_forbidden" }, 403);
+        }
+      }
+
 
       const { data: ok, error: compErr } = await admin.rpc("voiceup_fc_complete_job_v1", {
         p_job_id: jobId,
@@ -663,12 +740,33 @@ Deno.serve(async (req) => {
       const jobId = String(body.jobId ?? "").trim();
       const { data: scopedJob } = await admin
         .from("voiceup_field_collection_jobs")
-        .select("job_id")
+        .select("job_id, batch_id, lease_owner")
         .eq("job_id", jobId)
         .eq("workspace_id", workspaceId)
         .eq("campaign_id", campaignId)
         .maybeSingle();
       if (!scopedJob) return jsonResponse({ code: "fc_job_not_found" }, 404);
+
+      if (!isConfiguredCronWorker) {
+        if (!user || !body.workerId ||
+            scopedJob.lease_owner !== String(body.workerId) ||
+            !String(body.workerId).startsWith(`${user.id}:`)) {
+          return jsonResponse({ code: "fc_lease_forbidden" }, 403);
+        }
+
+        const { data: visibleBatch, error: scopeError } = await callerClient
+          .from("voiceup_field_collection_batches")
+          .select("batch_id")
+          .eq("batch_id", scopedJob.batch_id)
+          .eq("workspace_id", workspaceId)
+          .eq("campaign_id", campaignId)
+          .maybeSingle();
+
+        if (scopeError || !visibleBatch) {
+          return jsonResponse({ code: "fc_lease_scope_forbidden" }, 403);
+        }
+      }
+
 
       const { data: nextStatus, error: failErr } = await admin.rpc("voiceup_fc_fail_job_v1", {
         p_job_id: jobId,
@@ -710,7 +808,7 @@ Deno.serve(async (req) => {
 
     if (action === "get_queue_backpressure_status") {
       const rpcClient = isConfiguredCronWorker ? admin : callerClient;
-      const { data: status, error: statusErr } = await rpcClient.rpc("voiceup_fc_queue_backpressure_status_v1", {
+      const { data: status, error: statusErr } = await (rpcClient.rpc as typeof callerClient.rpc)("voiceup_fc_queue_backpressure_status_v1", {
         p_workspace_id: workspaceId,
         p_campaign_id: campaignId
       });
@@ -720,7 +818,10 @@ Deno.serve(async (req) => {
 
     // FC-R06: Bounded, resumable server-side durable worker tick (reclaims expired leases and drains jobs without requiring an open browser)
     if (action === "run_durable_worker_tick") {
-      if (!isConfiguredCronWorker && !authContext.canReview && !authContext.canAssign) {
+      if (!isConfiguredCronWorker && (
+        authContext.campaignWide !== true ||
+        (!authContext.canReview && !authContext.canAssign)
+      )) {
         return jsonResponse({ code: "fc_worker_tick_forbidden" }, 403);
       }
       const workerId = String(body.workerId ?? `fc-srv-worker-${crypto.randomUUID().slice(0, 8)}`).slice(0, 120);
@@ -774,7 +875,7 @@ Deno.serve(async (req) => {
             if (persistErr || !persistRes?.completeReconciliation) {
               throw new Error(persistErr?.message ?? "Server persistence incomplete");
             }
-            await admin.rpc("voiceup_fc_complete_job_v1", {
+            const { data: completion, error: completionError } = await admin.rpc("voiceup_fc_complete_job_v1", {
               p_job_id: job.job_id,
               p_worker_id: workerId,
               p_result: {
@@ -787,6 +888,9 @@ Deno.serve(async (req) => {
                 provider: "server-preextracted"
               }
             });
+              if (completionError || completion !== true) {
+                throw new Error(completionError?.message ?? "Server job completion rejected");
+              }
             succeeded += 1;
           } else if (Number(job.attempts ?? 1) >= 2) {
             // Browser closed before OCR completed after prior attempt: route durably to manual review with full evidence retained
@@ -798,7 +902,7 @@ Deno.serve(async (req) => {
             if (manualErr || !manualRes?.zeroRowsRoutedToManual) {
               throw new Error(manualErr?.message ?? "Zero-row manual fallback persistence failed");
             }
-            await admin.rpc("voiceup_fc_complete_job_v1", {
+            const { data: completion, error: completionError } = await admin.rpc("voiceup_fc_complete_job_v1", {
               p_job_id: job.job_id,
               p_worker_id: workerId,
               p_result: {
@@ -811,6 +915,9 @@ Deno.serve(async (req) => {
                 provider: "server-manual-fallback"
               }
             });
+              if (completionError || completion !== true) {
+                throw new Error(completionError?.message ?? "Server job completion rejected");
+              }
             routedManual += 1;
           } else {
             // Release cleanly with short retry window so headless or interactive OCR worker can process binary image
@@ -860,7 +967,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === "save_layout_template") {
-      if (!authContext.canReview && !authContext.canAssign) {
+      if (!user) return jsonResponse({ code: "unauthorized" }, 401);
+      if (authContext.campaignWide !== true || (!authContext.canReview && !authContext.canAssign)) {
         return jsonResponse({ code: "fc_template_forbidden" }, 403);
       }
       const templateName = String(body.templateName ?? "").trim().slice(0, 80);
@@ -885,7 +993,7 @@ Deno.serve(async (req) => {
           version: nextVersion,
           column_map: body.columnMap && typeof body.columnMap === "object" ? body.columnMap : {},
           header_defaults: body.headerDefaults && typeof body.headerDefaults === "object" ? body.headerDefaults : {},
-          approved_by: user.id
+          approved_by: user?.id
         })
         .select()
         .single();
@@ -894,7 +1002,8 @@ Deno.serve(async (req) => {
     }
 
     if (action === "save_correction_rule") {
-      if (!authContext.canReview) {
+      if (!user) return jsonResponse({ code: "unauthorized" }, 401);
+      if (authContext.campaignWide !== true || !authContext.canReview) {
         return jsonResponse({ code: "fc_rule_forbidden" }, 403);
       }
       const fieldName = String(body.fieldName ?? "").trim();
@@ -911,7 +1020,7 @@ Deno.serve(async (req) => {
           field_name: fieldName,
           source_pattern: sourcePattern,
           replacement_value: replacementValue,
-          created_by: user.id
+          created_by: user?.id
         })
         .select()
         .single();
@@ -926,10 +1035,10 @@ Deno.serve(async (req) => {
       const phones = Array.isArray(body.phones) ? body.phones.map((p: unknown) => String(p).replace(/\D/g, "").slice(-10)).filter((p: string) => /^[6-9]\d{9}$/.test(p)).slice(0, 100) : [];
       if (!phones.length) return jsonResponse({ matches: [] });
 
-      const [{ data: paperMatches }, { data: wsRow }] = await Promise.all([
+      const [{ data: paperMatches, error: paperError }, { data: wsRow, error: workspaceError }] = await Promise.all([
         admin
           .from("voiceup_scan_supporters")
-          .select("supporter_id, normalized_name, normalized_phone, supporter_payload")
+          .select("supporter_id, normalized_name, normalized_phone")
           .eq("workspace_id", workspaceId)
           .eq("campaign_id", campaignId)
           .in("normalized_phone", phones),
@@ -940,14 +1049,15 @@ Deno.serve(async (req) => {
           .maybeSingle()
       ]);
 
+      if (paperError || workspaceError || !wsRow) return jsonResponse({ code: "fc_duplicate_check_unavailable" }, 503);
       const matches: Array<{ phone: string; source: "paper" | "online"; supporterId: string; name: string }> = [];
       for (const pm of paperMatches ?? []) {
         if (pm.normalized_phone) {
           matches.push({
             phone: String(pm.normalized_phone),
             source: "paper",
-            supporterId: String(pm.supporter_id),
-            name: String(pm.normalized_name ?? "")
+            supporterId: authContext.campaignWide === true ? String(pm.supporter_id) : "",
+            name: authContext.campaignWide === true ? String(pm.normalized_name ?? "") : ""
           });
         }
       }
@@ -960,8 +1070,8 @@ Deno.serve(async (req) => {
           matches.push({
             phone: digits,
             source: "online",
-            supporterId: String(s.id ?? ""),
-            name: String(s.name ?? "")
+            supporterId: authContext.campaignWide === true ? String(s.id ?? "") : "",
+            name: authContext.campaignWide === true ? String(s.name ?? "") : ""
           });
         }
       }
@@ -970,33 +1080,28 @@ Deno.serve(async (req) => {
 
     if (action === "retry_failed_jobs") {
       const batchId = typeof body.batchId === "string" ? body.batchId.trim() : "";
-      const visibleQuery = callerClient
-        .from("voiceup_field_collection_batches")
-        .select("batch_id")
-        .eq("workspace_id", workspaceId)
-        .eq("campaign_id", campaignId);
-      const { data: visibleBatches } = batchId ? await visibleQuery.eq("batch_id", batchId) : await visibleQuery.limit(100);
-      const authorizedBatchIds = (visibleBatches ?? []).map((b: { batch_id: string }) => b.batch_id);
-      if (authorizedBatchIds.length === 0) {
-        return jsonResponse({ requeued: 0 });
+
+      if (batchId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchId)) {
+        return jsonResponse({ code: "fc_invalid_batch_id" }, 400);
       }
 
-      const { data: updated, error: retryErr } = await admin
-        .from("voiceup_field_collection_jobs")
-        .update({
-          status: "queued",
-          attempts: 0,
-          available_at: new Date().toISOString(),
-          last_error: null,
-          updated_at: new Date().toISOString()
-        })
-        .eq("workspace_id", workspaceId)
-        .eq("campaign_id", campaignId)
-        .in("batch_id", authorizedBatchIds)
-        .in("status", ["retry_scheduled", "dead_letter"])
-        .select("job_id");
-      if (retryErr) return jsonResponse({ code: "fc_retry_failed", error: retryErr.message }, 400);
-      return jsonResponse({ requeued: (updated ?? []).length });
+      const { data, error } = await callerClient.rpc(
+        "voiceup_fc_retry_failed_jobs_v1",
+        {
+          p_workspace_id: workspaceId,
+          p_campaign_id: campaignId,
+          p_batch_id: batchId || null
+        }
+      );
+
+      if (error) {
+        return jsonResponse(
+          { code: "fc_retry_failed" },
+          error.code === "42501" ? 403 : 400
+        );
+      }
+
+      return jsonResponse(data);
     }
 
     return jsonResponse({ code: "unsupported_action", error: `Unsupported action: ${action}` }, 400);

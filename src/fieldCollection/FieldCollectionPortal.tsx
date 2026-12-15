@@ -852,7 +852,7 @@ export function FieldCollectionPortal({
     if (!selectedScope) return;
     setBusy(true);
     setErrorMessage("");
-    const workerId = `fc-web-worker-${authorization?.actorUserId?.slice(0, 8) ?? "local"}`;
+    const workerId = `fc-web-worker-${crypto.randomUUID()}`;
     const abortController = new AbortController();
     activeWorkerAbortRef.current = abortController;
     const worker = new DurableQueueWorker(
@@ -1541,7 +1541,7 @@ export function FieldCollectionPortal({
           busy={busy}
           onRetryFailedJobs={() => void handleRetryFailed()}
           onRunQueueWorker={() => void handleRunQueueWorker()}
-          onRunServerWorkerTick={() => void handleRunServerWorkerTick()}
+          onRunServerWorkerTick={authorization?.campaignWide === true && (authorization?.canReview || authorization?.canAssign) ? () => void handleRunServerWorkerTick() : undefined}
           onPauseQueueWorker={() => activeWorkerRef.current?.pause()}
           onInterruptQueueWorker={() => activeWorkerAbortRef.current?.abort()}
           onNavigateAlert={handleNavigateAlert}

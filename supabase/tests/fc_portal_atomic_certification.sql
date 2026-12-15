@@ -108,7 +108,7 @@ begin
     source_filename, file_sha256, byte_size, page_count, private_storage_path, upload_verified
   ) values (
     v_doc, v_ws, v_camp, v_batch, v_collector, 'application/pdf',
-    'cert.pdf', repeat('b', 64), 4096, 2, v_ws || '/' || v_camp || '/cert.pdf', true
+    'cert.pdf', repeat('b', 64), 4096, 2, v_ws || '/' || v_camp || '/source-pdfs/' || v_batch::text || '/cert.pdf', true
   );
 
   insert into public.voiceup_field_collection_sheets (
@@ -117,8 +117,8 @@ begin
     original_document_id, original_document_sha256, original_document_storage_path,
     file_sha256, byte_size, private_storage_path
   ) values
-    (v_sheet, v_batch, v_ws, v_camp, v_collector, array['India', 'Odisha', 'Khordha'], 'pdf_page', 'cert.pdf#page-1.jpg', 1, 2, v_doc, repeat('b', 64), v_ws || '/' || v_camp || '/cert.pdf', repeat('a', 64), 1024, v_ws || '/' || v_camp || '/cert1.jpg'),
-    (v_zero_sheet, v_batch, v_ws, v_camp, v_collector, array['India', 'Odisha', 'Khordha'], 'pdf_page', 'cert.pdf#page-2.jpg', 2, 2, v_doc, repeat('b', 64), v_ws || '/' || v_camp || '/cert.pdf', repeat('c', 64), 1024, v_ws || '/' || v_camp || '/cert2.jpg');
+    (v_sheet, v_batch, v_ws, v_camp, v_collector, array['India', 'Odisha', 'Khordha'], 'pdf_page', 'cert.pdf#page-1.jpg', 1, 2, v_doc, repeat('b', 64), v_ws || '/' || v_camp || '/source-pdfs/' || v_batch::text || '/cert.pdf', repeat('a', 64), 1024, v_ws || '/' || v_camp || '/batches/' || v_batch::text || '/cert1.jpg'),
+    (v_zero_sheet, v_batch, v_ws, v_camp, v_collector, array['India', 'Odisha', 'Khordha'], 'pdf_page', 'cert.pdf#page-2.jpg', 2, 2, v_doc, repeat('b', 64), v_ws || '/' || v_camp || '/source-pdfs/' || v_batch::text || '/cert.pdf', repeat('c', 64), 1024, v_ws || '/' || v_camp || '/batches/' || v_batch::text || '/cert2.jpg');
 
   insert into public.voiceup_field_collection_jobs (job_id, workspace_id, campaign_id, batch_id, sheet_id, job_kind, status, attempts, lease_owner, leased_until)
   values
@@ -317,7 +317,7 @@ select throws_ok(
     select (set_config('request.jwt.claim.sub', c.collector_user::text, true), set_config('request.jwt.claim.role', 'authenticated', true),
       public.voiceup_fc_register_sheet_v1(
         c.workspace_id, c.campaign_id, c.batch_id, 'pdf_page', 'orphan.pdf#page-1.jpg', 1, repeat('d', 64), 2048,
-        c.workspace_id || '/' || c.campaign_id || '/orphan.jpg', '{}'::jsonb
+        c.workspace_id || '/' || c.campaign_id || '/batches/' || c.batch_id::text || '/orphan.jpg', '{}'::jsonb
       )) from fc_portal_cert_ctx c
   $q$,
   '22023',

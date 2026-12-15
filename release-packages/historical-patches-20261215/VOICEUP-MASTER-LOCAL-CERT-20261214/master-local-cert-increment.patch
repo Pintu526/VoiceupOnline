@@ -1,0 +1,505 @@
+diff --git a/tests/universalIdentityPackageA.test.mjs b/tests/universalIdentityPackageA.test.mjs
+--- a/tests/universalIdentityPackageA.test.mjs
++++ b/tests/universalIdentityPackageA.test.mjs
+@@ -143,17 +143,24 @@
+ });
+ 
+ test("mobile-only account manifest preserves exact campaign ownership and permanent identity", async () => {
++  const permanentAccountId = "d8793a0e-461e-4b1e-b704-73dd3185dd48";
+   const data = {
+-    schemaVersion: 1, user: { id: owner.id, email: "", phone: owner.phone, permanentAccountId: "permanent-account" },
++    schemaVersion: 1, user: { id: owner.id, email: "", phone: owner.phone, permanentAccountId },
+     platformAdmin: false, hasAuthorizedAccess: true,
+     supporterOwnerships: [{ accountId: "historical-link", workspaceId: "tenant-a", campaignId: "campaign-a", supporterId: "historical-supporter", campaignSlug: "campaign-a" }]
+   };
+   const manifest = await loadVoiceupAccessManifest({ rpc: async () => ({ data, error: null }) });
+-  assert.equal(manifest.user.permanentAccountId, "permanent-account");
++  assert.equal(manifest.user.permanentAccountId, permanentAccountId);
+   assert.equal(manifest.user.phone, owner.phone);
+   assert.equal(resolveCampaignSupporterDestination(manifest, { campaignId: "campaign-a", campaignSlug: "campaign-a" })?.path, "/account/supporter/historical-link");
+   assert.equal(resolveCampaignSupporterDestination(manifest, { campaignId: "campaign-b", campaignSlug: "campaign-b" }), null);
+   assert.equal((await getCurrentSupporterIdentity(authClient({ id: owner.id, phone: owner.phone, phone_confirmed_at: confirmedAt }))).id, owner.id);
++  const malformed = await loadVoiceupAccessManifest({ rpc: async () => ({
++    data: { ...data, user: { ...data.user, permanentAccountId: "permanent-account" } },
++    error: null
++  }) });
++  assert.equal(malformed.user.permanentAccountId, undefined);
++  assert.equal(malformed.supporterOwnerships[0].accountId, "historical-link");
+ });
+ 
+ test("all four campaign verification combinations preserve truthful direct and screen evidence", () => {
+diff --git a/tests/persistedLocationReferenceMigration.test.mjs b/tests/persistedLocationReferenceMigration.test.mjs
+--- a/tests/persistedLocationReferenceMigration.test.mjs
++++ b/tests/persistedLocationReferenceMigration.test.mjs
+@@ -56,6 +56,8 @@
+     "src/businessOs/location/ui/PublicCampaignCanonicalLocationPicker.tsx",
+     "src/businessOs/location/ui/SaasLocationGovernancePicker.tsx",
+     "src/businessOs/location/ui/WorkspaceCanonicalLocationPicker.tsx",
++    "src/businessOs/odishaAuthorityDraft.ts",
++    "src/campaignStudio/editor.ts",
+     "src/components/DependentCampaignParticipation.tsx",
+     "src/constants/index.ts",
+     "src/coordinators/types.ts",
+diff --git a/supabase/tests/fc08_atomic_batch_approval_certification.sql b/supabase/tests/fc08_atomic_batch_approval_certification.sql
+--- a/supabase/tests/fc08_atomic_batch_approval_certification.sql
++++ b/supabase/tests/fc08_atomic_batch_approval_certification.sql
+@@ -81,10 +81,10 @@
+     now()
+   );
+ 
+-  insert into public.voiceup_members (workspace_id, user_id, role, status)
++  insert into public.voiceup_workspace_members (workspace_id, user_id, role, active)
+   values
+-    (v_workspace_id, v_reviewer_a, 'admin', 'active'),
+-    (v_workspace_id, v_reviewer_b, 'admin', 'active');
++    (v_workspace_id, v_reviewer_a, 'workspace_admin', true),
++    (v_workspace_id, v_reviewer_b, 'workspace_admin', true);
+ 
+   insert into fc08_cert_ctx (workspace_id, campaign_id, reviewer_a, reviewer_b)
+   values (v_workspace_id, v_campaign_id, v_reviewer_a, v_reviewer_b);
+@@ -111,43 +111,53 @@
+ 
+   v_r1 := public.approve_voiceup_scan_review_item(
+     v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-1', 1,
+-    'fp-up-1', 'row:0', 'fp-row-1', 'key-1',
++    'fp-up-1', 'row:0',
++    public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-1', 'row:0']),
++    public.voiceup_identity_key('voiceup-approval-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-1', public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-1', 'row:0'])]),
+     jsonb_build_object('id', 'fc08-scan-1', 'campaignId', v_ctx.campaign_id, 'fileName', 's1.jpg'),
+-    jsonb_build_object('name', 'Paper One', 'phone', '9876500001'),
++    jsonb_build_object('name', 'Paper One', 'phone', '+919876500001', 'collectorName', 'Fixture collector'),
+     jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support', 'collectorId', 'col-a', 'consentCapturedAt', now())
+   );
+ 
+   v_r2 := public.approve_voiceup_scan_review_item(
+     v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-2', 1,
+-    'fp-up-2', 'row:0', 'fp-row-2', 'key-2',
++    'fp-up-2', 'row:0',
++    public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-2', 'row:0']),
++    public.voiceup_identity_key('voiceup-approval-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-2', public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-2', 'row:0'])]),
+     jsonb_build_object('id', 'fc08-scan-2', 'campaignId', v_ctx.campaign_id, 'fileName', 's2.jpg'),
+-    jsonb_build_object('name', 'Paper Two', 'phone', '9876500002'),
++    jsonb_build_object('name', 'Paper Two', 'phone', '9876500002', 'collectorName', 'Fixture collector'),
+     jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support', 'collectorId', 'col-a', 'consentCapturedAt', now())
+   );
+ 
+   v_r3 := public.approve_voiceup_scan_review_item(
+     v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-3', 1,
+-    'fp-up-3', 'row:0', 'fp-row-3', 'key-3',
++    'fp-up-3', 'row:0',
++    public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-3', 'row:0']),
++    public.voiceup_identity_key('voiceup-approval-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-3', public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-3', 'row:0'])]),
+     jsonb_build_object('id', 'fc08-scan-3', 'campaignId', v_ctx.campaign_id, 'fileName', 's3.jpg'),
+-    jsonb_build_object('name', 'Paper Three', 'phone', '9876500003'),
++    jsonb_build_object('name', 'Paper Three', 'phone', '9876500003', 'collectorName', 'Fixture collector'),
+     jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support', 'collectorId', 'col-a', 'consentCapturedAt', now())
+   );
+ 
+   -- Idempotent retry on scan-2 with same approval key
+   v_retry := public.approve_voiceup_scan_review_item(
+     v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-2', 1,
+-    'fp-up-2', 'row:0', 'fp-row-2', 'key-2',
++    'fp-up-2', 'row:0',
++    public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-2', 'row:0']),
++    public.voiceup_identity_key('voiceup-approval-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-2', public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-2', 'row:0'])]),
+     jsonb_build_object('id', 'fc08-scan-2', 'campaignId', v_ctx.campaign_id, 'fileName', 's2.jpg'),
+-    jsonb_build_object('name', 'Paper Two', 'phone', '9876500002'),
++    jsonb_build_object('name', 'Paper Two', 'phone', '9876500002', 'collectorName', 'Fixture collector'),
+     jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support', 'collectorId', 'col-a', 'consentCapturedAt', now())
+   );
+ 
+   -- Duplicate canonical phone blocked without marking needs_review -> approved
+   v_dup := public.approve_voiceup_scan_review_item(
+     v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-dup', 1,
+-    'fp-up-dup', 'row:0', 'fp-row-dup', 'key-dup',
++    'fp-up-dup', 'row:0',
++    public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-dup', 'row:0']),
++    public.voiceup_identity_key('voiceup-approval-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-dup', public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-dup', 'row:0'])]),
+     jsonb_build_object('id', 'fc08-scan-dup', 'campaignId', v_ctx.campaign_id, 'fileName', 'sdup.jpg'),
+-    jsonb_build_object('name', 'Duplicate Phone', 'phone', '+91 98765 00001'),
++    jsonb_build_object('name', 'Duplicate Phone', 'phone', '+91 98765 00001', 'collectorName', 'Fixture collector'),
+     jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support', 'collectorId', 'col-a', 'consentCapturedAt', now())
+   );
+ 
+@@ -156,9 +166,11 @@
+ 
+   v_concurrent := public.approve_voiceup_scan_review_item(
+     v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-4', 1,
+-    'fp-up-4', 'row:0', 'fp-row-4', 'key-4',
++    'fp-up-4', 'row:0',
++    public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-4', 'row:0']),
++    public.voiceup_identity_key('voiceup-approval-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-4', public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-4', 'row:0'])]),
+     jsonb_build_object('id', 'fc08-scan-4', 'campaignId', v_ctx.campaign_id, 'fileName', 's4.jpg'),
+-    jsonb_build_object('name', 'Paper Four', 'phone', '9876500004'),
++    jsonb_build_object('name', 'Paper Four', 'phone', '9876500004', 'collectorName', 'Fixture collector'),
+     jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support', 'collectorId', 'col-b', 'consentCapturedAt', now())
+   );
+ 
+@@ -170,9 +182,11 @@
+ 
+   v_stale := public.approve_voiceup_scan_review_item(
+     v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-dup', 1,
+-    'fp-up-dup', 'row:0', 'fp-row-dup', 'key-dup-stale',
++    'fp-up-dup', 'row:0',
++    public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-dup', 'row:0']),
++    public.voiceup_identity_key('voiceup-approval-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fc08-scan-dup', public.voiceup_identity_key('voiceup-source-row-v1', array[v_ctx.workspace_id, v_ctx.campaign_id, 'fp-up-dup', 'row:0'])]),
+     jsonb_build_object('id', 'fc08-scan-dup', 'campaignId', v_ctx.campaign_id, 'fileName', 'sdup.jpg'),
+-    jsonb_build_object('name', 'Duplicate Phone', 'phone', '9876500099'),
++    jsonb_build_object('name', 'Duplicate Phone', 'phone', '9876500099', 'collectorName', 'Fixture collector'),
+     jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support', 'collectorId', 'col-b', 'consentCapturedAt', now())
+   );
+ 
+diff --git a/supabase/tests/fc09_consent_evidence_certification.sql b/supabase/tests/fc09_consent_evidence_certification.sql
+--- a/supabase/tests/fc09_consent_evidence_certification.sql
++++ b/supabase/tests/fc09_consent_evidence_certification.sql
+@@ -16,7 +16,7 @@
+ select plan(17);
+ 
+ select has_function('public', 'voiceup_create_consent_version', array['text'], 'server consent version function exists');
+-select has_function('public', 'voiceup_resolve_verified_paper_collector', array['text', 'text', 'jsonb', 'jsonb'], 'verified collector resolver exists');
++select has_function('public', 'voiceup_resolve_verified_paper_collector', array['text', 'text', 'jsonb', 'jsonb', 'uuid', 'jsonb', 'jsonb'], 'verified collector resolver exists');
+ select has_function('public', 'voiceup_validate_paper_canonical_jurisdiction', array['text', 'text', 'jsonb', 'jsonb', 'jsonb', 'jsonb', 'uuid'], 'canonical jurisdiction validator exists');
+ select has_function('public', 'voiceup_can_read_campaign_private_evidence', array['text'], 'separate read helper exists');
+ select has_function('public', 'voiceup_can_upload_campaign_private_evidence', array['text'], 'separate upload helper exists');
+diff --git a/supabase/tests/fc10_communications_certification.sql b/supabase/tests/fc10_communications_certification.sql
+--- a/supabase/tests/fc10_communications_certification.sql
++++ b/supabase/tests/fc10_communications_certification.sql
+@@ -40,15 +40,16 @@
+   INSERT INTO auth.users (id, instance_id, email, email_confirmed_at, aud, role, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+   VALUES
+     (v_u_admin, '00000000-0000-0000-0000-000000000000', 'admin@cert.invalid', now(), 'authenticated', 'authenticated', '{}'::jsonb, '{}'::jsonb, now(), now()),
+-    (v_u_collector, '00000000-0000-0000-0000-000000000000', 'collector@cert.invalid', now(), 'authenticated', 'authenticated', '{}'::jsonb, '{}'::jsonb, now(), now()),
++    (v_u_collector, '00000000-0000-0000-0000-000000000000', 'fc10-collector@example.test', now(), 'authenticated', 'authenticated', '{}'::jsonb, '{}'::jsonb, now(), now()),
+     (v_u_other, '00000000-0000-0000-0000-000000000000', 'other@cert.invalid', now(), 'authenticated', 'authenticated', '{}'::jsonb, '{}'::jsonb, now(), now())
+   ON CONFLICT (id) DO NOTHING;
+ 
+   INSERT INTO public.voiceup_workspaces (id, name, data)
+   VALUES (
+     v_ws, 'Cert Workspace',
+-    jsonb_build_object('campaigns', jsonb_build_array(jsonb_build_object(
+-      'id', v_camp, 'slug', 'cert-camp', 'title', 'Cert Campaign', 'consentText', 'I support cert',
++    jsonb_build_object('organization', jsonb_build_object('id', v_ws, 'name', 'Cert Workspace'),
++      'campaigns', jsonb_build_array(jsonb_build_object(
++      'id', v_camp, 'slug', 'cert-camp', 'title', 'Cert Campaign', 'country', 'India', 'status', 'Published', 'consentText', 'I support cert',
+       'fieldCollectionConsentConfig', jsonb_build_object('requireExplicitPaperConsent', true, 'allowSmsOptIn', true),
+       'fieldCollectionCommunicationConfig', jsonb_build_object('smsEnabled', true, 'emailEnabled', false)
+     )))
+@@ -59,9 +60,13 @@
+   VALUES (v_acc_collector, v_u_collector, 'active'), (v_acc_other, v_u_other, 'active')
+   ON CONFLICT (auth_user_id) DO NOTHING;
+ 
++  SELECT account_id INTO STRICT v_acc_collector FROM public.voiceup_accounts WHERE auth_user_id = v_u_collector;
++  SELECT account_id INTO STRICT v_acc_other FROM public.voiceup_accounts WHERE auth_user_id = v_u_other;
++  PERFORM set_config('fc_cert.other_account_id', v_acc_other::text, true);
++
+   INSERT INTO public.voiceup_account_identifiers (account_id, identifier_kind, normalized_value, verified_at, active)
+   VALUES
+-    (v_acc_collector, 'email', 'collector@cert.invalid', now(), true),
++    (v_acc_collector, 'email', 'fc10-collector@example.test', now(), true),
+     (v_acc_other, 'email', 'other@cert.invalid', now(), true)
+   ON CONFLICT DO NOTHING;
+ 
+@@ -83,13 +88,16 @@
+   ) VALUES (
+     v_assign_col, v_ws, v_ws, v_camp, 'puri', array['India','Odisha','Puri'],
+     v_acc_collector, 'volunteer', 'active', 'legacy', v_acc_collector
++  ), (
++    gen_random_uuid(), v_ws, v_ws, v_camp, 'puri', array['India','Odisha','Puri'],
++    v_acc_other, 'volunteer', 'active', 'legacy', v_acc_other
+   ) ON CONFLICT DO NOTHING;
+ 
+   INSERT INTO public.voiceup_scan_review_items (
+     review_item_id, workspace_id, campaign_id, upload_fingerprint, source_row_fingerprint, status, raw_fields
+   ) VALUES (
+-    v_review_id, v_ws, v_camp, 'up-1', 'sr-1', 'approved',
+-    '{"name":"Collector Supporter","phone":"+919876543210","email":"collector@cert.invalid","state":"Odisha","district":"Puri"}'::jsonb
++    v_review_id, v_ws, v_camp, 'up-1', 'sr-1', 'needs_review',
++    '{"name":"Collector Supporter","phone":"+919876543210","email":"fc10-collector@example.test","state":"Odisha","district":"Puri"}'::jsonb
+   ) ON CONFLICT DO NOTHING;
+ 
+   INSERT INTO public.voiceup_scan_supporters (
+@@ -97,10 +105,14 @@
+     normalized_name, normalized_email, normalized_phone, raw_fields, supporter_payload
+   ) VALUES (
+     v_supporter_id, v_ws, v_camp, v_review_id, 'sr-1', 'id-1',
+-    'collector supporter', 'collector@cert.invalid', '+919876543210',
+-    '{"name":"Collector Supporter","phone":"+919876543210","email":"collector@cert.invalid","paperConsentRecorded":true,"smsConsent":true}'::jsonb,
+-    jsonb_build_object('id', v_supporter_id, 'campaignId', v_camp, 'name', 'Collector Supporter', 'email', 'collector@cert.invalid', 'canonicalPhone', '+919876543210', 'paperConsentRecorded', true, 'smsConsent', true)
+-  ) ON CONFLICT DO NOTHING;
++    'collector supporter', 'fc10-collector@example.test', '+919876543210',
++    '{"name":"Collector Supporter","phone":"+919876543210","email":"fc10-collector@example.test","paperConsentRecorded":true,"smsConsent":true}'::jsonb,
++    jsonb_build_object('id', v_supporter_id, 'campaignId', v_camp, 'name', 'Collector Supporter', 'email', 'fc10-collector@example.test', 'canonicalPhone', '+919876543210', 'paperConsentRecorded', true, 'smsConsent', true)
++  ) ON CONFLICT DO NOTHING;
++
++  UPDATE public.voiceup_scan_review_items
++  SET status = 'approved', supporter_id = v_supporter_id
++  WHERE review_item_id = v_review_id;
+ 
+   INSERT INTO public.voiceup_paper_supporter_activation_grants (
+     workspace_id, campaign_id, supporter_id, approval_key, token_hash,
+@@ -126,7 +138,8 @@
+ SELECT is(
+   (public.voiceup_resolve_verified_paper_collector(
+     'fc-cert-ws-1', 'fc-cert-camp-1',
+-    '{"collectorAssignmentId":"30000000-0000-4000-8000-000000000002","collectorAccountId":"20000000-0000-4000-8000-000000000003","state":"Odisha","district":"Puri"}'::jsonb,
++    jsonb_build_object('collectorAssignmentId', '30000000-0000-4000-8000-000000000002',
++      'collectorAccountId', current_setting('fc_cert.other_account_id'), 'state', 'Odisha', 'district', 'Puri'),
+     '{}'::jsonb, '10000000-0000-4000-8000-000000000002'::uuid, NULL, NULL
+   ) ->> 'conflicting')::boolean,
+   true,
+@@ -165,22 +178,15 @@
+   '15. Uncommitted supporters cannot enqueue communications or activation grants'
+ );
+ 
+-SELECT is(
+-  (
+-    SELECT o.status
+-    FROM jsonb_build_object(
+-      'res',
+-      public.voiceup_enqueue_field_collection_communications(
+-        'fc-cert-ws-1', 'fc-cert-camp-1', 'sup-fc-cert-1', 'rev-fc-cert-1', 'ak-1',
+-        '{"slug":"cert-camp","fieldCollectionCommunicationConfig":{"smsEnabled":true}}'::jsonb,
+-        '{"id":"sup-fc-cert-1","name":"Collector Supporter","canonicalPhone":"+919876543210","paperConsentRecorded":true,"smsConsent":true}'::jsonb,
+-        '{}'::jsonb, '10000000-0000-4000-8000-000000000001'::uuid, 'https://voiceup.live'
+-      )
+-    ) r
+-    JOIN public.voiceup_field_collection_communication_outbox o
+-      ON o.workspace_id = 'fc-cert-ws-1' AND o.supporter_id = 'sup-fc-cert-1' AND o.channel = 'sms'
+-    LIMIT 1
+-  ),
++SELECT public.voiceup_enqueue_field_collection_communications(
++  'fc-cert-ws-1', 'fc-cert-camp-1', 'sup-fc-cert-1', 'rev-fc-cert-1', 'ak-1',
++  '{"slug":"cert-camp","fieldCollectionCommunicationConfig":{"smsEnabled":true}}'::jsonb,
++  '{"id":"sup-fc-cert-1","name":"Collector Supporter","canonicalPhone":"+919876543210","paperConsentRecorded":true,"smsConsent":true}'::jsonb,
++  '{}'::jsonb, '10000000-0000-4000-8000-000000000001'::uuid, 'https://voiceup.test'
++);
++SELECT is(
++  (SELECT status FROM public.voiceup_field_collection_communication_outbox
++    WHERE workspace_id = 'fc-cert-ws-1' AND supporter_id = 'sup-fc-cert-1' AND channel = 'sms' LIMIT 1),
+   'blocked_provider_disabled',
+   '16. Paid SMS provider remains disabled by default when readiness is unconfigured'
+ );
+@@ -188,6 +194,7 @@
+ -- 17. Conflicting CP1 user cannot claim paper supporter activation (enforces voiceup:cp1_ownership_boundary_preserved)
+ SET LOCAL ROLE authenticated;
+ SELECT set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
++SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000003', true);
+ SELECT throws_ok(
+   format('SELECT public.voiceup_claim_paper_supporter_activation(%L)', 'vupac_' || repeat('a', 64)),
+   '42501',
+@@ -197,6 +204,7 @@
+ 
+ -- 18. Verified CP1 owner claims activation without re-signing AND unauthorized caller cannot read FC12 dashboard
+ SELECT set_config('request.jwt.claims', '{"sub":"10000000-0000-4000-8000-000000000002","role":"authenticated"}', true);
++SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
+ SELECT is(
+   (public.voiceup_claim_paper_supporter_activation('vupac_' || repeat('a', 64)) ->> 'claimed')::boolean,
+   true,
+diff --git a/supabase/tests/field_collection_approval_insert_fix_test.sql b/supabase/tests/field_collection_approval_insert_fix_test.sql
+--- a/supabase/tests/field_collection_approval_insert_fix_test.sql
++++ b/supabase/tests/field_collection_approval_insert_fix_test.sql
+@@ -63,7 +63,11 @@
+ values (
+   'fc01-regression-workspace',
+   jsonb_build_object(
+-    'campaigns', jsonb_build_array(jsonb_build_object('id', 'fc01-regression-campaign')),
++    'organization', jsonb_build_object('id', 'fc01-regression-workspace', 'name', 'FC01 regression'),
++    'campaigns', jsonb_build_array(jsonb_build_object(
++      'id', 'fc01-regression-campaign', 'slug', 'fc01-regression-campaign',
++      'title', 'FC01 regression', 'status', 'Published'
++    )),
+     'scanItems', '[]'::jsonb,
+     'signers', '[]'::jsonb,
+     'auditLogs', '[]'::jsonb
+@@ -162,9 +166,10 @@
+   jsonb_build_object(
+     'name', '  FC One  ',
+     'email', ' FC01@Example.Test ',
+-    'phone', '+91 98765-43210'
+-  ),
+-  jsonb_build_object('paperConsentRecorded', true)
++    'phone', '+91 98765-43210',
++    'collectorName', 'Fixture collector'
++  ),
++  jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support')
+ ) as result
+ from fc01_inputs inputs;
+ 
+@@ -191,7 +196,7 @@
+    where review_item_id = 'fc01-regression-review'),
+   public.voiceup_identity_key(
+     'voiceup-supporter-phone-v1',
+-    array['fc01-regression-workspace', 'fc01-regression-campaign', '9876543210']
++    array['fc01-regression-workspace', 'fc01-regression-campaign', '+919876543210']
+   ),
+   'supporter identity is inserted into the supporter_identity_key column'
+ );
+@@ -213,7 +218,7 @@
+ select is(
+   (select normalized_phone from public.voiceup_scan_supporters
+    where review_item_id = 'fc01-regression-review'),
+-  '9876543210',
++  '+919876543210',
+   'normalized phone is inserted into normalized_phone'
+ );
+ 
+@@ -258,9 +263,10 @@
+   jsonb_build_object(
+     'name', '  FC One  ',
+     'email', ' FC01@Example.Test ',
+-    'phone', '+91 98765-43210'
+-  ),
+-  jsonb_build_object('paperConsentRecorded', true)
++    'phone', '+91 98765-43210',
++    'collectorName', 'Fixture collector'
++  ),
++  jsonb_build_object('paperConsentRecorded', true, 'consentPurpose', 'Support')
+ ) as result
+ from fc01_inputs inputs;
+ 
+diff --git a/src/pages/BusinessOsLandingSections.tsx b/src/pages/BusinessOsLandingSections.tsx
+--- a/src/pages/BusinessOsLandingSections.tsx
++++ b/src/pages/BusinessOsLandingSections.tsx
+@@ -250,6 +250,7 @@
+   const touchStartX = useRef<number | null>(null);
+   const elapsed = useRef(0);
+   const progress = useRef<HTMLSpanElement>(null);
++  const slideTabs = useRef<Array<HTMLButtonElement | null>>([]);
+   const application = applications[activeIndex] ?? applications[0];
+ 
+   function resetProgress() {
+@@ -296,6 +297,23 @@
+       event.preventDefault();
+       move(-1);
+     }
++  }
++
++  function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
++    const last = applications.length - 1;
++    let next: number;
++    switch (event.key) {
++      case "ArrowRight": next = (activeIndex + 1) % applications.length; break;
++      case "ArrowLeft": next = (activeIndex + last) % applications.length; break;
++      case "Home": next = 0; break;
++      case "End": next = last; break;
++      default: return;
++    }
++    event.preventDefault();
++    event.stopPropagation();
++    resetProgress();
++    setActiveIndex(next);
++    slideTabs.current[next]?.focus();
+   }
+ 
+   function handleTouchStart(event: TouchEvent<HTMLElement>) {
+@@ -346,6 +364,9 @@
+           <motion.article
+             className="business-application-card"
+             key={application.key}
++            id="business-application-slide"
++            role="tabpanel"
++            aria-labelledby={`business-application-tab-${application.key}`}
+             initial={reduceMotion ? false : { opacity: 0, x: 28 }}
+             animate={{ opacity: 1, x: 0 }}
+             exit={reduceMotion ? undefined : { opacity: 0, x: -28 }}
+@@ -372,9 +393,20 @@
+         </AnimatePresence>
+         <div className="business-application-controls">
+           <button type="button" className="icon-button" onClick={() => move(-1)} aria-label={t("landing.businessOs.carousel.previous")}><ArrowLeft size={18} /></button>
+-          <div className="business-application-dots" role="tablist" aria-label={t("landing.businessOs.carousel.navigation")}>
++          <div className="business-application-dots" role="tablist" aria-label={t("landing.businessOs.carousel.navigation")} onKeyDown={handleTabKeyDown}>
+             {applications.map((item, index) => (
+-              <button key={item.key} type="button" role="tab" aria-selected={index === activeIndex} aria-label={item.name} onClick={() => { resetProgress(); setActiveIndex(index); }} />
++              <button
++                key={item.key}
++                ref={(button) => { slideTabs.current[index] = button; }}
++                id={`business-application-tab-${item.key}`}
++                type="button"
++                role="tab"
++                tabIndex={index === activeIndex ? 0 : -1}
++                aria-controls="business-application-slide"
++                aria-selected={index === activeIndex}
++                aria-label={item.name}
++                onClick={() => { resetProgress(); setActiveIndex(index); }}
++              />
+             ))}
+           </div>
+           <button type="button" className="icon-button" onClick={() => move(1)} aria-label={t("landing.businessOs.carousel.next")}><ArrowRight size={18} /></button>
+diff --git a/src/pages/civic-ink.css b/src/pages/civic-ink.css
+--- a/src/pages/civic-ink.css
++++ b/src/pages/civic-ink.css
+@@ -77,8 +77,9 @@
+ .civic-carousel-progress { display: block; flex: 1 1 6rem; max-inline-size: 14rem; block-size: 4px; border-radius: 999px; background: var(--civic-line); overflow: hidden; }
+ .civic-carousel-progress > span { display: block; block-size: 100%; background: linear-gradient(90deg, var(--civic-saffron), var(--civic-navy)); transform-origin: left center; transform: scaleX(0); }
+ .civic-ink-home .business-application-dots button {
+-  box-sizing: border-box; min-inline-size: 1.55rem; min-block-size: 1.55rem; padding: .5rem; background-clip: content-box;
++  box-sizing: border-box; min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: 1rem; background-clip: content-box;
+ }
++.civic-ink-home :is(.business-application-controls, .business-application-dots) { flex-wrap: wrap; justify-content: center; }
+ 
+ /* CampaignOS: action hierarchy and filter counts */
+ .civic-ink-campaignos .campaignos-hero-actions a:nth-child(n+3) { background: transparent; border-color: transparent; text-decoration: underline; text-underline-offset: .22em; }
+diff --git a/tests/businessOsLanding.test.mjs b/tests/businessOsLanding.test.mjs
+--- a/tests/businessOsLanding.test.mjs
++++ b/tests/businessOsLanding.test.mjs
+@@ -93,6 +93,7 @@
+     onStart: (key) => calls.push(["start", key])
+   };
+   const progress = { style: {} };
++  const focusHistory = [];
+   function render() {
+     cursor = 0;
+     const tree = context.exports.BusinessApplicationCarousel({
+@@ -106,6 +107,9 @@
+       if (!node?.props) return;
+       nodes.push(node);
+       if (node.type === "span" && node.props.ref) node.props.ref.current = progress;
++      if (node.type === "button" && node.props.role === "tab" && node.props.ref) {
++        node.props.ref({ focus: () => focusHistory.push(node.props.id) });
++      }
+       walk(node.props.children);
+     }
+     walk(tree);
+@@ -121,7 +125,7 @@
+     render();
+   }
+   return {
+-    advance, calls, progress, render,
++    advance, calls, progress, render, focusHistory,
+     slide: () => render().find((node) => node.type === "h3").props.children,
+     region: () => render().find((node) => node.props["aria-roledescription"] === "carousel").props,
+     toggle: () => render().find((node) => node.props.className?.includes("civic-carousel-toggle"))
+@@ -178,6 +182,21 @@
+   assert.equal(carousel.slide(), "campaign");
+   carousel.region().onKeyDown({ key: "ArrowRight", preventDefault() {} });
+   assert.equal(carousel.slide(), "goudhan");
++});
++
++test("carousel tabs move keyboard focus and selection together without another tab stop", () => {
++  const carousel = mountCarousel(true);
++  const tabs = () => carousel.render().filter((node) => node.props.role === "tab");
++  const press = (key) => carousel.render().find((node) => node.props.role === "tablist").props
++    .onKeyDown({ key, preventDefault() {}, stopPropagation() {} });
++  assert.deepEqual(tabs().map((tab) => tab.props.tabIndex), [0, -1, -1]);
++  press("End");
++  assert.equal(carousel.slide(), "third");
++  assert.equal(carousel.focusHistory.at(-1), "business-application-tab-third");
++  assert.deepEqual(tabs().map((tab) => tab.props.tabIndex), [-1, -1, 0]);
++  press("ArrowRight");
++  assert.equal(carousel.slide(), "campaign");
++  assert.equal(carousel.focusHistory.at(-1), "business-application-tab-campaign");
+ });
+ 
+ 
+diff --git a/tests/accountSessionLifecycle.test.mjs b/tests/accountSessionLifecycle.test.mjs
+--- a/tests/accountSessionLifecycle.test.mjs
++++ b/tests/accountSessionLifecycle.test.mjs
+@@ -39,7 +39,7 @@
+   const ctx=vm.createContext({exports:{},URLSearchParams,window:{location:{search,replace:p=>navigation.push(p),assign:p=>navigation.push(p)},addEventListener:(name,fn)=>{if(name==='focus')focus.add(fn);},removeEventListener:(name,fn)=>focus.delete(fn)},require(name){
+     if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};if(name==='lucide-react')return new Proxy({},{get:(_,key)=>key});
+     if(name.endsWith('/i18n'))return{LanguageSwitcher:'languages'};if(name.includes('useTranslation'))return{useTranslation:()=>({t})};
+-    if(name.includes('accountAccess'))return{...access,loadVoiceupAccessManifest:loadManifest,loadOwnedSupporterDashboard:loadDashboard,selectVoiceupWorkspace:id=>selections.push(id),writeUnifiedLoginHandoff(){}};
++    if(name.includes('accountAccess'))return{...access,loadVoiceupAccessManifest:loadManifest,loadAccountEntryAccessManifest:loadManifest,loadOwnedSupporterDashboard:loadDashboard,selectVoiceupWorkspace:id=>selections.push(id),writeUnifiedLoginHandoff(){}};
+     if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:identityRead??(async()=>identity),logoutSupporter:async()=>{events.push('logout');if(logoutHandler)await logoutHandler();else identity=null;}};
+     if(name.includes('dependentAccounts'))return{loadDependentAccountManifest:loadDependent};
+     if(name.endsWith('/backend'))return{subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);}};

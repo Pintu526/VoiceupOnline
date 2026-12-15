@@ -1,0 +1,699 @@
+diff --git a/src/backend.ts b/src/backend.ts
+--- a/src/backend.ts
++++ b/src/backend.ts
+@@ -1153,6 +1153,69 @@
+   return { workspaceId, state: { ...state, context } as CampaignStudioEditorState };
+ }
+ 
++export interface CampaignPlanWorkItem {
++  id: string;
++  assignmentId: string;
++  title: string;
++  target: number;
++  progress: number;
++  startsOn: string;
++  dueOn: string;
++  revision: number;
++  location: string;
++  responsible: string;
++  status: "scheduled" | "active" | "overdue" | "complete";
++  canReport: boolean;
++}
++
++export interface CampaignPlanWork {
++  workspaceId: string;
++  canManage: boolean;
++  location: string | null;
++  assignees: Array<{ id: string; role: string; label: string }>;
++  work: CampaignPlanWorkItem[];
++}
++
++type CampaignPlanWorkChange =
++  | { requestId: string; assignmentId: string; title: string; target: number; startsOn: string; dueOn: string }
++  | { id: string; revision: number; assignmentId: string }
++  | { id: string; revision: number; progress: number };
++
++export async function loadCampaignPlanWork(campaignId: string): Promise<CampaignPlanWork> {
++  const generation = backendAuthorizationGeneration;
++  const workspaceId = await resolveWorkspaceId();
++  if (!workspaceId || generation !== backendAuthorizationGeneration) throw new Error("plan_access_required");
++  const { data, error } = await requireSupabase().rpc("voiceup_read_campaign_plan_work", {
++    p_workspace_id: workspaceId, p_campaign_id: campaignId
++  });
++  if (error) throw new Error(error.message);
++  if (generation !== backendAuthorizationGeneration || !Array.isArray(data?.work) || !Array.isArray(data?.assignees)) {
++    throw new Error("plan_unavailable");
++  }
++  return { ...data, workspaceId };
++}
++
++export async function saveCampaignPlanWork(workspaceId: string, campaignId: string, change: CampaignPlanWorkChange) {
++  const generation = backendAuthorizationGeneration;
++  if (await resolveWorkspaceId() !== workspaceId || generation !== backendAuthorizationGeneration) {
++    throw new Error("plan_access_required");
++  }
++  const { error } = await requireSupabase().rpc("voiceup_save_campaign_plan_work", {
++    p_workspace_id: workspaceId, p_campaign_id: campaignId,
++    p_id: "id" in change ? change.id : null,
++    p_create_id: "requestId" in change ? change.requestId : null,
++    p_revision: "revision" in change ? change.revision : null,
++    p_assignment_id: "assignmentId" in change ? change.assignmentId : null,
++    p_title: "title" in change ? change.title : null,
++    p_target: "target" in change ? change.target : null,
++    p_progress: "progress" in change ? change.progress : null,
++    p_starts_on: "startsOn" in change ? change.startsOn : null,
++    p_due_on: "dueOn" in change ? change.dueOn : null
++  });
++  if (error) throw new Error(error.message);
++  if (generation !== backendAuthorizationGeneration) throw new Error("plan_access_required");
++}
++
+ export async function saveCampaignStudioDraft(workspaceId: string, campaign: Campaign, expected: Campaign | null): Promise<Campaign> {
+   const { data, error } = await requireSupabase().rpc("voiceup_cp2_save_campaign_draft", {
+     p_workspace_id: workspaceId, p_campaign: { ...campaign, adminPasscode: "", status: "Draft" }, p_expected_campaign: expected
+diff --git a/src/pages/app/PlanHubTab.tsx b/src/pages/app/PlanHubTab.tsx
+--- a/src/pages/app/PlanHubTab.tsx
++++ b/src/pages/app/PlanHubTab.tsx
+@@ -5,6 +5,7 @@
+ import { campaignAvailability } from "../../campaignStudio/lifecycle";
+ import { MetricCard } from "../../ui/MetricCard";
+ import { Panel } from "../../ui/Panel";
++import { PlanWorkAllocation } from "./PlanWorkAllocation";
+ 
+ interface PlanHubTabProps {
+   campaigns: Campaign[];
+@@ -117,6 +118,7 @@
+           </div>
+         </div>
+       </Panel>
++      {activeCampaign && <PlanWorkAllocation key={activeCampaign.id} campaignId={activeCampaign.id} />}
+     </section>
+   );
+ }
+diff --git a/src/pages/app/PlanWorkAllocation.tsx b/src/pages/app/PlanWorkAllocation.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/pages/app/PlanWorkAllocation.tsx
+@@ -0,0 +1,182 @@
++import { useEffect, useRef, useState, type FormEvent } from "react";
++import { ClipboardList } from "lucide-react";
++import {
++  loadCampaignPlanWork, saveCampaignPlanWork, subscribeWorkspaceEditingContextInvalidation,
++  type CampaignPlanWork
++} from "../../backend";
++import { useTranslation } from "../../i18n";
++import { Panel } from "../../ui/Panel";
++
++const labels = {
++  heading: ["Plan work allocation", "योजना कार्य आवंटन", "ଯୋଜନା କାର୍ଯ୍ୟ ବଣ୍ଟନ"],
++  title: ["Work item", "कार्य", "କାର୍ଯ୍ୟ"],
++  responsible: ["Responsible person", "जिम्मेदार व्यक्ति", "ଦାୟିତ୍ୱପ୍ରାପ୍ତ ବ୍ୟକ୍ତି"],
++  jurisdiction: ["Verified jurisdiction", "सत्यापित अधिकार क्षेत्र", "ଯାଞ୍ଚିତ ଅଧିକାର କ୍ଷେତ୍ର"],
++  target: ["Target", "लक्ष्य", "ଲକ୍ଷ୍ୟ"],
++  progress: ["Reported progress", "दर्ज प्रगति", "ଦାଖଲ ପ୍ରଗତି"],
++  starts: ["Start date", "आरंभ तिथि", "ଆରମ୍ଭ ତାରିଖ"],
++  due: ["Due date", "अंतिम तिथि", "ଶେଷ ତାରିଖ"],
++  create: ["Create work item", "कार्य बनाएँ", "କାର୍ଯ୍ୟ ସୃଷ୍ଟି କରନ୍ତୁ"],
++  reassign: ["Reassign", "फिर से सौंपें", "ପୁଣି ଦାୟିତ୍ୱ ଦିଅନ୍ତୁ"],
++  save: ["Save progress", "प्रगति सहेजें", "ପ୍ରଗତି ସଞ୍ଚୟ କରନ୍ତୁ"],
++  choose: ["Choose an eligible assignment", "पात्र नियुक्ति चुनें", "ଯୋଗ୍ୟ ନିଯୁକ୍ତି ବାଛନ୍ତୁ"],
++  loading: ["Loading plan work…", "योजना कार्य लोड हो रहा है…", "ଯୋଜନା କାର୍ଯ୍ୟ ଲୋଡ୍ ହେଉଛି…"],
++  empty: ["No work items for this campaign.", "इस अभियान में कोई कार्य नहीं है।", "ଏହି ଅଭିଯାନରେ କୌଣସି କାର୍ଯ୍ୟ ନାହିଁ।"],
++  unavailable: ["Plan work could not be loaded.", "योजना कार्य लोड नहीं हो सका।", "ଯୋଜନା କାର୍ଯ୍ୟ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।"],
++  scope: ["A verified campaign jurisdiction and an eligible Organise assignment are required.", "सत्यापित अभियान क्षेत्र और पात्र Organise नियुक्ति आवश्यक है।", "ଯାଞ୍ଚିତ ଅଭିଯାନ କ୍ଷେତ୍ର ଓ ଯୋଗ୍ୟ Organise ନିଯୁକ୍ତି ଆବଶ୍ୟକ।"],
++  retry: ["Reload work", "कार्य फिर लोड करें", "କାର୍ଯ୍ୟ ପୁଣି ଲୋଡ୍ କରନ୍ତୁ"],
++  failed: ["The change could not be saved.", "बदलाव सहेजा नहीं जा सका।", "ପରିବର୍ତ୍ତନ ସଞ୍ଚୟ ହୋଇପାରିଲା ନାହିଁ।"],
++  conflict: ["This work item changed. Reload it before editing.", "यह कार्य बदल गया है। संपादन से पहले फिर लोड करें।", "ଏହି କାର୍ଯ୍ୟ ବଦଳିଛି। ସମ୍ପାଦନ ପୂର୍ବରୁ ପୁଣି ଲୋଡ୍ କରନ୍ତୁ।"],
++  refreshFailed: ["Change saved. Reload to see the latest work.", "बदलाव सहेजा गया। नवीनतम कार्य देखने के लिए फिर लोड करें।", "ପରିବର୍ତ୍ତନ ସଞ୍ଚିତ। ନୂଆ କାର୍ଯ୍ୟ ଦେଖିବାକୁ ପୁଣି ଲୋଡ୍ କରନ୍ତୁ।"],
++  scheduled: ["Scheduled", "निर्धारित", "ନିର୍ଦ୍ଧାରିତ"],
++  active: ["Active", "सक्रिय", "ସକ୍ରିୟ"],
++  overdue: ["Overdue", "समय पार", "ବିଳମ୍ବିତ"],
++  complete: ["Complete", "पूर्ण", "ସମ୍ପୂର୍ଣ୍ଣ"]
++} as const;
++
++export function PlanWorkAllocation({ campaignId }: { campaignId: string }) {
++  const { language } = useTranslation();
++  const tr = (key: keyof typeof labels) => labels[key][language === "hi" ? 1 : language === "or" ? 2 : 0];
++  const [model, setModel] = useState<CampaignPlanWork | null>(null);
++  const [message, setMessage] = useState<keyof typeof labels | null>(null);
++  const [busy, setBusy] = useState(false);
++  const [refresh, setRefresh] = useState(0);
++  const scope = useRef(0);
++  const locked = useRef(false);
++  const requestId = useRef<string | null>(null);
++
++  useEffect(() => {
++    const version = ++scope.current;
++    setModel(null);
++    setMessage(null);
++    void loadCampaignPlanWork(campaignId).then(
++      (value) => { if (scope.current === version) setModel(value); },
++      () => { if (scope.current === version) setMessage("unavailable"); }
++    );
++    const unsubscribe = subscribeWorkspaceEditingContextInvalidation(() => {
++      scope.current++;
++      locked.current = false;
++      requestId.current = null;
++      setBusy(false);
++      setModel(null);
++      setMessage("unavailable");
++    });
++    return () => {
++      scope.current++;
++      locked.current = false;
++      unsubscribe();
++    };
++  }, [campaignId, refresh]);
++
++  async function save(change: Parameters<typeof saveCampaignPlanWork>[2]) {
++    if (!model || locked.current) return false;
++    const version = scope.current;
++    locked.current = true;
++    setBusy(true);
++    setMessage(null);
++    try {
++      await saveCampaignPlanWork(model.workspaceId, campaignId, change);
++      if (scope.current !== version) return false;
++      requestId.current = null;
++      try {
++        const value = await loadCampaignPlanWork(campaignId);
++        if (scope.current === version) setModel(value);
++      } catch {
++        if (scope.current === version) {
++          setModel(null);
++          setMessage("refreshFailed");
++        }
++      }
++      return true;
++    } catch (error) {
++      if (scope.current === version) {
++        const detail = error instanceof Error ? error.message : "";
++        setMessage(detail === "plan_revision_changed" ? "conflict" : "failed");
++      }
++      return false;
++    } finally {
++      if (scope.current === version) {
++        locked.current = false;
++        setBusy(false);
++      }
++    }
++  }
++
++  function create(event: FormEvent<HTMLFormElement>) {
++    event.preventDefault();
++    const form = event.currentTarget;
++    const data = new FormData(form);
++    requestId.current ??= crypto.randomUUID();
++    void save({
++      requestId: requestId.current, assignmentId: String(data.get("assignment")),
++      title: String(data.get("title")), target: Number(data.get("target")),
++      startsOn: String(data.get("starts")), dueOn: String(data.get("due"))
++    }).then((saved) => { if (saved) form.reset(); });
++  }
++
++  return (
++    <Panel title={tr("heading")} icon={<ClipboardList />}>
++      {message && <p role="status">{tr(message)}</p>}
++      {!model && (message
++        ? <button type="button" className="secondary-button" onClick={() => setRefresh((value) => value + 1)}>{tr("retry")}</button>
++        : <p role="status">{tr("loading")}</p>)}
++      {model && (
++        <div className="page-stack" aria-busy={busy}>
++          {model.location && <p>{tr("jurisdiction")}: {model.location}</p>}
++          {model.canManage && (model.location && model.assignees.length > 0 ? (
++            <form onSubmit={create}>
++              <fieldset className="form-grid" disabled={busy || message === "conflict"}>
++                <label>{tr("title")}<input name="title" maxLength={160} required /></label>
++                <label>{tr("responsible")}
++                  <select name="assignment" required defaultValue="">
++                    <option value="" disabled>{tr("choose")}</option>
++                    {model.assignees.map((a) => <option value={a.id} key={a.id}>{a.label} ({a.role})</option>)}
++                  </select>
++                </label>
++                <label>{tr("target")}<input name="target" type="number" min={1} max={2147483647} required /></label>
++                <label>{tr("starts")}<input name="starts" type="date" required /></label>
++                <label>{tr("due")}<input name="due" type="date" required /></label>
++                <button type="submit" className="primary-button">{tr("create")}</button>
++              </fieldset>
++            </form>
++          ) : <p>{tr("scope")}</p>)}
++          {model.work.length === 0 && <p>{tr("empty")}</p>}
++          {model.work.map((item) => (
++            <article key={item.id} className="panel">
++              <h3>{item.title}</h3>
++              <p>{item.responsible} · {item.location} · {tr(item.status)}</p>
++              <p>{item.startsOn} — {item.dueOn}</p>
++              <p>{tr("progress")}: {item.progress.toLocaleString(language)} / {item.target.toLocaleString(language)}</p>
++              {item.canReport && (
++                <form key={item.revision} className="button-row" onSubmit={(event) => {
++                  event.preventDefault();
++                  void save({ id: item.id, revision: item.revision, progress: Number(new FormData(event.currentTarget).get("progress")) });
++                }}>
++                  <label>{tr("progress")}<input name="progress" type="number" min={0} max={item.target} defaultValue={item.progress} required disabled={busy} /></label>
++                  <button type="submit" className="secondary-button" disabled={busy || message === "conflict"}>{tr("save")}</button>
++                </form>
++              )}
++              {model.canManage && model.assignees.length > 0 && (
++                <form key={"assignment-" + item.revision} className="button-row" onSubmit={(event) => {
++                  event.preventDefault();
++                  const assignmentId = String(new FormData(event.currentTarget).get("assignment"));
++                  void save({ id: item.id, revision: item.revision, assignmentId });
++                }}>
++                  <label>{tr("reassign")}
++                    <select name="assignment" required defaultValue="" disabled={busy}>
++                      <option value="" disabled>{tr("choose")}</option>
++                      {model.assignees.map((a) => <option value={a.id} key={a.id}>{a.label} ({a.role})</option>)}
++                    </select>
++                  </label>
++                  <button type="submit" className="secondary-button" disabled={busy || message === "conflict"}>{tr("reassign")}</button>
++                </form>
++              )}
++            </article>
++          ))}
++          {message === "conflict" && <button type="button" className="secondary-button" onClick={() => setRefresh((value) => value + 1)}>{tr("retry")}</button>}
++        </div>
++      )}
++    </Panel>
++  );
++}
++
+diff --git a/supabase/migrations/20261215010000_organise_coordinator_legacy_acl_reconciliation.sql b/supabase/migrations/20261215010000_organise_coordinator_legacy_acl_reconciliation.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/20261215010000_organise_coordinator_legacy_acl_reconciliation.sql
+@@ -0,0 +1,56 @@
++-- Independently safe on an existing Coordinator Network schema.
++-- Keep its live policies, function bodies and records unchanged.
++begin;
++
++revoke all privileges on table
++  public.voiceup_coordinator_geographies,
++  public.voiceup_coordinators,
++  public.voiceup_coordinator_campaigns,
++  public.voiceup_coordinator_referrals,
++  public.voiceup_coordinator_audit
++from public, anon, authenticated;
++
++grant select on table
++  public.voiceup_coordinator_geographies,
++  public.voiceup_coordinators,
++  public.voiceup_coordinator_campaigns,
++  public.voiceup_coordinator_referrals,
++  public.voiceup_coordinator_audit
++to authenticated;
++
++revoke execute on function
++  public.voiceup_can_read_coordinator_network(text),
++  public.voiceup_can_manage_coordinator_network(text),
++  public.get_voiceup_coordinator_network(text)
++from public, anon;
++
++-- Refuse a partial or unexpected privileges state, including inherited grants.
++do $$
++declare
++  v_table regclass;
++  v_priv text;
++begin
++  foreach v_table in array array[
++    'public.voiceup_coordinator_geographies'::regclass,
++    'public.voiceup_coordinators'::regclass,
++    'public.voiceup_coordinator_campaigns'::regclass,
++    'public.voiceup_coordinator_referrals'::regclass,
++    'public.voiceup_coordinator_audit'::regclass
++  ] loop
++    if not (select relrowsecurity from pg_class where oid = v_table) then
++      raise exception 'organise_coordinator_rls_required: %', v_table;
++    end if;
++    if has_table_privilege('anon', v_table, 'SELECT')
++      or not has_table_privilege('authenticated', v_table, 'SELECT') then
++      raise exception 'organise_coordinator_read_grant_mismatch: %', v_table;
++    end if;
++    foreach v_priv in array array['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'] loop
++      if has_table_privilege('anon', v_table, v_priv)
++        or has_table_privilege('authenticated', v_table, v_priv) then
++        raise exception 'organise_coordinator_unsafe_grant: % %', v_table, v_priv;
++      end if;
++    end loop;
++  end loop;
++end $$;
++
++commit;
+diff --git a/supabase/migrations/20261215020000_campaign_plan_work_allocation.sql b/supabase/migrations/20261215020000_campaign_plan_work_allocation.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/20261215020000_campaign_plan_work_allocation.sql
+@@ -0,0 +1,214 @@
++-- Operational planning uses the existing account, Organise and canonical location contracts.
++begin;
++
++create table public.voiceup_campaign_plan_work (
++  id uuid primary key default gen_random_uuid(),
++  workspace_id text not null references public.voiceup_workspaces(id) on delete restrict,
++  campaign_id text not null,
++  assignment_id uuid not null references public.voiceup_role_assignments(assignment_id) on delete restrict,
++  location_reference jsonb not null,
++  title text not null check (char_length(btrim(title)) between 1 and 160),
++  target integer not null check (target > 0),
++  progress integer not null default 0 check (progress between 0 and target),
++  starts_on date not null,
++  due_on date not null check (due_on >= starts_on),
++  revision integer not null default 1,
++  updated_at timestamptz not null default clock_timestamp()
++);
++create index voiceup_campaign_plan_work_scope_idx
++  on public.voiceup_campaign_plan_work (workspace_id, campaign_id, due_on, id);
++
++create table public.voiceup_campaign_plan_work_history (
++  work_id uuid not null references public.voiceup_campaign_plan_work(id) on delete restrict,
++  revision integer not null,
++  actor_user_id uuid not null,
++  snapshot jsonb not null,
++  recorded_at timestamptz not null default clock_timestamp(),
++  primary key(work_id, revision)
++);
++alter table public.voiceup_campaign_plan_work enable row level security;
++alter table public.voiceup_campaign_plan_work_history enable row level security;
++revoke all on public.voiceup_campaign_plan_work, public.voiceup_campaign_plan_work_history from public, anon, authenticated;
++
++-- Match a server-issued Organise path against the ordered canonical hierarchy.
++-- Never use browser-submitted labels to decide membership of the hierarchy.
++create function public.voiceup_plan_assignment_covers(p_path text[], p_location jsonb)
++returns boolean language sql immutable set search_path=pg_catalog as $$
++  with nodes as (
++    select array_agg(lower(n.value->>'canonicalNodeId') order by n.ordinality) ids,
++           array_agg(lower(n.value->>'labelSnapshot') order by n.ordinality) labels
++    from jsonb_array_elements((p_location->'lineageSnapshot') || jsonb_build_array(p_location))
++      with ordinality n(value, ordinality)
++  ), normal as (
++    select array(select lower(btrim(seg)) from unnest(p_path) seg) path
++  ), hierarchy as (
++    select ids, labels,
++      case when p_location->>'sourceDataset'='india-lgd' and labels[1] <> 'india'
++        then array['india'] || labels else labels end local_labels
++    from nodes
++  )
++  select coalesce(cardinality(path)>0 and not exists(select 1 from unnest(path) seg where seg is null or seg='') and (
++    path=ids[1:cardinality(path)] or path=labels[1:cardinality(path)] or (
++      p_location->>'sourceDataset'='india-lgd'
++      and (case when path[1]='in' then array['india'] || path[2:cardinality(path)] else path end)
++        =local_labels[1:cardinality(path)]
++    )),false)
++  from normal cross join hierarchy
++$$;
++
++create function public.voiceup_plan_work_location(p_workspace_id text, p_campaign_id text)
++returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
++declare v_input jsonb;
++begin
++  select c.value->'locationReference' into v_input
++  from public.voiceup_campaign_identity_registry r
++  join public.voiceup_workspaces w on w.id=r.workspace_id
++  cross join lateral jsonb_array_elements(w.data->'campaigns') c
++  where r.workspace_id=p_workspace_id and r.campaign_id=p_campaign_id and c.value->>'id'=p_campaign_id;
++  if v_input is null then return null; end if;
++  return public.voiceup_validate_persisted_location_reference_v1(v_input);
++exception when invalid_parameter_value then return null;
++end
++$$;
++
++create function public.voiceup_read_campaign_plan_work(p_workspace_id text,p_campaign_id text)
++returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
++declare
++  v_actor uuid:=auth.uid();
++  v_manage boolean;
++  v_location jsonb;
++  v_rows jsonb;
++  v_people jsonb;
++begin
++  if v_actor is null then raise exception using errcode='42501', message='plan_access_required'; end if;
++  v_manage:=coalesce(public.voiceup_cp2_campaign_role(p_workspace_id,p_campaign_id) in ('platform_owner','workspace_admin','campaign_admin'),false);
++  if not v_manage and not exists (
++    select 1 from public.voiceup_role_assignments r join public.voiceup_accounts a using(account_id)
++    where r.workspace_id=p_workspace_id and r.tenant_id=p_workspace_id and r.campaign_id=p_campaign_id
++      and r.status='active' and r.revoked_at is null and a.status='active' and a.auth_user_id=v_actor
++  ) then raise exception using errcode='42501', message='plan_access_required'; end if;
++  v_location:=public.voiceup_plan_work_location(p_workspace_id,p_campaign_id);
++  select coalesce(jsonb_agg(jsonb_build_object(
++    'id',p.id,'assignmentId',p.assignment_id,'title',p.title,'target',p.target,'progress',p.progress,
++    'startsOn',p.starts_on,'dueOn',p.due_on,'revision',p.revision,
++    'location',p.location_reference->>'labelSnapshot',
++    'responsible',coalesce(nullif(left(u.raw_user_meta_data->>'full_name',100),''),left(a.account_id::text,8)),
++    'status',case when p.progress=p.target then 'complete' when current_date>p.due_on then 'overdue'
++      when current_date<p.starts_on then 'scheduled' else 'active' end,
++    'canReport',r.status='active' and r.revoked_at is null and a.status='active' and
++      (v_manage or a.auth_user_id=v_actor) and coalesce(
++        public.voiceup_cp2_jurisdiction_covers(p.location_reference,v_location)
++        and public.voiceup_cp2_jurisdiction_covers(v_location,p.location_reference)
++        and public.voiceup_plan_assignment_covers(r.jurisdiction_path,v_location),false)
++  ) order by p.due_on,p.id),'[]'::jsonb)
++  into v_rows
++  from public.voiceup_campaign_plan_work p
++  join public.voiceup_role_assignments r on r.assignment_id=p.assignment_id and r.workspace_id=p.workspace_id and r.campaign_id=p.campaign_id
++  join public.voiceup_accounts a on a.account_id=r.account_id
++  join auth.users u on u.id=a.auth_user_id and u.deleted_at is null
++  where p.workspace_id=p_workspace_id and p.campaign_id=p_campaign_id
++    and (v_manage or (r.status='active' and r.revoked_at is null and a.status='active' and a.auth_user_id=v_actor
++      and public.voiceup_cp2_jurisdiction_covers(p.location_reference,v_location)
++      and public.voiceup_cp2_jurisdiction_covers(v_location,p.location_reference)
++      and public.voiceup_plan_assignment_covers(r.jurisdiction_path,v_location)));
++  if v_manage and v_location is not null then
++    select coalesce(jsonb_agg(jsonb_build_object('id',r.assignment_id,'role',r.role_id,
++      'label',coalesce(nullif(left(u.raw_user_meta_data->>'full_name',100),''),left(a.account_id::text,8))) order by r.assignment_id),'[]'::jsonb)
++    into v_people
++    from public.voiceup_role_assignments r join public.voiceup_accounts a using(account_id)
++    join auth.users u on u.id=a.auth_user_id and u.deleted_at is null
++    where r.workspace_id=p_workspace_id and r.tenant_id=p_workspace_id and r.campaign_id=p_campaign_id
++      and r.status='active' and r.revoked_at is null and a.status='active'
++      and public.voiceup_plan_assignment_covers(r.jurisdiction_path,v_location);
++  end if;
++  return jsonb_build_object('canManage',v_manage,'location',v_location->>'labelSnapshot','assignees',coalesce(v_people,'[]'::jsonb),'work',v_rows);
++end
++$$;
++
++create function public.voiceup_save_campaign_plan_work(
++  p_workspace_id text,p_campaign_id text,p_id uuid,p_create_id uuid,p_revision integer,p_assignment_id uuid,
++  p_title text,p_target integer,p_progress integer,p_starts_on date,p_due_on date
++)
++returns uuid language plpgsql security definer set search_path=pg_catalog,public as $$
++declare
++  v_actor uuid:=auth.uid();
++  v_manage boolean;
++  v_assignment uuid;
++  v_assignee uuid;
++  v_path text[];
++  v_location jsonb;
++  v_work public.voiceup_campaign_plan_work;
++begin
++  if v_actor is null then raise exception using errcode='42501',message='plan_access_required'; end if;
++  v_manage:=coalesce(public.voiceup_cp2_campaign_role(p_workspace_id,p_campaign_id) in ('platform_owner','workspace_admin','campaign_admin'),false);
++  perform 1 from public.voiceup_workspaces where id=p_workspace_id for share;
++  if p_id is not null then
++    select * into v_work from public.voiceup_campaign_plan_work
++    where id=p_id and workspace_id=p_workspace_id and campaign_id=p_campaign_id for update;
++    if not found then raise exception using errcode='42501',message='plan_access_required'; end if;
++  elsif not v_manage then raise exception using errcode='42501',message='plan_access_required';
++  end if;
++  v_assignment:=case when v_manage then coalesce(p_assignment_id,v_work.assignment_id) else v_work.assignment_id end;
++  select a.auth_user_id,r.jurisdiction_path into v_assignee,v_path
++  from public.voiceup_role_assignments r join public.voiceup_accounts a using(account_id)
++  join auth.users u on u.id=a.auth_user_id and u.deleted_at is null
++  where r.assignment_id=v_assignment and r.workspace_id=p_workspace_id and r.tenant_id=p_workspace_id
++    and r.campaign_id=p_campaign_id and r.status='active' and r.revoked_at is null and a.status='active'
++  for share of r,a;
++  if not found or (not v_manage and v_actor is distinct from v_assignee) then
++    raise exception using errcode='42501',message='plan_assignment_unavailable';
++  end if;
++  if p_id is not null and v_work.revision is distinct from p_revision then
++    raise exception using errcode='40001',message='plan_revision_changed';
++  end if;
++  v_location:=public.voiceup_plan_work_location(p_workspace_id,p_campaign_id);
++  if v_location is null or not public.voiceup_plan_assignment_covers(v_path,v_location) then
++    raise exception using errcode='22023',message='plan_jurisdiction_unavailable';
++  end if;
++  if p_id is null then
++    if p_create_id is null then raise exception using errcode='22023',message='plan_request_id_required'; end if;
++    insert into public.voiceup_campaign_plan_work(id,workspace_id,campaign_id,assignment_id,location_reference,title,target,starts_on,due_on)
++    values(p_create_id,p_workspace_id,p_campaign_id,v_assignment,v_location,btrim(p_title),p_target,p_starts_on,p_due_on)
++    on conflict(id) do nothing
++    returning * into v_work;
++    if not found then
++      if exists (
++        select 1 from public.voiceup_campaign_plan_work w
++        join public.voiceup_campaign_plan_work_history h on h.work_id=w.id and h.revision=1
++        where w.id=p_create_id and w.workspace_id=p_workspace_id and w.campaign_id=p_campaign_id
++          and h.actor_user_id=v_actor
++          and h.snapshot->>'assignment_id'=v_assignment::text and h.snapshot->>'title'=btrim(p_title)
++          and (h.snapshot->>'target')::integer=p_target
++          and (h.snapshot->>'starts_on')::date=p_starts_on and (h.snapshot->>'due_on')::date=p_due_on
++      ) then return p_create_id; end if;
++      raise exception using errcode='40001',message='plan_request_conflict';
++    end if;
++  elsif p_progress is not null and p_assignment_id is null then
++    if not (public.voiceup_cp2_jurisdiction_covers(v_work.location_reference,v_location)
++      and public.voiceup_cp2_jurisdiction_covers(v_location,v_work.location_reference)) then
++      raise exception using errcode='22023',message='plan_jurisdiction_unavailable';
++    end if;
++    update public.voiceup_campaign_plan_work set progress=p_progress, revision=revision+1,updated_at=clock_timestamp()
++    where id=v_work.id returning * into v_work;
++  elsif v_manage and p_assignment_id is not null and p_progress is null then
++    update public.voiceup_campaign_plan_work set assignment_id=v_assignment, location_reference=v_location,
++      revision=revision+1,updated_at=clock_timestamp()
++    where id=v_work.id returning * into v_work;
++  else raise exception using errcode='42501',message='plan_access_required';
++  end if;
++  insert into public.voiceup_campaign_plan_work_history(work_id,revision,actor_user_id,snapshot)
++  values(v_work.id,v_work.revision,v_actor,to_jsonb(v_work));
++  return v_work.id;
++end
++$$;
++
++revoke all on function public.voiceup_plan_assignment_covers(text[],jsonb),
++  public.voiceup_plan_work_location(text,text),
++  public.voiceup_read_campaign_plan_work(text,text),
++  public.voiceup_save_campaign_plan_work(text,text,uuid,uuid,integer,uuid,text,integer,integer,date,date)
++from public,anon,authenticated;
++grant execute on function public.voiceup_read_campaign_plan_work(text,text),
++  public.voiceup_save_campaign_plan_work(text,text,uuid,uuid,integer,uuid,text,integer,integer,date,date)
++to authenticated;
++commit;
++
+diff --git a/supabase/tests/campaign_plan_work_certification.sql b/supabase/tests/campaign_plan_work_certification.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/tests/campaign_plan_work_certification.sql
+@@ -0,0 +1,111 @@
++\set ON_ERROR_STOP on
++begin;
++set local statement_timeout = '12s';
++
++insert into auth.users(id) values
++ ('49110000-0000-4000-8000-000000000001'),('49110000-0000-4000-8000-000000000002'),
++ ('49110000-0000-4000-8000-000000000003'),('49110000-0000-4000-8000-000000000004');
++insert into public.voiceup_accounts(auth_user_id) select id from auth.users
++where id in ('49110000-0000-4000-8000-000000000001','49110000-0000-4000-8000-000000000002',
++ '49110000-0000-4000-8000-000000000003','49110000-0000-4000-8000-000000000004')
++on conflict (auth_user_id) do nothing;
++insert into location.datasets(id,authority,source_dataset,dataset_version,effective_date,checksum,status)
++values('49110000-0000-4000-8000-000000000008','test-plan','test-plan','1',current_date,'plan-cert','active');
++insert into location.dataset_releases(scope_key,geographic_scope,authority,source_dataset,dataset_id)
++values('test-plan','test-plan','test-plan','test-plan','49110000-0000-4000-8000-000000000008');
++insert into location.nodes(dataset_id,node_id,official_code,level,entity_kind,display_name,display_name_normalized)
++values('49110000-0000-4000-8000-000000000008','plan-country','PL','country','country','Fixtureland','fixtureland');
++insert into public.voiceup_workspaces(id,data) values ('plan-cert-w',jsonb_build_object(
++ 'organization',jsonb_build_object('id','plan-cert-w','name','Synthetic Plan'),
++ 'campaigns',jsonb_build_array(jsonb_build_object(
++ 'id','plan-cert-c','slug','plan-cert-c','title','Synthetic Plan','status','Published','country','Fixtureland',
++ 'locationReference',jsonb_build_object('schemaVersion','voiceup.location-reference/v1','verificationState','canonical_verified',
++ 'canonicalNodeId','plan-country','officialCode','PL','labelSnapshot','Fixtureland','level','country','entityKind','country',
++ 'authority','test-plan','sourceDataset','test-plan','datasetVersion','1','parents','[]'::jsonb,'lineageSnapshot','[]'::jsonb,
++ 'validation','{}'::jsonb)
++ ))));
++insert into public.voiceup_campaign_identity_registry(campaign_id,normalized_slug,workspace_id,organization_id)
++values('plan-cert-c','plan-cert-c','plan-cert-w','plan-cert-w') on conflict do nothing;
++insert into public.voiceup_workspace_members(workspace_id,user_id,role,active)
++values('plan-cert-w','49110000-0000-4000-8000-000000000001','workspace_admin',true);
++insert into public.voiceup_role_assignments(
++ assignment_id,tenant_id,workspace_id,campaign_id,jurisdiction_id,jurisdiction_path,account_id,role_id,status,origin,approved_by
++)
++select row.assignment_id,'plan-cert-w','plan-cert-w','plan-cert-c',row.jurisdiction,row.path,a.account_id,'volunteer','active','legacy',owner.account_id
++from (values
++ ('49110000-0000-4000-8000-000000000012'::uuid,'49110000-0000-4000-8000-000000000002'::uuid,'Fixtureland',array['Fixtureland']),
++ ('49110000-0000-4000-8000-000000000013'::uuid,'49110000-0000-4000-8000-000000000003'::uuid,'Fixtureland',array['Fixtureland']),
++ ('49110000-0000-4000-8000-000000000014'::uuid,'49110000-0000-4000-8000-000000000004'::uuid,'Fixtureland',array['Fixtureland','Outside'])
++) row(assignment_id,user_id,jurisdiction,path)
++join public.voiceup_accounts a on a.auth_user_id=row.user_id
++join public.voiceup_accounts owner on owner.auth_user_id='49110000-0000-4000-8000-000000000001';
++
++set local role authenticated;
++set local request.jwt.claim.sub='49110000-0000-4000-8000-000000000001';
++do $$
++declare v_id uuid;
++begin
++  if jsonb_array_length(public.voiceup_read_campaign_plan_work('plan-cert-w','plan-cert-c')->'assignees')<>2
++    then raise exception 'Eligible assignee list mismatch'; end if;
++  begin
++    perform public.voiceup_save_campaign_plan_work('plan-cert-w','plan-cert-c',null,'49110000-0000-4000-8000-000000000019',null,
++      '49110000-0000-4000-8000-000000000014','Outside jurisdiction',10,null,current_date,current_date+3);
++    raise exception 'Outside jurisdiction accepted';
++  exception when invalid_parameter_value then null; end;
++  v_id:=public.voiceup_save_campaign_plan_work('plan-cert-w','plan-cert-c',null,'49110000-0000-4000-8000-000000000020',null,
++      '49110000-0000-4000-8000-000000000012','Synthetic work',10,null,current_date,current_date+3);
++  if public.voiceup_save_campaign_plan_work('plan-cert-w','plan-cert-c',null,v_id,null,
++      '49110000-0000-4000-8000-000000000012','Synthetic work',10,null,current_date,current_date+3) is distinct from v_id
++    then raise exception 'Retry did not return the original work'; end if;
++end $$;
++
++set local request.jwt.claim.sub='49110000-0000-4000-8000-000000000002';
++do $$
++begin
++  perform public.voiceup_save_campaign_plan_work('plan-cert-w','plan-cert-c','49110000-0000-4000-8000-000000000020',null,1,null,null,null,4,null,null);
++  begin
++    perform public.voiceup_save_campaign_plan_work('plan-cert-w','plan-cert-c','49110000-0000-4000-8000-000000000020',null,1,null,null,null,6,null,null);
++    raise exception 'Stale progress edit accepted';
++  exception when serialization_failure then null; end;
++  begin
++    perform public.voiceup_read_campaign_plan_work('other-tenant','plan-cert-c');
++    raise exception 'Cross-tenant report accepted';
++  exception when insufficient_privilege then null; end;
++end $$;
++
++set local request.jwt.claim.sub='49110000-0000-4000-8000-000000000001';
++select public.voiceup_save_campaign_plan_work('plan-cert-w','plan-cert-c','49110000-0000-4000-8000-000000000020',null,2,
++  '49110000-0000-4000-8000-000000000013',null,null,null,null,null);
++
++set local request.jwt.claim.sub='49110000-0000-4000-8000-000000000002';
++do $$
++begin
++  if jsonb_array_length(public.voiceup_read_campaign_plan_work('plan-cert-w','plan-cert-c')->'work')<>0 then
++    raise exception 'Previous assignee can still read';
++  end if;
++  begin
++    perform public.voiceup_save_campaign_plan_work('plan-cert-w','plan-cert-c','49110000-0000-4000-8000-000000000020',null,3,null,null,null,5,null,null);
++    raise exception 'Previous assignee can still write';
++  exception when insufficient_privilege then null; end;
++end $$;
++
++set local request.jwt.claim.sub='49110000-0000-4000-8000-000000000003';
++select public.voiceup_save_campaign_plan_work('plan-cert-w','plan-cert-c','49110000-0000-4000-8000-000000000020',null,3,null,null,null,10,null,null);
++do $$
++begin
++  if public.voiceup_read_campaign_plan_work('plan-cert-w','plan-cert-c')#>>'{work,0,status}' is distinct from 'complete'
++    then raise exception 'Assigned person cannot see persisted status'; end if;
++end $$;
++
++reset role;
++do $$
++begin
++  if (select count(*) from public.voiceup_campaign_plan_work where workspace_id='plan-cert-w')<>1
++    or (select count(*) from public.voiceup_campaign_plan_work_history where work_id='49110000-0000-4000-8000-000000000020')<>4
++    or (select snapshot->>'progress' from public.voiceup_campaign_plan_work_history where work_id='49110000-0000-4000-8000-000000000020' and revision=3) is distinct from '4'
++    then raise exception 'Persisted history, retry or reassignment changed'; end if;
++  if has_table_privilege('authenticated','public.voiceup_campaign_plan_work','UPDATE')
++    or has_table_privilege('anon','public.voiceup_campaign_plan_work','SELECT') then raise exception 'Direct table privileges enabled'; end if;
++end $$;
++rollback;
++
+diff --git a/tests/operationalHubMetrics.test.mjs b/tests/operationalHubMetrics.test.mjs
+--- a/tests/operationalHubMetrics.test.mjs
++++ b/tests/operationalHubMetrics.test.mjs
+@@ -29,6 +29,7 @@
+     if(module.endsWith('/i18n'))return{useTranslation:()=>({t,language})};
+     if(module.endsWith('/authority'))return{getAuthorityOptionsForCampaign};if(module.endsWith('/lifecycle'))return{campaignAvailability};
+     if(module.endsWith('/MetricCard'))return{MetricCard:'metric'};if(module.endsWith('/Panel'))return{Panel:'panel'};
++    if(module==='./PlanWorkAllocation')return{PlanWorkAllocation:'plan-work-allocation'};
+     throw Error(`Unexpected dependency ${module}`);
+   }});
+   vm.runInContext(code[name],ctx);const result=ctx.exports[name](props);const all=[];
+@@ -49,6 +50,12 @@
+   const base={id:'one',category:'Health',level:'district',state:'State',district:'District',block:'',panchayat:''};
+   const authorities=[base,{...base,id:'wrong-category',category:'Education'},{...base,id:'wrong-level',level:'state'},{...base,id:'wrong-district',district:'Other'}];
+   const v=view('PlanHubTab',plan({authorities}));assert.equal(v.metrics[3].value,1);
++});
++test('Plan mounts work allocation for the selected campaign only',()=>{
++  const work = view('PlanHubTab',plan()).nodes.filter(node=>node.type==='plan-work-allocation');
++  assert.equal(work.length,1);
++  assert.equal(work[0].props.campaignId,campaign.id);
++  assert.equal(view('PlanHubTab',plan({activeCampaign:undefined})).nodes.some(node=>node.type==='plan-work-allocation'),false);
+ });
+ test('Plan distinguishes canonical jurisdictions even when their human-readable names match',()=>{
+   const reference=id=>({schemaVersion:'voiceup.location-reference/v1',verificationState:'canonical_verified',canonicalNodeId:id,officialCode:null,labelSnapshot:'District',level:'district',entityKind:'district',authority:'LGD',sourceDataset:'india-lgd',datasetVersion:'fixture-v1',parents:[],lineageSnapshot:[{canonicalNodeId:id,officialCode:null,labelSnapshot:'District',level:'district',entityKind:'district'}],validation:{validatedAt:'2026-12-13T00:00:00Z',validatorVersion:'fixture'}});

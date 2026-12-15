@@ -1,0 +1,97 @@
+--- a/supabase/migrations/20261209010000_cp1_dependent_internal_alias.sql
++++ b/supabase/migrations/20261209010000_cp1_dependent_internal_alias.sql
+@@ -44,7 +44,7 @@
+ returns jsonb
+ language plpgsql security definer set search_path = pg_catalog, public
+ as $$
+-declare v_referrer uuid; v_token text := 'dep_inv_' || encode(gen_random_bytes(32), 'hex'); v_expiry timestamptz := clock_timestamp() + interval '30 minutes';
++declare v_referrer uuid; v_token text := 'dep_inv_' || encode(extensions.gen_random_bytes(32), 'hex'); v_expiry timestamptz := clock_timestamp() + interval '30 minutes';
+ begin
+   if coalesce(auth.role(), '') <> 'service_role' or p_expected_auth_user_id is null then
+     raise exception using errcode = '42501', message = 'voiceup:dependent_invitation_denied';
+@@ -57,7 +57,7 @@
+   for share;
+   if not found then raise exception using errcode = '42501', message = 'voiceup:dependent_invitation_denied'; end if;
+   insert into public.voiceup_dependent_invitations(referrer_account_id, token_hash, expires_at)
+-  values(v_referrer, encode(digest(v_token, 'sha256'), 'hex'), v_expiry);
++  values(v_referrer, encode(extensions.digest(v_token, 'sha256'), 'hex'), v_expiry);
+   return jsonb_build_object('invitationToken', v_token, 'expiresAt', v_expiry);
+ end;
+ $$;
+@@ -67,7 +67,7 @@
+ language plpgsql security definer set search_path = pg_catalog, public
+ as $$
+ declare v_invite public.voiceup_dependent_invitations%rowtype; v_chosen text; v_account uuid := gen_random_uuid();
+-  v_secret text := encode(gen_random_bytes(32), 'hex'); v_alias text; v_reservation uuid; v_expiry timestamptz := clock_timestamp() + interval '5 minutes';
++  v_secret text := encode(extensions.gen_random_bytes(32), 'hex'); v_alias text; v_reservation uuid; v_expiry timestamptz := clock_timestamp() + interval '5 minutes';
+ begin
+   if coalesce(auth.role(), '') <> 'service_role' then
+     raise exception using errcode = '42501', message = 'voiceup:dependent_provisioning_denied';
+@@ -77,7 +77,7 @@
+     raise exception using errcode = '42501', message = 'voiceup:dependent_provisioning_denied';
+   end if;
+   select * into v_invite from public.voiceup_dependent_invitations
+-  where token_hash = encode(digest(p_invitation_token, 'sha256'), 'hex')
++  where token_hash = encode(extensions.digest(p_invitation_token, 'sha256'), 'hex')
+     and reserved_at is null and consumed_at is null and expires_at > clock_timestamp()
+   for update;
+   if not found or not exists (
+@@ -93,7 +93,7 @@
+   v_alias := 'd-' || v_account::text || '@cp1-auth.internal.invalid';
+   insert into public.voiceup_dependent_provisioning_reservations(
+     account_id, invitation_id, chosen_id, internal_email, secret_hash, expires_at
+-  ) values (v_account, v_invite.invitation_id, v_chosen, v_alias, encode(digest(v_secret, 'sha256'), 'hex'), v_expiry)
++  ) values (v_account, v_invite.invitation_id, v_chosen, v_alias, encode(extensions.digest(v_secret, 'sha256'), 'hex'), v_expiry)
+   returning reservation_id into v_reservation;
+   update public.voiceup_dependent_invitations set reserved_at = clock_timestamp() where invitation_id = v_invite.invitation_id;
+   return jsonb_build_object('reservationId', v_reservation, 'reservationSecret', v_secret,
+@@ -124,7 +124,7 @@
+     select jsonb_build_object('status','activation_pending','accountId',r.account_id,'chosenId',r.chosen_id)
+     from public.voiceup_dependent_provisioning_reservations r
+     where r.reservation_id=p_reservation_id
+-      and r.secret_hash=encode(digest(p_reservation_secret,'sha256'),'hex')
++      and r.secret_hash=encode(extensions.digest(p_reservation_secret,'sha256'),'hex')
+       and r.auth_user_id is not null and r.consumed_at is not null and r.cancelled_at is null
+   ) else null end;
+ $$;
+@@ -168,7 +168,7 @@
+      or nullif(btrim(coalesce(new.phone, '')), '') is not null or new.email_confirmed_at is null
+      or not exists (select 1 from public.voiceup_dependent_provisioning_reservations r
+        where r.reservation_id = v_reservation and r.account_id = v_account and r.internal_email = lower(btrim(new.email))
+-         and r.secret_hash = encode(digest(v_secret, 'sha256'), 'hex') and r.expires_at > clock_timestamp()
++         and r.secret_hash = encode(extensions.digest(v_secret, 'sha256'), 'hex') and r.expires_at > clock_timestamp()
+          and r.consumed_at is null and r.cancelled_at is null and r.auth_user_id is null) then
+     raise exception using errcode = '42501', message = 'voiceup:dependent_provisioning_denied';
+   end if;
+@@ -240,7 +240,7 @@
+   select * into v_res from public.voiceup_dependent_provisioning_reservations
+   where reservation_id=(new.raw_app_meta_data ->> 'voiceup_dependent_reservation_id')::uuid
+     and account_id=(new.raw_app_meta_data ->> 'voiceup_account_id')::uuid
+-    and secret_hash=encode(digest(new.raw_app_meta_data ->> 'voiceup_dependent_reservation_secret','sha256'),'hex')
++    and secret_hash=encode(extensions.digest(new.raw_app_meta_data ->> 'voiceup_dependent_reservation_secret','sha256'),'hex')
+     and expires_at>clock_timestamp() and consumed_at is null and cancelled_at is null and auth_user_id is null
+   for update;
+   if not found then raise exception using errcode='42501',message='voiceup:dependent_provisioning_denied'; end if;
+--- a/supabase/migrations/20261210101300_organise_role_management_foundation.sql
++++ b/supabase/migrations/20261210101300_organise_role_management_foundation.sql
+@@ -245,11 +245,15 @@
+ );
+ create index voiceup_role_audit_scope_idx on public.voiceup_role_audit(workspace_id,campaign_id,occurred_at desc);
+ 
+-alter table public.voiceup_role_policies,public.voiceup_role_invitations,
+-  public.voiceup_role_eligibility_snapshots,public.voiceup_role_applications,
+-  public.voiceup_role_approval_decisions,public.voiceup_role_assignments,
+-  public.voiceup_role_reporting_relationships,public.voiceup_role_reporting_proposals,
+-  public.voiceup_role_audit enable row level security;
++alter table public.voiceup_role_policies enable row level security;
++alter table public.voiceup_role_invitations enable row level security;
++alter table public.voiceup_role_eligibility_snapshots enable row level security;
++alter table public.voiceup_role_applications enable row level security;
++alter table public.voiceup_role_approval_decisions enable row level security;
++alter table public.voiceup_role_assignments enable row level security;
++alter table public.voiceup_role_reporting_relationships enable row level security;
++alter table public.voiceup_role_reporting_proposals enable row level security;
++alter table public.voiceup_role_audit enable row level security;
+ 
+ revoke all on public.voiceup_role_policies,public.voiceup_role_invitations,
+   public.voiceup_role_eligibility_snapshots,public.voiceup_role_applications,

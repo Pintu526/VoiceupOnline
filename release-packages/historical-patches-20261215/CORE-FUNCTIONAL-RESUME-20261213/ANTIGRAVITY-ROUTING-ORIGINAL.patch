@@ -1,0 +1,85 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index 086c26e..2274644 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -5222,8 +5222,23 @@ function getLocationLevel(values: LocationWithPin): LocationDeletionLevel {
+   return "district";
+ }
+ 
++const LazyFieldCollectionPortal = lazy(() =>
++  import("./fieldCollection/FieldCollectionPortal").then((module) => ({ default: module.FieldCollectionPortal }))
++);
++
+ function VoiceUpRoot() {
+   if (window.location.pathname.startsWith("/m/")) return <SharedMediaPage />;
++  if (window.location.pathname.startsWith("/field-collection")) {
++    const params = new URLSearchParams(window.location.search);
++    return (
++      <Suspense fallback={<div style={{ padding: "2rem" }}>Loading Field Collection Portal...</div>}>
++        <LazyFieldCollectionPortal
++          initialWorkspaceId={params.get("workspaceId") ?? undefined}
++          initialCampaignId={params.get("campaignId") ?? undefined}
++        />
++      </Suspense>
++    );
++  }
+   return <App />;
+ }
+ 
+diff --git a/src/accountAccess.ts b/src/accountAccess.ts
+index d7f951f..4e98586 100644
+--- a/src/accountAccess.ts
++++ b/src/accountAccess.ts
+@@ -416,7 +416,7 @@ export async function updateOwnedSupporterProfile(
+ 
+ export interface AccessDestination {
+   id: string;
+-  kind: "platform" | "workspace" | "campaign_admin" | "supporter" | "coordinator";
++  kind: "platform" | "workspace" | "campaign_admin" | "supporter" | "coordinator" | "field_collection";
+   path: string;
+   workspaceId?: string;
+   title: string;
+@@ -497,6 +497,16 @@ export function getAuthorizedDestinations(manifest: VoiceupAccessManifest): Acce
+     });
+   }
+ 
++  if (manifest.volunteerAssignments.length > 0 || manifest.coordinatorBindings.length > 0) {
++    destinations.push({
++      id: "field-collection:direct",
++      kind: "field_collection",
++      path: "/field-collection",
++      title: "Field Collection Portal",
++      detail: "Direct capture, upload, and paper sheet operations"
++    });
++  }
++
+   return destinations.filter((destination, index, all) =>
+     all.findIndex((candidate) => candidate.id === destination.id) === index
+   );
+@@ -587,6 +597,26 @@ export function getCampaignAuthorizedDestinations(
+     }
+   }
+ 
++  const hasOperationalFcBinding =
++    manifest.volunteerAssignments.some((a) => a.campaignId === context.campaignId && (a.status === "approved" || a.status === "assigned"))
++    || manifest.coordinatorBindings.some((c) => c.campaignIds.includes(context.campaignId));
++  if (hasOperationalFcBinding) {
++    const firstWs = manifest.coordinatorBindings.find((c) => c.campaignIds.includes(context.campaignId))?.workspaceId
++      ?? manifest.supporterOwnerships.find((s) => s.campaignId === context.campaignId)?.workspaceId;
++    if (firstWs) {
++      destinations.push({
++        id: `field-collection:${firstWs}:${context.campaignId}`,
++        kind: "field_collection",
++        path: `/field-collection?workspaceId=${encodeURIComponent(firstWs)}&campaignId=${encodeURIComponent(context.campaignId)}`,
++        workspaceId: firstWs,
++        title: "Field Collection Portal",
++        detail: "Direct capture, bulk sheet upload, and review",
++        campaignRoles: ["approved_volunteer", "coordinator"],
++        priority: 1
++      });
++    }
++  }
++
+   return destinations.sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
+ }
+ 

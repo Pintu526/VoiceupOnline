@@ -1,0 +1,1835 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index 9f566f0..76f1250 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,4 +1,7 @@
+ import { isCampaignModuleAvailable } from "./entitlements/campaignModuleReadiness";
++import { loadCampaignStudioEditor, saveCampaignStudioDraft, saveCampaignStudioEditor } from "./backend";
++import { sameStudioConfiguration, studioConfigurationFromCampaign } from "./campaignStudio/editor";
++import { useTranslation } from "./i18n";
+ import SharedMediaPage from "./pages/SharedMediaPage.tsx";
+ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+ import * as Toast from "@radix-ui/react-toast";
+@@ -432,9 +435,8 @@ function prepareUniqueCampaignCommit(
+   campaigns: Campaign[],
+   organization: Organization
+ ): Campaign {
+-  const existingIds = new Set(campaigns.map((existingCampaign) => existingCampaign.id));
+-  const id = existingIds.has(campaign.id) ? createId("cmp") : campaign.id;
+-  const slug = createUniqueCampaignSlug(campaign.slug, campaigns);
++  const id = campaign.id;
++  const slug = createUniqueCampaignSlug(campaign.slug, campaigns.filter(existing => existing.id !== id));
+   return {
+     ...campaign,
+     id,
+@@ -682,6 +684,8 @@ function App() {
+   const [campaignAdminProvisioningMessage, setCampaignAdminProvisioningMessage] = useState("");
+   const campaignAdminProvisioningInFlightRef = useRef(false);
+   const autosavesInFlightRef = useRef(new Set<ReturnType<typeof saveRemoteState>>());
++  const campaignSaveInFlightRef = useRef(false);
++  const cp2Translation = useTranslation();
+   const [appLogin, setAppLogin] = useState(blankAppLogin);
+   const [appLoginMessage, setAppLoginMessage] = useState(() => {
+     if (typeof window === "undefined") return "";
+@@ -1502,7 +1506,7 @@ function App() {
+       isCampaignAdminRoute
+     ) return;
+     const timeoutId = window.setTimeout(() => {
+-      if (campaignAdminProvisioningInFlightRef.current) return;
++      if (campaignAdminProvisioningInFlightRef.current || campaignSaveInFlightRef.current) return;
+       const state = createRemoteState({
+         campaigns,
+         activeCampaignId,
+@@ -1888,6 +1892,7 @@ function App() {
+       setBackendMessage("Campaign Admin access is limited to the assigned campaign.");
+       return;
+     }
++    if (isBackendConfigured) { void persistCampaignDraft(campaignDraft); return; }
+     const draftWithSlugUrls = {
+       ...campaignDraft,
+       shareUrl: getCampaignPublicUrl(organization, campaignDraft),
+@@ -1922,6 +1927,43 @@ function App() {
+     if (isCreateCommit) void assignCampaignCreator(campaignToCommit);
+   }
+ 
++  async function persistCampaignDraft(draft: Campaign) {
++    if (campaignSaveInFlightRef.current || !workspaceEditingContext) return;
++    campaignSaveInFlightRef.current = true;
++    const context = workspaceEditingContext;
++    const previous = campaigns.find(campaign => campaign.id === draft.id) ?? null;
++    setBackendMessage(cp2Translation.t("cp2Functional.saving"));
++    try {
++      await Promise.allSettled([...autosavesInFlightRef.current]);
++      if (getCurrentWorkspaceId() !== context.workspaceId) throw new Error("campaign_studio_stale");
++      if (previous) {
++        const loaded = await loadCampaignStudioEditor(draft.id);
++        if (loaded.workspaceId !== context.workspaceId || !sameStudioConfiguration(loaded.state.current, studioConfigurationFromCampaign(previous))) {
++          throw new Error("campaign_studio_stale");
++        }
++        await saveCampaignStudioEditor(context.workspaceId, draft.id, loaded.state, studioConfigurationFromCampaign(draft));
++        // Published state stays unchanged while its revision is being prepared.
++      } else {
++        await saveCampaignStudioDraft(context.workspaceId, applyLocationGovernanceToCampaign({ ...draft,
++          shareUrl: getCampaignPublicUrl(organization, draft), adminUrl: getCampaignAdminUrl(organization, draft)
++        }, organization), null);
++      }
++      const refreshed = await reloadRemoteState(context);
++      const refreshedState = refreshed?.state;
++      if (!refreshed || !refreshedState || refreshed.context.workspaceId !== context.workspaceId) throw new Error("campaign_studio_stale");
++      setCampaigns(refreshedState.campaigns);
++      setWorkspaceEditingContext(refreshed.context);
++      setActiveCampaignId(draft.id);
++      setCampaignFormMode("edit");
++      setCampaignDraft(previous ? draft : refreshedState.campaigns.find(campaign => campaign.id === draft.id) ?? draft);
++      setPlatformCatalogRefreshRevision(current => current + 1);
++      setBackendMessage(cp2Translation.t("cp2Functional.savedDraft"));
++      if (!previous) await assignCampaignCreator(draft);
++    } catch {
++      setBackendMessage(cp2Translation.t("cp2Functional.saveFailed"));
++    } finally { campaignSaveInFlightRef.current = false; }
++  }
++
+   async function assignCampaignCreator(campaign: Campaign) {
+     if (!isBackendConfigured) return;
+     const [session, user] = await Promise.all([getCurrentAuthSession(), getCurrentAuthUser()]);
+@@ -2245,7 +2287,20 @@ function App() {
+ 
+   function refreshCampaignStudioPublication(campaignId: string) {
+     if (!isCampaignAdminRoute) {
+-      invalidateWorkspaceEditingContext("manual");
++      const context = workspaceEditingContext;
++      if (!context || campaignSaveInFlightRef.current) return;
++      campaignSaveInFlightRef.current = true;
++      void Promise.allSettled([...autosavesInFlightRef.current]).then(() => reloadRemoteState(context)).then(refreshed => {
++        const refreshedState = refreshed?.state;
++        if (!refreshed || !refreshedState || refreshed.context.workspaceId !== context.workspaceId || getCurrentWorkspaceId() !== context.workspaceId) return;
++        setCampaigns(refreshedState.campaigns);
++        setOrganization(refreshedState.organization);
++        setWorkspaceEditingContext(refreshed.context);
++        setCampaignDraft(current => current?.id === campaignId
++          ? refreshedState.campaigns.find(campaign => campaign.id === campaignId) ?? current : current);
++        setPlatformCatalogRefreshRevision(current => current + 1);
++      }).catch(() => setBackendMessage(cp2Translation.t("cp2Functional.saveFailed")))
++        .finally(() => { campaignSaveInFlightRef.current = false; });
+       return;
+     }
+     if (!activeCampaign || activeCampaign.id !== campaignId) return;
+@@ -2255,7 +2310,7 @@ function App() {
+         ? { ...campaign, ...result.campaign, studioPolicy: result.campaign.studioPolicy } : campaign));
+       setCampaignDraft(current => current?.id === campaignId
+         ? { ...current, ...result.campaign, studioPolicy: result.campaign.studioPolicy } : current);
+-    }).catch(() => setBackendMessage("Campaign published. Refresh campaign settings to see the latest public configuration."));
++    }).catch(() => setBackendMessage(cp2Translation.t("cp2Functional.saveFailed")));
+   }
+ 
+   function publishCampaign() {
+diff --git a/src/backend.ts b/src/backend.ts
+index 8ec19e2..d7a3835 100644
+--- a/src/backend.ts
++++ b/src/backend.ts
+@@ -844,6 +844,7 @@ async function callCampaignStudioEditor(
+ }
+ 
+ export interface StudioLifecycle {
++  availability?: import("./campaignStudio/lifecycle").CampaignAvailability;
+   status: Campaign["status"];
+   archived: boolean;
+   token: string;
+@@ -861,7 +862,7 @@ export function readStudioLifecycle(workspaceId: string, campaignId: string) {
+   return callStudioLifecycle("lifecycle_state", { p_workspace_id: workspaceId, p_campaign_id: campaignId });
+ }
+ 
+-export function transitionStudioLifecycle(workspaceId: string, campaignId: string, action: "pause" | "resume", token: string) {
++export function transitionStudioLifecycle(workspaceId: string, campaignId: string, action: "pause" | "resume" | "complete", token: string) {
+   return callStudioLifecycle("transition_lifecycle", {
+     p_workspace_id: workspaceId, p_campaign_id: campaignId, p_action: action, p_token: token
+   });
+@@ -875,8 +876,13 @@ export interface StudioFeatureGovernance {
+     policyConfigured: boolean;
+     enabled: boolean;
+     providerKey: string | null;
+-    allocation: { startsAt: string; endsAt: string; quota: number; used: number } | null;
++    governanceSupported?: boolean;
++    providers?: Array<{ key: string; operational: boolean }>;
++    status?: "legacy" | "disabled" | "configuration_required" | "not_allocated" | "exhausted" | "available";
++    allocation: { startsAt: string; endsAt: string; quota: number; used: number; remaining?: number;
++      commercialModel?: import("./campaignStudio/commercial").CommercialModel; unitPriceMinor?: number; budgetMinor?: number | null } | null;
+   }>;
++  history?: Array<{ feature_key: string; starts_at: string; ends_at: string; quota: number; used: number }>;
+   recentAudit: Array<{ id: number; action: string; resource_key: string; recorded_at: string }>;
+ }
+ 
+@@ -901,6 +907,15 @@ export async function saveStudioFeatureAllocation(workspaceId: string, campaignI
+   if (error) throw new Error(error.message);
+ }
+ 
++export async function saveStudioCommercialAllocation(workspaceId: string, campaignId: string, feature: string, start: string,
++  model: import("./campaignStudio/commercial").CommercialModel, price: number, budget: number | null) {
++  const { error } = await requireSupabase().rpc("voiceup_cp2_set_commercial_allocation", {
++    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_feature: feature, p_start: start,
++    p_model: model, p_unit_price_minor: price, p_budget_minor: budget
++  });
++  if (error) throw new Error(error.message);
++}
++
+ export interface StudioDelegation {
+   id: string;
+   userId: string;
+@@ -917,6 +932,13 @@ export async function loadStudioDelegations(workspaceId: string, campaignId: str
+   return data as StudioDelegation[];
+ }
+ 
++export async function assignStudioExistingMember(workspaceId: string, campaignId: string, userId: string) {
++  const { error } = await requireSupabase().rpc("voiceup_cp2_assign_existing_member", {
++    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_user_id: userId
++  });
++  if (error) throw new Error(error.message);
++}
++
+ export async function updateStudioDelegation(
+   workspaceId: string, campaignId: string, id: string, expiry: string | null,
+   jurisdiction: import("./businessOs/location/persistence/PersistedLocationReference").PersistedCanonicalLocationReference | null | undefined,
+@@ -932,7 +954,21 @@ export async function updateStudioDelegation(
+ export async function loadCampaignStudioEditor(campaignId: string) {
+   const workspaceId = await resolveWorkspaceId();
+   if (!workspaceId) throw new Error("campaign_studio_forbidden");
+-  return { workspaceId, state: await callCampaignStudioEditor("state", workspaceId, campaignId) };
++  const state = await callCampaignStudioEditor("state", workspaceId, campaignId);
++  const { data: context, error } = await requireSupabase().rpc("voiceup_cp2_configuration_context", {
++    p_workspace_id: workspaceId, p_campaign_id: campaignId
++  });
++  if (error) throw new Error(error.message);
++  return { workspaceId, state: { ...state, context } as CampaignStudioEditorState };
++}
++
++export async function saveCampaignStudioDraft(workspaceId: string, campaign: Campaign, expected: Campaign | null): Promise<Campaign> {
++  const { data, error } = await requireSupabase().rpc("voiceup_cp2_save_campaign_draft", {
++    p_workspace_id: workspaceId, p_campaign: { ...campaign, adminPasscode: "", status: "Draft" }, p_expected_campaign: expected
++  });
++  if (error) throw new Error(error.message);
++  if (!data || data.id !== campaign.id || data.slug !== campaign.slug || data.status !== "Draft") throw new Error("campaign_studio_draft_invalid");
++  return data as Campaign;
+ }
+ 
+ export function saveCampaignStudioEditor(
+diff --git a/src/campaignStudio/commercial.ts b/src/campaignStudio/commercial.ts
+new file mode 100644
+index 0000000..f91e2ef
+--- /dev/null
++++ b/src/campaignStudio/commercial.ts
+@@ -0,0 +1,10 @@
++export const commercialModels = ["per_signup", "pay_per_use", "subscription", "prepaid", "sponsored", "free", "negotiated"] as const;
++export type CommercialModel = typeof commercialModels[number];
++// Administrative price configuration only; never a debit or a wallet balance.
++export function configuredMoneyMinor(value: string): number | null {
++  const text = value.trim();
++  if (!/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/.test(text)) return null;
++  const [whole, fractional = ""] = text.split(".");
++  const minor = BigInt(whole) * 100n + BigInt(fractional.padEnd(2, "0"));
++  return minor <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(minor) : null;
++}
+diff --git a/src/campaignStudio/editor.ts b/src/campaignStudio/editor.ts
+index 67f26c6..1bccd60 100644
+--- a/src/campaignStudio/editor.ts
++++ b/src/campaignStudio/editor.ts
+@@ -1,8 +1,15 @@
+-import type { CampaignCategory, CampaignLocalizedContentMap, SignerRequiredField } from "../types.ts";
++import type { Campaign, CampaignCategory, CampaignLocalizedContentMap, SignerRequiredField } from "../types.ts";
++
++export const extendedStudioConfigurationKeys = ["objectives", "authorityTargetLevel", "authoritySelectionMode", "selectedAuthorityId",
++  "geographyMode", "campaignScope", "country", "state", "district", "block", "panchayat", "location", "postalCode",
++  "locationReference", "signerLocationRestrictionLevel", "heroImage", "heroImagePosition", "heroImageZoom", "campaignVideoUrl",
++  "donationEnabled", "donationUpiId", "donationQrImage", "donationPaymentDetails", "donationAllowOneTime", "donationAllowRecurring"] as const;
++type ExtendedStudioConfiguration = { [K in Exclude<(typeof extendedStudioConfigurationKeys)[number], "objectives">]?: Campaign[K] | null };
+ 
+ export type CampaignStudioVerificationMode = "existing" | "screen" | "sms" | "both" | "direct";
+ 
+-export interface CampaignStudioConfiguration {
++export interface CampaignStudioConfiguration extends ExtendedStudioConfiguration {
++  objectives?: string | null;
+   title: string;
+   description: string;
+   appealContent: string;
+@@ -33,6 +40,7 @@ export interface CampaignStudioEditorRevision {
+ }
+ 
+ export interface CampaignStudioEditorState {
++  context?: { slug: string; organizationName: string; authorities: Array<{ id: string; name: string; level: string; category: string }> };
+   current: CampaignStudioConfiguration;
+   currentChecksum: string;
+   versionedVerification?: boolean;
+@@ -71,6 +79,21 @@ export function isStudioConfigurationReady(configuration: CampaignStudioConfigur
+ export function sameStudioConfiguration(left: CampaignStudioConfiguration, right: CampaignStudioConfiguration): boolean {
+   const keys: (keyof CampaignStudioConfiguration)[] = ["title", "description", "appealContent", "consentText",
+     "screenOtpEnabled", "smsOtpEnabled", "requiredFields", "goal", "category", "startDate", "endDate",
+-    "thankYouMessage", "socialShareText", "participantUpdateMessage", "qrLabel", "donationCaption", "localizedContent", "studioVerificationUsesCampaignFlags"];
++    "thankYouMessage", "socialShareText", "participantUpdateMessage", "qrLabel", "donationCaption", "localizedContent", "studioVerificationUsesCampaignFlags", ...extendedStudioConfigurationKeys];
+   return keys.every(key => JSON.stringify(left[key] ?? null) === JSON.stringify(right[key] ?? null));
+ }
++
++export function studioConfigurationFromCampaign(campaign: Campaign): CampaignStudioConfiguration {
++  const source = campaign as Campaign & { objectives?: string };
++  const result: CampaignStudioConfiguration = {
++    title: source.title, description: source.description, appealContent: source.appealContent, consentText: source.consentText,
++    screenOtpEnabled: source.screenOtpEnabled ?? null, smsOtpEnabled: source.smsOtpEnabled ?? null,
++    requiredFields: source.requiredFields, goal: source.goal, category: source.category,
++    startDate: source.startDate, endDate: source.endDate, thankYouMessage: source.thankYouMessage,
++    socialShareText: source.socialShareText, participantUpdateMessage: source.participantUpdateMessage,
++    qrLabel: source.qrLabel, donationCaption: source.donationCaption, localizedContent: source.localizedContent ?? null,
++    studioVerificationUsesCampaignFlags: (source as Campaign & { studioVerificationUsesCampaignFlags?: boolean }).studioVerificationUsesCampaignFlags === true
++  };
++  for (const key of extendedStudioConfigurationKeys) Object.assign(result, { [key]: source[key] ?? null });
++  return result;
++}
+diff --git a/src/campaignStudio/lifecycle.ts b/src/campaignStudio/lifecycle.ts
+new file mode 100644
+index 0000000..1e7774b
+--- /dev/null
++++ b/src/campaignStudio/lifecycle.ts
+@@ -0,0 +1,17 @@
++import type { Campaign, Organization } from "../types.ts";
++export type CampaignAvailability = "draft" | "scheduled" | "active" | "paused" | "expired" | "suspended" | "completed";
++const validDateKey = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) &&
++  Number.isFinite(Date.parse(value + "T00:00:00Z")) && new Date(value + "T00:00:00Z").toISOString().slice(0, 10) === value;
++export function campaignAvailability(campaign: Pick<Campaign, "status" | "startDate" | "endDate" | "archivedAt">,
++  organization?: Pick<Organization, "subscriptionStatus" | "trialEndsAt">, today = new Date().toISOString().slice(0, 10)): CampaignAvailability {
++  if (campaign.archivedAt || campaign.status === "Closed") return "completed";
++  if (organization?.subscriptionStatus && !["Active", "Trial"].includes(organization.subscriptionStatus)) return "suspended";
++  if (organization?.subscriptionStatus === "Trial" && organization.trialEndsAt &&
++    (!validDateKey(organization.trialEndsAt.slice(0, 10)) || !Number.isFinite(Date.parse(organization.trialEndsAt)) ||
++      organization.trialEndsAt.slice(0, 10) < today)) return "suspended";
++  if (campaign.status === "Draft") return "draft";
++  if (campaign.endDate && (!validDateKey(campaign.endDate) || campaign.endDate < today)) return "expired";
++  if (campaign.status === "Paused") return "paused";
++  if (campaign.startDate && (!validDateKey(campaign.startDate) || campaign.startDate > today)) return "scheduled";
++  return "active";
++}
+diff --git a/src/components/PlatformCampaignCatalogPanel.tsx b/src/components/PlatformCampaignCatalogPanel.tsx
+index 355dbb7..8952e26 100644
+--- a/src/components/PlatformCampaignCatalogPanel.tsx
++++ b/src/components/PlatformCampaignCatalogPanel.tsx
+@@ -1,4 +1,5 @@
+ import { useEffect, useState } from "react";
++import { useTranslation } from "../i18n";
+ import {
+   loadPlatformCampaignCatalog,
+   type PlatformCampaignCatalog,
+@@ -16,6 +17,7 @@ export function PlatformCampaignCatalogPanel({
+   refreshRevision,
+   onManageCampaign
+ }: PlatformCampaignCatalogPanelProps) {
++  const { t } = useTranslation(); const tx = (key: string) => t("cp2Functional." + key);
+   const [catalog, setCatalog] = useState<PlatformCampaignCatalog | null>(null);
+   const [query, setQuery] = useState("");
+   const [loading, setLoading] = useState(true);
+@@ -35,7 +37,7 @@ export function PlatformCampaignCatalogPanel({
+         if (active) setCatalog(result);
+       })
+       .catch(() => {
+-        if (active) setError("Unable to load the authorized campaign catalog.");
++        if (active) setError("catalogueLoadFailed");
+       })
+       .finally(() => {
+         if (active) setLoading(false);
+@@ -51,7 +53,7 @@ export function PlatformCampaignCatalogPanel({
+     try {
+       await onManageCampaign(entry);
+     } catch {
+-      setManageError("Campaign access could not be verified.");
++      setManageError("catalogueAccessFailed");
+     } finally {
+       setManagingIdentity((current) => current === identity ? "" : current);
+     }
+@@ -69,47 +71,47 @@ export function PlatformCampaignCatalogPanel({
+   );
+ 
+   return (
+-    <section aria-label="Platform campaign catalog">
++    <section aria-label={tx("catalogue")}>
+       <header>
+-        <h2>All campaigns</h2>
+-        <p>Platform-wide campaign inventory across organizations.</p>
+-        {catalog && <p>Total campaigns: {catalog.campaignCount}</p>}
++        <h2>{tx("allCampaigns")}</h2>
++        <p>{tx("catalogueHelp")}</p>
++        {catalog && <p>{tx("totalCampaigns")}: {catalog.campaignCount}</p>}
+         <button
+           type="button"
+           disabled={loading}
+           onClick={() => setRevision((value) => value + 1)}
+         >
+-          Refresh campaigns
++          {tx("refreshCampaigns")}
+         </button>
+       </header>
+ 
+-      {loading && <p role="status">Loading campaigns...</p>}
+-      {error && <p role="alert">{error}</p>}
+-      {manageError && <p role="alert">{manageError}</p>}
++      {loading && <p role="status">{tx("loadingCampaigns")}</p>}
++      {error && <p role="alert">{tx(error)}</p>}
++      {manageError && <p role="alert">{tx(manageError)}</p>}
+ 
+       {!loading && !error && catalog && (
+         <>
+           <label>
+-            Search campaigns
++            {tx("searchCampaigns")}
+             <input
+               type="search"
+               value={query}
+               onChange={(event) => setQuery(event.target.value)}
+-              placeholder="Campaign, organization or status"
++              placeholder={tx("searchPlaceholder")}
+             />
+           </label>
+ 
+-          <p>{campaigns.length} campaigns found</p>
++          <p>{tx("campaignsFound")}: {campaigns.length}</p>
+ 
+           <div style={{ overflowX: "auto" }}>
+             <table>
+               <thead>
+                 <tr>
+-                  <th scope="col">Campaign</th>
+-                  <th scope="col">Organization</th>
+-                  <th scope="col">Status</th>
+-                  <th scope="col">Public page</th>
+-                  <th scope="col">Administration</th>
++                  <th scope="col">{tx("campaign")}</th>
++                  <th scope="col">{tx("organization")}</th>
++                  <th scope="col">{tx("status")}</th>
++                  <th scope="col">{tx("publicPage")}</th>
++                  <th scope="col">{tx("administration")}</th>
+                 </tr>
+               </thead>
+               <tbody>
+@@ -117,7 +119,7 @@ export function PlatformCampaignCatalogPanel({
+                   <tr key={JSON.stringify([entry.workspaceId, entry.campaignId])}>
+                     <td>{entry.campaignTitle}</td>
+                     <td>{entry.workspaceName}</td>
+-                    <td>{entry.campaignStatus}</td>
++                    <td>{t("campaignAdmin.status." + entry.campaignStatus.toLowerCase())}</td>
+                     <td>
+                       {entry.campaignStatus.toLowerCase() === "published"
+                         && entry.campaignSlug.trim() ? (
+@@ -126,9 +128,9 @@ export function PlatformCampaignCatalogPanel({
+                           target="_blank"
+                           rel="noopener noreferrer"
+                         >
+-                          View public page
++                          {tx("viewPublicPage")}
+                         </a>
+-                      ) : "Not published"}
++                      ) : tx("notPublished")}
+                     </td>
+                     <td>
+                       <button
+@@ -137,8 +139,8 @@ export function PlatformCampaignCatalogPanel({
+                         onClick={() => void manageCampaign(entry)}
+                       >
+                         {managingIdentity === JSON.stringify([entry.workspaceId, entry.campaignId])
+-                          ? "Verifying access..."
+-                          : "Manage campaign"}
++                          ? tx("verifyingAccess")
++                          : tx("manageCampaign")}
+                       </button>
+                     </td>
+                   </tr>
+@@ -147,7 +149,7 @@ export function PlatformCampaignCatalogPanel({
+             </table>
+           </div>
+ 
+-          {campaigns.length === 0 && <p>No matching campaigns.</p>}
++          {campaigns.length === 0 && <p>{tx("noMatchingCampaigns")}</p>}
+         </>
+       )}
+     </section>
+diff --git a/src/i18n/campaignStudioFunctionalTranslations.ts b/src/i18n/campaignStudioFunctionalTranslations.ts
+new file mode 100644
+index 0000000..e7b028a
+--- /dev/null
++++ b/src/i18n/campaignStudioFunctionalTranslations.ts
+@@ -0,0 +1,83 @@
++export const campaignStudioFunctionalTranslations = {
++ en: {
++  catalogue: "Platform campaign catalogue", allCampaigns: "All campaigns", catalogueHelp: "Authorized campaign inventory across organizations.",
++  totalCampaigns: "Total campaigns", refreshCampaigns: "Refresh campaigns", loadingCampaigns: "Loading campaigns…", catalogueLoadFailed: "Unable to load the authorized campaign catalogue.",
++  catalogueAccessFailed: "Campaign access could not be verified.", searchCampaigns: "Search campaigns", searchPlaceholder: "Campaign, organization or status", campaignsFound: "Campaigns found",
++  campaign: "Campaign", status: "Status", publicPage: "Public page", administration: "Administration", viewPublicPage: "View public page", notPublished: "Not published",
++  verifyingAccess: "Verifying access…", manageCampaign: "Manage campaign", noMatchingCampaigns: "No matching campaigns.",
++  memberId: "Existing workspace member User ID", assignMember: "Assign existing campaign administrator",
++  configuration: "Complete campaign configuration", organization: "Organization", identity: "Permanent campaign URL", existing: "Keep existing setting",
++  objectives: "Campaign objectives", heroImage: "Hero image URL", campaignVideoUrl: "Campaign video URL", heroImagePosition: "Image position", heroImageZoom: "Image zoom",
++  donationUpiId: "Public contribution UPI ID", donationQrImage: "Contribution QR image URL", donationPaymentDetails: "Public contribution instructions",
++  geographyMode: "Geography model", campaignScope: "Campaign scope", authorityTargetLevel: "Authority level", authoritySelectionMode: "Authority selection",
++  signerLocationRestrictionLevel: "Participant geographic eligibility", selectedAuthorityId: "Official authority", authorityNone: "No fixed authority",
++  canonicalLocation: "Select canonical campaign jurisdiction", legacyLocation: "Existing legacy geography retained; select a canonical location to change it.",
++  donationEnabled: "Show contribution information", donationAllowOneTime: "Allow one-time contribution", donationAllowRecurring: "Allow recurring contribution",
++  fundingBoundary: "Configuration does not activate payments, transfer money or change wallet ownership. Existing provider and entitlement checks still apply.",
++  india_detailed: "India administrative hierarchy", global: "Global", local: "Local", city: "City / district", state_province: "State / province", national: "National",
++  district: "District", state: "State", country: "Country", block: "Block", panchayat: "Panchayat", none: "No geographic restriction",
++  admin_enforced: "Administrator-selected authority", public_choice: "Participant selects eligible authority",
++  saving: "Saving configuration…", savedDraft: "Draft saved securely. Review its preview before publishing.", saveFailed: "Configuration could not be saved. Reload the current campaign and retry.",
++  lifecycleStatus: "Participation availability", scheduled: "Scheduled", active: "Active", expired: "Expired", suspended: "Suspended", completed: "Completed", paused: "Paused", draft: "Draft",
++  complete: "Complete campaign", completeConfirm: "Complete this campaign? Existing supporters and financial records will be preserved.",
++  featureRemaining: "Remaining units", featureUnavailable: "Provider unavailable or not configured", featureExhausted: "Allocation exhausted", featureHistory: "Allocation and usage history",
++  commercial: "Commercial allocation rules", commercialModel: "Commercial model", budget: "Approved allocation budget (INR)", unitPrice: "Configured unit price (INR)",
++  per_signup: "Per sign-up", pay_per_use: "Pay per use", subscription: "Subscription", prepaid: "Prepaid allocation", sponsored: "Sponsored allocation", free: "Free allocation", negotiated: "Negotiated arrangement",
++  commercialHelp: "Administrative configuration only. No debit, settlement, refund, tax or wallet ownership rule is inferred.", save: "Save", failed: "The operation failed. Reload and retry.",
++  pending: "Pending configuration", required: "Required", optional: "Optional", hidden: "Not requested"
++ },
++ hi: {
++  catalogue: "प्लेटफ़ॉर्म अभियान सूची", allCampaigns: "सभी अभियान", catalogueHelp: "संगठनों के अधिकृत अभियानों की सूची।",
++  totalCampaigns: "कुल अभियान", refreshCampaigns: "अभियान फिर लोड करें", loadingCampaigns: "अभियान लोड हो रहे हैं…", catalogueLoadFailed: "अधिकृत अभियान सूची लोड नहीं हुई।",
++  catalogueAccessFailed: "अभियान पहुँच सत्यापित नहीं हुई।", searchCampaigns: "अभियान खोजें", searchPlaceholder: "अभियान, संगठन या स्थिति", campaignsFound: "मिले अभियान",
++  campaign: "अभियान", status: "स्थिति", publicPage: "सार्वजनिक पृष्ठ", administration: "प्रशासन", viewPublicPage: "सार्वजनिक पृष्ठ देखें", notPublished: "प्रकाशित नहीं",
++  verifyingAccess: "पहुँच सत्यापित हो रही है…", manageCampaign: "अभियान प्रबंधित करें", noMatchingCampaigns: "कोई मिलता अभियान नहीं।",
++  memberId: "मौजूदा कार्यस्थल सदस्य की यूज़र आईडी", assignMember: "मौजूदा अभियान प्रशासक नियुक्त करें",
++  configuration: "संपूर्ण अभियान कॉन्फ़िगरेशन", organization: "संगठन", identity: "स्थायी अभियान यूआरएल", existing: "मौजूदा सेटिंग रखें",
++  objectives: "अभियान के उद्देश्य", heroImage: "मुख्य छवि का यूआरएल", campaignVideoUrl: "अभियान वीडियो का यूआरएल", heroImagePosition: "छवि की स्थिति", heroImageZoom: "छवि ज़ूम",
++  donationUpiId: "सार्वजनिक योगदान यूपीआई आईडी", donationQrImage: "योगदान क्यूआर छवि का यूआरएल", donationPaymentDetails: "सार्वजनिक योगदान निर्देश",
++  geographyMode: "भौगोलिक मॉडल", campaignScope: "अभियान का क्षेत्र", authorityTargetLevel: "प्राधिकारी स्तर", authoritySelectionMode: "प्राधिकारी चयन",
++  signerLocationRestrictionLevel: "प्रतिभागी की भौगोलिक पात्रता", selectedAuthorityId: "आधिकारिक प्राधिकारी", authorityNone: "कोई निश्चित प्राधिकारी नहीं",
++  canonicalLocation: "मानक अभियान अधिकार क्षेत्र चुनें", legacyLocation: "मौजूदा पुराना भूगोल सुरक्षित है; बदलने के लिए मानक स्थान चुनें।",
++  donationEnabled: "योगदान जानकारी दिखाएँ", donationAllowOneTime: "एकमुश्त योगदान की अनुमति दें", donationAllowRecurring: "आवर्ती योगदान की अनुमति दें",
++  fundingBoundary: "कॉन्फ़िगरेशन भुगतान चालू नहीं करता, धन स्थानांतरित नहीं करता और वॉलेट का स्वामित्व नहीं बदलता। मौजूदा प्रदाता और पात्रता जाँच लागू हैं।",
++  india_detailed: "भारत का प्रशासनिक पदानुक्रम", global: "वैश्विक", local: "स्थानीय", city: "शहर / ज़िला", state_province: "राज्य / प्रांत", national: "राष्ट्रीय",
++  district: "ज़िला", state: "राज्य", country: "देश", block: "ब्लॉक", panchayat: "पंचायत", none: "कोई भौगोलिक प्रतिबंध नहीं",
++  admin_enforced: "प्रशासक द्वारा चयनित प्राधिकारी", public_choice: "प्रतिभागी पात्र प्राधिकारी चुनता है",
++  saving: "कॉन्फ़िगरेशन सहेजा जा रहा है…", savedDraft: "ड्राफ्ट सुरक्षित रूप से सहेजा गया। प्रकाशित करने से पहले पूर्वावलोकन जाँचें।", saveFailed: "कॉन्फ़िगरेशन सहेजा नहीं गया। वर्तमान अभियान फिर लोड करके प्रयास करें।",
++  lifecycleStatus: "भागीदारी की उपलब्धता", scheduled: "निर्धारित", active: "सक्रिय", expired: "समाप्त", suspended: "निलंबित", completed: "पूर्ण", paused: "विराम", draft: "ड्राफ्ट",
++  complete: "अभियान पूर्ण करें", completeConfirm: "यह अभियान पूर्ण करें? मौजूदा समर्थक और वित्तीय रिकॉर्ड सुरक्षित रहेंगे।",
++  featureRemaining: "शेष इकाइयाँ", featureUnavailable: "प्रदाता अनुपलब्ध या कॉन्फ़िगर नहीं है", featureExhausted: "आवंटन समाप्त", featureHistory: "आवंटन और उपयोग इतिहास",
++  commercial: "वाणिज्यिक आवंटन नियम", commercialModel: "वाणिज्यिक मॉडल", budget: "स्वीकृत आवंटन बजट (रुपये)", unitPrice: "कॉन्फ़िगर इकाई मूल्य (रुपये)",
++  per_signup: "प्रति पंजीकरण", pay_per_use: "प्रति उपयोग", subscription: "सदस्यता", prepaid: "पूर्वभुगतान आवंटन", sponsored: "प्रायोजित आवंटन", free: "निःशुल्क आवंटन", negotiated: "समझौता आधारित व्यवस्था",
++  commercialHelp: "केवल प्रशासनिक कॉन्फ़िगरेशन। कोई डेबिट, निपटान, वापसी, कर या वॉलेट स्वामित्व नियम नहीं बनाया जाता।", save: "सहेजें", failed: "कार्य विफल हुआ। फिर लोड करके प्रयास करें।",
++  pending: "कॉन्फ़िगरेशन लंबित", required: "आवश्यक", optional: "वैकल्पिक", hidden: "नहीं माँगा गया"
++ },
++ or: {
++  catalogue: "ପ୍ଲାଟଫର୍ମ ଅଭିଯାନ ତାଲିକା", allCampaigns: "ସମସ୍ତ ଅଭିଯାନ", catalogueHelp: "ସଂଗଠନଗୁଡ଼ିକର ଅନୁମୋଦିତ ଅଭିଯାନ ତାଲିକା।",
++  totalCampaigns: "ମୋଟ ଅଭିଯାନ", refreshCampaigns: "ଅଭିଯାନ ପୁନଃଲୋଡ୍", loadingCampaigns: "ଅଭିଯାନ ଲୋଡ୍ ହେଉଛି…", catalogueLoadFailed: "ଅନୁମୋଦିତ ଅଭିଯାନ ତାଲିକା ଲୋଡ୍ ହେଲାନାହିଁ।",
++  catalogueAccessFailed: "ଅଭିଯାନ ପ୍ରବେଶ ଯାଞ୍ଚ ହେଲାନାହିଁ।", searchCampaigns: "ଅଭିଯାନ ଖୋଜନ୍ତୁ", searchPlaceholder: "ଅଭିଯାନ, ସଂଗଠନ କିମ୍ବା ସ୍ଥିତି", campaignsFound: "ମିଳିଥିବା ଅଭିଯାନ",
++  campaign: "ଅଭିଯାନ", status: "ସ୍ଥିତି", publicPage: "ସାର୍ବଜନୀନ ପୃଷ୍ଠା", administration: "ପ୍ରଶାସନ", viewPublicPage: "ସାର୍ବଜନୀନ ପୃଷ୍ଠା ଦେଖନ୍ତୁ", notPublished: "ପ୍ରକାଶିତ ନୁହେଁ",
++  verifyingAccess: "ପ୍ରବେଶ ଯାଞ୍ଚ ହେଉଛି…", manageCampaign: "ଅଭିଯାନ ପରିଚାଳନା", noMatchingCampaigns: "କୌଣସି ମେଳ ଅଭିଯାନ ନାହିଁ।",
++  memberId: "ବର୍ତ୍ତମାନ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ସଦସ୍ୟଙ୍କ User ID", assignMember: "ବର୍ତ୍ତମାନ ଅଭିଯାନ ପ୍ରଶାସକ ନିଯୁକ୍ତ କରନ୍ତୁ",
++  configuration: "ସମ୍ପୂର୍ଣ୍ଣ ଅଭିଯାନ ବିନ୍ୟାସ", organization: "ସଂଗଠନ", identity: "ସ୍ଥାୟୀ ଅଭିଯାନ URL", existing: "ବର୍ତ୍ତମାନ ସେଟିଂ ରଖନ୍ତୁ",
++  objectives: "ଅଭିଯାନର ଉଦ୍ଦେଶ୍ୟ", heroImage: "ମୁଖ୍ୟ ଛବି URL", campaignVideoUrl: "ଅଭିଯାନ ଭିଡିଓ URL", heroImagePosition: "ଛବି ଅବସ୍ଥାନ", heroImageZoom: "ଛବି ଜୁମ୍",
++  donationUpiId: "ସାର୍ବଜନୀନ ଅବଦାନ UPI ID", donationQrImage: "ଅବଦାନ QR ଛବି URL", donationPaymentDetails: "ସାର୍ବଜନୀନ ଅବଦାନ ନିର୍ଦ୍ଦେଶ",
++  geographyMode: "ଭୌଗୋଳିକ ମଡେଲ୍", campaignScope: "ଅଭିଯାନ ପରିସର", authorityTargetLevel: "କର୍ତ୍ତୃପକ୍ଷ ସ୍ତର", authoritySelectionMode: "କର୍ତ୍ତୃପକ୍ଷ ଚୟନ",
++  signerLocationRestrictionLevel: "ଅଂଶଗ୍ରହଣକାରୀଙ୍କ ଭୌଗୋଳିକ ଯୋଗ୍ୟତା", selectedAuthorityId: "ସରକାରୀ କର୍ତ୍ତୃପକ୍ଷ", authorityNone: "ନିର୍ଦ୍ଦିଷ୍ଟ କର୍ତ୍ତୃପକ୍ଷ ନାହିଁ",
++  canonicalLocation: "ମାନକ ଅଭିଯାନ ଅଧିକାର କ୍ଷେତ୍ର ବାଛନ୍ତୁ", legacyLocation: "ପୂର୍ବ ଭୌଗୋଳିକ ତଥ୍ୟ ସୁରକ୍ଷିତ; ବଦଳାଇବାକୁ ମାନକ ସ୍ଥାନ ବାଛନ୍ତୁ।",
++  donationEnabled: "ଅବଦାନ ସୂଚନା ଦେଖାନ୍ତୁ", donationAllowOneTime: "ଏକକାଳୀନ ଅବଦାନ ଅନୁମତି", donationAllowRecurring: "ପୁନରାବୃତ୍ତି ଅବଦାନ ଅନୁମତି",
++  fundingBoundary: "ବିନ୍ୟାସ ପେମେଣ୍ଟ ସକ୍ରିୟ କରେନାହିଁ, ଟଙ୍କା ପଠାଏନାହିଁ କିମ୍ବା ୱାଲେଟ୍ ମାଲିକାନା ବଦଳାଏନାହିଁ। ପୂର୍ବ ପ୍ରଦାତା ଓ ଯୋଗ୍ୟତା ଯାଞ୍ଚ ଲାଗୁ ରହିବ।",
++  india_detailed: "ଭାରତ ପ୍ରଶାସନିକ ପଦାନୁକ୍ରମ", global: "ବିଶ୍ୱସ୍ତରୀୟ", local: "ସ୍ଥାନୀୟ", city: "ସହର / ଜିଲ୍ଲା", state_province: "ରାଜ୍ୟ / ପ୍ରଦେଶ", national: "ଜାତୀୟ",
++  district: "ଜିଲ୍ଲା", state: "ରାଜ୍ୟ", country: "ଦେଶ", block: "ବ୍ଲକ୍", panchayat: "ପଞ୍ଚାୟତ", none: "ଭୌଗୋଳିକ ପ୍ରତିବନ୍ଧକ ନାହିଁ",
++  admin_enforced: "ପ୍ରଶାସକ ଚୟନିତ କର୍ତ୍ତୃପକ୍ଷ", public_choice: "ଅଂଶଗ୍ରହଣକାରୀ ଯୋଗ୍ୟ କର୍ତ୍ତୃପକ୍ଷ ବାଛିବେ",
++  saving: "ବିନ୍ୟାସ ସଞ୍ଚୟ ହେଉଛି…", savedDraft: "ଡ୍ରାଫ୍ଟ ସୁରକ୍ଷିତ ଭାବେ ସଞ୍ଚୟ ହେଲା। ପ୍ରକାଶ ପୂର୍ବରୁ ପୂର୍ବାବଲୋକନ ଯାଞ୍ଚ କରନ୍ତୁ।", saveFailed: "ବିନ୍ୟାସ ସଞ୍ଚୟ ହେଲାନାହିଁ। ବର୍ତ୍ତମାନ ଅଭିଯାନ ପୁନଃଲୋଡ୍ କରି ଚେଷ୍ଟା କରନ୍ତୁ।",
++  lifecycleStatus: "ଅଂଶଗ୍ରହଣ ଉପଲବ୍ଧତା", scheduled: "ନିର୍ଦ୍ଧାରିତ", active: "ସକ୍ରିୟ", expired: "ମିଆଦ ଶେଷ", suspended: "ନିଲମ୍ବିତ", completed: "ସମ୍ପୂର୍ଣ୍ଣ", paused: "ବିରାମ", draft: "ଡ୍ରାଫ୍ଟ",
++  complete: "ଅଭିଯାନ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ", completeConfirm: "ଏହି ଅଭିଯାନ ସମ୍ପୂର୍ଣ୍ଣ କରିବେ? ପୂର୍ବ ସମର୍ଥକ ଓ ଆର୍ଥିକ ରେକର୍ଡ ସୁରକ୍ଷିତ ରହିବ।",
++  featureRemaining: "ଅବଶିଷ୍ଟ ୟୁନିଟ୍", featureUnavailable: "ପ୍ରଦାତା ଅନୁପଲବ୍ଧ କିମ୍ବା ବିନ୍ୟାସ ହୋଇନାହିଁ", featureExhausted: "ଆବଣ୍ଟନ ଶେଷ", featureHistory: "ଆବଣ୍ଟନ ଓ ବ୍ୟବହାର ଇତିହାସ",
++  commercial: "ବାଣିଜ୍ୟିକ ଆବଣ୍ଟନ ନିୟମ", commercialModel: "ବାଣିଜ୍ୟିକ ମଡେଲ୍", budget: "ଅନୁମୋଦିତ ଆବଣ୍ଟନ ବଜେଟ୍ (ଟଙ୍କା)", unitPrice: "ବିନ୍ୟାସିତ ୟୁନିଟ୍ ମୂଲ୍ୟ (ଟଙ୍କା)",
++  per_signup: "ପ୍ରତି ପଞ୍ଜୀକରଣ", pay_per_use: "ବ୍ୟବହାର ଅନୁସାରେ", subscription: "ସଦସ୍ୟତା", prepaid: "ପୂର୍ବଦେୟ ଆବଣ୍ଟନ", sponsored: "ପ୍ରାୟୋଜିତ ଆବଣ୍ଟନ", free: "ନିଃଶୁଳ୍କ ଆବଣ୍ଟନ", negotiated: "ବୁଝାମଣା ବ୍ୟବସ୍ଥା",
++  commercialHelp: "କେବଳ ପ୍ରଶାସନିକ ବିନ୍ୟାସ। କୌଣସି ଡେବିଟ୍, ନିଷ୍ପତ୍ତି, ଫେରସ୍ତ, କର କିମ୍ବା ୱାଲେଟ୍ ମାଲିକାନା ନିୟମ ସୃଷ୍ଟି ହୁଏନାହିଁ।", save: "ସଞ୍ଚୟ", failed: "କାର୍ଯ୍ୟ ବିଫଳ ହେଲା। ପୁନଃଲୋଡ୍ କରି ଚେଷ୍ଟା କରନ୍ତୁ।",
++  pending: "ବିନ୍ୟାସ ବାକି", required: "ଆବଶ୍ୟକ", optional: "ଇଚ୍ଛାଧୀନ", hidden: "ମଗାଯାଇନାହିଁ"
++ }
++};
+diff --git a/src/i18n/provider.tsx b/src/i18n/provider.tsx
+index e7a3e30..a4cc767 100644
+--- a/src/i18n/provider.tsx
++++ b/src/i18n/provider.tsx
+@@ -3,6 +3,7 @@ import en from "./locales/en.json";
+ import hi from "./locales/hi.json";
+ import or from "./locales/or.json";
+ import { campaignStudioEditorTranslations } from "./campaignStudioEditorTranslations";
++import { campaignStudioFunctionalTranslations } from "./campaignStudioFunctionalTranslations";
+ 
+ export const supportedLanguages = ["en", "hi", "or"] as const;
+ export type Language = (typeof supportedLanguages)[number];
+@@ -10,9 +11,9 @@ export type Language = (typeof supportedLanguages)[number];
+ type TranslationTree = { [key: string]: string | TranslationTree };
+ 
+ const translations: Record<Language, TranslationTree> = {
+-  en: { ...en, cp2Studio: campaignStudioEditorTranslations.en },
+-  hi: { ...hi, cp2Studio: campaignStudioEditorTranslations.hi },
+-  or: { ...or, cp2Studio: campaignStudioEditorTranslations.or }
++  en: { ...en, cp2Studio: campaignStudioEditorTranslations.en, cp2Functional: campaignStudioFunctionalTranslations.en },
++  hi: { ...hi, cp2Studio: campaignStudioEditorTranslations.hi, cp2Functional: campaignStudioFunctionalTranslations.hi },
++  or: { ...or, cp2Studio: campaignStudioEditorTranslations.or, cp2Functional: campaignStudioFunctionalTranslations.or }
+ };
+ const languageStorageKey = "voiceup-language";
+ 
+diff --git a/src/pages/app/CampaignStudioConfigurationFields.tsx b/src/pages/app/CampaignStudioConfigurationFields.tsx
+new file mode 100644
+index 0000000..3cd45e2
+--- /dev/null
++++ b/src/pages/app/CampaignStudioConfigurationFields.tsx
+@@ -0,0 +1,71 @@
++import type { Dispatch, SetStateAction } from "react";
++import type { CampaignStudioConfiguration, CampaignStudioEditorState } from "../../campaignStudio/editor";
++import { invokeWorkspaceLocationCatalog } from "../../backend";
++import { WorkspaceCanonicalLocationPicker } from "../../businessOs/location/ui";
++import { useTranslation } from "../../i18n";
++
++export function CampaignStudioConfigurationFields({ value, update, workspaceId, context, disabled }: {
++  value: CampaignStudioConfiguration; update: Dispatch<SetStateAction<CampaignStudioConfiguration | null>>;
++  workspaceId: string; context?: CampaignStudioEditorState["context"]; disabled: boolean;
++}) {
++  const { t } = useTranslation(); const tr = (key: string) => t("cp2Functional." + key);
++  const set = (key: keyof CampaignStudioConfiguration, next: unknown) => update(previous => previous && ({ ...previous, [key]: next }));
++  const textFields = ["objectives", "heroImage", "campaignVideoUrl", "heroImagePosition", "donationUpiId", "donationQrImage", "donationPaymentDetails"] as const;
++  const choices = {
++    geographyMode: ["india_detailed", "global"], campaignScope: ["local", "city", "state_province", "national", "global"],
++    authorityTargetLevel: ["district", "state", "country"], authoritySelectionMode: ["admin_enforced", "public_choice"],
++    signerLocationRestrictionLevel: ["none", "state", "district", "block", "panchayat"]
++  } as const;
++  return <fieldset className="wide" disabled={disabled}>
++    <legend>{tr("configuration")}</legend>
++    {context && <p>{tr("organization")}: {context.organizationName} · {tr("identity")}: {context.slug}</p>}
++    <div className="form-grid">
++      {textFields.map(field => <label key={field}>{tr(field)}
++        <textarea rows={field === "objectives" || field === "donationPaymentDetails" ? 3 : 1}
++          maxLength={field === "objectives" || field === "donationPaymentDetails" ? 12000 : 2048}
++          value={value[field] ?? ""} onChange={event => set(field, event.target.value)} />
++      </label>)}
++      <label>{tr("heroImageZoom")}<input type="number" min={0.1} max={5} step={0.1} value={value.heroImageZoom ?? 1}
++        onChange={event => { if (Number.isFinite(event.target.valueAsNumber)) set("heroImageZoom", event.target.valueAsNumber); }} /></label>
++      {Object.entries(choices).map(([field, options]) => <label key={field}>{tr(field)}
++        <select value={String(value[field as keyof CampaignStudioConfiguration] ?? "")} onChange={event => set(field as keyof CampaignStudioConfiguration, event.target.value || null)}>
++          <option value="">{tr("existing")}</option>
++          {options.map(option => <option key={option} value={option}>{tr(option)}</option>)}
++        </select>
++      </label>)}
++      <label>{tr("selectedAuthorityId")}
++        <select value={value.selectedAuthorityId ?? ""} onChange={event => set("selectedAuthorityId", event.target.value)}>
++          <option value="">{tr("authorityNone")}</option>
++          {value.selectedAuthorityId && !context?.authorities.some(authority => authority.id === value.selectedAuthorityId) &&
++            <option value={value.selectedAuthorityId}>{tr("existing")} ({value.selectedAuthorityId})</option>}
++          {context?.authorities.filter(authority => authority.id === value.selectedAuthorityId ||
++            ((!value.category || authority.category === "Any" || authority.category === value.category) &&
++             (!value.authorityTargetLevel || authority.level === "any" || authority.level === value.authorityTargetLevel)))
++            .map(authority => <option key={authority.id} value={authority.id}>{authority.name}</option>)}
++        </select>
++      </label>
++      <div className="wide">
++        <WorkspaceCanonicalLocationPicker workspaceId={workspaceId} transport={invokeWorkspaceLocationCatalog}
++          label={tr("canonicalLocation")} id="cp2-configuration-location" disabled={disabled}
++          onChange={(_, reference) => {
++            const fields: Partial<CampaignStudioConfiguration> = { locationReference: reference };
++            const nodes = [...reference.lineageSnapshot, reference];
++            for (const level of ["country", "state", "district", "block", "panchayat"] as const) {
++              const node = nodes.find(item => item.level === level);
++              // Missing dataset ancestry is not permission to fabricate it.
++              // Keep a legacy country label; clear narrower omitted selections.
++              if (node) fields[level] = node.labelSnapshot;
++              else if (level !== "country") fields[level] = "";
++            }
++            update(previous => previous && ({ ...previous, ...fields }));
++          }} />
++        <p>{value.locationReference?.labelSnapshot ?? tr("legacyLocation")}</p>
++        <p>{[value.country, value.state, value.district, value.block, value.panchayat].filter(Boolean).join(" / ")}</p>
++      </div>
++      {(["donationEnabled", "donationAllowOneTime", "donationAllowRecurring"] as const).map(field => <label className="check-row" key={field}>
++        <input type="checkbox" checked={value[field] ?? false} onChange={event => set(field, event.target.checked)} />{tr(field)}
++      </label>)}
++    </div>
++    <p>{tr("fundingBoundary")}</p>
++  </fieldset>;
++}
+diff --git a/src/pages/app/CampaignStudioDelegationPanel.tsx b/src/pages/app/CampaignStudioDelegationPanel.tsx
+index 257c45e..65768ca 100644
+--- a/src/pages/app/CampaignStudioDelegationPanel.tsx
++++ b/src/pages/app/CampaignStudioDelegationPanel.tsx
+@@ -1,5 +1,5 @@
+-import { useEffect, useState } from "react";
+-import { invokeWorkspaceLocationCatalog, loadStudioDelegations, updateStudioDelegation, type StudioDelegation } from "../../backend";
++import { useEffect, useRef, useState } from "react";
++import { invokeWorkspaceLocationCatalog, loadStudioDelegations, updateStudioDelegation, assignStudioExistingMember, type StudioDelegation } from "../../backend";
+ import { WorkspaceCanonicalLocationPicker } from "../../businessOs/location/ui";
+ import { useTranslation } from "../../i18n";
+ 
+@@ -19,9 +19,14 @@ export function CampaignStudioDelegationPanel({ workspaceId, campaignId }: { wor
+   const [notice, setNotice] = useState("");
+   const [busy, setBusy] = useState(false);
+   const [show, setShow] = useState(false);
++  const [memberId, setMemberId] = useState("");
++  const scope = workspaceId + ":" + campaignId;
++  const currentScope = useRef(scope); currentScope.current = scope;
++  const mutation = useRef(false);
+   useEffect(() => {
+     if (!show) return;
+     let active = true;
++    setRows([]); setAssignmentId(""); setMemberId(""); setJurisdiction(undefined); setExpiresAt("");
+     setBusy(true);
+     setNotice("");
+     loadStudioDelegations(workspaceId, campaignId)
+@@ -31,22 +36,36 @@ export function CampaignStudioDelegationPanel({ workspaceId, campaignId }: { wor
+     return () => { active = false; };
+   }, [show, workspaceId, campaignId]);
+   const selected = rows.find(row => row.id === assignmentId);
++  async function assign() {
++    if (busy || mutation.current || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(memberId.trim())) return;
++    mutation.current = true; const origin = scope;
++    setBusy(true); setNotice("");
++    try {
++      await assignStudioExistingMember(workspaceId, campaignId, memberId.trim());
++      const refreshed = await loadStudioDelegations(workspaceId, campaignId);
++      if (currentScope.current === origin) { setRows(refreshed); setMemberId(""); setNotice("delegationSaved"); }
++    } catch { if (currentScope.current === origin) setNotice("delegationFailed"); }
++    finally { mutation.current = false; if (currentScope.current === origin) setBusy(false); }
++  }
+   async function save(revoke: boolean) {
+-    if (!selected || busy || (revoke && !window.confirm(tr("delegationConfirm")))) return;
++    if (!selected || busy || mutation.current || (revoke && !window.confirm(tr("delegationConfirm")))) return;
++    mutation.current = true; const origin = scope;
+     setBusy(true);
+     setNotice("");
+     try {
+       await updateStudioDelegation(workspaceId, campaignId, selected.id,
+         expiresAt ? new Date(expiresAt).toISOString() : null, jurisdiction, revoke);
+       const result = await loadStudioDelegations(workspaceId, campaignId);
++      if (currentScope.current !== origin) return;
+       setRows(result);
+       if (revoke) setAssignmentId("");
+       setJurisdiction(undefined);
+       setNotice("delegationSaved");
+     } catch {
+-      setNotice("delegationFailed");
++      if (currentScope.current === origin) setNotice("delegationFailed");
+     } finally {
+-      setBusy(false);
++      mutation.current = false;
++      if (currentScope.current === origin) setBusy(false);
+     }
+   }
+   return <section aria-label={tr("delegationTitle")} aria-busy={busy}>
+@@ -54,6 +73,9 @@ export function CampaignStudioDelegationPanel({ workspaceId, campaignId }: { wor
+       {tr("delegationTitle")}
+     </button>
+     {show && <div className="form-grid">
++      <label>{t("cp2Functional.memberId")}<input value={memberId} disabled={busy} onChange={event => setMemberId(event.target.value)} /></label>
++      <button type="button" className="button secondary" disabled={busy || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(memberId.trim())}
++        onClick={() => void assign()}>{t("cp2Functional.assignMember")}</button>
+       {notice && <p role={notice === "delegationFailed" ? "alert" : "status"}>{tr(notice)}</p>}
+       <label>{tr("delegationAssignment")}
+         <select value={assignmentId} disabled={busy} onChange={event => {
+diff --git a/src/pages/app/CampaignStudioFeaturesPanel.tsx b/src/pages/app/CampaignStudioFeaturesPanel.tsx
+index 01b03da..0a5a82d 100644
+--- a/src/pages/app/CampaignStudioFeaturesPanel.tsx
++++ b/src/pages/app/CampaignStudioFeaturesPanel.tsx
+@@ -1,5 +1,6 @@
+-import { useEffect, useState } from "react";
+-import { readStudioFeatureGovernance, saveStudioFeatureAllocation, saveStudioFeaturePolicy, type StudioFeatureGovernance } from "../../backend";
++import { useEffect, useRef, useState } from "react";
++import { readStudioFeatureGovernance, saveStudioFeatureAllocation, saveStudioFeaturePolicy, saveStudioCommercialAllocation, type StudioFeatureGovernance } from "../../backend";
++import { commercialModels, configuredMoneyMinor, type CommercialModel } from "../../campaignStudio/commercial";
+ import { useTranslation } from "../../i18n";
+ 
+ function asLocal(iso: string) {
+@@ -20,9 +21,17 @@ export function CampaignStudioFeaturesPanel({ workspaceId, campaignId }: { works
+   const [show, setShow] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const [message, setMessage] = useState("");
++  const [model, setModel] = useState<CommercialModel>("free");
++  const [unitPrice, setUnitPrice] = useState("0");
++  const [budget, setBudget] = useState("");
++  const scope = workspaceId + ":" + campaignId;
++  const currentScope = useRef(scope); currentScope.current = scope;
++  const mutation = useRef(false);
++  const tx = (key: string) => t("cp2Functional." + key);
+   useEffect(() => {
+     if (!show) return;
+     let active = true;
++    setView(null); setFeature("");
+     setBusy(true);
+     setMessage("");
+     readStudioFeatureGovernance(workspaceId, campaignId)
+@@ -41,25 +50,35 @@ export function CampaignStudioFeaturesPanel({ workspaceId, campaignId }: { works
+     setStart(item?.allocation ? asLocal(item.allocation.startsAt) : "");
+     setEnd(item?.allocation ? asLocal(item.allocation.endsAt) : "");
+     setQuota(item?.allocation ? String(item.allocation.quota) : "");
++    setModel(item?.allocation?.commercialModel ?? "free");
++    setUnitPrice(String((item?.allocation?.unitPriceMinor ?? 0) / 100));
++    setBudget(item?.allocation?.budgetMinor == null ? "" : String(item.allocation.budgetMinor / 100));
+     setMessage("");
+   };
+-  async function save(kind: "policy" | "allocation") {
+-    if (!selected || busy) return;
++  async function save(kind: "policy" | "allocation" | "commercial") {
++    if (!selected || busy || mutation.current) return;
++    mutation.current = true;
++    const origin = scope;
+     setBusy(true);
+     setMessage("");
+     try {
+       if (kind === "policy") {
+         await saveStudioFeaturePolicy(workspaceId, campaignId, feature, enabled, provider.trim() || null);
+-      } else {
++      } else if (kind === "allocation") {
+         await saveStudioFeatureAllocation(workspaceId, campaignId, feature,
+           new Date(start).toISOString(), new Date(end).toISOString(), Number(quota));
++      } else {
++        const price = configuredMoneyMinor(unitPrice), ceiling = budget === "" ? null : configuredMoneyMinor(budget);
++        if (!selected.allocation || price === null || budget !== "" && ceiling === null) throw new Error("invalid");
++        await saveStudioCommercialAllocation(workspaceId, campaignId, feature, selected.allocation.startsAt, model, price, ceiling);
+       }
+-      setView(await readStudioFeatureGovernance(workspaceId, campaignId));
+-      setMessage("featureSaved");
++      const refreshed = await readStudioFeatureGovernance(workspaceId, campaignId);
++      if (currentScope.current === origin) { setView(refreshed); setMessage("featureSaved"); }
+     } catch {
+-      setMessage("featureFailed");
++      if (currentScope.current === origin) setMessage("featureFailed");
+     } finally {
+-      setBusy(false);
++      mutation.current = false;
++      if (currentScope.current === origin) setBusy(false);
+     }
+   }
+   const count = new Intl.NumberFormat(language);
+@@ -77,19 +96,27 @@ export function CampaignStudioFeaturesPanel({ workspaceId, campaignId }: { works
+       </label>
+       {selected && <>
+         <p>{tr(selected.policyConfigured ? selected.enabled ? "featureEnabled" : "featureDisabled" : "featureUnmanaged")}</p>
+-        {view?.canSetPolicy && <fieldset className="wide" disabled={busy}>
++        {!selected.governanceSupported && <p>{tx("featureUnavailable")}</p>}
++        {view?.canSetPolicy && selected.governanceSupported && <fieldset className="wide" disabled={busy}>
+           <legend>{tr("featureAppPolicy")}</legend>
+           <label><input type="checkbox" checked={enabled} onChange={event => setEnabled(event.target.checked)} />{tr("featureEnable")}</label>
+           <label>{tr("featureProvider")}
+-            <input value={provider} maxLength={48} onChange={event => setProvider(event.target.value)} />
++            <select value={provider} onChange={event => setProvider(event.target.value)}>
++              <option value="">{tx("pending")}</option>
++              {selected.providers?.map(item => <option key={item.key} value={item.key}>{item.key}{item.operational ? "" : " — " + tx("featureUnavailable")}</option>)}
++            </select>
+           </label>
+           <button type="button" className="button secondary" onClick={() => void save("policy")}
+-            disabled={(enabled || provider !== "") && !/^[a-z][a-z0-9_-]{0,47}$/.test(provider)}>
++            disabled={enabled && !selected.providers?.some(item => item.key === provider)}>
+             {tr("featureSavePolicy")}
+           </button>
+         </fieldset>}
+         {selected.allocation && <p>{tr("featureUsed")} {count.format(selected.allocation.used)} / {count.format(selected.allocation.quota)}</p>}
+-        {view?.canAllocate && <fieldset className="wide" disabled={busy}>
++        {selected.status === "configuration_required" && <p role="status">{tx("featureUnavailable")}</p>}
++        {selected.status === "not_allocated" && <p role="status">{tx("pending")}</p>}
++        {selected.status === "exhausted" && <p role="status">{tx("featureExhausted")}</p>}
++        {selected.allocation && <p>{tx("featureRemaining")}: {count.format(Math.max(0, selected.allocation.quota - selected.allocation.used))}</p>}
++        {view?.canAllocate && selected.governanceSupported && <fieldset className="wide" disabled={busy}>
+           <legend>{tr("featureAllocation")}</legend>
+           <label>{tr("featureStarts")}<input type="datetime-local" value={start} onChange={event => setStart(event.target.value)} /></label>
+           <label>{tr("featureEnds")}<input type="datetime-local" value={end} onChange={event => setEnd(event.target.value)} /></label>
+@@ -99,7 +126,23 @@ export function CampaignStudioFeaturesPanel({ workspaceId, campaignId }: { works
+             {tr("featureSaveAllocation")}
+           </button>
+         </fieldset>}
++        {view?.canAllocate && selected.governanceSupported && selected.allocation && <fieldset className="wide" disabled={busy}>
++          <legend>{tx("commercial")}</legend>
++          <label>{tx("commercialModel")}<select value={model} onChange={event => setModel(event.target.value as CommercialModel)} disabled={selected.allocation.used > 0}>
++            {commercialModels.map(value => <option key={value} value={value}>{tx(value)}</option>)}
++          </select></label>
++          <label>{tx("unitPrice")}<input type="text" inputMode="decimal" value={unitPrice} disabled={selected.allocation.used > 0} onChange={event => setUnitPrice(event.target.value)} /></label>
++          <label>{tx("budget")}<input type="text" inputMode="decimal" value={budget} onChange={event => setBudget(event.target.value)} /></label>
++          <p>{tx("commercialHelp")}</p>
++          <button type="button" className="button secondary" disabled={configuredMoneyMinor(unitPrice) === null ||
++            model === "free" && configuredMoneyMinor(unitPrice) !== 0 || budget !== "" && configuredMoneyMinor(budget) === null}
++            onClick={() => void save("commercial")}>{tx("save")}</button>
++        </fieldset>}
+       </>}
++      {!!view?.history?.length && <div className="wide"><h4>{tx("featureHistory")}</h4><ul>{view.history.map(row =>
++        <li key={row.feature_key + row.starts_at}>{tr("feature_" + row.feature_key)} · {new Date(row.starts_at).toLocaleString(language)}
++          {" — "}{new Date(row.ends_at).toLocaleString(language)} · {count.format(row.used)} / {count.format(row.quota)}</li>
++      )}</ul></div>}
+       {view && view.recentAudit.length > 0 && <div className="wide">
+         <h4>{tr("featureAudit")}</h4>
+         <ul>{view.recentAudit.map(entry => <li key={entry.id}>
+diff --git a/src/pages/app/CampaignStudioLifecyclePanel.tsx b/src/pages/app/CampaignStudioLifecyclePanel.tsx
+index fa40775..6c4e1cd 100644
+--- a/src/pages/app/CampaignStudioLifecyclePanel.tsx
++++ b/src/pages/app/CampaignStudioLifecyclePanel.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useState } from "react";
++import { useEffect, useRef, useState } from "react";
+ import { readStudioLifecycle, transitionStudioLifecycle, type StudioLifecycle } from "../../backend";
+ import { useTranslation } from "../../i18n";
+ 
+@@ -13,9 +13,13 @@ export function CampaignStudioLifecyclePanel({ workspaceId, campaignId, editable
+   const [state, setState] = useState<StudioLifecycle | null>(null);
+   const [busy, setBusy] = useState(true);
+   const [message, setMessage] = useState("");
++  const scope = workspaceId + ":" + campaignId;
++  const currentScope = useRef(scope); currentScope.current = scope;
++  const mutation = useRef(false);
+ 
+   useEffect(() => {
+     let current = true;
++    setBusy(true); setState(null); setMessage("");
+     readStudioLifecycle(workspaceId, campaignId)
+       .then(result => { if (current) setState(result); })
+       .catch(() => { if (current) setMessage("lifecycleFailed"); })
+@@ -23,34 +27,44 @@ export function CampaignStudioLifecyclePanel({ workspaceId, campaignId, editable
+     return () => { current = false; };
+   }, [workspaceId, campaignId]);
+ 
+-  async function change(action: "pause" | "resume") {
+-    if (busy || !state || !editable) return;
++  async function change(action: "pause" | "resume" | "complete") {
++    if (busy || mutation.current || !state || !editable) return;
++    if (action === "complete" && !window.confirm(t("cp2Functional.completeConfirm"))) return;
++    mutation.current = true; const origin = scope;
+     setBusy(true);
+     setMessage("");
+     try {
+-      setState(await transitionStudioLifecycle(workspaceId, campaignId, action, state.token));
++      const refreshed = await transitionStudioLifecycle(workspaceId, campaignId, action, state.token);
++      if (currentScope.current !== origin) return;
++      setState(refreshed);
+       setMessage("lifecycleSaved");
+       onChanged(campaignId);
+     } catch (error) {
++      if (currentScope.current !== origin) return;
+       setMessage(error instanceof Error && error.message === "campaign_studio_lifecycle_expired" ?
+         "lifecycleExpired" : "lifecycleFailed");
+       try {
+-        setState(await readStudioLifecycle(workspaceId, campaignId));
++        const refreshed = await readStudioLifecycle(workspaceId, campaignId);
++        if (currentScope.current === origin) setState(refreshed);
+       } catch {
+-        setState(null);
++        if (currentScope.current === origin) setState(null);
+       }
+     } finally {
+-      setBusy(false);
++      mutation.current = false;
++      if (currentScope.current === origin) setBusy(false);
+     }
+   }
+ 
+   const action = state?.status === "Published" ? "pause" : state?.status === "Paused" ? "resume" : null;
+   return <section aria-label={tr("lifecycleTitle")}>
+     <h3>{tr("lifecycleTitle")}</h3>
++    {state?.availability && <p>{t("cp2Functional.lifecycleStatus")}: {t("cp2Functional." + state.availability)}</p>}
+     {action && !state?.archived && (
+       <button type="button" className="button secondary" disabled={busy || !editable}
+         onClick={() => void change(action)}>{tr(action === "pause" ? "lifecyclePause" : "lifecycleResume")}</button>
+     )}
++    {state && ["Published", "Paused"].includes(state.status) && !state.archived && <button type="button" className="button secondary"
++      disabled={busy || !editable} onClick={() => void change("complete")}>{t("cp2Functional.complete")}</button>}
+     <p role="status">{message && tr(message)}</p>
+   </section>;
+ }
+diff --git a/src/pages/app/CampaignStudioRevisionEditor.tsx b/src/pages/app/CampaignStudioRevisionEditor.tsx
+index f047e4b..4f8c258 100644
+--- a/src/pages/app/CampaignStudioRevisionEditor.tsx
++++ b/src/pages/app/CampaignStudioRevisionEditor.tsx
+@@ -3,6 +3,7 @@ import { loadCampaignStudioEditor, loadCampaignStudioPreview, loadMoreCampaignSt
+ import { CampaignStudioLifecyclePanel } from "./CampaignStudioLifecyclePanel";
+ import { CampaignStudioFeaturesPanel } from "./CampaignStudioFeaturesPanel";
+ import { CampaignStudioDelegationPanel } from "./CampaignStudioDelegationPanel";
++import { CampaignStudioConfigurationFields } from "./CampaignStudioConfigurationFields";
+ import { renderCampaignStudioPublicPreview } from "./campaignStudioPublicPreview";
+ import {
+   isStudioConfigurationReady,
+@@ -43,7 +44,7 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
+   const active = useRef(false);
+ 
+   function showState(next: CampaignStudioEditorState) {
+-    setState(next);
++    setState(previous => ({ ...next, context: next.context ?? previous?.context }));
+     setConfiguration(next.revisions[0]?.status === "draft" ? next.revisions[0].configuration : next.current);
+     setPreview(null);
+     setPreviewDocument("");
+@@ -270,6 +271,8 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
+                 </fieldset>
+               </>
+             )}
++            {advanced && <CampaignStudioConfigurationFields value={configuration} update={setConfiguration}
++              workspaceId={workspaceId} context={state.context} disabled={busy} />}
+             {textField("consentText", configuration.consentText)}
+             {advanced && (
+               <label className="wide">
+diff --git a/src/pages/PublicCampaignPage.tsx b/src/pages/PublicCampaignPage.tsx
+index 44cf4a7..12eba90 100644
+--- a/src/pages/PublicCampaignPage.tsx
++++ b/src/pages/PublicCampaignPage.tsx
+@@ -1,4 +1,5 @@
+ import { claimSupporterAccount, isUsableSupporterClaimGrant } from "../supporterAccountClaim";
++import { campaignAvailability } from "../campaignStudio/lifecycle";
+ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+ import {
+   ArrowRight,
+@@ -2026,6 +2027,10 @@ export function PublicCampaignPage({
+   }
+ 
+   async function handlePublicSubmit(event: FormEvent) {
++    if (!hasSignedCampaign && campaignAvailability(campaign, organization) !== "active") {
++      event.preventDefault();
++      return;
++    }
+     if (wizardStep !== "review") {
+       event.preventDefault();
+       return;
+@@ -2522,10 +2527,11 @@ export function PublicCampaignPage({
+                       ? t("public.movement.publicCampaign")
+                       : t("public.verifiedCampaign")}
+                   </span>
+-                  <span className="status-pill" data-status={campaign.status}>{t(`campaignAdmin.status.${campaign.status.toLowerCase()}`)}</span>
++                  <span className="status-pill" data-status={campaign.status}>{t("cp2Functional." + campaignAvailability(campaign, organization))}</span>
+                 </div>
+               )}
+               <h1>{displayCampaign.title}</h1>
++              {displayCampaign.objectives && <p><strong>{t("cp2Functional.objectives")}: </strong>{displayCampaign.objectives}</p>}
+               {presentationCopy && (
+                 <p className="public-premium-identity" aria-label={presentationCopy.identityLine}>
+                   <span aria-hidden="true" className="public-premium-ornament" />
+@@ -3215,10 +3221,12 @@ export function PublicCampaignPage({
+ 
+         <form
+           id="public-sign-form"
++          inert={campaignAvailability(campaign, organization) !== "active" && !hasSignedCampaign}
+           className="form-stack public-sign-form public-sign-wizard"
+           aria-busy={sendingOtp || verifyingOtp || submitting}
+           onSubmit={handlePublicSubmit}
+         >
++          {campaignAvailability(campaign, organization) !== "active" && <p role="status">{t("cp2Functional.lifecycleStatus")}: {t("cp2Functional." + campaignAvailability(campaign, organization))}</p>}
+           <span className="sr-only" aria-live="polite">
+             {sendingOtp
+               ? experienceCopy.otpSending
+diff --git a/src/types.ts b/src/types.ts
+index 5ad6053..e7c0ec3 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -351,6 +351,7 @@ export type CampaignContentLanguage = "en" | "hi" | "or";
+ export type CampaignLocalizedContentMap =
+   Partial<Record<CampaignContentLanguage, CampaignLocalizedContent>>;
+ export interface Campaign {
++  objectives?: string;
+   /** Optional language-specific content; absent on legacy campaigns. */
+   localizedContent?: CampaignLocalizedContentMap;
+   /** Versioned CampaignOS behavior policy; absent campaigns retain their legacy behavior. */
+diff --git a/supabase/functions/voiceup-notification-worker/index.ts b/supabase/functions/voiceup-notification-worker/index.ts
+index 21d92b2..08883b0 100644
+--- a/supabase/functions/voiceup-notification-worker/index.ts
++++ b/supabase/functions/voiceup-notification-worker/index.ts
+@@ -1,5 +1,6 @@
+ import { createAdminClient } from "../_shared/voiceup.ts";
+ import { notificationEventRegistry } from "../_shared/notificationPolicyContract.ts";
++import { requireFeatureAdmission } from "../_shared/featureAdmission.ts";
+ const env = (key: string) => Deno.env.get(key) ?? "";
+ const response = (status: number, body: unknown) => new Response(JSON.stringify(body), {status, headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+@@ -57,6 +58,14 @@ Deno.serve(async (req: Request) => {
+     // Never retry an old job beyond the provider's 24-hour idempotency window.
+     if(!Number.isFinite(Date.parse(j.created_at)) || Date.now()-Date.parse(j.created_at)>23*3600000) return await complete("failed","idempotency_window_expired");
+     let sent: Response;
++    if (j.campaign_id !== null) {
++      try {
++        await requireFeatureAdmission(async parameters => await admin.rpc("voiceup_cp2_admit_feature", parameters).abortSignal(AbortSignal.timeout(2000)), {
++          p_workspace_id: j.workspace_id, p_campaign_id: j.campaign_id, p_feature: "communication_hub", p_provider: "resend",
++          p_idempotency_key: `notification:${j.id}`, p_units: 1
++        });
++      } catch { return await complete("retry", "feature_admission_unavailable"); }
++    }
+     try { sent=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json","Idempotency-Key":`notification-${j.id}`},body:JSON.stringify({from:sender,to:[u.email],...message}),signal:AbortSignal.timeout(15000)}); }
+     catch {return await complete("retry","provider_transport_failed");}
+     if(!sent.ok) return await complete(providerOutcome(sent.status),"provider_rejected");
+diff --git a/supabase/functions/voiceup-participation-receipts/index.ts b/supabase/functions/voiceup-participation-receipts/index.ts
+index b8deb19..feab2a3 100644
+--- a/supabase/functions/voiceup-participation-receipts/index.ts
++++ b/supabase/functions/voiceup-participation-receipts/index.ts
+@@ -196,6 +196,14 @@ Deno.serve(async (req) => {
+     const results: Array<{ receiptId: string; status: string }> = [];
+     for (const candidate of claimed) {
+       if (!isReceiptJob(candidate)) continue;
++      const admission = await admin.rpc("voiceup_cp2_admit_receipt", { p_receipt_id: candidate.receiptId }).abortSignal(AbortSignal.timeout(2000));
++      if (admission.error || !admission.data || typeof admission.data.managed !== "boolean") {
++        await admin.rpc("voiceup_complete_participation_email_receipt", {
++          p_receipt_id: candidate.receiptId, p_delivered: false, p_provider_message_id: null, p_failure_code: "feature_admission_unavailable"
++        });
++        results.push({ receiptId: candidate.receiptId, status: "retry" });
++        continue;
++      }
+       const result = await deliver(candidate, sender, origin);
+       const { data: completed, error: completeError } = await admin.rpc(
+         "voiceup_complete_participation_email_receipt",
+diff --git a/supabase/functions/_shared/featureAdmission.ts b/supabase/functions/_shared/featureAdmission.ts
+new file mode 100644
+index 0000000..0bfe054
+--- /dev/null
++++ b/supabase/functions/_shared/featureAdmission.ts
+@@ -0,0 +1,19 @@
++// Reusable provider-admission boundary. The application supplies its RPC adapter;
++// no credentials, CampaignOS roles or public-session logic belong here.
++export interface FeatureUsageRequest {
++  p_workspace_id: string; p_campaign_id: string; p_feature: string;
++  p_provider: string; p_idempotency_key: string; p_units: number;
++}
++export async function requireFeatureAdmission(
++  call: (parameters: FeatureUsageRequest) => Promise<{ data: unknown; error: unknown }>, parameters: FeatureUsageRequest
++): Promise<{ managed: boolean }> {
++  if (!parameters.p_workspace_id || !parameters.p_campaign_id || !parameters.p_idempotency_key ||
++      parameters.p_idempotency_key.length > 150 || !Number.isSafeInteger(parameters.p_units) || parameters.p_units < 1) {
++    throw Error('feature_admission_invalid');
++  }
++  const { data, error } = await call(parameters);
++  if (error || !data || typeof data !== 'object' || typeof (data as { managed?: unknown }).managed !== 'boolean') {
++    throw Error('feature_admission_unavailable');
++  }
++  return data as { managed: boolean };
++}
+diff --git a/supabase/migrations/20261209010000_campaignos_full_configuration.sql b/supabase/migrations/20261209010000_campaignos_full_configuration.sql
+new file mode 100644
+index 0000000..972e406
+--- /dev/null
++++ b/supabase/migrations/20261209010000_campaignos_full_configuration.sql
+@@ -0,0 +1,158 @@
++-- Forward-only CP2 extension. No signer, wallet, principal or historical revision rewrite.
++begin;
++alter function public.voiceup_campaign_studio_configuration(jsonb) rename to voiceup_campaign_studio_configuration_v3;
++alter function public.voiceup_campaign_studio_validate_configuration(jsonb) rename to voiceup_campaign_studio_validate_configuration_v3;
++
++create function public.voiceup_cp2_extended_configuration_keys() returns text[] language sql immutable set search_path=pg_catalog as $$
++ select array['objectives','authorityTargetLevel','authoritySelectionMode','selectedAuthorityId','geographyMode','campaignScope',
++ 'country','state','district','block','panchayat','location','postalCode','locationReference','signerLocationRestrictionLevel',
++ 'heroImage','heroImagePosition','heroImageZoom','campaignVideoUrl','donationEnabled','donationUpiId','donationQrImage',
++ 'donationPaymentDetails','donationAllowOneTime','donationAllowRecurring'];
++$$;
++create function public.voiceup_campaign_studio_configuration(p_campaign jsonb)
++returns jsonb language sql immutable set search_path=pg_catalog,public as $$
++ select public.voiceup_campaign_studio_configuration_v3(p_campaign) ||
++   (select jsonb_object_agg(k,p_campaign->k) from unnest(public.voiceup_cp2_extended_configuration_keys()) k);
++$$;
++create function public.voiceup_campaign_studio_validate_configuration(p_configuration jsonb)
++returns boolean language plpgsql immutable set search_path=pg_catalog,public as $$
++declare k text; v jsonb; choices jsonb := '{"authorityTargetLevel":["district","state","country"],"authoritySelectionMode":["admin_enforced","public_choice"],"geographyMode":["india_detailed","global"],"campaignScope":["local","city","state_province","national","global"],"signerLocationRestrictionLevel":["none","state","district","block","panchayat"]}';
++begin
++ if not coalesce(public.voiceup_campaign_studio_validate_configuration_v3(p_configuration-public.voiceup_cp2_extended_configuration_keys()),false) then return false; end if;
++ foreach k in array public.voiceup_cp2_extended_configuration_keys() loop
++  v:=p_configuration->k;
++  if v is null or v='null'::jsonb then continue; end if;
++  if k in ('donationEnabled','donationAllowOneTime','donationAllowRecurring') then
++   if jsonb_typeof(v)<>'boolean' then return false; end if;
++  elsif k='heroImageZoom' then
++   if jsonb_typeof(v)<>'number' then return false; end if;
++   if (v#>>'{}')::numeric not between 0.1 and 5 then return false; end if;
++  elsif k='locationReference' then
++   if jsonb_typeof(v)<>'object' or coalesce(v->>'verificationState','') not in ('canonical_verified','legacy_unresolved','unverified_custom','unverified_observation') then return false; end if;
++  else
++   if jsonb_typeof(v)<>'string' or char_length(v#>>'{}')>(case when k in ('heroImage','donationQrImage') then 2000000 when k in ('objectives','donationPaymentDetails') then 12000 else 2048 end) then return false; end if;
++   if choices?k and not (choices->k @> jsonb_build_array(v)) then return false; end if;
++   if k in ('heroImage','campaignVideoUrl','donationQrImage') and v#>>'{}'<>'' and
++      not ((v#>>'{}') ~ '^https://[^[:space:]<>]+$' or (v#>>'{}') ~ '^/[^/[:space:]<>]'
++        or (k in ('heroImage','donationQrImage') and (v#>>'{}') ~ '^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$')) then return false; end if;
++  end if;
++ end loop;
++ return true;
++end;
++$$;
++
++create function public.voiceup_cp2_configuration_context(p_workspace_id text,p_campaign_id text)
++returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
++declare w jsonb; c jsonb;
++begin
++ if public.voiceup_cp2_campaign_role(p_workspace_id,p_campaign_id) is null then
++  raise exception using errcode='42501',message='campaign_studio_forbidden'; end if;
++ select data into strict w from public.voiceup_workspaces where id=p_workspace_id;
++ select value into strict c from jsonb_array_elements(w->'campaigns') where value->>'id'=p_campaign_id;
++ return jsonb_build_object('slug',c->>'slug','organizationName',w#>>'{organization,name}',
++  'authorities',coalesce((select jsonb_agg(jsonb_build_object('id',a->>'id','name',a->>'name','level',a->>'level','category',a->>'category'))
++    from jsonb_array_elements(coalesce(w->'authorities','[]'::jsonb)) a),'[]'::jsonb));
++end;
++$$;
++
++create function public.voiceup_cp2_validate_extended_scope(p_workspace_id text,p_campaign_id text,p_configuration jsonb)
++returns void language plpgsql stable security definer set search_path=pg_catalog,public as $$
++declare w jsonb; c jsonb; a jsonb; r text; loc jsonb; j jsonb; k text; label text;
++ geo_keys text[]:=array['country','state','district','block','panchayat','locationReference','geographyMode','campaignScope'];
++begin
++ r:=public.voiceup_cp2_campaign_role(p_workspace_id,p_campaign_id);
++ if r is null then raise exception using errcode='42501',message='campaign_studio_forbidden'; end if;
++ select data into strict w from public.voiceup_workspaces where id=p_workspace_id;
++ select value into strict c from jsonb_array_elements(w->'campaigns') where value->>'id'=p_campaign_id;
++ loc:=nullif(p_configuration->'locationReference','null'::jsonb);
++ if loc is not null then
++  if loc->>'verificationState'='canonical_verified' then loc:=public.voiceup_validate_persisted_location_reference_v1(loc);
++  elsif loc is distinct from nullif(c->'locationReference','null'::jsonb) then
++   raise exception using errcode='22023',message='campaign_studio_canonical_location_required';
++  else loc:=null; end if;
++ end if;
++ if loc is not null then
++  foreach k in array array['country','state','district','block','panchayat'] loop
++   select node->>'labelSnapshot' into label from jsonb_array_elements((loc->'lineageSnapshot')||jsonb_build_array(loc)) node where node->>'level'=k limit 1;
++   if label is not null and label is distinct from p_configuration->>k then
++    raise exception using errcode='22023',message='campaign_studio_location_label_mismatch'; end if;
++   if label is null and nullif(p_configuration->>k,'') is not null and p_configuration->>k is distinct from c->>k then
++    raise exception using errcode='22023',message='campaign_studio_location_label_mismatch'; end if;
++  end loop;
++ end if;
++ if exists(select 1 from unnest(geo_keys) key where p_configuration->key is distinct from public.voiceup_campaign_studio_configuration(c)->key)
++    and not (p_configuration->>'campaignScope'='global' and coalesce(p_configuration->>'signerLocationRestrictionLevel','none')='none')
++    and loc is null then raise exception using errcode='22023',message='campaign_studio_canonical_location_required'; end if;
++ if c->>'status'='Draft' and nullif(p_configuration->>'campaignScope','') is not null
++    and p_configuration->>'campaignScope'<>'global' and loc is null then
++  -- Saving a partial draft is allowed; the publication caller marks its context.
++  if current_setting('voiceup.cp2.publishing',true)='true' then
++   raise exception using errcode='22023',message='campaign_studio_canonical_location_required'; end if;
++ end if;
++ if r='campaign_admin' then
++  if c->'authorityLockedBySaas'='true'::jsonb and exists(select 1 from unnest(array['authorityTargetLevel','authoritySelectionMode','selectedAuthorityId']) key
++    where p_configuration->key is distinct from public.voiceup_campaign_studio_configuration(c)->key) then
++    raise exception using errcode='42501',message='campaign_studio_configuration_locked'; end if;
++  if c->'donationLockedBySaas'='true'::jsonb and exists(select 1 from jsonb_each(p_configuration) item where item.key like 'donation%'
++    and item.value is distinct from public.voiceup_campaign_studio_configuration(c)->item.key) then
++    raise exception using errcode='42501',message='campaign_studio_configuration_locked'; end if;
++  select cp2_jurisdiction into j from public.workspace_resource_members where workspace_id=p_workspace_id and resource_id=p_campaign_id
++   and user_id=auth.uid() and application_key='voiceup' and resource_type='campaign' and role='campaign_admin' and active and revoked_at is null;
++  if j is not null and not public.voiceup_cp2_jurisdiction_covers(j,loc) then
++   raise exception using errcode='42501',message='campaign_studio_jurisdiction_forbidden'; end if;
++ end if;
++ if nullif(p_configuration->>'selectedAuthorityId','') is not null then
++  select value into a from jsonb_array_elements(coalesce(w->'authorities','[]'::jsonb))
++   where value->>'id'=p_configuration->>'selectedAuthorityId';
++  if a is null and p_configuration->>'selectedAuthorityId'=c->>'selectedAuthorityId' and not exists(
++    select 1 from unnest(geo_keys||array['authorityTargetLevel','authoritySelectionMode','category']) key
++    where p_configuration->key is distinct from public.voiceup_campaign_studio_configuration(c)->key) then
++   -- Preserve an unchanged historical binding without inventing its authority.
++   return;
++  end if;
++  if a is null or (a->>'category' not in ('Any',p_configuration->>'category'))
++    or (a->>'level' not in ('any',p_configuration->>'authorityTargetLevel')) then
++    raise exception using errcode='22023',message='campaign_studio_authority_invalid'; end if;
++  if nullif(a->'jurisdictionLocationReference','null'::jsonb) is not null then
++   if not public.voiceup_cp2_jurisdiction_covers(a->'jurisdictionLocationReference',loc) then
++    raise exception using errcode='22023',message='campaign_studio_authority_jurisdiction_invalid'; end if;
++  else
++   foreach k in array array['state','district','block','panchayat'] loop
++    if nullif(a->>k,'') is not null and a->>k is distinct from p_configuration->>k then
++     raise exception using errcode='22023',message='campaign_studio_authority_jurisdiction_invalid'; end if;
++   end loop;
++  end if;
++ end if;
++end;
++$$;
++
++-- Preserve old checksums and snapshots; only new saves use configuration v4.
++do $upgrade$
++declare n text; definition text; marker text; extra text := 'public.voiceup_cp2_extended_configuration_keys()';
++begin
++ foreach n in array array['voiceup_campaign_studio_editor_save(text,text,uuid,text,jsonb,uuid)',
++  'voiceup_campaign_studio_editor_publish(text,text,uuid,text)'] loop
++  definition:=pg_get_functiondef(('public.'||n)::regprocedure);
++  marker:='if not public.voiceup_campaign_studio_validate_configuration(v_configuration)';
++  if strpos(definition,marker)=0 then raise exception 'CP2 revision validation contract changed'; end if;
++  definition:=replace(definition,marker,
++   case when n like '%editor_publish%' then 'perform set_config(''voiceup.cp2.publishing'',''true'',true);' || chr(10) else '' end ||
++   'perform public.voiceup_cp2_validate_extended_scope(p_workspace_id,p_campaign_id,v_configuration);' || chr(10) || '  ' || marker);
++  if n like '%editor_save%' then
++   if strpos(definition,'''configurationVersion'', 3')=0 then raise exception 'CP2 save version contract changed'; end if;
++   definition:=replace(definition,'''configurationVersion'', 3','''configurationVersion'', 4');
++  else
++   marker:='case when v_revision.snapshot->>''configurationVersion'' = ''3'' then v_current';
++   if strpos(definition,marker)=0 then raise exception 'CP2 publish checksum contract changed'; end if;
++   definition:=replace(definition,marker,'case when v_revision.snapshot->>''configurationVersion'' = ''4'' then v_current when v_revision.snapshot->>''configurationVersion'' = ''3'' then v_current - '||extra);
++   definition:=replace(definition,'when v_revision.snapshot->>''configurationVersion'' = ''2'' then v_current - array',
++     'when v_revision.snapshot->>''configurationVersion'' = ''2'' then v_current - '||extra||' - array');
++  end if;
++  execute definition;
++ end loop;
++end;
++$upgrade$;
++revoke all on function public.voiceup_campaign_studio_configuration_v3(jsonb),public.voiceup_campaign_studio_validate_configuration_v3(jsonb),
++ public.voiceup_cp2_configuration_context(text,text),public.voiceup_cp2_validate_extended_scope(text,text,jsonb) from public,anon,authenticated;
++grant execute on function public.voiceup_cp2_configuration_context(text,text) to authenticated;
++commit;
+diff --git a/supabase/migrations/20261209020000_campaignos_draft_identity.sql b/supabase/migrations/20261209020000_campaignos_draft_identity.sql
+new file mode 100644
+index 0000000..bce131f
+--- /dev/null
++++ b/supabase/migrations/20261209020000_campaignos_draft_identity.sql
+@@ -0,0 +1,65 @@
++begin;
++-- The existing workspace writer remains the only canonical campaign writer.
++-- A repeated create with the same permanent campaign ID is never a second create.
++create function public.voiceup_cp2_save_campaign_draft(p_workspace_id text,p_campaign jsonb,p_expected_campaign jsonb default null)
++returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
++declare w public.voiceup_workspaces%rowtype; c jsonb; next_campaign jsonb; items jsonb; role_count integer;
++begin
++ if auth.uid() is null or coalesce(auth.role(),'')<>'authenticated' then
++  raise exception using errcode='42501',message='campaign_studio_forbidden'; end if;
++ select count(*) into role_count from public.voiceup_workspace_members where workspace_id=p_workspace_id and user_id=auth.uid()
++  and active and role in ('platform_owner','workspace_admin');
++ if role_count<>1 then raise exception using errcode='42501',message='campaign_studio_forbidden'; end if;
++ if jsonb_typeof(p_campaign)<>'object' or nullif(btrim(p_campaign->>'id'),'') is null or char_length(p_campaign->>'id')>150
++  or nullif(p_campaign->>'slug','') is null or (p_campaign->>'slug') !~ '^[a-z0-9][a-z0-9-]{0,149}$' or nullif(btrim(p_campaign->>'title'),'') is null then
++  raise exception using errcode='22023',message='campaign_studio_draft_invalid'; end if;
++ perform pg_advisory_xact_lock(hashtextextended(p_workspace_id||':'||(p_campaign->>'id'),0));
++ select * into strict w from public.voiceup_workspaces where id=p_workspace_id for update;
++ -- Keep the authorization row stable until the canonical write commits.
++ perform 1 from public.voiceup_workspace_members where workspace_id=p_workspace_id and user_id=auth.uid()
++  and active and role in ('platform_owner','workspace_admin') for share;
++ if not exists(select 1 from public.voiceup_workspace_members where workspace_id=p_workspace_id and user_id=auth.uid()
++    and active and role in ('platform_owner','workspace_admin')) then
++  raise exception using errcode='42501',message='campaign_studio_forbidden'; end if;
++ next_campaign:=(p_campaign-'adminPasscode') || '{"status":"Draft","adminPasscode":""}'::jsonb;
++ select value into c from jsonb_array_elements(coalesce(w.data->'campaigns','[]'::jsonb)) where value->>'id'=next_campaign->>'id';
++ if c is not null then
++  if c=next_campaign then return c; end if;
++  if c->>'status' is distinct from 'Draft' or c->>'slug' is distinct from next_campaign->>'slug'
++    or p_expected_campaign is null or c is distinct from p_expected_campaign then
++   raise exception using errcode='40001',message='campaign_studio_stale'; end if;
++  if exists(select 1 from public.voiceup_campaign_studio_revisions where workspace_id=p_workspace_id and campaign_id=c->>'id' and cp2_base_checksum is not null) then
++   raise exception using errcode='42501',message='campaign_studio_use_revision_editor'; end if;
++  select jsonb_agg(case when value->>'id'=c->>'id' then next_campaign else value end order by ordinality) into items
++   from jsonb_array_elements(w.data->'campaigns') with ordinality;
++ else
++  if not coalesce(w.data#>>'{organization,subscriptionStatus}'='Active' or (
++    w.data#>>'{organization,subscriptionStatus}'='Trial' and (
++      nullif(w.data#>>'{organization,trialEndsAt}','') is null or (
++        (w.data#>>'{organization,trialEndsAt}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
++        and pg_input_is_valid(w.data#>>'{organization,trialEndsAt}','timestamptz')
++        and left(w.data#>>'{organization,trialEndsAt}',10)>=to_char(current_date,'YYYY-MM-DD')))),false) then
++   raise exception using errcode='42501',message='campaign_studio_subscription_inactive'; end if;
++  -- Match the existing create contract: every saved campaign consumes a slot.
++  -- Unknown plans retain the least-privileged Free Trial limit.
++  if jsonb_array_length(coalesce(w.data->'campaigns','[]'::jsonb)) >= (case w.data#>>'{organization,plan}'
++    when 'Growth' then 5 when 'Professional' then 5 when 'Pro Movement' then 2147483647
++    when 'Enterprise' then 2147483647 else 1 end) then
++   raise exception using errcode='42501',message='campaign_studio_campaign_limit'; end if;
++  if p_expected_campaign is not null or exists(select 1 from public.voiceup_campaign_identity_registry where campaign_id=next_campaign->>'id') then
++   raise exception using errcode='40001',message='campaign_studio_stale'; end if;
++  items:=coalesce(w.data->'campaigns','[]'::jsonb)||jsonb_build_array(next_campaign);
++ end if;
++ if not public.voiceup_campaign_studio_validate_configuration(public.voiceup_campaign_studio_configuration(next_campaign)) then
++  raise exception using errcode='22023',message='campaign_studio_configuration_invalid'; end if;
++ perform public.voiceup_commit_workspace_state_v2(p_workspace_id,w.updated_at,w.data,jsonb_set(w.data,'{campaigns}',items),
++  '[]'::jsonb,false,auth.uid(),'campaign_studio_draft');
++ insert into public.voiceup_cp2_audit(workspace_id,campaign_id,actor_id,action,resource_key,before_state,after_state)
++  values(p_workspace_id,next_campaign->>'id',auth.uid(),'campaign.draft_saved',next_campaign->>'id',
++    case when c is null then null else jsonb_build_object('status',c->>'status') end,jsonb_build_object('status','Draft'));
++ return next_campaign;
++end;
++$$;
++revoke all on function public.voiceup_cp2_save_campaign_draft(text,jsonb,jsonb) from public,anon,authenticated;
++grant execute on function public.voiceup_cp2_save_campaign_draft(text,jsonb,jsonb) to authenticated;
++commit;
+diff --git a/supabase/migrations/20261209030000_campaignos_lifecycle_enforcement.sql b/supabase/migrations/20261209030000_campaignos_lifecycle_enforcement.sql
+new file mode 100644
+index 0000000..2a463ab
+--- /dev/null
++++ b/supabase/migrations/20261209030000_campaignos_lifecycle_enforcement.sql
+@@ -0,0 +1,64 @@
++begin;
++-- A derived lifecycle does not silently rewrite Published, extend dates,
++-- reactivate suspended subscriptions or alter historical supporter records.
++create function public.voiceup_cp2_campaign_availability(p_campaign jsonb,p_organization jsonb,p_today date)
++returns text language sql immutable set search_path=pg_catalog as $$
++ select case
++  when nullif(p_campaign->>'archivedAt','') is not null or p_campaign->>'status'='Closed' then 'completed'
++  when nullif(p_organization->>'subscriptionStatus','') is not null and p_organization->>'subscriptionStatus' not in ('Active','Trial') then 'suspended'
++  when p_organization->>'subscriptionStatus'='Trial' and nullif(p_organization->>'trialEndsAt','') is not null and
++   (left(p_organization->>'trialEndsAt',10) !~ '^\d{4}-\d{2}-\d{2}$'
++    or not pg_input_is_valid(p_organization->>'trialEndsAt','timestamptz')
++    or left(p_organization->>'trialEndsAt',10)<to_char(p_today,'YYYY-MM-DD')) then 'suspended'
++  when p_campaign->>'status'='Draft' then 'draft'
++  when nullif(p_campaign->>'endDate','') is not null and
++   ((p_campaign->>'endDate') !~ '^\d{4}-\d{2}-\d{2}$' or not pg_input_is_valid(p_campaign->>'endDate','date') or p_campaign->>'endDate'<to_char(p_today,'YYYY-MM-DD')) then 'expired'
++  when p_campaign->>'status'='Paused' then 'paused'
++  when nullif(p_campaign->>'startDate','') is not null and
++   ((p_campaign->>'startDate') !~ '^\d{4}-\d{2}-\d{2}$' or not pg_input_is_valid(p_campaign->>'startDate','date') or p_campaign->>'startDate'>to_char(p_today,'YYYY-MM-DD')) then 'scheduled'
++  when p_campaign->>'status'='Published' then 'active' else 'draft' end;
++$$;
++alter function public.voiceup_cp2_lifecycle_state(text,text) rename to voiceup_cp2_lifecycle_state_v1;
++create function public.voiceup_cp2_lifecycle_state(p_workspace_id text,p_campaign_id text)
++returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
++declare result jsonb; w jsonb; c jsonb;
++begin
++ result:=public.voiceup_cp2_lifecycle_state_v1(p_workspace_id,p_campaign_id);
++ select data into strict w from public.voiceup_workspaces where id=p_workspace_id;
++ select value into strict c from jsonb_array_elements(w->'campaigns') where value->>'id'=p_campaign_id;
++ return result||jsonb_build_object('availability',public.voiceup_cp2_campaign_availability(c,w->'organization',current_date));
++end;
++$$;
++do $$ declare definition text; marker text; begin
++ definition:=pg_get_functiondef('public.voiceup_cp2_transition_lifecycle(text,text,text,text)'::regprocedure);
++ marker:='if p_action=''pause'' and state->>''status''=''Published'' then';
++ if strpos(definition,marker)=0 then raise exception 'CP2 lifecycle contract changed'; end if;
++ definition:=replace(definition,marker,'if p_action=''complete'' and state->>''status'' in (''Published'',''Paused'') then v_target:=''Closed''; elsif p_action=''pause'' and state->>''status''=''Published'' then');
++ execute definition;
++end; $$;
++
++-- Enforce online acceptance inside the existing canonical workspace write,
++-- including direct API callers. Existing verified records, profile edits and
++-- historical paper processing are not reclassified or removed.
++create function public.voiceup_cp2_guard_online_lifecycle()
++returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
++declare signer jsonb; c jsonb;
++begin
++ if new.data->'signers' is not distinct from old.data->'signers' then return new; end if;
++ for signer in select value from jsonb_array_elements(coalesce(new.data->'signers','[]'::jsonb)) s
++  where s->>'source'='online' and s->>'status'='verified'
++   and not exists(select 1 from jsonb_array_elements(coalesce(old.data->'signers','[]'::jsonb)) prior
++    where prior->>'id'=s->>'id' and prior->>'campaignId'=s->>'campaignId' and prior->>'status'='verified') loop
++  select value into c from jsonb_array_elements(coalesce(new.data->'campaigns','[]'::jsonb)) where value->>'id'=signer->>'campaignId';
++  if c is null or public.voiceup_cp2_campaign_availability(c,new.data->'organization',current_date)<>'active' then
++   raise exception using errcode='42501',message='campaign_participation_unavailable'; end if;
++ end loop;
++ return new;
++end;
++$$;
++create trigger voiceup_cp2_guard_online_lifecycle_trigger before update of data on public.voiceup_workspaces
++ for each row execute function public.voiceup_cp2_guard_online_lifecycle();
++revoke all on function public.voiceup_cp2_guard_online_lifecycle(),public.voiceup_cp2_lifecycle_state_v1(text,text),
++ public.voiceup_cp2_lifecycle_state(text,text) from public,anon,authenticated;
++grant execute on function public.voiceup_cp2_lifecycle_state(text,text) to authenticated;
++commit;
+diff --git a/supabase/migrations/20261209040000_campaignos_provider_budget_enforcement.sql b/supabase/migrations/20261209040000_campaignos_provider_budget_enforcement.sql
+new file mode 100644
+index 0000000..1966070
+--- /dev/null
++++ b/supabase/migrations/20261209040000_campaignos_provider_budget_enforcement.sql
+@@ -0,0 +1,146 @@
++begin;
++create table public.voiceup_cp2_feature_providers (
++ feature_key text not null references public.voiceup_cp2_feature_catalog(feature_key),
++ provider_key text not null check(provider_key ~ '^[a-z][a-z0-9_-]{0,47}$'),
++ operational boolean not null default false,
++ primary key(feature_key,provider_key)
++);
++insert into public.voiceup_cp2_feature_providers values
++ ('public_signing','canonical',true),('sms','msg91',false),('communication_hub','resend',false),('secure_upload','supabase_storage',false);
++alter table public.voiceup_cp2_feature_providers enable row level security;
++revoke all on public.voiceup_cp2_feature_providers from public,anon,authenticated;
++alter table public.voiceup_cp2_feature_allocation
++ add column commercial_model text not null default 'free' check(commercial_model in ('per_signup','pay_per_use','subscription','prepaid','sponsored','free','negotiated')),
++ add column unit_price_minor bigint not null default 0 check(unit_price_minor between 0 and 9007199254740991),
++ add column budget_minor bigint check(budget_minor between 0 and 9007199254740991);
++
++create function public.voiceup_cp2_register_feature_provider(p_feature text,p_provider text,p_operational boolean)
++returns void language plpgsql security definer set search_path=pg_catalog,public as $$
++begin
++ if coalesce(auth.role(),'')<>'service_role' then raise exception using errcode='42501',message='cp2_provider_admin_required'; end if;
++ if p_operational is null then raise exception using errcode='22023',message='cp2_provider_invalid'; end if;
++ -- This records trusted server-side adapter readiness, never a credential.
++ insert into public.voiceup_cp2_feature_providers values(p_feature,p_provider,p_operational)
++ on conflict(feature_key,provider_key) do update set operational=excluded.operational;
++end; $$;
++
++-- Customer workspace admins cannot manufacture quotas or change app policies.
++do $$ declare n text; definition text; marker text; begin
++ foreach n in array array['voiceup_cp2_set_feature_policy(text,text,text,boolean,text)',
++  'voiceup_cp2_set_feature_allocation(text,text,text,timestamptz,timestamptz,bigint)'] loop
++  definition:=pg_get_functiondef(('public.'||n)::regprocedure);
++  marker:='begin';
++  definition:=overlay(definition placing ('begin' || chr(10) ||
++   ' if not coalesce(public.voiceup_is_platform_admin(),false) then raise exception using errcode=''42501'',message=''cp2_application_admin_required''; end if;' || chr(10) ||
++   ' if p_feature not in (''sms'',''communication_hub'',''public_signing'') then raise exception using errcode=''42501'',message=''cp2_feature_adapter_unavailable''; end if;' || chr(10))
++   from strpos(definition,marker) for char_length(marker));
++  execute definition;
++ end loop;
++ -- Lock workspace before feature for consistent ordering with canonical writes.
++ definition:=pg_get_functiondef('public.voiceup_cp2_record_feature_usage(text,text,text,text,text,bigint)'::regprocedure);
++ marker:='perform pg_advisory_xact_lock';
++ if strpos(definition,marker)=0 then raise exception 'CP2 metering lock contract changed'; end if;
++ definition:=replace(definition,marker,'perform 1 from public.voiceup_workspaces where id=p_workspace_id for share; '||marker);
++ marker:='and used<=quota-p_units';
++ if strpos(definition,marker)=0 then raise exception 'CP2 metering quota contract changed'; end if;
++ definition:=replace(definition,marker,marker||' and (budget_minor is null or (used::numeric+p_units::numeric)*unit_price_minor::numeric<=budget_minor::numeric)');
++ execute definition;
++end; $$;
++
++create function public.voiceup_cp2_set_commercial_allocation(p_workspace_id text,p_campaign_id text,p_feature text,
++ p_start timestamptz,p_model text,p_unit_price_minor bigint,p_budget_minor bigint)
++returns void language plpgsql security definer set search_path=pg_catalog,public as $$
++declare a public.voiceup_cp2_feature_allocation%rowtype;
++begin
++ if not coalesce(public.voiceup_is_platform_admin(),false) or public.voiceup_cp2_campaign_role(p_workspace_id,p_campaign_id) is distinct from 'platform_owner' then
++  raise exception using errcode='42501',message='cp2_application_admin_required'; end if;
++ if p_model is null or p_model not in ('per_signup','pay_per_use','subscription','prepaid','sponsored','free','negotiated')
++  or p_unit_price_minor is null or p_unit_price_minor not between 0 and 9007199254740991
++  or (p_model='free' and p_unit_price_minor<>0) or (p_budget_minor is not null and p_budget_minor not between 0 and 9007199254740991) then
++  raise exception using errcode='22023',message='cp2_commercial_invalid'; end if;
++ perform pg_advisory_xact_lock(hashtextextended('voiceup:feature:'||p_feature,0));
++ select * into a from public.voiceup_cp2_feature_allocation where workspace_id=p_workspace_id and campaign_id=p_campaign_id
++  and feature_key=p_feature and starts_at=p_start for update;
++ if not found or a.ends_at<=statement_timestamp() or (a.used>0 and (a.commercial_model<>p_model or a.unit_price_minor<>p_unit_price_minor))
++   or (p_budget_minor is not null and a.used::numeric*p_unit_price_minor::numeric>p_budget_minor::numeric) then
++  raise exception using errcode='22023',message='cp2_commercial_used_allocation_immutable'; end if;
++ update public.voiceup_cp2_feature_allocation set commercial_model=p_model,unit_price_minor=p_unit_price_minor,budget_minor=p_budget_minor where id=a.id;
++ insert into public.voiceup_cp2_audit(workspace_id,campaign_id,actor_id,action,resource_key,before_state,after_state)
++ values(p_workspace_id,p_campaign_id,auth.uid(),'feature.commercial_updated',p_feature,
++  jsonb_build_object('model',a.commercial_model,'unitPriceMinor',a.unit_price_minor,'budgetMinor',a.budget_minor),
++  jsonb_build_object('model',p_model,'unitPriceMinor',p_unit_price_minor,'budgetMinor',p_budget_minor));
++end; $$;
++
++create function public.voiceup_cp2_admit_feature_internal(p_workspace_id text,p_campaign_id text,p_feature text,p_provider text,p_idempotency_key text,p_units bigint)
++returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
++begin
++ if not exists(select 1 from public.voiceup_campaign_identity_registry where workspace_id=p_workspace_id and campaign_id=p_campaign_id) then
++  raise exception using errcode='42501',message='cp2_feature_scope_invalid'; end if;
++ -- Absence preserves the old, separately enforced entitlement contract.
++ if not exists(select 1 from public.voiceup_cp2_feature_policy where feature_key=p_feature) then return '{"managed":false}'::jsonb; end if;
++ if not exists(select 1 from public.voiceup_cp2_feature_providers where feature_key=p_feature and provider_key=p_provider and operational) then
++  raise exception using errcode='42501',message='cp2_provider_configuration_required'; end if;
++ return public.voiceup_cp2_record_feature_usage(p_workspace_id,p_campaign_id,p_feature,p_provider,p_idempotency_key,p_units)||'{"managed":true}'::jsonb;
++end; $$;
++create function public.voiceup_cp2_admit_feature(p_workspace_id text,p_campaign_id text,p_feature text,p_provider text,p_idempotency_key text,p_units bigint)
++returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
++begin
++ if coalesce(auth.role(),'')<>'service_role' then raise exception using errcode='42501',message='cp2_service_required'; end if;
++ return public.voiceup_cp2_admit_feature_internal(p_workspace_id,p_campaign_id,p_feature,p_provider,p_idempotency_key,p_units);
++end; $$;
++
++-- Native OTP reservation occurs BEFORE contacting its existing provider. The
++-- trigger gates only public campaign SMS; no account-authentication OTP change.
++create function public.voiceup_cp2_guard_campaign_sms_reservation()
++returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
++declare campaign text; c jsonb; w jsonb;
++begin
++ if new.purpose<>'public-signing' then return new; end if;
++ campaign:=new.metadata->>'campaignId';
++ if not exists(select 1 from public.voiceup_campaign_identity_registry where workspace_id=new.workspace_id and campaign_id=campaign
++   and normalized_slug=lower(btrim(new.metadata->>'slug'))) then
++  raise exception using errcode='42501',message='cp2_feature_scope_invalid'; end if;
++ select data into strict w from public.voiceup_workspaces where id=new.workspace_id;
++ select value into c from jsonb_array_elements(w->'campaigns') where value->>'id'=campaign;
++ if c is null or public.voiceup_cp2_campaign_availability(c,w->'organization',current_date)<>'active' then
++  raise exception using errcode='42501',message='campaign_participation_unavailable'; end if;
++ if new.metadata->>'verificationMethod'='screen_otp' then return new; end if;
++ perform public.voiceup_cp2_admit_feature(new.workspace_id,campaign,'sms','msg91','otp:'||new.id::text,1);
++ return new;
++end; $$;
++create trigger voiceup_cp2_guard_campaign_sms_reservation_trigger before insert on public.voiceup_otp_challenges
++ for each row execute function public.voiceup_cp2_guard_campaign_sms_reservation();
++
++alter function public.voiceup_cp2_features(text,text) rename to voiceup_cp2_features_v1;
++create function public.voiceup_cp2_features(p_workspace_id text,p_campaign_id text)
++returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
++declare result jsonb; features jsonb;
++begin
++ result:=public.voiceup_cp2_features_v1(p_workspace_id,p_campaign_id);
++ select jsonb_agg(item || jsonb_build_object(
++  'governanceSupported',item->>'featureKey' in ('sms','communication_hub','public_signing'),
++  'providers',coalesce((select jsonb_agg(jsonb_build_object('key',provider_key,'operational',operational) order by provider_key)
++    from public.voiceup_cp2_feature_providers where feature_key=item->>'featureKey'),'[]'::jsonb),
++  'allocation',case when a.id is null then null else jsonb_build_object('startsAt',a.starts_at,'endsAt',a.ends_at,'quota',a.quota,'used',a.used,
++    'remaining',a.quota-a.used,'commercialModel',a.commercial_model,'unitPriceMinor',a.unit_price_minor,'budgetMinor',a.budget_minor) end,
++  'status',case when item->'policyConfigured'<>'true'::jsonb then 'legacy' when item->'enabled'<>'true'::jsonb then 'disabled'
++    when not exists(select 1 from public.voiceup_cp2_feature_providers where feature_key=item->>'featureKey' and provider_key=item->>'providerKey' and operational) then 'configuration_required'
++    when a.id is null then 'not_allocated' when a.used>=a.quota or (a.budget_minor is not null and (a.used::numeric+1)*a.unit_price_minor>a.budget_minor) then 'exhausted' else 'available' end)) into features
++ from jsonb_array_elements(result->'features') item left join lateral (
++  select * from public.voiceup_cp2_feature_allocation where workspace_id=p_workspace_id and campaign_id=p_campaign_id
++    and feature_key=item->>'featureKey' and starts_at<=statement_timestamp() and ends_at>statement_timestamp() order by starts_at desc limit 1
++ ) a on true;
++ return result||jsonb_build_object('canSetPolicy',(result->'canSetPolicy'='true'::jsonb and public.voiceup_is_platform_admin()),
++  'canAllocate',(result->'canSetPolicy'='true'::jsonb and public.voiceup_is_platform_admin()),'features',coalesce(features,'[]'::jsonb),
++  'history',coalesce((select jsonb_agg(to_jsonb(row) order by row.starts_at desc) from (
++   select feature_key,starts_at,ends_at,quota,used,commercial_model,unit_price_minor,budget_minor from public.voiceup_cp2_feature_allocation
++    where workspace_id=p_workspace_id and campaign_id=p_campaign_id order by starts_at desc limit 30) row),'[]'::jsonb));
++end; $$;
++revoke all on function public.voiceup_cp2_features_v1(text,text),public.voiceup_cp2_features(text,text),
++ public.voiceup_cp2_register_feature_provider(text,text,boolean),public.voiceup_cp2_admit_feature(text,text,text,text,text,bigint),
++ public.voiceup_cp2_admit_feature_internal(text,text,text,text,text,bigint),
++ public.voiceup_cp2_guard_campaign_sms_reservation(),public.voiceup_cp2_set_commercial_allocation(text,text,text,timestamptz,text,bigint,bigint)
++ from public,anon,authenticated;
++grant execute on function public.voiceup_cp2_features(text,text),public.voiceup_cp2_set_commercial_allocation(text,text,text,timestamptz,text,bigint,bigint) to authenticated;
++grant execute on function public.voiceup_cp2_register_feature_provider(text,text,boolean),public.voiceup_cp2_admit_feature(text,text,text,text,text,bigint) to service_role;
++commit;
+diff --git a/supabase/migrations/20261209050000_campaignos_delegation_write_fence.sql b/supabase/migrations/20261209050000_campaignos_delegation_write_fence.sql
+new file mode 100644
+index 0000000..1e8d361
+--- /dev/null
++++ b/supabase/migrations/20261209050000_campaignos_delegation_write_fence.sql
+@@ -0,0 +1,51 @@
++begin;
++create function public.voiceup_cp2_assign_existing_member(p_workspace_id text,p_campaign_id text,p_user_id uuid)
++returns uuid language plpgsql security definer set search_path=pg_catalog,public as $$
++declare assignment uuid; slug text;
++begin
++ if coalesce(public.voiceup_cp2_campaign_role(p_workspace_id,p_campaign_id) in ('platform_owner','workspace_admin'),false) is not true then
++  raise exception using errcode='42501',message='cp2_delegation_admin_required'; end if;
++ perform pg_advisory_xact_lock(hashtextextended(p_workspace_id||':'||p_campaign_id,0));
++ perform 1 from public.voiceup_workspace_members where workspace_id=p_workspace_id
++  and user_id in (auth.uid(),p_user_id) and active order by user_id for share;
++ if coalesce(public.voiceup_cp2_campaign_role(p_workspace_id,p_campaign_id) in ('platform_owner','workspace_admin'),false) is not true
++  or not exists(select 1 from public.voiceup_workspace_members where workspace_id=p_workspace_id and user_id=p_user_id
++    and role='campaign_admin' and active) then
++  raise exception using errcode='42501',message='cp2_existing_workspace_member_required'; end if;
++ select normalized_slug into strict slug from public.voiceup_campaign_identity_registry where workspace_id=p_workspace_id and campaign_id=p_campaign_id;
++ select id into assignment from public.workspace_resource_members where workspace_id=p_workspace_id and user_id=p_user_id and
++  application_key='voiceup' and role='campaign_admin' and resource_type='campaign' and resource_id=p_campaign_id and active and revoked_at is null;
++ if found then return assignment; end if;
++ insert into public.workspace_resource_members(workspace_id,user_id,application_key,role,resource_type,resource_id,resource_slug,active,assigned_by)
++ values(p_workspace_id,p_user_id,'voiceup','campaign_admin','campaign',p_campaign_id,slug,true,auth.uid()) returning id into assignment;
++ insert into public.voiceup_cp2_audit(workspace_id,campaign_id,actor_id,action,resource_key,after_state)
++  values(p_workspace_id,p_campaign_id,auth.uid(),'delegation.assigned',assignment::text,jsonb_build_object('userId',p_user_id));
++ return assignment;
++end; $$;
++
++-- Applies to existing and new configuration writers, not only the Studio UI.
++-- Public supporter writes do not change campaign configuration and are exempt.
++create function public.voiceup_cp2_guard_delegated_configuration()
++returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
++declare c jsonb;
++begin
++ if new.data->'campaigns' is not distinct from old.data->'campaigns' or auth.uid() is null then return new; end if;
++ if exists(select 1 from public.voiceup_workspace_members where workspace_id=old.id and user_id=auth.uid() and active
++    and role in ('platform_owner','workspace_admin')) then return new; end if;
++ if not exists(select 1 from public.voiceup_workspace_members where workspace_id=old.id and user_id=auth.uid() and active and role='campaign_admin') then return new; end if;
++ for c in select value from jsonb_array_elements(coalesce(new.data->'campaigns','[]'::jsonb)) item
++  where not exists(select 1 from jsonb_array_elements(coalesce(old.data->'campaigns','[]'::jsonb)) prior where prior=item) loop
++  if public.voiceup_cp2_campaign_role(old.id,c->>'id') is distinct from 'campaign_admin' then
++   raise exception using errcode='42501',message='cp2_delegated_configuration_forbidden'; end if;
++  perform public.voiceup_cp2_validate_extended_scope(old.id,c->>'id',public.voiceup_campaign_studio_configuration(c));
++ end loop;
++ if exists(select 1 from jsonb_array_elements(coalesce(old.data->'campaigns','[]'::jsonb)) prior
++   where not exists(select 1 from jsonb_array_elements(coalesce(new.data->'campaigns','[]'::jsonb)) next where next->>'id'=prior->>'id')) then
++  raise exception using errcode='42501',message='cp2_delegated_configuration_forbidden'; end if;
++ return new;
++end; $$;
++create trigger voiceup_cp2_guard_delegated_configuration_trigger before update of data on public.voiceup_workspaces
++ for each row execute function public.voiceup_cp2_guard_delegated_configuration();
++revoke all on function public.voiceup_cp2_assign_existing_member(text,text,uuid),public.voiceup_cp2_guard_delegated_configuration() from public,anon,authenticated;
++grant execute on function public.voiceup_cp2_assign_existing_member(text,text,uuid) to authenticated;
++commit;
+diff --git a/supabase/migrations/20261209060000_campaignos_consumer_admission.sql b/supabase/migrations/20261209060000_campaignos_consumer_admission.sql
+new file mode 100644
+index 0000000..29d57f2
+--- /dev/null
++++ b/supabase/migrations/20261209060000_campaignos_consumer_admission.sql
+@@ -0,0 +1,22 @@
++begin;
++-- Receipt scope comes from the private canonical queue, never caller metadata.
++create function public.voiceup_cp2_admit_receipt(p_receipt_id uuid)
++returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
++declare receipt public.voiceup_participation_email_receipts%rowtype;
++begin
++ if coalesce(auth.role(),'')<>'service_role' then raise exception using errcode='42501',message='cp2_service_required'; end if;
++ select * into receipt from public.voiceup_participation_email_receipts where id=p_receipt_id and status='processing';
++ if not found then raise exception using errcode='42501',message='cp2_receipt_scope_invalid'; end if;
++ return public.voiceup_cp2_admit_feature_internal(receipt.workspace_id,receipt.campaign_id,'communication_hub','resend','receipt:'||p_receipt_id::text,1);
++end; $$;
++do $$ declare definition text; marker text; begin
++ definition:=pg_get_functiondef('public.voiceup_cp2_guard_online_lifecycle()'::regprocedure);
++ marker:='message=''campaign_participation_unavailable''; end if;';
++ if strpos(definition,marker)=0 then raise exception 'CP2 participation lifecycle contract changed'; end if;
++ definition:=replace(definition,marker,marker||chr(10)||
++  ' perform public.voiceup_cp2_admit_feature_internal(new.id,signer->>''campaignId'',''public_signing'',''canonical'',''signing:''||(signer->>''id''),1);');
++ execute definition;
++end; $$;
++revoke all on function public.voiceup_cp2_admit_receipt(uuid) from public,anon,authenticated;
++grant execute on function public.voiceup_cp2_admit_receipt(uuid) to service_role;
++commit;
+diff --git a/tests/cp2FunctionalCompletion.test.mjs b/tests/cp2FunctionalCompletion.test.mjs
+new file mode 100644
+index 0000000..653eb9f
+--- /dev/null
++++ b/tests/cp2FunctionalCompletion.test.mjs
+@@ -0,0 +1,52 @@
++import test from 'node:test';import assert from 'node:assert/strict';
++import { extendedStudioConfigurationKeys, sameStudioConfiguration, studioConfigurationFromCampaign } from '../src/campaignStudio/editor.ts';
++import { configuredMoneyMinor } from '../src/campaignStudio/commercial.ts';
++import { campaignAvailability } from '../src/campaignStudio/lifecycle.ts';
++import { requireFeatureAdmission } from '../supabase/functions/_shared/featureAdmission.ts';
++import { campaignStudioFunctionalTranslations } from '../src/i18n/campaignStudioFunctionalTranslations.ts';
++const base={title:'Campaign',description:'Description',appealContent:'Appeal',consentText:'Consent',screenOtpEnabled:false,smsOtpEnabled:false};
++test('all extended approved settings participate in dirty detection and saved configuration',()=>{
++ for(const key of extendedStudioConfigurationKeys) assert.equal(sameStudioConfiguration(base,{...base,[key]:key==='heroImageZoom'?1:key==='locationReference'?{canonicalNodeId:'official'}:'changed'}),false,key);
++ const campaign={...base,id:'permanent',slug:'canonical',status:'Published',adminPasscode:'never-copy',adminEmail:'private@example.invalid',
++  requiredFields:['name','phone'],heroImage:'https://example.invalid/image.png',objectives:'Recorded objective',authorityTargetLevel:'state',locationReference:null};
++ const configuration=studioConfigurationFromCampaign(campaign);
++ assert.equal(configuration.objectives,campaign.objectives);assert.equal(configuration.heroImage,campaign.heroImage);
++ for(const key of ['id','slug','status','adminEmail','adminPasscode']) assert.equal(Object.hasOwn(configuration,key),false,key);
++ assert.equal(configuration.screenOtpEnabled,false);assert.equal(configuration.smsOtpEnabled,false);
++});
++test('commercial configuration uses exact minor units and rejects rounding, overflow and negative inputs',()=>{
++ for(const[value,minor]of[['0',0],['0.01',1],['1.1',110],['125.09',12509]])assert.equal(configuredMoneyMinor(value),minor);
++ for(const value of ['-1','1.005','1e3','Infinity','NaN','','9007199254740991.00','1,000'])assert.equal(configuredMoneyMinor(value),null,value);
++});
++test('lifecycle boundaries do not reactivate expired, paused, suspended or completed campaigns',()=>{
++ const campaign={status:'Published',startDate:'2026-12-01',endDate:'2026-12-09'};
++ assert.equal(campaignAvailability(campaign,undefined,'2026-12-09'),'active');
++ assert.equal(campaignAvailability(campaign,undefined,'2026-12-10'),'expired');
++ assert.equal(campaignAvailability({...campaign,startDate:'2026-12-15'},undefined,'2026-12-09'),'scheduled');
++ assert.equal(campaignAvailability({...campaign,status:'Paused'},undefined,'2026-12-09'),'paused');
++ assert.equal(campaignAvailability(campaign,{subscriptionStatus:'Suspended'},'2026-12-09'),'suspended');
++ for(const subscriptionStatus of ['Past due','Cancelled'])assert.equal(campaignAvailability(campaign,{subscriptionStatus},'2026-12-09'),'suspended');
++ assert.equal(campaignAvailability(campaign,{subscriptionStatus:'Trial',trialEndsAt:'2026-12-08'},'2026-12-09'),'suspended');
++ assert.equal(campaignAvailability(campaign,{subscriptionStatus:'Trial',trialEndsAt:'2026-12-09T23:59:00Z'},'2026-12-09'),'active');
++ assert.equal(campaignAvailability({...campaign,status:'Closed'},undefined,'2026-12-09'),'completed');
++ assert.equal(campaignAvailability({...campaign,status:'Draft'},undefined,'2026-12-09'),'draft');
++ for(const endDate of ['2026-02-30','12/31/2099','not-a-date'])assert.equal(campaignAvailability({...campaign,endDate},undefined,'2026-12-09'),'expired');
++ for(const startDate of ['2026-02-30','12/01/2000','not-a-date'])assert.equal(campaignAvailability({...campaign,startDate},undefined,'2026-12-09'),'scheduled');
++});
++test('provider admission fails closed on quota/RPC/unconfigured responses before dispatch',async()=>{
++ const input={p_workspace_id:'tenant',p_campaign_id:'campaign',p_feature:'communication_hub',p_provider:'resend',p_idempotency_key:'job-1',p_units:1};
++ let sent=0;
++ for(const result of [{data:null,error:{code:'quota'}},{data:{},error:null},{data:null,error:null}]){
++  await assert.rejects(async()=>{await requireFeatureAdmission(async()=>result,input);sent++;},/unavailable/);
++ }
++ assert.equal(sent,0);
++ for(const managed of [false,true])assert.deepEqual(await requireFeatureAdmission(async parameters=>{assert.deepEqual(parameters,input);return{data:{managed},error:null};},input),{managed});
++ await assert.rejects(requireFeatureAdmission(async()=>{throw Error('must not invoke');},{...input,p_units:0}),/invalid/);
++});
++test('all new functional labels have complete English Hindi and Odia parity',()=>{
++ const keys=Object.keys(campaignStudioFunctionalTranslations.en).sort();
++ for(const lang of ['hi','or']){
++  assert.deepEqual(Object.keys(campaignStudioFunctionalTranslations[lang]).sort(),keys);
++  for(const key of keys)assert.ok(campaignStudioFunctionalTranslations[lang][key].trim(),lang+':'+key);
++ }
++});
+diff --git a/tests/cp2FunctionalSmoke.sql b/tests/cp2FunctionalSmoke.sql
+new file mode 100644
+index 0000000..e2be769
+--- /dev/null
++++ b/tests/cp2FunctionalSmoke.sql
+@@ -0,0 +1,73 @@
++\set ON_ERROR_STOP on
++set request.jwt.claim.sub='10000000-0000-4000-8000-000000000001';
++set request.jwt.claim.role='authenticated';
++update public.voiceup_workspaces set data=jsonb_set(data,'{organization,plan}','"Growth"') where id='w-od';
++select cert.assert(public.voiceup_cp2_configuration_context('w-od','odisha')->>'slug'='odisha-fixture','configuration context is exact canonical campaign');
++select cert.denied($q$select public.voiceup_cp2_configuration_context('w-national','national')$q$,'42501','foreign configuration context denied');
++select public.voiceup_campaign_studio_editor_state('w-od','odisha') as original \gset
++select cert.assert(public.voiceup_campaign_studio_validate_configuration((:'original'::jsonb->'current')||'{"heroImage":"https://example.invalid/image.png","objectives":"Objective"}'),'extended media and objectives validate');
++select cert.assert(not public.voiceup_campaign_studio_validate_configuration((:'original'::jsonb->'current')||'{"heroImage":"javascript:alert(1)"}'),'unsafe media URL rejected');
++select public.voiceup_campaign_studio_editor_save('w-od','odisha',null,:'original'::jsonb->>'currentChecksum',
++ (:'original'::jsonb->'current')||'{"objectives":"Objective","heroImage":"https://example.invalid/image.png"}') as saved \gset
++select cert.assert(:'saved'::jsonb#>>'{current,objectives}' is null and :'saved'::jsonb#>>'{revisions,0,configuration,objectives}'='Objective','saved extended draft does not alter running campaign');
++select public.voiceup_campaign_studio_editor_publish('w-od','odisha',(:'saved'::jsonb#>>'{revisions,0,id}')::uuid,:'saved'::jsonb#>>'{revisions,0,checksum}') as published \gset
++select cert.assert(:'published'::jsonb#>>'{current,objectives}'='Objective','extended configuration publishes atomically');
++select cert.assert((select campaign->>'objectives'='Objective' and not campaign?'adminEmail' from public.voiceup_public_campaign_index where campaign_id='odisha'),'public projection exact with private fields excluded');
++select public.voiceup_cp2_lifecycle_state('w-od','odisha') as lifecycle \gset
++select public.voiceup_cp2_transition_lifecycle('w-od','odisha','pause',:'lifecycle'::jsonb->>'token') as paused \gset
++select cert.assert(:'paused'::jsonb->>'availability'='paused','pause returns truthful availability');
++select cert.denied($q$update public.voiceup_workspaces set data=jsonb_set(data,'{signers}',(data->'signers')||'[{"id":"blocked-signature","campaignId":"odisha","status":"verified","source":"online"}]') where id='w-od'$q$,'42501','direct canonical writer cannot add online participation while paused');
++select cert.assert((select data#>>'{signers,0,ownerAccountId}'='owner-1' and data#>>'{benefits,0,earned}'='17' from public.voiceup_workspaces where id='w-od'),'lifecycle preserves historical ownership and earned benefits');
++select public.voiceup_cp2_transition_lifecycle('w-od','odisha','resume',:'paused'::jsonb->>'token') as resumed \gset
++select cert.denied($q$select public.voiceup_cp2_set_feature_allocation('w-od','odisha','sms',now(),now()+interval '1 day',100)$q$,'42501','customer admin cannot manufacture application allocations');
++update public.voiceup_workspace_members set role='platform_owner' where workspace_id='w-od' and user_id='10000000-0000-4000-8000-000000000001';
++update public.voiceup_workspaces set data=jsonb_set(data,'{organization,enabledFeatureKeys}','["sms","communication_hub","public_signing"]') where id='w-od';
++select public.voiceup_cp2_set_feature_policy('w-od','odisha','sms',true,'msg91');
++select now() as start,now()+interval '1 day' as finish \gset
++select public.voiceup_cp2_set_feature_allocation('w-od','odisha','sms',:'start',:'finish',3);
++set request.jwt.claim.role='service_role';
++select cert.denied($q$select public.voiceup_cp2_admit_feature('w-od','odisha','sms','msg91','request-1',1)$q$,'42501','unverified provider readiness blocks consumption');
++select public.voiceup_cp2_register_feature_provider('sms','msg91',true);
++select public.voiceup_cp2_admit_feature('w-od','odisha','sms','msg91','request-1',1) as usage \gset
++select public.voiceup_cp2_admit_feature('w-od','odisha','sms','msg91','request-1',1) as replay \gset
++select cert.assert(:'usage'::jsonb->>'receiptId'=:'replay'::jsonb->>'receiptId' and :'replay'::jsonb->'replay'='true','provider retry has one usage receipt');
++select cert.denied($q$select public.voiceup_cp2_admit_feature('w-od','odisha','sms','msg91','request-1',2)$q$,'22023','changed replay quantity rejected');
++select cert.denied($q$select public.voiceup_cp2_admit_feature('w-od','odisha','sms','msg91','request-2',3)$q$,'42501','quota exhausted before provider call');
++set request.jwt.claim.role='authenticated';
++select cert.assert(public.voiceup_cp2_features('w-od','odisha') is not null,'readable feature and commercial state');
++select cert.assert(not has_function_privilege('authenticated','public.voiceup_cp2_admit_feature(text,text,text,text,text,bigint)','execute'),'clients cannot directly meter or bypass provider admission');
++select cert.assert(public.voiceup_cp2_campaign_availability('{"status":"Published","endDate":"2000-01-01"}','{}',current_date)='expired','expired campaign never reports active');
++select cert.assert(public.voiceup_cp2_campaign_availability('{"status":"Published","endDate":"12/31/2099"}','{}',current_date)='expired','ambiguous end dates fail closed');
++select cert.assert(public.voiceup_cp2_campaign_availability('{"status":"Published","startDate":"12/01/2000"}','{}',current_date)='scheduled','ambiguous start dates fail closed');
++select cert.assert(public.voiceup_cp2_campaign_availability('{"status":"Published"}','{"subscriptionStatus":"Cancelled"}',current_date)='suspended','cancelled subscription cannot accept new participation');
++select cert.assert(public.voiceup_cp2_campaign_availability('{"status":"Published"}','{"subscriptionStatus":"Trial","trialEndsAt":"2000-01-01"}',current_date)='suspended','expired trial cannot accept new participation');
++
++-- New drafts keep one permanent ID across retries, and cannot bypass plan or
++-- subscription checks. Existing drafts remain recoverable after cancellation.
++select public.voiceup_cp2_save_campaign_draft('w-od','{"id":"retry-draft","slug":"retry-draft","title":"Retry-safe draft","consentText":"Consent","screenOtpEnabled":false,"smsOtpEnabled":false}') as created \gset
++select public.voiceup_cp2_save_campaign_draft('w-od',:'created'::jsonb) as retried \gset
++select cert.assert(:'created'::jsonb=:'retried'::jsonb and (select count(*)=1 from public.voiceup_workspaces w,jsonb_array_elements(w.data->'campaigns') c where w.id='w-od' and c->>'id'='retry-draft'),'draft retry preserves exact permanent ID and one campaign');
++select cert.denied($q$select public.voiceup_cp2_save_campaign_draft('w-od','{"id":"retry-draft","slug":"retry-draft","title":"Changed without expected state","consentText":"Consent"}')$q$,'40001','changed draft without expected state rejected');
++select public.voiceup_cp2_save_campaign_draft('w-od',:'created'::jsonb||'{"title":"Updated draft"}',:'created'::jsonb) as edited \gset
++select cert.assert(:'edited'::jsonb->>'title'='Updated draft','draft edit uses exact expected state');
++select cert.denied($q$select public.voiceup_cp2_save_campaign_draft('w-od','{"id":"odisha","slug":"odisha-fixture","title":"Overwrite published","consentText":"Consent"}')$q$,'40001','draft route cannot overwrite published campaign');
++update public.voiceup_workspaces set data=jsonb_set(data,'{organization,plan}','"Starter"') where id='w-od';
++select cert.denied($q$select public.voiceup_cp2_save_campaign_draft('w-od','{"id":"over-limit","slug":"over-limit","title":"Limit bypass","consentText":"Consent"}')$q$,'42501','draft create enforces server campaign limit');
++select cert.assert(public.voiceup_cp2_save_campaign_draft('w-od',:'edited'::jsonb)=:'edited'::jsonb,'existing draft retry survives reduced plan');
++update public.voiceup_workspaces set data=jsonb_set(jsonb_set(data,'{organization,plan}','"Enterprise"'),'{organization,subscriptionStatus}','"Cancelled"') where id='w-od';
++select cert.denied($q$select public.voiceup_cp2_save_campaign_draft('w-od','{"id":"inactive-create","slug":"inactive-create","title":"Inactive bypass","consentText":"Consent"}')$q$,'42501','inactive subscription cannot create campaign');
++select cert.assert(public.voiceup_cp2_save_campaign_draft('w-od',:'edited'::jsonb)=:'edited'::jsonb,'existing draft retry survives cancelled subscription');
++select cert.denied($q$select public.voiceup_cp2_save_campaign_draft('w-national','{"id":"foreign-create","slug":"foreign-create","title":"Tenant bypass","consentText":"Consent"}')$q$,'42501','foreign workspace draft creation denied');
++select cert.location_fixture('district','[{"canonicalNodeId":"state","officialCode":"01","labelSnapshot":"Fixture state","level":"state","entityKind":"state"}]') as district \gset
++select (public.voiceup_campaign_studio_editor_state('w-od','odisha')->'current') || jsonb_build_object('locationReference',:'district'::jsonb,'state','Fixture state','district','Fixture district','selectedAuthorityId','') as canonical_config \gset
++select public.voiceup_cp2_validate_extended_scope('w-od','odisha',:'canonical_config'::jsonb);
++select cert.denied(format('select public.voiceup_cp2_validate_extended_scope(%L,%L,%L)','w-od','odisha',:'canonical_config'::jsonb||'{"district":"Invented district"}'),'22023','canonical geography rejects mismatched labels');
++select cert.denied(format('select public.voiceup_cp2_validate_extended_scope(%L,%L,%L)','w-od','odisha',jsonb_set(:'canonical_config'::jsonb,'{locationReference,canonicalNodeId}','"nonexistent"')),'22023','canonical geography rejects forged node');
++select public.voiceup_cp2_assign_existing_member('w-od','odisha','10000000-0000-4000-8000-000000000002') as existing_assignment \gset
++select cert.assert(public.voiceup_cp2_assign_existing_member('w-od','odisha','10000000-0000-4000-8000-000000000002')=:'existing_assignment'::uuid,'delegation assignment retry preserves original association');
++select cert.denied($q$select public.voiceup_cp2_assign_existing_member('w-od','odisha','10000000-0000-4000-8000-000000000001')$q$,'42501','assignment cannot manufacture target workspace role');
++update public.workspace_resource_members set cp2_expires_at=now()-interval '1 second' where id=:'existing_assignment';
++set request.jwt.claim.sub='10000000-0000-4000-8000-000000000002';
++select cert.denied($q$select public.voiceup_campaign_studio_editor_state('w-od','odisha')$q$,'42501','expired delegate cannot use revision writer');
++select cert.denied($q$update public.voiceup_workspaces set data=jsonb_set(data,'{campaigns,0,title}','"Expired delegate bypass"') where id='w-od'$q$,'42501','expired delegate cannot bypass through legacy configuration writer');
++select cert.denied($q$select public.voiceup_cp2_assign_existing_member('w-od','other','10000000-0000-4000-8000-000000000002')$q$,'42501','campaign delegate cannot self-escalate');
+diff --git a/tests/manual/cp2-functional-postgres.mjs b/tests/manual/cp2-functional-postgres.mjs
+new file mode 100644
+index 0000000..9272289
+--- /dev/null
++++ b/tests/manual/cp2-functional-postgres.mjs
+@@ -0,0 +1,44 @@
++// Bounded functional migration smoke, not full certification. Own loopback PG only.
++import assert from 'node:assert/strict';import{spawnSync}from'node:child_process';
++import fs from'node:fs';import path from'node:path';import net from'node:net';import{fileURLToPath}from'node:url';
++const root=fileURLToPath(new URL('../../',import.meta.url)),base=path.dirname(root.replace(/[\\/]$/,''));
++const evidence=fs.mkdtempSync(path.join(base,'functional-20261209/pg-')),data=path.join(evidence,'data');
++const bin='C:/Program Files/PostgreSQL/17/bin';const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^PG|SUPABASE|DATABASE_URL/i.test(k)));
++const port=await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const n=s.address().port;s.close(()=>resolve(n));});});
++let started=false;const log=[];
++function run(name,args,input){const fd=name==='pg_ctl'?fs.openSync(path.join(evidence,'pg_ctl.log'),'a'):null;let r;
++ try{r=spawnSync(path.join(bin,name+'.exe'),args,{input,encoding:'utf8',cwd:evidence,env,windowsHide:true,timeout:45000,...(fd!==null?{stdio:['ignore',fd,fd]}:{})});}finally{if(fd!==null)fs.closeSync(fd);}
++ log.push(r.stdout??'',r.stderr??'');if(r.error||r.status!==0)throw Error(name+': '+(r.error?.message??r.stderr));return(r.stdout??'').trim();}
++const conn=['-XAt','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p',String(port),'-U','cp2functional','-d','postgres'];
++const sql=s=>run('psql',conn,s),file=p=>fs.readFileSync(path.join(root,p),'utf8');
++try{
++ run('initdb',['-D',data,'-U','cp2functional','--auth=trust','--no-locale','--encoding=UTF8']);
++ started=true;run('pg_ctl',['-D',data,'-l',path.join(evidence,'postgres.log'),'-o',`-h 127.0.0.1 -p ${port} -c shared_buffers=8MB -c max_connections=10 -c work_mem=1MB -c max_worker_processes=0`,'-w','start']);
++ assert.equal(path.normalize(sql('show data_directory')),path.normalize(fs.realpathSync(data)));
++ // Fixture-only equivalent of pgcrypto.digest for the one SHA-256 operation
++ // used by this bootstrap. Production migrations retain pgcrypto unchanged.
++ // Core SHA-256 avoids loading the DLL blocked by local Application Control.
++ const bootstrap=fs.readFileSync(path.join(base,'pg-bootstrap.sql'),'utf8');
++ assert.equal(bootstrap.split('create extension pgcrypto with schema extensions;').length,2);
++ sql(bootstrap.replace('create extension pgcrypto with schema extensions;',()=>`create function extensions.digest(value bytea, algorithm text) returns bytea language plpgsql immutable strict as $$begin
++ if algorithm <> 'sha256' then raise exception 'unsupported fixture digest'; end if;
++ return pg_catalog.sha256(value); end;$$;`));
++ assert.equal(sql("select encode(extensions.digest(convert_to('abc','UTF8'),'sha256'),'hex')"),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
++ sql(`create function auth.role() returns text language sql stable as $$select current_setting('request.jwt.claim.role',true)$$;
++ alter table public.workspace_resource_members add column id uuid primary key default gen_random_uuid(), add column revoked_at timestamptz,
++ add column assigned_by uuid,add column resource_slug text;
++ create table public.organization_members(user_id uuid,role text);
++ create function public.voiceup_is_platform_admin() returns boolean language sql stable security definer as $$select exists(select 1 from public.organization_members where user_id=auth.uid() and role='platform_owner') or exists(select 1 from public.voiceup_workspace_members where user_id=auth.uid() and role='platform_owner')$$;
++ create table public.voiceup_otp_challenges(id uuid primary key default gen_random_uuid(),workspace_id text,purpose text,metadata jsonb);
++ create table public.voiceup_participation_email_receipts(id uuid primary key,workspace_id text,campaign_id text,status text);`);
++ for(const name of ['20260914000000_location_platform_canonical_schema_v1.sql','20260916010000_persisted_location_reference_contract.sql','20260916020000_persisted_location_reference_trusted_validator.sql','20261202010000_location_reference_fail_closed.sql',
++  '20261208040000_campaignos_persisted_studio_editor.sql','20261208050000_campaignos_complete_revision_contract.sql','20261208060000_campaignos_studio_localized_revision_copy.sql','20261208070000_campaignos_cp2_delegated_access.sql','20261208080000_campaignos_cp2_feature_governance.sql','20261208090000_campaignos_cp2_lifecycle.sql'])sql(file('supabase/migrations/'+name));
++ const setup=file('tests/cp2CampaignStudioCertification.sql').split('select cert.assert(not has_table_privilege')[0];sql(setup);
++ for(const name of fs.readdirSync(path.join(root,'supabase/migrations')).filter(n=>n.startsWith('20261209')&&n.includes('campaignos_')).sort())sql(file('supabase/migrations/'+name));
++ sql(file('tests/cp2CampaignStudioAcceleratedCertification.sql').split('update public.voiceup_workspaces set data=')[0]);
++ sql(file('tests/cp2FunctionalSmoke.sql'));
++ console.log('PASS: actual CP2 forward migrations and bounded functional SQL assertions');
++}finally{
++ if(started&&fs.existsSync(path.join(data,'postmaster.pid')))run('pg_ctl',['-D',data,'-m','fast','-w','stop']);
++ fs.writeFileSync(path.join(evidence,'functional.log'),log.join(''));console.log('Evidence: '+evidence);
++}
+diff --git a/docs/campaignos/MASTER_COMPLETION_TRACKER.md b/docs/campaignos/MASTER_COMPLETION_TRACKER.md
+index 4ce40e8..ff417fa 100644
+--- a/docs/campaignos/MASTER_COMPLETION_TRACKER.md
++++ b/docs/campaignos/MASTER_COMPLETION_TRACKER.md
+@@ -1,5 +1,22 @@
+ # CampaignOS master completion tracker
+ 
++## CP2 functional continuation — 9 December 2026
++
++IN_PROGRESS / NOT CERTIFIED. Continue the existing isolated workspace; do not restart or integrate this candidate. Recovery snapshot and incremental patch are in the sibling `functional-20261209` directory.
++
++Implemented: expanded shared configuration and objectives/media/funding fields; canonical location/authority validation; permanent retry-safe draft persistence with server subscription and plan gates; creator assignment reuse; targeted publication/catalogue refresh; derived public lifecycle and canonical online-signing/OTP admission; existing-member delegation with legacy-writer expiry fencing; provider readiness, budgets and exact commercial minor units; SMS, campaign notification and receipt admission; English/Hindi/Odia parity for changed controls; stale-response and repeat-click guards.
++
++Actual latest checks: 29/29 targeted JavaScript tests and 39 bounded PostgreSQL assertions PASS, with six forward migrations loaded in an owned disposable local PostgreSQL 17 cluster. The fixture uses core PostgreSQL SHA-256 in place of a Windows-blocked pgcrypto DLL, verifies the standard SHA-256 vector, and leaves production migrations unchanged. This is not full-schema or concurrent/native-provider certification.
++
++TypeScript remains BLOCKED: full check exceeded a 512 MiB heap; contract-only check exceeded 192 MiB. Windows free physical memory remained critically low (latest approximately 111 MiB). Build, authenticated browser acceptance and broader regression were not run. Do not convert prior candidate test results into a PASS for these edits.
++
++All CP2.01–CP2.10 remain PARTIAL pending functional integration/compile and acceptance. Remaining source coverage includes full country/dataset UX, operational authorization outside Studio, unavailable FM provider adapters and remaining application-level commercial rules. Unsupported provider governance controls stay disabled. CP1 owns dependent identity and participation authorization; this candidate does not certify that integration. Wallet/settlement/refund/tax rules require existing approved contracts and are not invented here.
++
++Next exact task: obtain a serial compiler window with sufficient free memory, run full TypeScript and correct diagnostics, then complete the remaining functional coverage above before broader security/browser certification. Reuse `tests/manual/cp2-functional-postgres.mjs` and `tests/cp2FunctionalSmoke.sql`; do not rerun the pre-change snapshot command or modify historical migrations.
++
++No authoritative, external CP1 or Engine writes, commits, pushes, deployments, real provider sends or paid transactions were performed. The authoritative HEAD was observed read-only as `57fc50b` during this continuation; no synchronization or merge was attempted.
++
++
+ ## CP2 accelerated independent review checkpoint — 8 December 2026
+ 
+ CP2 remains open for complete acceptance. The isolated candidate retains the previous revision and first-publication work and includes reversible checkpoints for A through E. The verified authoritative baseline is `c686b4f6c0a5f0aa819cbb36b1399fb8ce6566e6`.

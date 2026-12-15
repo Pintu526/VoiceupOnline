@@ -1,0 +1,853 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index cffc5ae..331c191 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -5,6 +5,7 @@ import { useTranslation } from "./i18n";
+ import SharedMediaPage from "./pages/SharedMediaPage.tsx";
+ import type { Tab } from "./components/NavButton";
+ import { purgeGrowthExecutionStorage } from "./growth/commands/storage";
++import { canRenderWorkspaceHydration } from "./workspaceHydration";
+ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+ import * as Toast from "@radix-ui/react-toast";
+ import {
+@@ -32,6 +33,9 @@ import {
+   getSelectedWorkspaceId,
+   invokeWorkspaceLocationCatalog,
+   isBackendConfigured,
++  isWorkspaceEditingContextCurrent,
++  getWorkspaceHydrationDeadline,
++  revalidateWorkspaceHydration,
+   isSupabaseAuthAvailable,
+   isSupabaseStorageAvailable,
+   loadAuthoritativeFieldCollectionState,
+@@ -415,6 +419,7 @@ const isStartRoute = getIsStartRoute();
+ const isPublicCampaignRoute = Boolean(publicCampaignSlug);
+ const isSupporterPortalRoute = Boolean(supporterPortalCode);
+ const isCampaignAdminRoute = Boolean(adminCampaignSlug);
++const usesWorkspaceHydration = isAppRoute || isSaasAdminRoute;
+ 
+ function slugifyOnboardingValue(value: string): string {
+   return value
+@@ -549,28 +554,36 @@ function App() {
+   });
+   const persistentKey = (suffix: string) => scopedBrowserPersistenceKey(
+     `${storagePrefix}-${suffix}`,
+-    browserPersistenceScope
++    createBrowserPersistenceScope({
++      publicCampaignSlug,
++      campaignAdminSlug: adminCampaignSlug,
++      workspaceId: !isPublicCampaignRoute && !isCampaignAdminRoute ? getSelectedWorkspaceId() : undefined
++    })
+   );
+   // ─── Persistent state ────────────────────────────────────────────────────
+   const [campaigns, setCampaigns] = usePersistentState<Campaign[]>(
+     persistentKey("campaigns"),
+     initialCampaigns,
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("campaigns")
+   );
+   const [signers, setSigners] = usePersistentState<Signer[]>(
+     persistentKey("signers"),
+     initialSigners,
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("signers")
+   );
+   const [authorities, setAuthorities] = usePersistentState<AuthorityRule[]>(
+     persistentKey("authorities"),
+     initialAuthorities,
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("authorities")
+   );
+   const [organization, setOrganization] = usePersistentState<Organization>(
+     persistentKey("organization"),
+     initialOrganization,
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("organization")
+   );
+   // One-time (per-load), idempotent backfill for entitlement fields that did
+   // not exist on older campaigns/organizations, plus applying any downgrade
+@@ -584,48 +597,57 @@ function App() {
+   const [scanItems, setScanItems] = usePersistentState<ScanReviewItem[]>(
+     persistentKey("scan-items"),
+     [],
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("scan-items")
+   );
+   const [confirmationQueue, setConfirmationQueue] = usePersistentState<ConfirmationQueueItem[]>(
+     persistentKey("confirmation-queue"),
+     [],
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("confirmation-queue")
+   );
+   const [auditLogs, setAuditLogs] = usePersistentState<AuditLogEntry[]>(
+     persistentKey("audit-logs"),
+     [],
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("audit-logs")
+   );
+   const [growthRuntime, setGrowthRuntime] = usePersistentState<GrowthRuntimeState>(
+     persistentKey("growth-runtime"),
+     createEmptyGrowthRuntimeState(),
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("growth-runtime")
+   );
+   const [integrations, setIntegrations] = usePersistentState<IntegrationSettings>(
+     persistentKey("integrations"),
+     initialIntegrationSettings,
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("integrations")
+   );
+   const [commercialPackages, setCommercialPackages] = usePersistentState<CommercialPackage[]>(
+     persistentKey("commercial-packages"),
+     initialCommercialPackages,
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("commercial-packages")
+   );
+   const [locationOverrides, setLocationOverrides] = usePersistentState<LocationOverrides>(
+     persistentKey("location-overrides"),
+     {},
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("location-overrides")
+   );
+   const [locationOverrideReferences, setLocationOverrideReferences] =
+     usePersistentState<LocationOverrideReferences>(
+       persistentKey("location-override-references"),
+       {},
+-      browserPersistenceScope.storage
++      browserPersistenceScope.storage,
++    () => persistentKey("location-override-references")
+     );
+   const [locationDeletions, setLocationDeletions] = usePersistentState<LocationDeletions>(
+     persistentKey("location-deletions"),
+     emptyLocationDeletions,
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("location-deletions")
+   );
+ 
+   // ─── UI state ────────────────────────────────────────────────────────────
+@@ -633,7 +655,8 @@ function App() {
+   const [theme, setTheme] = usePersistentState<"light" | "dark">(
+     persistentKey("theme"),
+     "light",
+-    browserPersistenceScope.storage
++    browserPersistenceScope.storage,
++    () => persistentKey("theme")
+   );
+   const [commandOpen, setCommandOpen] = useState(false);
+   const [globalSearch, setGlobalSearch] = useState("");
+@@ -694,6 +717,7 @@ function App() {
+   const [remoteStateLoaded, setRemoteStateLoaded] = useState(!isBackendConfigured);
+   const [workspaceEditingContext, setWorkspaceEditingContext] = useState<WorkspaceEditingContext | null>(null);
+   const [workspaceContextEpoch, setWorkspaceContextEpoch] = useState(0);
++  const [, setWorkspaceViewEpoch] = useState(0);
+   const onboardingLoadInFlightRef = useRef(false);
+   const [onboardingLoadPending, setOnboardingLoadPending] = useState(false);
+   const [platformCatalogRefreshRevision, setPlatformCatalogRefreshRevision] = useState(0);
+@@ -1154,7 +1178,7 @@ function App() {
+       setRemoteStateLoaded(false);
+       setWorkspaceContextEpoch((current) => current + 1);
+     }
+-    if (isBackendConfigured) {
++    if (isBackendConfigured && (usesWorkspaceHydration || isCampaignAdminRoute)) {
+       const generation = ++authValidationGenerationRef.current;
+       setAuthContextLoading(true);
+       void Promise.resolve().then(() => getAuthContext())
+@@ -1177,6 +1201,47 @@ function App() {
+   }), []);
+ 
+   useEffect(() => {
++    if (!isBackendConfigured || !usesWorkspaceHydration || !workspaceEditingContext) return;
++    let cancelled = false;
++    let inFlight = false;
++    let timer: number | undefined;
++    const schedule = () => {
++      timer = window.setTimeout(revalidate, Math.max(0, getWorkspaceHydrationDeadline() - Date.now()));
++    };
++    const revalidate = async () => {
++      if (cancelled || inFlight) return;
++      window.clearTimeout(timer);
++      inFlight = true;
++      setWorkspaceViewEpoch(value => value + 1);
++      try {
++        await revalidateWorkspaceHydration(workspaceEditingContext);
++        if (!cancelled) {
++          setWorkspaceViewEpoch(value => value + 1);
++          schedule();
++        }
++      } catch {
++        if (!cancelled) invalidateWorkspaceEditingContext("manual");
++      } finally { inFlight = false; }
++    };
++    const onVisible = () => { if (document.visibilityState === "visible") revalidate(); };
++    schedule();
++    window.addEventListener("online", revalidate);
++    window.addEventListener("offline", revalidate);
++    document.addEventListener("visibilitychange", onVisible);
++    return () => {
++      cancelled = true;
++      window.clearTimeout(timer);
++      window.removeEventListener("online", revalidate);
++      window.removeEventListener("offline", revalidate);
++      document.removeEventListener("visibilitychange", onVisible);
++    };
++  }, [workspaceEditingContext]);
++
++  useEffect(() => {
++    if (!usesWorkspaceHydration && !isCampaignAdminRoute) {
++      setAuthContextLoading(false);
++      return;
++    }
+     if (!isBackendConfigured) {
+       const restored = hasRestoredPlatformAdminSession();
+       setIsPlatformAdminAuthenticated(restored);
+@@ -1287,6 +1352,8 @@ function App() {
+   }, [activeCampaign, authenticatedAdminSlugs, backendLoading, organization]);
+ 
+   useEffect(() => {
++    if (!isCampaignAdminRoute && (!usesWorkspaceHydration || !remoteStateLoaded
++      || !isWorkspaceEditingContextCurrent(workspaceEditingContext))) return;
+     const campaignAdminAccessActive = Boolean(
+       activeCampaign && authenticatedAdminSlugs[activeCampaign.slug]
+     );
+@@ -1362,7 +1429,7 @@ function App() {
+     }
+ 
+     void refreshSecureFieldUploadAccess();
+-  }, [activeCampaign, authenticatedAdminSlugs, integrations.storageProvider]);
++  }, [activeCampaign, authenticatedAdminSlugs, integrations.storageProvider, remoteStateLoaded, workspaceEditingContext]);
+ 
+   useEffect(() => {
+     if (!isBackendConfigured) return;
+@@ -1432,7 +1499,7 @@ function App() {
+ 
+   useEffect(() => {
+     if (!isBackendConfigured) return;
+-    if (!isPublicCampaignRoute && !isCampaignAdminRoute && startupMode !== "saas-workspace") return;
++    if (!isPublicCampaignRoute && !isCampaignAdminRoute && (!usesWorkspaceHydration || startupMode !== "saas-workspace")) return;
+     if (onboardingLoadInFlightRef.current || onboardingLoadPending) return;
+     let isCancelled = false;
+ 
+@@ -1485,7 +1552,10 @@ function App() {
+         }
+         const remoteState = remoteLoad?.state ?? null;
+ 
+-        if (remoteLoad && remoteState) {
++        if (remoteLoad && remoteState && isWorkspaceEditingContextCurrent(remoteLoad.context)) {
++          if (!remoteState.organization) {
++            throw new Error("Authorized workspace organization is missing.");
++          }
+           const remoteCampaigns = remoteState.campaigns ?? [];
+           const pendingPlatformCampaign = pendingPlatformCampaignRef.current;
+           const selectedPlatformCampaignId = pendingPlatformCampaign
+@@ -1496,7 +1566,7 @@ function App() {
+           setCampaigns(remoteState.campaigns ?? []);
+           setSigners(remoteState.signers ?? []);
+           setAuthorities(remoteState.authorities ?? initialAuthorities);
+-          setOrganization(remoteState.organization ?? initialOrganization);
++          setOrganization(remoteState.organization);
+           setScanItems(remoteState.scanItems ?? []);
+           setActiveCampaignId(
+             selectedPlatformCampaignId
+@@ -1519,7 +1589,10 @@ function App() {
+           setRemoteStateLoaded(true);
+           setBackendMessage(`Shared campaign database connected (${remoteCampaigns.length} campaign(s)).`);
+         } else {
+-          if (remoteLoad) discardWorkspaceEditingContext(remoteLoad.context);
++          if (remoteLoad) {
++            discardWorkspaceEditingContext(remoteLoad.context);
++            if (remoteState) throw new WorkspaceEditingContextError("Workspace load is no longer current.", "stale_load");
++          }
+           setCampaigns([]);
+           setSigners([]);
+           setAuthorities(initialAuthorities);
+@@ -4988,6 +5061,22 @@ function App() {
+     return workspaceRestoreHome;
+   }
+ 
++  if (isBackendConfigured && (isAppRoute || isSaasAdminRoute) && !canRenderWorkspaceHydration({
++    loaded: remoteStateLoaded,
++    authPending: authContextLoading,
++    context: workspaceEditingContext,
++    contextIsCurrent: isWorkspaceEditingContextCurrent(workspaceEditingContext),
++    selectedWorkspaceId: getSelectedWorkspaceId()
++  })) {
++    return <main className="app-loading-screen" role="status">
++      <div className="app-loading-card">
++        <strong>{cp2Translation.t("account.workspace.verifying")}</strong>
++        <p>{cp2Translation.t("account.workspace.unavailable")}</p>
++        <button type="button" onClick={() => invalidateWorkspaceEditingContext("manual")}>{cp2Translation.t("account.workspace.retry")}</button>
++      </div>
++    </main>;
++  }
++
+   return (
+     <Toast.Provider swipeDirection="right">
+       <Suspense fallback={<div role="status">Loading workspace...</div>}>
+diff --git a/src/backend.ts b/src/backend.ts
+index 4c1eec9..0486647 100644
+--- a/src/backend.ts
++++ b/src/backend.ts
+@@ -1,4 +1,5 @@
+ import { createWorkspaceAuthEventGuard } from "./workspaceAuthEventGuard";
++import { workspaceHydrationDeadline } from "./workspaceHydration";
+ import { purgeGrowthExecutionStorage } from "./growth/commands/storage";
+ import { canonicalPublicSigningPhone } from "../supabase/functions/voiceup-public-signing/phone";
+ import type { CampaignStudioConfiguration, CampaignStudioEditorRevision, CampaignStudioEditorState } from "./campaignStudio/editor";
+@@ -413,6 +414,9 @@ const supabase = isBackendConfigured
+   : null;
+ 
+ const workspaceEditingContexts = new WorkspaceEditingContextCoordinator();
++let workspaceViewLease: { contextId: string; expiresAt: number; authorizationScope: string } | null = null;
++let workspaceAuthPrincipal: string | null | undefined;
++let workspaceAuthExpiresAt = 0;
+ const workspaceSaveQueue = new WorkspaceContextSaveQueue();
+ const workspaceContextInvalidationListeners = new Set<(reason: WorkspaceContextInvalidationReason) => void>();
+ 
+@@ -431,6 +435,8 @@ const shouldInvalidateWorkspaceAuth = createWorkspaceAuthEventGuard();
+ 
+ if (supabase) {
+   supabase.auth.onAuthStateChange((event, session) => {
++    workspaceAuthPrincipal = session?.user?.id ?? null;
++    workspaceAuthExpiresAt = session?.expires_at ? session.expires_at * 1000 : 0;
+     if (event === "PASSWORD_RECOVERY" && session?.user?.id) {
+       setPasswordRecoverySession(session.user.id);
+     } else if (event === "SIGNED_OUT") {
+@@ -662,6 +668,8 @@ function publicAuthoritiesForCampaign(state: VoiceupRemoteState, campaign: Campa
+ interface WorkspaceStateSnapshot {
+   state: VoiceupRemoteState | null;
+   updatedAt: string | null;
++  authorizationExpiresAt?: string | null;
++  authorizationScope?: string;
+ }
+ 
+ interface WorkspaceSaveBaseline {
+@@ -677,6 +685,41 @@ export interface AuthorizedWorkspaceStateLoad {
+   state: VoiceupRemoteState | null;
+ }
+ 
++export function isWorkspaceEditingContextCurrent(context: WorkspaceEditingContext | null): boolean {
++  return Boolean(context && workspaceEditingContexts.isCurrent(context)
++    && readSelectedWorkspaceId() === context.workspaceId
++    && workspaceViewLease?.contextId === context.contextId
++    && Date.now() < workspaceViewLease.expiresAt
++    && (context.authenticationKind !== "supabase" || (
++      workspaceAuthPrincipal === context.principalId
++      && (!workspaceAuthExpiresAt || Date.now() < workspaceAuthExpiresAt)
++    )));
++}
++
++export function getWorkspaceHydrationDeadline(): number {
++  return Math.min(workspaceViewLease?.expiresAt ?? 0,
++    workspaceAuthExpiresAt || Infinity);
++}
++
++/** Renew only authority; never replace unsaved workspace state during a background check. */
++export async function revalidateWorkspaceHydration(context: WorkspaceEditingContext): Promise<void> {
++  return coalesceBackendRead(`hydrate:proof:${backendAuthorizationGeneration}:${context.principalId}:${context.workspaceId}:${context.contextId}`, async () => {
++  const lease = workspaceViewLease;
++  const identity = await captureWorkspaceEditingIdentity(context.workspaceId);
++  workspaceEditingContexts.requireCurrent(context, identity);
++  const proof = await readWorkspaceSnapshotById(identity.workspaceId, identity.customerSessionToken);
++  const completionIdentity = await captureWorkspaceEditingIdentity(context.workspaceId);
++  workspaceEditingContexts.requireCurrent(context, completionIdentity);
++  if (!lease || lease !== workspaceViewLease || !proof.authorizationScope
++    || proof.authorizationScope !== lease.authorizationScope) {
++    throw new WorkspaceEditingContextError("Workspace authorization changed.", "stale_context");
++  }
++  const expiresAt = workspaceHydrationDeadline(Date.now(), proof.authorizationExpiresAt);
++  if (expiresAt <= Date.now()) throw new WorkspaceEditingContextError("Workspace authorization expired.", "invalid_identity");
++  workspaceViewLease = { ...lease, expiresAt };
++  }, 0);
++}
++
+ export function subscribeWorkspaceEditingContextInvalidation(
+   listener: (reason: WorkspaceContextInvalidationReason) => void
+ ): () => void {
+@@ -687,6 +730,7 @@ export function subscribeWorkspaceEditingContextInvalidation(
+ const INFLIGHT_BACKEND_READS = new Map<string, Promise<unknown>>();
+ const SHORT_BACKEND_READ_CACHE = new Map<string, { value: unknown; expiresAt: number }>();
+ const SHORT_READ_TTL_MS = 2_000;
++let backendAuthorizationGeneration = 0;
+ 
+ function clearBackendReadCache(): void {
+   INFLIGHT_BACKEND_READS.clear();
+@@ -706,15 +750,16 @@ async function coalesceBackendRead<T>(
+   if (existing) {
+     return existing as Promise<T>;
+   }
++  const generation = backendAuthorizationGeneration;
+   const promise = loader()
+     .then((result) => {
+-      if (ttlMs > 0) {
++      if (ttlMs > 0 && generation === backendAuthorizationGeneration) {
+         SHORT_BACKEND_READ_CACHE.set(key, { value: result, expiresAt: Date.now() + ttlMs });
+       }
+       return result;
+     })
+     .finally(() => {
+-      INFLIGHT_BACKEND_READS.delete(key);
++      if (INFLIGHT_BACKEND_READS.get(key) === promise) INFLIGHT_BACKEND_READS.delete(key);
+     });
+   INFLIGHT_BACKEND_READS.set(key, promise);
+   return promise;
+@@ -725,6 +770,8 @@ export function invalidateWorkspaceEditingContext(
+   notify = true
+ ): void {
+   workspaceEditingContexts.invalidate(reason);
++  backendAuthorizationGeneration += 1;
++  workspaceViewLease = null;
+   workspaceSaveBaselines.clear();
+   clearBackendReadCache();
+   if (reason === "logout" || reason === "authentication_changed") {
+@@ -749,6 +796,8 @@ async function readWorkspaceSnapshotById(
+   const { data, error, response } = await client.functions.invoke<{
+     state?: VoiceupRemoteState | null;
+     updatedAt?: string | null;
++    authorizationExpiresAt?: string | null;
++    authorizationScope?: string;
+     error?: string;
+     code?: string;
+   }>("voiceup-workspace-state", {
+@@ -765,7 +814,9 @@ async function readWorkspaceSnapshotById(
+   if (data?.error) throw new WorkspaceSaveError(data.error, response?.status, data.code);
+   return {
+     state: data?.state ?? null,
+-    updatedAt: data?.updatedAt ? String(data.updatedAt) : null
++    updatedAt: data?.updatedAt ? String(data.updatedAt) : null,
++    authorizationExpiresAt: data?.authorizationExpiresAt ?? null,
++    authorizationScope: data?.authorizationScope
+   };
+ }
+ 
+@@ -893,8 +944,11 @@ interface WorkspaceMembershipContext {
+ 
+ async function resolveWorkspaceMembershipContext(
+   userId: string,
+-  preferredWorkspaceId = readWorkspaceId()
++  preferredWorkspaceId = readWorkspaceId(),
++  requireFresh = false
+ ): Promise<WorkspaceMembershipContext> {
++  const generation = backendAuthorizationGeneration;
++  const load = async (): Promise<WorkspaceMembershipContext> => {
+   const { data: orgMembership, error: orgMembershipError } = await requireSupabase()
+     .from("organization_members")
+     .select("role")
+@@ -937,6 +991,14 @@ async function resolveWorkspaceMembershipContext(
+     platformAdmin,
+     role
+   };
++  };
++  const result = await (requireFresh ? load() : coalesceBackendRead(
++    `auth:membership:${generation}:${userId}:${preferredWorkspaceId}`, load, 0
++  ));
++  if (generation !== backendAuthorizationGeneration) {
++    throw new WorkspaceEditingContextError("Authentication changed during membership verification.", "stale_context");
++  }
++  return result;
+ }
+ 
+ async function resolveWorkspaceId(): Promise<string | null> {
+@@ -1558,9 +1620,15 @@ export async function getAuthContext(): Promise<VoiceupAccessContext> {
+   }
+   const client = supabase;
+   const workspaceHint = readCustomerSessionWorkspaceId() || readWorkspaceId();
+-  return coalesceBackendRead(`auth:context:${workspaceHint}`, async () => {
+-    const { data: userData, error: userError } = await client.auth.getUser();
+-    const user = userError ? null : userData.user;
++  const generation = backendAuthorizationGeneration;
++  const { data: userData, error: userError } = await coalesceBackendRead(
++    `auth:verified-user:${generation}`, () => client.auth.getUser(), 0
++  );
++  const user = userError ? null : userData.user;
++  if (generation !== backendAuthorizationGeneration) {
++    throw new WorkspaceEditingContextError("Authentication changed during authorization.", "stale_context");
++  }
++  const context = await coalesceBackendRead(`auth:context:${generation}:${user?.id ?? "anonymous"}:${workspaceHint}`, async () => {
+ 
+     if (!user) {
+       const workspaceId = readCustomerSessionWorkspaceId();
+@@ -1603,7 +1671,11 @@ export async function getAuthContext(): Promise<VoiceupAccessContext> {
+       email: user.email ?? "",
+       workspaceId: membership.workspaceId || ""
+     };
+-  }, 1_500);
++  }, 0);
++  if (generation !== backendAuthorizationGeneration) {
++    throw new WorkspaceEditingContextError("Authentication changed during authorization.", "stale_context");
++  }
++  return context;
+ }
+ 
+ export async function signInWithSupabase(email: string, password: string) {
+@@ -1689,6 +1761,12 @@ async function captureWorkspaceEditingIdentityResolution(
+   synchronizeAuthenticatedSelection = false
+ ): Promise<CapturedWorkspaceEditingIdentity> {
+   const authSession = await getCurrentAuthSession();
++  if (authSession) {
++    const { data, error } = await requireSupabase().auth.getUser();
++    if (error || data.user?.id !== authSession.userId) {
++      throw new WorkspaceEditingContextError("Workspace authentication could not be verified.", "invalid_identity");
++    }
++  }
+   const persistedWorkspaceId = readSelectedWorkspaceId();
+   const customerSessionToken = readCustomerSessionToken();
+   const customerSessionWorkspaceId = readCustomerSessionWorkspaceId();
+@@ -1721,7 +1799,7 @@ async function captureWorkspaceEditingIdentityResolution(
+   }
+ 
+   const workspaceId = authSession?.userId
+-    ? (await resolveWorkspaceMembershipContext(authSession.userId, preferredWorkspaceId)).workspaceId
++    ? (await resolveWorkspaceMembershipContext(authSession.userId, preferredWorkspaceId, true)).workspaceId
+     : customerSessionToken ? customerSessionWorkspaceId : "";
+   if (!workspaceId || (expectedWorkspaceId && workspaceId !== expectedWorkspaceId)) {
+     throw new WorkspaceEditingContextError(
+@@ -1770,6 +1848,10 @@ export async function loadRemoteState(): Promise<AuthorizedWorkspaceStateLoad |
+     true
+   );
+   const currentIdentity = currentCapture.identity;
++  if (!snapshot.authorizationScope
++    || workspaceHydrationDeadline(Date.now(), snapshot.authorizationExpiresAt) <= Date.now()) {
++    throw new WorkspaceEditingContextError("Workspace authorization proof is missing or expired.", "invalid_identity");
++  }
+   if (
+     currentIdentity.selectedWorkspaceId !== initialIdentity.selectedWorkspaceId
+     || currentIdentity.principalId !== initialIdentity.principalId
+@@ -1791,6 +1873,11 @@ export async function loadRemoteState(): Promise<AuthorizedWorkspaceStateLoad |
+     }
+   });
+   const baselineState = snapshot.state ?? {};
++  workspaceViewLease = {
++    contextId: context.contextId,
++    expiresAt: workspaceHydrationDeadline(Date.now(), snapshot.authorizationExpiresAt),
++    authorizationScope: snapshot.authorizationScope ?? ""
++  };
+   workspaceSaveBaselines.set(context.contextId, {
+     serverState: baselineState,
+     clientState: baselineState,
+@@ -3282,4 +3369,4 @@ export async function getFieldCollectionRoleDashboard(
+     outboxItems: Array.isArray(payload.outboxItems) ? payload.outboxItems : [],
+     auditLogs: Array.isArray(payload.auditLogs) ? payload.auditLogs : []
+   };
+-}
+\ No newline at end of file
++}
+diff --git a/src/hooks/usePersistentState.ts b/src/hooks/usePersistentState.ts
+index e1964ca..3d0c6e2 100644
+--- a/src/hooks/usePersistentState.ts
++++ b/src/hooks/usePersistentState.ts
+@@ -25,10 +25,13 @@ function readStoredValue<T>(key: string, initialValue: T, kind: BrowserStorageKi
+ export function usePersistentState<T>(
+   key: string,
+   initialValue: T,
+-  storageKind: BrowserStorageKind = "local"
++  storageKind: BrowserStorageKind = "local",
++  resolveStorageKey?: () => string
+ ) {
+   const initialValueRef = useRef(initialValue);
+   const identity = `${storageKind}:${key}`;
++  const bindingRef = useRef({ key, storageKind, resolveStorageKey });
++  bindingRef.current = { key, storageKind, resolveStorageKey };
+   const [entry, setEntry] = useState<PersistentEntry<T>>(() => ({
+     identity,
+     value: readStoredValue(key, initialValueRef.current, storageKind)
+@@ -39,18 +42,22 @@ export function usePersistentState<T>(
+     : readStoredValue(key, initialValueRef.current, storageKind);
+ 
+   const setValue: Dispatch<SetStateAction<T>> = useCallback((nextValue) => {
++    const binding = bindingRef.current;
++    const writeKey = binding.resolveStorageKey?.() ?? binding.key;
++    const writeKind = binding.storageKind;
++    const writeIdentity = `${writeKind}:${writeKey}`;
+     setEntry((current) => {
+-      const currentValue = current.identity === identity
++      const currentValue = current.identity === writeIdentity
+         ? current.value
+-        : readStoredValue(key, initialValueRef.current, storageKind);
++        : readStoredValue(writeKey, initialValueRef.current, writeKind);
+       return {
+-        identity,
++        identity: writeIdentity,
+         value: typeof nextValue === "function"
+           ? (nextValue as (previous: T) => T)(currentValue)
+           : nextValue
+       };
+     });
+-  }, [identity, key, storageKind]);
++  }, []);
+ 
+   useEffect(() => {
+     if (entry.identity === identity) return;
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+index 71a40d7..1631b46 100644
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4220,6 +4220,11 @@
+     }
+   },
+   "account": {
++    "workspace": {
++      "verifying": "Verifying workspace access",
++      "unavailable": "Workspace data stays hidden until your current access is verified. If verification cannot finish, retry or sign in again.",
++      "retry": "Retry verification"
++    },
+     "recovery": {
+       "title": "Reset password",
+       "help": "Enter the expiring verification code sent to this login ID:",
+@@ -4321,6 +4326,7 @@
+       "campaignAccessFound": "Authorized campaign access found. Opening it...",
+       "noCampaignAccess": "This verified account has no authorized role or linked supporter profile for this campaign. You can return without signing or open another authorized workspace.",
+       "noCampaignAccessTitle": "No authorized access to this campaign",
++      "chooseDestination": "You are signed in. Choose one of your authorized destinations to continue.",
+       "authorizedAlternatives": "Your authorized alternatives",
+       "returnCampaign": "Return to campaign",
+       "useAnotherAccount": "Use another account",
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+index ecb19eb..adb6dcd 100644
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4220,6 +4220,11 @@
+     }
+   },
+   "account": {
++    "workspace": {
++      "verifying": "कार्यक्षेत्र की पहुँच सत्यापित की जा रही है",
++      "unavailable": "आपकी वर्तमान पहुँच सत्यापित होने तक कार्यक्षेत्र का डेटा छिपा रहेगा। सत्यापन पूरा न हो तो फिर कोशिश करें या दोबारा साइन इन करें।",
++      "retry": "सत्यापन फिर करें"
++    },
+     "recovery": {
+       "title": "पासवर्ड रीसेट करें",
+       "help": "इस लॉगिन आईडी पर भेजा गया सीमित समय वाला सत्यापन कोड दर्ज करें:",
+@@ -4322,6 +4327,7 @@
+       "noCampaignAccess": "इस सत्यापित खाते की इस अभियान में कोई अधिकृत भूमिका या जुड़ी समर्थक प्रोफ़ाइल नहीं है। आप बिना हस्ताक्षर किए लौट सकते हैं या कोई अन्य अधिकृत कार्यक्षेत्र खोल सकते हैं।",
+       "noCampaignAccessTitle": "इस अभियान की अधिकृत पहुँच नहीं है",
+       "authorizedAlternatives": "आपके अधिकृत विकल्प",
++      "chooseDestination": "आप साइन इन हैं। आगे बढ़ने के लिए अपना अधिकृत गंतव्य चुनें।",
+       "returnCampaign": "अभियान पर लौटें",
+       "useAnotherAccount": "दूसरा खाता उपयोग करें",
+       "signInMethod": "साइन-इन विधि",
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+index 1ab9c21..9689c9a 100644
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4220,6 +4220,11 @@
+     }
+   },
+   "account": {
++    "workspace": {
++      "verifying": "କାର୍ଯ୍ୟକ୍ଷେତ୍ର ପ୍ରବେଶ ଯାଞ୍ଚ କରାଯାଉଛି",
++      "unavailable": "ଆପଣଙ୍କ ବର୍ତ୍ତମାନର ପ୍ରବେଶ ଯାଞ୍ଚ ହେବା ପର୍ଯ୍ୟନ୍ତ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ତଥ୍ୟ ଲୁଚି ରହିବ। ଯାଞ୍ଚ ସମ୍ପୂର୍ଣ୍ଣ ନହେଲେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ କିମ୍ବା ପୁଣି ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।",
++      "retry": "ପୁଣି ଯାଞ୍ଚ କରନ୍ତୁ"
++    },
+     "recovery": {
+       "title": "ପାସୱାର୍ଡ ପୁନଃସେଟ୍ କରନ୍ତୁ",
+       "help": "ଏହି ଲଗଇନ୍ ଆଇଡିକୁ ପଠାଯାଇଥିବା ସୀମିତ ସମୟର ଯାଞ୍ଚ କୋଡ୍ ଦିଅନ୍ତୁ:",
+@@ -4322,6 +4327,7 @@
+       "noCampaignAccess": "ଏହି ସତ୍ୟାପିତ ଖାତାର ଏହି ଅଭିଯାନରେ କୌଣସି ଅନୁମୋଦିତ ଭୂମିକା କିମ୍ବା ସଂଯୁକ୍ତ ସମର୍ଥକ ପ୍ରୋଫାଇଲ୍ ନାହିଁ। ଆପଣ ସ୍ୱାକ୍ଷର ନକରି ଫେରିପାରିବେ କିମ୍ବା ଅନ୍ୟ ଅନୁମୋଦିତ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ଖୋଲିପାରିବେ।",
+       "noCampaignAccessTitle": "ଏହି ଅଭିଯାନକୁ ଅନୁମୋଦିତ ପ୍ରବେଶ ନାହିଁ",
+       "authorizedAlternatives": "ଆପଣଙ୍କ ଅନୁମୋଦିତ ବିକଳ୍ପ",
++      "chooseDestination": "ଆପଣ ସାଇନ୍ ଇନ୍ କରିଛନ୍ତି। ଆଗକୁ ବଢ଼ିବାକୁ ଆପଣଙ୍କ ଅନୁମୋଦିତ ଗନ୍ତବ୍ୟ ବାଛନ୍ତୁ।",
+       "returnCampaign": "ଅଭିଯାନକୁ ଫେରନ୍ତୁ",
+       "useAnotherAccount": "ଅନ୍ୟ ଖାତା ବ୍ୟବହାର କରନ୍ତୁ",
+       "signInMethod": "ସାଇନ୍-ଇନ୍ ପଦ୍ଧତି",
+diff --git a/supabase/functions/voiceup-workspace-state/index.ts b/supabase/functions/voiceup-workspace-state/index.ts
+index 7ba8b51..d42db73 100644
+--- a/supabase/functions/voiceup-workspace-state/index.ts
++++ b/supabase/functions/voiceup-workspace-state/index.ts
+@@ -252,6 +252,10 @@ Deno.serve(async (req) => {
+       return jsonResponse({
+         state: projectedState,
+         baseState: projectedState ?? {},
++        authorizationScope: JSON.stringify([access.authorizationRoute, access.role,
++          scopedCampaignIds === null ? null : [...scopedCampaignIds].sort()]),
++        authorizationExpiresAt: access.authorizationRoute === "customer_session"
++          ? access.customerSession?.expires_at ?? null : null,
+         updatedAt: snapshot.updatedAt
+       });
+     }
+diff --git a/src/workspaceHydration.ts b/src/workspaceHydration.ts
+new file mode 100644
+index 0000000..278e855
+--- /dev/null
++++ b/src/workspaceHydration.ts
+@@ -0,0 +1,23 @@
++import type { WorkspaceEditingContext } from "./workspaceEditingContext";
++
++/** Cached values are never evidence that the current caller may view a workspace. */
++export function canRenderWorkspaceHydration(input: {
++  loaded: boolean;
++  authPending: boolean;
++  context: WorkspaceEditingContext | null;
++  contextIsCurrent: boolean;
++  selectedWorkspaceId: string;
++}): boolean {
++  return Boolean(
++    input.loaded && !input.authPending && input.context && input.contextIsCurrent
++    && input.selectedWorkspaceId
++    && input.context.workspaceId === input.selectedWorkspaceId
++    && input.context.selectedWorkspaceId === input.selectedWorkspaceId
++  );
++}
++
++export function workspaceHydrationDeadline(now: number, authorizationExpiresAt?: string | null): number {
++  const expires = authorizationExpiresAt ? Date.parse(authorizationExpiresAt) : NaN;
++  const hasExpiry = authorizationExpiresAt !== undefined && authorizationExpiresAt !== null;
++  return Math.min(now + 30_000, hasExpiry ? (Number.isFinite(expires) ? expires : now) : Infinity);
++}
+diff --git a/tests/workspaceHydration.test.mjs b/tests/workspaceHydration.test.mjs
+new file mode 100644
+index 0000000..f729b25
+--- /dev/null
++++ b/tests/workspaceHydration.test.mjs
+@@ -0,0 +1,38 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { canRenderWorkspaceHydration, workspaceHydrationDeadline } from '../src/workspaceHydration.ts';
++import { WorkspaceEditingContextCoordinator } from '../src/workspaceEditingContext.ts';
++
++const identity = (principalId='account-a',workspaceId='workspace-a') => ({principalId,workspaceId,selectedWorkspaceId:workspaceId,customerSessionToken:''});
++const ready = (context,coordinator,overrides={}) => canRenderWorkspaceHydration({loaded:true,authPending:false,context,contextIsCurrent:coordinator.isCurrent(context),selectedWorkspaceId:context.workspaceId,...overrides});
++test('only successfully hydrated, currently authorized matching data renders',()=>{
++ const c=new WorkspaceEditingContextCoordinator(),context=c.activate(c.beginLoad(),identity());
++ assert.equal(ready(context,c),true);
++ for(const overrides of [{loaded:false},{authPending:true},{contextIsCurrent:false},{selectedWorkspaceId:'workspace-b'},{selectedWorkspaceId:''},{context:null}])assert.equal(ready(context,c,overrides),false);
++});
++for(const reason of ['authentication_changed','workspace_selection_changed','logout','customer_session_changed','manual'])test(reason+' immediately hides a retained workspace',()=>{
++ const c=new WorkspaceEditingContextCoordinator(),context=c.activate(c.beginLoad(),identity());c.invalidate(reason);assert.equal(ready(context,c),false);
++});
++test('account switching in the same workspace cannot reactivate an old response',()=>{
++ const c=new WorkspaceEditingContextCoordinator(),old=c.beginLoad();c.invalidate('authentication_changed');
++ const current=c.activate(c.beginLoad(),identity('account-b'));
++ assert.throws(()=>c.activate(old,identity()),e=>e.code==='stale_load');assert.equal(ready(current,c),true);
++});
++test('a failed newer load never restores previous data; retry requires fresh authorization',()=>{
++ const c=new WorkspaceEditingContextCoordinator(),old=c.activate(c.beginLoad(),identity());c.beginLoad();
++ assert.equal(ready(old,c),false);const current=c.activate(c.beginLoad(),identity());assert.equal(ready(current,c),true);
++});
++test('concurrent delayed loads cannot paint an older workspace',async()=>{
++ const c=new WorkspaceEditingContextCoordinator(),first=c.beginLoad();let resolve;const delayed=new Promise(r=>resolve=r);
++ const slow=delayed.then(()=>c.activate(first,identity()));const current=c.activate(c.beginLoad(),identity('account-b','workspace-b'));resolve();
++ await assert.rejects(slow,e=>e.code==='stale_load');assert.equal(ready(current,c),true);
++});
++test('browser refresh with cached records but no verified context cannot render',()=>{
++ assert.equal(canRenderWorkspaceHydration({loaded:false,authPending:false,context:null,contextIsCurrent:false,selectedWorkspaceId:'cached-workspace'}),false);
++});
++test('expiry and revocation rechecks have a bounded deadline, never beyond customer expiry',()=>{
++ const now=Date.parse('2026-12-13T00:00:00Z');assert.equal(workspaceHydrationDeadline(now),now+30000);
++ assert.equal(workspaceHydrationDeadline(now,new Date(now+500).toISOString()),now+500);
++ assert.ok(workspaceHydrationDeadline(now,new Date(now-1).toISOString())<now);
++ assert.equal(workspaceHydrationDeadline(now,'malformed'),now);
++});
+diff --git a/tests/workspaceHydrationBehavior.test.mjs b/tests/workspaceHydrationBehavior.test.mjs
+new file mode 100644
+index 0000000..4515f4b
+--- /dev/null
++++ b/tests/workspaceHydrationBehavior.test.mjs
+@@ -0,0 +1,42 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { readFileSync } from 'node:fs';
++import { stripTypeScriptTypes, registerHooks } from 'node:module';
++import { WorkspaceEditingContextCoordinator, WorkspaceEditingContextError } from '../src/workspaceEditingContext.ts';
++
++const backend=readFileSync(new URL('../src/backend.ts',import.meta.url),'utf8');
++function actualFunction(name){const start=backend.indexOf(`async function ${name}`);assert.ok(start>=0,name);const end=backend.indexOf('\n}',start);return stripTypeScriptTypes(backend.slice(start,end+2));}
++const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};};
++function cache(){return new Function(`const INFLIGHT_BACKEND_READS=new Map(),SHORT_BACKEND_READ_CACHE=new Map();let backendAuthorizationGeneration=0;const SHORT_READ_TTL_MS=2000;${actualFunction('coalesceBackendRead')};return{read:coalesceBackendRead,clear(){backendAuthorizationGeneration++;INFLIGHT_BACKEND_READS.clear();SHORT_BACKEND_READ_CACHE.clear();}};`)();}
++test('actual read coalescer joins equivalent calls in the same generation',async()=>{const c=cache(),d=deferred();let calls=0;const load=()=>{calls++;return d.promise};const a=c.read('principal-a/workspace-a',load),b=c.read('principal-a/workspace-a',load);d.resolve('a');assert.deepEqual(await Promise.all([a,b]),['a','a']);assert.equal(calls,1);});
++test('actual read coalescer never caches an old result after authorization invalidation',async()=>{const c=cache(),d=deferred();const old=c.read('context',()=>d.promise);c.clear();d.resolve('old-account');await old;assert.equal(await c.read('context',async()=>'new-account'),'new-account');});
++test('old completion cannot remove a newer in-flight request',async()=>{const c=cache(),a=deferred(),b=deferred();const old=c.read('context',()=>a.promise);c.clear();const current=c.read('context',()=>b.promise);a.resolve('old');await old;let extra=0;const joined=c.read('context',async()=>{extra++;return'wrong'});b.resolve('new');assert.deepEqual(await Promise.all([current,joined]),['new','new']);assert.equal(extra,0);});
++function membershipFixture(){const c=cache(),gate=deferred(),counts={organization:0,workspace:0};let role='workspace_admin';const client={from(table){let uid;const q={select(){return q},eq(key,value){if(key==='user_id')uid=value;return q},limit(){return q},maybeSingle(){counts.organization++;return gate.promise.then(()=>({data:null,error:null}))},then(resolve,reject){counts.workspace++;return Promise.resolve({data:[{user_id:uid,workspace_id:'w',role,active:true}],error:null}).then(resolve,reject)}};return q}};const fn=new Function('requireSupabase','readWorkspaceId','WorkspaceEditingContextError','coalesceBackendRead','backendAuthorizationGeneration',actualFunction('resolveWorkspaceMembershipContext')+';return resolveWorkspaceMembershipContext;')(()=>client,()=> 'w',Error,c.read,0);return{fn,gate,counts,setRole:value=>{role=value}};}
++test('actual membership resolver shares only equivalent in-flight principal/workspace reads',async()=>{const f=membershipFixture(),a=f.fn('a','w'),b=f.fn('a','w');assert.equal(f.counts.organization,1);f.gate.resolve();await Promise.all([a,b]);assert.equal(f.counts.workspace,1);});
++test('completion identity verification forces a fresh query even while an earlier read is pending',async()=>{const f=membershipFixture(),a=f.fn('a','w'),b=f.fn('a','w',true);assert.equal(f.counts.organization,2);f.gate.resolve();await Promise.all([a,b]);assert.equal(f.counts.workspace,2);});
++test('different principals never share membership authorization work',async()=>{const f=membershipFixture(),a=f.fn('a','w'),b=f.fn('b','w');assert.equal(f.counts.organization,2);f.gate.resolve();await Promise.all([a,b]);assert.equal(f.counts.workspace,2);});
++test('settled membership results never suppress a later role or revocation check',async()=>{const f=membershipFixture();f.gate.resolve();assert.equal((await f.fn('a','w')).role,'workspace_admin');f.setRole('viewer');assert.equal((await f.fn('a','w')).role,'viewer');assert.equal(f.counts.workspace,2);});
++test('actual membership completion rejects an Auth-generation change while the database read is pending',async()=>{
++ const d=deferred(),c=cache();const q={select(){return q},eq(){return q},limit(){return q},maybeSingle:()=>d.promise.then(()=>({data:null,error:null})),then:(resolve,reject)=>Promise.resolve({data:[{workspace_id:'w',role:'workspace_admin',active:true}],error:null}).then(resolve,reject)};
++ const api=new Function('requireSupabase','readWorkspaceId','WorkspaceEditingContextError','coalesceBackendRead',`let backendAuthorizationGeneration=0;${actualFunction('resolveWorkspaceMembershipContext')};return{run:resolveWorkspaceMembershipContext,invalidate(){backendAuthorizationGeneration++}};`)(()=>({from:()=>q}),()=> 'w',WorkspaceEditingContextError,c.read);
++ const pending=api.run('a','w',true);api.invalidate();d.resolve();await assert.rejects(pending,error=>error.code==='stale_context');
++});
++function proofFixture(){
++ const coordinator=new WorkspaceEditingContextCoordinator(),identity={principalId:'a',workspaceId:'w',selectedWorkspaceId:'w',customerSessionToken:''};
++ const context=coordinator.activate(coordinator.beginLoad(),identity);const previousLease={contextId:context.contextId,expiresAt:0,authorizationScope:'scope-a'};let proof={authorizationScope:'scope-a'};
++ const build=new Function('workspaceEditingContexts','workspaceViewLease','captureWorkspaceEditingIdentity','readWorkspaceSnapshotById','workspaceHydrationDeadline','WorkspaceEditingContextError','coalesceBackendRead','backendAuthorizationGeneration',`${actualFunction('revalidateWorkspaceHydration')};return {run:revalidateWorkspaceHydration,lease:()=>workspaceViewLease};`);
++ const result=build(coordinator,previousLease,async()=>identity,async()=>proof,now=>now+30000,Error,(_key,fn)=>fn(),0);
++ return{...result,context,coordinator,previousLease,setProof:p=>{proof=p}};
++}
++test('actual background renewal changes authority lease without overwriting unsaved workspace records',async()=>{const f=proofFixture();await f.run(f.context);assert.ok(f.lease().expiresAt>Date.now());assert.equal(f.lease().contextId,f.context.contextId);assert.notEqual(f.lease(),f.previousLease);});
++test('actual background renewal rejects changed or absent server authorization scope',async()=>{for(const scope of ['scope-b',undefined]){const f=proofFixture();f.setProof({authorizationScope:scope});await assert.rejects(()=>f.run(f.context));assert.equal(f.lease(),f.previousLease);}});
++test('actual background renewal cannot revive an invalidated context',async()=>{const f=proofFixture();f.coordinator.invalidate('authentication_changed');await assert.rejects(()=>f.run(f.context));assert.equal(f.lease(),f.previousLease);});
++
++// Execute the actual persistence hook with controlled React lifecycle facts; no DOM/native Auth claim.
++registerHooks({resolve(name,ctx,next){if(name==='react')return{url:'data:text/javascript,export const useRef=(...a)=>globalThis.__f01React.useRef(...a);export const useState=(...a)=>globalThis.__f01React.useState(...a);export const useEffect=(...a)=>globalThis.__f01React.useEffect(...a);export const useCallback=(...a)=>globalThis.__f01React.useCallback(...a);',shortCircuit:true};return next(name,ctx);}});
++const {usePersistentState}=await import('../src/hooks/usePersistentState.ts');
++function renderer(){const cells=[],effects=[];let i=0;const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,k)=>Object.is(v,b[k]));const react={useRef(v){const n=i++;return cells[n]??(cells[n]={current:v})},useState(initial){const n=i++;if(!(n in cells))cells[n]=typeof initial==='function'?initial():initial;return[cells[n],value=>{cells[n]=typeof value==='function'?value(cells[n]):value}]},useCallback(fn,deps){const n=i++;if(!cells[n]||!same(cells[n].deps,deps))cells[n]={deps,fn};return cells[n].fn},useEffect(fn,deps){const n=i++;if(!cells[n]||!same(cells[n],deps)){cells[n]=deps;effects.push(fn)}}};return{render(fn){i=0;globalThis.__f01React=react;return fn()},flush(){for(const fn of effects.splice(0))fn()}};}
++function browser(){const data=new Map();const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v)};globalThis.window={localStorage:storage,sessionStorage:storage,addEventListener(){},removeEventListener(){}};return data;}
++test('actual persistent setter remains stable across workspace key changes',()=>{browser();const r=renderer();const a=r.render(()=>usePersistentState('a',[]));r.flush();const b=r.render(()=>usePersistentState('b',[]));assert.equal(a[1],b[1]);});
++test('verified snapshot goes to the selected workspace even before React renders the new key',()=>{const data=browser();data.set('b',JSON.stringify(['stale-private-cache']));let selected='a';const r=renderer();const a=r.render(()=>usePersistentState(selected,[],'local',()=>selected));r.flush();selected='b';a[1](['verified-b']);const b=r.render(()=>usePersistentState(selected,[],'local',()=>selected));assert.deepEqual(b[0],['verified-b']);r.flush();assert.deepEqual(JSON.parse(data.get('b')),['verified-b']);assert.deepEqual(JSON.parse(data.get('a')),[]);});
++test('old callbacks use the latest rendered scope instead of mutating a previous workspace',()=>{const data=browser();const r=renderer();const a=r.render(()=>usePersistentState('a',[]));r.flush();r.render(()=>usePersistentState('b',[]));r.flush();a[1](['new-b']);const b=r.render(()=>usePersistentState('b',[]));r.flush();assert.deepEqual(b[0],['new-b']);assert.deepEqual(JSON.parse(data.get('a')),[]);});
+diff --git a/src/pages/VoiceupLoginPage.tsx b/src/pages/VoiceupLoginPage.tsx
+index 73d4c76..6ed3283 100644
+--- a/src/pages/VoiceupLoginPage.tsx
++++ b/src/pages/VoiceupLoginPage.tsx
+@@ -155,7 +155,7 @@ export function VoiceupLoginPage() {
+     setAuthenticatedManifest(manifest);
+     setCampaignAccessMissing(true);
+     setIsError(!manifest.hasAuthorizedAccess);
+-    setMessage(t(manifest.hasAuthorizedAccess ? "account.login.noCampaignAccess" : "account.login.noAccess"));
++    setMessage(t(manifest.hasAuthorizedAccess ? "account.login.chooseDestination" : "account.login.noAccess"));
+   }
+ 
+   async function finishAuthentication(expected: SupporterIdentity) {
+@@ -386,7 +386,8 @@ export function VoiceupLoginPage() {
+             <section className="account-campaign-no-access" aria-live="polite">
+               <ShieldCheck size={30} aria-hidden="true" />
+               <h3>{t(campaignContext ? "account.login.noCampaignAccessTitle" : "account.enrollment.signedIn")}</h3>
+-              <p>{message}</p>
++              <p>{t(campaignContext ? "account.login.noCampaignAccess"
++                : authenticatedManifest.hasAuthorizedAccess ? "account.login.chooseDestination" : "account.login.noAccess")}</p>
+               {alternatives.length > 0 && (
+                 <div className="account-login-alternatives" aria-label={t("account.login.authorizedAlternatives")}>
+                   <strong>{t("account.login.authorizedAlternatives")}</strong>
+@@ -401,7 +402,9 @@ export function VoiceupLoginPage() {
+               )}
+               <div className="account-card-actions">
+                 <a className="secondary-link-button" href="/account">{t("account.enrollment.manageIdentifiers")}</a>
+-                <a className="secondary-link-button" href={campaignPath}>{t("account.login.returnCampaign")}</a>
++                {campaignContext
++                  ? <a className="secondary-link-button" href={campaignPath}>{t("account.login.returnCampaign")}</a>
++                  : <a className="secondary-link-button" href="/">{t("account.login.back")}</a>}
+                 <button className="secondary-button" type="button" disabled={busy} onClick={() => void switchAccount()}>{t("account.login.useAnotherAccount")}</button>
+               </div>
+             </section>
+diff --git a/tests/foundationF01Login.test.mjs b/tests/foundationF01Login.test.mjs
+new file mode 100644
+index 0000000..87f8f97
+--- /dev/null
++++ b/tests/foundationF01Login.test.mjs
+@@ -0,0 +1,14 @@
++import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import ts from 'typescript';import React from 'react';import{renderToStaticMarkup}from'react-dom/server';import{stripTypeScriptTypes}from'node:module';
++const source=fs.readFileSync(new URL('../src/pages/VoiceupLoginPage.tsx',import.meta.url),'utf8');
++const tree=ts.createSourceFile('login.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let route,panel;
++function visit(n){if(ts.isFunctionDeclaration(n)&&n.name?.text==='routeAuthenticatedManifest')route=n;if(ts.isJsxElement(n)&&n.openingElement.attributes.properties.some(a=>ts.isJsxAttribute(a)&&a.name.getText(tree)==='className'&&a.initializer?.text==='account-campaign-no-access'))panel=n;ts.forEachChild(n,visit)}visit(tree);assert.ok(route);assert.ok(panel);
++function runRoute({campaignContext=null,destinations=[],authorized=true,campaignDestination=null}={}){const observed={};const scope={campaignContext,paperActivationToken:'',getAuthorizedDestinations:()=>destinations,resolveCampaignSupporterDestination:()=>campaignDestination,setAuthenticatedManifest:v=>observed.manifest=v,setCampaignAccessMissing:v=>observed.selection=v,setIsError:v=>observed.error=v,setMessage:v=>observed.message=v,openDestination:(m,d)=>observed.opened=d,t:k=>k};const fn=new Function(...Object.keys(scope),stripTypeScriptTypes(route.getText(tree))+';return routeAuthenticatedManifest;')(...Object.values(scope));fn({hasAuthorizedAccess:authorized});return observed;}
++test('general authenticated workspace access offers explicit selection without campaign rejection or redirect',()=>{const result=runRoute({destinations:[{kind:'workspace',id:'a'}]});assert.equal(result.message,'account.login.chooseDestination');assert.equal(result.selection,true);assert.equal(result.error,false);assert.equal(result.opened,undefined);});
++test('general login with no approved destination uses generic no-access copy',()=>{const result=runRoute({authorized:false});assert.equal(result.message,'account.login.noAccess');assert.equal(result.error,true);assert.equal(result.opened,undefined);});
++test('general linked-supporter routing is preserved',()=>{const d={kind:'supporter',id:'supporter'};assert.equal(runRoute({destinations:[d]}).opened,d);});
++test('campaign-specific rejection and authorized campaign routing remain separate',()=>{const campaignContext={campaignSlug:'fixture'};assert.equal(runRoute({campaignContext}).message,'account.login.noCampaignAccess');const d={kind:'supporter',id:'campaign'};assert.equal(runRoute({campaignContext,campaignDestination:d}).opened,d);});
++const code=ts.transpileModule('function Panel(){return ('+panel.getText(tree)+');}',{compilerOptions:{target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText;
++for(const language of ['en','hi','or']){const locale=JSON.parse(fs.readFileSync(new URL('../src/i18n/locales/'+language+'.json',import.meta.url)));const t=key=>key.split('.').reduce((v,k)=>v?.[k],locale);function render(campaignContext){const Icon=()=>null;const scope={React,t,campaignContext,message:'STALE LANGUAGE MESSAGE',alternatives:[{id:'workspace-a',title:'Fixture workspace',detail:'Authorized'}],authenticatedManifest:{hasAuthorizedAccess:true},openDestination(){},campaignPath:'/campaign/fixture',busy:false,switchAccount(){},ShieldCheck:Icon,BriefcaseBusiness:Icon,ArrowRight:Icon};const Component=new Function(...Object.keys(scope),code+';return Panel;')(...Object.values(scope));return renderToStaticMarkup(React.createElement(Component));}
++ test(language+': actual general-login panel has authorized choices and no Return to campaign action',()=>{const html=render(null);assert.ok(html.includes(t('account.login.chooseDestination')));assert.ok(!html.includes('STALE LANGUAGE MESSAGE'));assert.ok(!html.includes(t('account.login.returnCampaign')));assert.ok(html.includes('Fixture workspace'));assert.ok(html.includes('href="/account"'));assert.ok(html.includes('href="/"'));assert.ok(!html.includes(t('account.login.noCampaignAccess')));});
++ test(language+': actual campaign panel retains rejection and return destination',()=>{const html=render({campaignSlug:'fixture'});assert.ok(html.includes(t('account.login.returnCampaign')));assert.ok(html.includes('href="/campaign/fixture"'));assert.ok(html.includes(t('account.login.noCampaignAccess')));});
++}

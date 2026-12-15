@@ -1,0 +1,764 @@
+diff --git a/src/backend.ts b/src/backend.ts
+--- a/src/backend.ts
++++ b/src/backend.ts
+@@ -3274,6 +3274,11 @@
+   return data;
+ }
+ 
++export async function authorityResearchWritesSupported(): Promise<boolean> {
++  const { data, error } = await requireSupabase().rpc("voiceup_authority_research_writes_supported");
++  return !error && data === true;
++}
++
+ export async function listFieldCollectionCommunications(
+   workspaceId: string,
+   campaignId: string
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4711,5 +4711,44 @@
+     "field_address": "Address",
+     "field_postalCode": "Postal code",
+     "loadUnavailable": "Account access could not be verified. Retry to check your current authorization."
++  },
++  "authorityIntelligence": {
++    "saveUnavailable": "Authority research could not be saved. Retry when private storage is available.",
++    "title": "Authority public details",
++    "publicOnly": "Use published official information. Recording a source does not verify the information or authorize sending.",
++    "value": "Public value",
++    "source": "Official source URL",
++    "retrievedOn": "Retrieved on",
++    "missing": "Not provided",
++    "unsourced": "Source missing",
++    "sourceRecorded": "Source recorded · awaiting verification",
++    "invalid": "Check the value and provide a valid HTTPS source and retrieval date together.",
++    "apply": "Apply authority details",
++    "history": "Officeholder history",
++    "officeholder": "Current officeholder",
++    "designation": "Designation",
++    "department": "Department",
++    "photograph": "Official photograph URL",
++    "responsibilities": "Institutional responsibilities",
++    "email": "Official email",
++    "phone": "Office phone",
++    "whatsapp": "Official WhatsApp number",
++    "facebook": "Facebook public page",
++    "x": "X / Twitter",
++    "instagram": "Instagram",
++    "linkedin": "LinkedIn",
++    "youtube": "YouTube",
++    "website": "Official website",
++    "grievancePortal": "Grievance portal",
++    "contactForm": "Official contact form",
++    "officeAddress": "Official office address"
++  },
++  "individualAppeal": {
++    "title": "Prepare an individual appeal letter",
++    "help": "Review the letter before downloading. No message is sent, and your signature has already been recorded.",
++    "content": "Your appeal",
++    "includeName": "Include my name",
++    "preview": "Letter preview · recipient, content and personal information",
++    "download": "Download reviewed letter"
+   }
+ }
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4710,5 +4710,44 @@
+     "field_address": "पता",
+     "field_postalCode": "डाक कोड",
+     "loadUnavailable": "खाते की पहुँच सत्यापित नहीं हो सकी। अपनी वर्तमान अनुमति जाँचने के लिए फिर प्रयास करें।"
++  },
++  "authorityIntelligence": {
++    "saveUnavailable": "प्राधिकरण का शोध सहेजा नहीं जा सका। निजी भंडारण उपलब्ध होने पर फिर प्रयास करें।",
++    "title": "प्राधिकरण की सार्वजनिक जानकारी",
++    "publicOnly": "प्रकाशित आधिकारिक जानकारी का उपयोग करें। स्रोत दर्ज करने से जानकारी सत्यापित नहीं होती और संदेश भेजने की अनुमति नहीं मिलती।",
++    "value": "सार्वजनिक जानकारी",
++    "source": "आधिकारिक स्रोत का URL",
++    "retrievedOn": "जानकारी प्राप्त करने की तारीख",
++    "missing": "जानकारी उपलब्ध नहीं",
++    "unsourced": "स्रोत उपलब्ध नहीं",
++    "sourceRecorded": "स्रोत दर्ज है · सत्यापन बाकी है",
++    "invalid": "जानकारी जाँचें और मान्य HTTPS स्रोत तथा प्राप्ति की तारीख साथ दें।",
++    "apply": "प्राधिकरण की जानकारी लागू करें",
++    "history": "पदधारकों का इतिहास",
++    "officeholder": "वर्तमान पदधारक",
++    "designation": "पदनाम",
++    "department": "विभाग",
++    "photograph": "आधिकारिक तस्वीर का URL",
++    "responsibilities": "संस्थागत जिम्मेदारियाँ",
++    "email": "आधिकारिक ईमेल",
++    "phone": "कार्यालय का फ़ोन",
++    "whatsapp": "आधिकारिक WhatsApp नंबर",
++    "facebook": "Facebook सार्वजनिक पेज",
++    "x": "X / Twitter",
++    "instagram": "Instagram",
++    "linkedin": "LinkedIn",
++    "youtube": "YouTube",
++    "website": "आधिकारिक वेबसाइट",
++    "grievancePortal": "शिकायत पोर्टल",
++    "contactForm": "आधिकारिक संपर्क फ़ॉर्म",
++    "officeAddress": "कार्यालय का पता"
++  },
++  "individualAppeal": {
++    "title": "व्यक्तिगत अपील पत्र तैयार करें",
++    "help": "डाउनलोड से पहले पत्र की समीक्षा करें। कोई संदेश नहीं भेजा जाता और आपका हस्ताक्षर पहले ही दर्ज हो चुका है।",
++    "content": "आपकी अपील",
++    "includeName": "मेरा नाम शामिल करें",
++    "preview": "पत्र का पूर्वावलोकन · प्राप्तकर्ता, विषयवस्तु और निजी जानकारी",
++    "download": "समीक्षित पत्र डाउनलोड करें"
+   }
+ }
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4710,5 +4710,44 @@
+     "field_address": "ଠିକଣା",
+     "field_postalCode": "ଡାକ କୋଡ୍",
+     "loadUnavailable": "ଖାତା ପ୍ରବେଶ ଯାଞ୍ଚ ହୋଇପାରିଲା ନାହିଁ। ବର୍ତ୍ତମାନର ଅନୁମତି ଯାଞ୍ଚ ପାଇଁ ପୁନଃ ଚେଷ୍ଟା କରନ୍ତୁ।"
++  },
++  "authorityIntelligence": {
++    "saveUnavailable": "କର୍ତ୍ତୃପକ୍ଷଙ୍କ ଗବେଷଣା ସଞ୍ଚୟ ହୋଇପାରିଲା ନାହିଁ। ବ୍ୟକ୍ତିଗତ ସଞ୍ଚୟ ଉପଲବ୍ଧ ହେଲେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
++    "title": "କର୍ତ୍ତୃପକ୍ଷଙ୍କ ସାର୍ବଜନୀନ ତଥ୍ୟ",
++    "publicOnly": "ପ୍ରକାଶିତ ଆଧିକାରିକ ତଥ୍ୟ ବ୍ୟବହାର କରନ୍ତୁ। ଉତ୍ସ ଲିପିବଦ୍ଧ କଲେ ତଥ୍ୟ ଯାଞ୍ଚ ହୁଏ ନାହିଁ କିମ୍ବା ବାର୍ତ୍ତା ପଠାଇବାକୁ ଅନୁମତି ମିଳେ ନାହିଁ।",
++    "value": "ସାର୍ବଜନୀନ ତଥ୍ୟ",
++    "source": "ଆଧିକାରିକ ଉତ୍ସ URL",
++    "retrievedOn": "ତଥ୍ୟ ପ୍ରାପ୍ତି ତାରିଖ",
++    "missing": "ତଥ୍ୟ ନାହିଁ",
++    "unsourced": "ଉତ୍ସ ନାହିଁ",
++    "sourceRecorded": "ଉତ୍ସ ଲିପିବଦ୍ଧ · ଯାଞ୍ଚ ବାକି",
++    "invalid": "ତଥ୍ୟ ଯାଞ୍ଚ କରନ୍ତୁ ଏବଂ ବୈଧ HTTPS ଉତ୍ସ ସହିତ ପ୍ରାପ୍ତି ତାରିଖ ଦିଅନ୍ତୁ।",
++    "apply": "କର୍ତ୍ତୃପକ୍ଷଙ୍କ ତଥ୍ୟ ଲାଗୁ କରନ୍ତୁ",
++    "history": "ପଦାଧିକାରୀଙ୍କ ଇତିହାସ",
++    "officeholder": "ବର୍ତ୍ତମାନ ପଦାଧିକାରୀ",
++    "designation": "ପଦବୀ",
++    "department": "ବିଭାଗ",
++    "photograph": "ଆଧିକାରିକ ଫଟୋ URL",
++    "responsibilities": "ସଂସ୍ଥାଗତ ଦାୟିତ୍ୱ",
++    "email": "ଆଧିକାରିକ ଇମେଲ",
++    "phone": "କାର୍ଯ୍ୟାଳୟ ଫୋନ",
++    "whatsapp": "ଆଧିକାରିକ WhatsApp ନମ୍ବର",
++    "facebook": "Facebook ସାର୍ବଜନୀନ ପୃଷ୍ଠା",
++    "x": "X / Twitter",
++    "instagram": "Instagram",
++    "linkedin": "LinkedIn",
++    "youtube": "YouTube",
++    "website": "ଆଧିକାରିକ ୱେବସାଇଟ",
++    "grievancePortal": "ଅଭିଯୋଗ ପୋର୍ଟାଲ",
++    "contactForm": "ଆଧିକାରିକ ଯୋଗାଯୋଗ ଫର୍ମ",
++    "officeAddress": "କାର୍ଯ୍ୟାଳୟ ଠିକଣା"
++  },
++  "individualAppeal": {
++    "title": "ବ୍ୟକ୍ତିଗତ ଆବେଦନ ପତ୍ର ପ୍ରସ୍ତୁତ କରନ୍ତୁ",
++    "help": "ଡାଉନଲୋଡ୍ ପୂର୍ବରୁ ପତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ। କୌଣସି ବାର୍ତ୍ତା ପଠାଯାଏ ନାହିଁ ଏବଂ ଆପଣଙ୍କ ସ୍ୱାକ୍ଷର ପୂର୍ବରୁ ଲିପିବଦ୍ଧ ହୋଇଛି।",
++    "content": "ଆପଣଙ୍କ ଆବେଦନ",
++    "includeName": "ମୋ ନାମ ସାମିଲ କରନ୍ତୁ",
++    "preview": "ପତ୍ର ପୂର୍ବାବଲୋକନ · ପ୍ରାପକ, ବିଷୟବସ୍ତୁ ଓ ବ୍ୟକ୍ତିଗତ ତଥ୍ୟ",
++    "download": "ଯାଞ୍ଚ କରାଯାଇଥିବା ପତ୍ର ଡାଉନଲୋଡ୍ କରନ୍ତୁ"
+   }
+ }
+diff --git a/src/pages/PublicCampaignPage.tsx b/src/pages/PublicCampaignPage.tsx
+--- a/src/pages/PublicCampaignPage.tsx
++++ b/src/pages/PublicCampaignPage.tsx
+@@ -6,6 +6,8 @@
+   type PaperSupporterActivationResolution
+ } from "../backend";
+ import { campaignAvailability } from "../campaignStudio/lifecycle";
++import { IndividualAppealLetter } from "../components/IndividualAppealLetter";
++import { getIndividualAppealRecipient } from "../businessOs/individualAppeal.ts";
+ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+ import {
+   ArrowRight,
+@@ -1353,6 +1355,9 @@
+   const movementRequestResultRef = useRef<HTMLHeadingElement>(null);
+   const previousWizardStepRef = useRef<SigningStepId>(wizardStep);
+   const hasSignedCampaign = lastSignedSigner?.campaignId === campaign.id;
++  const individualAppealRecipient = isBackendConfigured && lastSignedSigner
++    ? getIndividualAppealRecipient(authorities, lastSignedSigner, campaign.id)
++    : null;
+   const neutralSubmissionReceived = publicMessage === "screen_submission_received";
+   const publicVerificationComplete = Boolean(
+     publicForm.otpVerificationToken &&
+@@ -3988,6 +3993,15 @@
+                 </>
+               )}
+ 
++              {individualAppealRecipient && lastSignedSigner && (
++                <IndividualAppealLetter
++                  key={JSON.stringify([campaign.id, lastSignedSigner.id, individualAppealRecipient])}
++                  recipient={individualAppealRecipient}
++                  campaignTitle={displayCampaign.title}
++                  appeal={displayCampaign.appealContent || displayCampaign.description}
++                  supporterName={lastSignedSigner.name}
++                />
++              )}
+               <section className="public-post-sign-next" aria-labelledby="public-campaign-journey-heading">
+                 <div className="public-section-heading">
+                   <span className="eyebrow">{t("public.success.journeyReadyTitle")}</span>
+diff --git a/src/pages/app/CampaignsTab.tsx b/src/pages/app/CampaignsTab.tsx
+--- a/src/pages/app/CampaignsTab.tsx
++++ b/src/pages/app/CampaignsTab.tsx
+@@ -1,5 +1,6 @@
+ import { isBackendConfigured } from "../../backend";
+ import { CampaignStudioRevisionEditor } from "./CampaignStudioRevisionEditor";
++import { AuthorityIntelligenceEditor } from "../../components/AuthorityIntelligenceEditor";
+ import { CampaignNotificationSettingsPanel } from "../../components/CampaignNotificationSettingsPanel";
+ import { paperReviewCopy, resolveCampaignPaperConsentPolicy } from "../../paperScanCapture";
+ import { resolveCampaignCommunicationPolicy } from "../../confirmationQueue";
+@@ -2810,8 +2811,16 @@
+                   )
+                 }
+               />
+-              <div className="wide">
+-                <p className="helper-text">{[authority.state, authority.district, authority.block, authority.panchayat].filter(Boolean).join(" / ") || "No jurisdiction selected"}</p>
++              <AuthorityIntelligenceEditor
++                key={JSON.stringify([authorityWorkspaceId, authority.intelligence, authority.position, authority.department, authority.email, authority.phone, authority.address])}
++                authority={authority}
++                onApply={(next, expected) => {
++                  if (getCurrentWorkspaceId() !== authorityWorkspaceId) return;
++                  setAuthorities(current => current.map(item => item === expected ? next : item));
++                }}
++              />
++              <div className="wide">
++                <p className="helper-text">{[authority.state, authority.district, authority.block, authority.panchayat].filter(Boolean).join(" / ") || "No jurisdiction selected"}</p>
+                 <button type="button" className="secondary-button"
+                   aria-expanded={openAuthorityJurisdiction === `${authorityWorkspaceId}:${authority.id}`}
+                   onClick={() => {
+diff --git a/src/types.ts b/src/types.ts
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -1,6 +1,7 @@
+ import type { CampaignGrowthConfiguration } from "./growth/configuration";
+ import type { PersistedLocationReference } from "./businessOs/location/persistence/PersistedLocationReference.ts";
+ import type { CampaignStudioPolicy } from "./campaignStudio/policy.ts";
++import type { AuthorityIntelligence } from "./businessOs/authorityIntelligence.ts";
+ 
+ export type SignatureSource = "online" | "scan" | "field";
+ 
+@@ -679,6 +680,7 @@
+   confidence: number;
+   /** Additive jurisdiction identity; legacy labels remain available to older readers. */
+   jurisdictionLocationReference?: PersistedLocationReference | null;
++  intelligence?: AuthorityIntelligence;
+ }
+ 
+ export interface Organization {
+diff --git a/src/businessOs/authorityIntelligence.ts b/src/businessOs/authorityIntelligence.ts
+new file mode 100644
+--- /dev/null
++++ b/src/businessOs/authorityIntelligence.ts
+@@ -0,0 +1,106 @@
++import type { AuthorityRule } from "../types.ts";
++
++export const authorityIntelligenceFields = [
++  "officeholder", "designation", "department", "photograph", "responsibilities",
++  "email", "phone", "whatsapp", "facebook", "x", "instagram", "linkedin", "youtube",
++  "website", "grievancePortal", "contactForm", "officeAddress"
++] as const;
++
++export type AuthorityIntelligenceField = typeof authorityIntelligenceFields[number];
++export interface AuthorityPublicEvidence {
++  sourceUrl: string;
++  retrievedOn: string;
++}
++export interface AuthorityPublicDetail {
++  value: string;
++  evidence?: AuthorityPublicEvidence;
++}
++export interface AuthorityOfficeholderHistory {
++  replacedAt: string;
++  officeholder: AuthorityPublicDetail;
++  designation?: AuthorityPublicDetail;
++  department?: AuthorityPublicDetail;
++  photograph?: AuthorityPublicDetail;
++}
++export interface AuthorityIntelligence {
++  details: Partial<Record<AuthorityIntelligenceField, AuthorityPublicDetail>>;
++  officeholderHistory: AuthorityOfficeholderHistory[];
++}
++
++const legacyFields = {
++  designation: "position", department: "department", email: "email", phone: "phone", officeAddress: "address"
++} as const;
++const urlFields = new Set<AuthorityIntelligenceField>([
++  "photograph", "facebook", "x", "instagram", "linkedin", "youtube", "website", "grievancePortal", "contactForm"
++]);
++
++function publicHttps(value: string): boolean {
++  try {
++    const url = new URL(value);
++    const hostname = url.hostname.replace(/\.$/, "");
++    return url.protocol === "https:" && !url.username && !url.password && hostname.includes(".")
++      && !/^[\d.]+$/.test(hostname) && !/\.(?:local|localhost|internal|invalid)$/.test(hostname);
++  } catch {
++    return false;
++  }
++}
++
++function dateKey(value: string): boolean {
++  const date = new Date(value + "T00:00:00Z");
++  return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
++}
++
++export function readAuthorityDetail(authority: AuthorityRule, field: AuthorityIntelligenceField): AuthorityPublicDetail {
++  const stored = authority.intelligence?.details[field];
++  const legacy = legacyFields[field as keyof typeof legacyFields];
++  // Research is separate from the existing routing and public contact fields.
++  return stored ?? { value: legacy ? authority[legacy] : "" };
++}
++
++export function authorityEvidenceStatus(detail: AuthorityPublicDetail): "missing" | "unsourced" | "sourceRecorded" {
++  if (!detail.value.trim()) return "missing";
++  return detail.evidence ? "sourceRecorded" : "unsourced";
++}
++
++export function updateAuthorityIntelligence(
++  authority: AuthorityRule,
++  input: Partial<Record<AuthorityIntelligenceField, AuthorityPublicDetail>>,
++  now: Date
++): AuthorityRule {
++  const details = { ...authority.intelligence?.details };
++  const officeholderHistory = [...(authority.intelligence?.officeholderHistory ?? [])];
++  const today = now.toISOString().slice(0, 10);
++  for (const field of authorityIntelligenceFields) {
++    const change = input[field];
++    if (!change) continue;
++    const previous = readAuthorityDetail(authority, field);
++    const value = change.value.trim();
++    const sourceUrl = change.evidence?.sourceUrl.trim() ?? "";
++    const retrievedOn = change.evidence?.retrievedOn ?? "";
++    if (value === previous.value && sourceUrl === (previous.evidence?.sourceUrl ?? "")
++      && retrievedOn === (previous.evidence?.retrievedOn ?? "")) continue;
++    if (value.length > 2048 || (value && urlFields.has(field) && !publicHttps(value))) throw new Error(field);
++    if (value && field === "email" && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value)) throw new Error(field);
++    if (value && (field === "phone" || field === "whatsapp") && !/^\+?[0-9][0-9 ().-]{5,31}$/.test(value)) throw new Error(field);
++    if ((sourceUrl || retrievedOn) && (!value || sourceUrl.length > 2048 || !publicHttps(sourceUrl) || !dateKey(retrievedOn) || retrievedOn > today)) {
++      throw new Error(field);
++    }
++    details[field] = { value, ...(sourceUrl ? { evidence: { sourceUrl, retrievedOn } } : {}) };
++  }
++  const previousHolder = readAuthorityDetail(authority, "officeholder");
++  if (previousHolder.value && details.officeholder && previousHolder.value !== details.officeholder.value) {
++    officeholderHistory.push({
++      replacedAt: now.toISOString(),
++      officeholder: previousHolder,
++      designation: readAuthorityDetail(authority, "designation"),
++      department: readAuthorityDetail(authority, "department"),
++      photograph: readAuthorityDetail(authority, "photograph")
++    });
++    // A previous officeholder's photo does not become evidence about their successor.
++    if (details.photograph?.value === readAuthorityDetail(authority, "photograph").value
++      && details.photograph?.evidence?.sourceUrl === readAuthorityDetail(authority, "photograph").evidence?.sourceUrl) {
++      details.photograph = { value: "" };
++    }
++  }
++  return { ...authority, intelligence: { details, officeholderHistory } };
++}
+diff --git a/src/businessOs/individualAppeal.ts b/src/businessOs/individualAppeal.ts
+new file mode 100644
+--- /dev/null
++++ b/src/businessOs/individualAppeal.ts
+@@ -0,0 +1,23 @@
++import type { AuthorityRule, Signer } from "../types.ts";
++
++export function getIndividualAppealRecipient(
++  authorities: readonly AuthorityRule[],
++  signer: Pick<Signer, "campaignId" | "status" | "selectedAuthorityId">,
++  campaignId: string
++): Pick<AuthorityRule, "name" | "department" | "position"> | null {
++  if (signer.campaignId !== campaignId || signer.status !== "verified" || !signer.selectedAuthorityId) return null;
++  const authority = authorities.find(item => item.id === signer.selectedAuthorityId);
++  if (!authority?.name.trim() || authority.name === "New Authority") return null;
++  return { name: authority.name, department: authority.department, position: authority.position };
++}
++
++export function buildIndividualAppealLetter(input: {
++  recipient: Pick<AuthorityRule, "name" | "department" | "position">;
++  campaignTitle: string;
++  appeal: string;
++  includedName?: string;
++}): string {
++  const heading = [...new Set([input.recipient.name, input.recipient.position, input.recipient.department]
++    .map(value => value.replace(/[\r\n]+/g, " ").trim()).filter(Boolean))];
++  return [...heading, "", input.campaignTitle.trim(), "", input.appeal.trim(), "", input.includedName?.trim() ?? ""].join("\n").trimEnd() + "\n";
++}
+diff --git a/src/components/AuthorityIntelligenceEditor.tsx b/src/components/AuthorityIntelligenceEditor.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/AuthorityIntelligenceEditor.tsx
+@@ -0,0 +1,97 @@
++import { useRef, useState, type FormEvent } from "react";
++import { useTranslation } from "../i18n/useTranslation";
++import { authorityResearchWritesSupported } from "../backend";
++import type { AuthorityRule } from "../types.ts";
++import {
++  authorityEvidenceStatus, authorityIntelligenceFields, readAuthorityDetail, updateAuthorityIntelligence,
++  type AuthorityIntelligenceField, type AuthorityPublicDetail
++} from "../businessOs/authorityIntelligence.ts";
++
++export function AuthorityIntelligenceEditor({ authority, onApply }: {
++  authority: AuthorityRule;
++  onApply(next: AuthorityRule, expected: AuthorityRule): void;
++}) {
++  const { t } = useTranslation();
++  const tr = (key: string) => t("authorityIntelligence." + key);
++  const [invalidField, setInvalidField] = useState<AuthorityIntelligenceField | null>(null);
++  const [unavailable, setUnavailable] = useState(false);
++  const [checking, setChecking] = useState(false);
++  const inFlight = useRef(false);
++
++  async function apply(event: FormEvent<HTMLFormElement>) {
++    event.preventDefault();
++    if (inFlight.current) return;
++    const form = new FormData(event.currentTarget);
++    const changes: Partial<Record<AuthorityIntelligenceField, AuthorityPublicDetail>> = {};
++    for (const field of authorityIntelligenceFields) {
++      const value = String(form.get(field) ?? "");
++      const sourceUrl = String(form.get(field + "-source") ?? "");
++      const retrievedOn = String(form.get(field + "-date") ?? "");
++      changes[field] = { value, ...(sourceUrl || retrievedOn ? { evidence: { sourceUrl, retrievedOn } } : {}) };
++    }
++    let next: AuthorityRule;
++    try {
++      next = updateAuthorityIntelligence(authority, changes, new Date());
++    } catch (error) {
++      const field = authorityIntelligenceFields.find(key => error instanceof Error && error.message === key);
++      if (field) setInvalidField(field);
++      else throw error;
++      return;
++    }
++    setInvalidField(null);
++    setUnavailable(false);
++    inFlight.current = true;
++    setChecking(true);
++    try {
++      if (await authorityResearchWritesSupported()) onApply(next, authority);
++      else setUnavailable(true);
++    } catch {
++      setUnavailable(true);
++    } finally {
++      inFlight.current = false;
++      setChecking(false);
++    }
++  }
++
++  return <details className="wide">
++    <summary>{tr("title")}</summary>
++    <p>{tr("publicOnly")}</p>
++    <form className="form-stack" onSubmit={apply} aria-busy={checking}>
++      {authorityIntelligenceFields.map(field => {
++        const detail = readAuthorityDetail(authority, field);
++        return <fieldset key={field} className="form-stack" disabled={checking}>
++          <legend>{tr(field)}</legend>
++          <label className="field">
++            <span>{tr("value")}</span>
++            <input name={field} defaultValue={detail.value} maxLength={2048} placeholder={tr("missing")}
++              aria-invalid={invalidField === field}
++              onChange={event => {
++                const form = event.currentTarget.form;
++                const source = form?.elements.namedItem(field + "-source");
++                const date = form?.elements.namedItem(field + "-date");
++                if (source instanceof HTMLInputElement) source.value = "";
++                if (date instanceof HTMLInputElement) date.value = "";
++              }} />
++          </label>
++          <label className="field"><span>{tr("source")}</span>
++            <input type="url" name={field + "-source"} defaultValue={detail.evidence?.sourceUrl} maxLength={2048} />
++          </label>
++          <label className="field"><span>{tr("retrievedOn")}</span>
++            <input type="date" name={field + "-date"} defaultValue={detail.evidence?.retrievedOn} />
++          </label>
++          <small>{tr(authorityEvidenceStatus(detail))}</small>
++          {invalidField === field && <p role="alert">{tr("invalid")}</p>}
++        </fieldset>;
++      })}
++      {unavailable && <p role="alert">{tr("saveUnavailable")}</p>}
++      <button type="submit" className="secondary-button" disabled={checking}>{tr("apply")}</button>
++    </form>
++    {Boolean(authority.intelligence?.officeholderHistory.length) && <section>
++      <h4>{tr("history")}</h4>
++      <ul>{authority.intelligence?.officeholderHistory.map((item, index) => <li key={index}>
++        <bdi>{item.officeholder.value}</bdi> · <time dateTime={item.replacedAt}>{item.replacedAt.slice(0, 10)}</time>
++        {item.officeholder.evidence && <small> · <bdi>{item.officeholder.evidence.sourceUrl}</bdi></small>}
++      </li>)}</ul>
++    </section>}
++  </details>;
++}
+diff --git a/src/components/IndividualAppealLetter.tsx b/src/components/IndividualAppealLetter.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/IndividualAppealLetter.tsx
+@@ -0,0 +1,53 @@
++import { useState } from "react";
++import { useTranslation } from "../i18n/useTranslation";
++import { buildIndividualAppealLetter } from "../businessOs/individualAppeal.ts";
++import type { AuthorityRule } from "../types.ts";
++
++export function IndividualAppealLetter({ recipient, campaignTitle, appeal, supporterName }: {
++  recipient: Pick<AuthorityRule, "name" | "department" | "position">;
++  campaignTitle: string;
++  appeal: string;
++  supporterName: string;
++}) {
++  const { t } = useTranslation();
++  const tr = (key: string) => t("individualAppeal." + key);
++  const [text, setText] = useState(appeal);
++  const [includeName, setIncludeName] = useState(false);
++  const letter = buildIndividualAppealLetter({ recipient, campaignTitle, appeal: text, includedName: includeName ? supporterName : undefined });
++
++  function download() {
++    if (!text.trim()) return;
++    const url = URL.createObjectURL(new Blob([letter], { type: "text/plain;charset=utf-8" }));
++    try {
++      const link = document.createElement("a");
++      link.href = url;
++      link.download = "voiceup-individual-appeal.txt";
++      document.body.append(link);
++      try {
++        link.click();
++      } finally {
++        link.remove();
++      }
++    } finally {
++      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
++    }
++  }
++
++  return <details className="public-consent-group">
++    <summary>{tr("title")}</summary>
++    <div className="form-stack">
++      <p>{tr("help")}</p>
++      <label className="field"><span>{tr("content")}</span>
++        <textarea rows={5} maxLength={12000} value={text} onChange={event => setText(event.target.value)} />
++      </label>
++      {supporterName.trim() && <label className="check-row">
++        <input type="checkbox" checked={includeName} onChange={event => setIncludeName(event.target.checked)} />
++        {tr("includeName")} <bdi>{supporterName}</bdi>
++      </label>}
++      <label className="field"><span>{tr("preview")}</span>
++        <textarea readOnly value={letter} rows={6} />
++      </label>
++      <button type="button" className="secondary-button" disabled={!text.trim()} onClick={download}>{tr("download")}</button>
++    </div>
++  </details>;
++}
+diff --git a/supabase/migrations/20261213041000_authority_intelligence_public_projection.sql b/supabase/migrations/20261213041000_authority_intelligence_public_projection.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/20261213041000_authority_intelligence_public_projection.sql
+@@ -0,0 +1,37 @@
++-- Apply before enabling writes of Authority Master research metadata.
++-- Protect every writer into the existing public campaign index.
++begin;
++
++create function public.voiceup_strip_authority_research_from_public_index()
++returns trigger language plpgsql set search_path=pg_catalog as $$
++begin
++  select coalesce(jsonb_agg(
++    case when jsonb_typeof(item.value) = 'object' then item.value - 'intelligence' else item.value end
++    order by item.ordinality
++  ), '[]'::jsonb) into new.authorities
++  from jsonb_array_elements(coalesce(nullif(new.authorities,'null'::jsonb),'[]'::jsonb))
++    with ordinality item(value, ordinality);
++  return new;
++end;
++$$;
++
++revoke all on function public.voiceup_strip_authority_research_from_public_index() from public,anon,authenticated;
++
++create trigger voiceup_strip_authority_research_from_public_index
++  before insert or update of authorities on public.voiceup_public_campaign_index
++  for each row execute function public.voiceup_strip_authority_research_from_public_index();
++
++create function public.voiceup_authority_research_writes_supported()
++returns boolean language sql stable set search_path=pg_catalog as $$
++  select exists (
++    select 1 from pg_trigger
++    where tgrelid='public.voiceup_public_campaign_index'::regclass
++      and tgname='voiceup_strip_authority_research_from_public_index'
++      and tgfoid='public.voiceup_strip_authority_research_from_public_index()'::regprocedure
++      and tgenabled in ('O','A')
++  )
++$$;
++revoke all on function public.voiceup_authority_research_writes_supported() from public,anon;
++grant execute on function public.voiceup_authority_research_writes_supported() to authenticated;
++
++commit;
+diff --git a/tests/authorityIntelligenceWorkflow.test.mjs b/tests/authorityIntelligenceWorkflow.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/authorityIntelligenceWorkflow.test.mjs
+@@ -0,0 +1,173 @@
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import test from "node:test";
++import vm from "node:vm";
++import ts from "typescript";
++import * as research from "../src/businessOs/authorityIntelligence.ts";
++import * as appeal from "../src/businessOs/individualAppeal.ts";
++import {
++  authorityEvidenceStatus, authorityIntelligenceFields, readAuthorityDetail, updateAuthorityIntelligence
++} from "../src/businessOs/authorityIntelligence.ts";
++import { buildIndividualAppealLetter, getIndividualAppealRecipient } from "../src/businessOs/individualAppeal.ts";
++
++const authority = { id: "office", name: "District office", position: "District officer", department: "Public Works",
++  email: "routing@example.org", phone: "", address: "", state: "Fixture", district: "Fixture" };
++const today = new Date("2026-12-13T12:00:00Z");
++const evidence = { sourceUrl: "https://agency.example.org/directory", retrievedOn: "2026-12-12" };
++
++test("missing fields stay blank and sourced research stays separate from public routing", () => {
++  assert.equal(authorityEvidenceStatus(readAuthorityDetail(authority, "whatsapp")), "missing");
++  const next = updateAuthorityIntelligence(authority, {
++    email: { value: "research@example.org", evidence },
++    responsibilities: { value: "District roads", evidence }
++  }, today);
++  assert.equal(next.email, authority.email);
++  assert.deepEqual(readAuthorityDetail(next, "email"), { value: "research@example.org", evidence });
++  assert.equal(authorityEvidenceStatus(readAuthorityDetail(next, "email")), "sourceRecorded");
++  assert.equal(next.id, authority.id);
++  assert.equal(next.district, authority.district);
++  assert.equal(authority.intelligence, undefined);
++});
++
++test("officeholder changes preserve the previous name and evidence and drop an inherited photograph", () => {
++  const first = updateAuthorityIntelligence(authority, {
++    officeholder: { value: "Previous holder", evidence },
++    photograph: { value: "https://agency.example.org/previous.jpg", evidence }
++  }, today);
++  const replaced = updateAuthorityIntelligence(first, { officeholder: { value: "Current holder", evidence } }, today);
++  assert.equal(replaced.intelligence.officeholderHistory.length, 1);
++  const [historical] = replaced.intelligence.officeholderHistory;
++  assert.deepEqual(historical.officeholder, { value: "Previous holder", evidence });
++  assert.equal(historical.photograph.value, "https://agency.example.org/previous.jpg");
++  assert.equal(readAuthorityDetail(replaced, "photograph").value, "");
++  const corrected = updateAuthorityIntelligence(replaced, { officeholder: { value: "Current holder", evidence } }, today);
++  assert.equal(corrected.intelligence.officeholderHistory.length, 1);
++});
++
++test("invalid and future evidence, malformed email and non-HTTPS endpoints fail before state changes", () => {
++  for (const detail of [
++    { value: "Person", evidence: { ...evidence, retrievedOn: "2026-12-14" } },
++    { value: "Person", evidence: { ...evidence, retrievedOn: "2026-02-30" } },
++    { value: "Person", evidence: { ...evidence, sourceUrl: "https://localhost.local/directory" } },
++    { value: "Person", evidence: { ...evidence, sourceUrl: "https://user:pass@agency.example.org/" } },
++    { value: "Person", evidence: { ...evidence, sourceUrl: "https://127.0.0.1/" } }
++  ]) assert.throws(() => updateAuthorityIntelligence(authority, { officeholder: detail }, today), /^Error: officeholder$/);
++  assert.throws(() => updateAuthorityIntelligence(authority, { website: { value: "javascript:void(0)" } }, today), /^Error: website$/);
++  assert.throws(() => updateAuthorityIntelligence(authority, { email: { value: "bad email" } }, today), /^Error: email$/);
++});
++
++test("individual letters require an exact locally available recipient and a verified participation in the same campaign", () => {
++  const signer = { campaignId: "campaign", status: "verified", selectedAuthorityId: "office" };
++  assert.equal(getIndividualAppealRecipient([authority], signer, "other-campaign"), null);
++  assert.equal(getIndividualAppealRecipient([authority], { ...signer, status: "pending" }, "campaign"), null);
++  assert.equal(getIndividualAppealRecipient([], signer, "campaign"), null);
++  assert.equal(getIndividualAppealRecipient([{ ...authority, name: "New Authority" }], signer, "campaign"), null);
++  assert.deepEqual(getIndividualAppealRecipient([authority], signer, "campaign"), {
++    name: authority.name, department: authority.department, position: authority.position
++  });
++});
++
++test("the reviewed download contains only the office, reviewed wording and the explicitly included name", () => {
++  const input = { recipient: authority, campaignTitle: "Safer roads", appeal: "Please repair the footpath." };
++  const anonymous = buildIndividualAppealLetter(input);
++  assert.equal(anonymous, "District office\nDistrict officer\nPublic Works\n\nSafer roads\n\nPlease repair the footpath.\n");
++  assert.ok(!anonymous.includes(authority.email));
++  assert.ok(buildIndividualAppealLetter({ ...input, includedName: "Supporter name" }).endsWith("\n\nSupporter name\n"));
++});
++
++test("all editor fields and letter actions have nonempty English, Hindi and Odia copy", () => {
++  const keys = ["title", "publicOnly", "source", "retrievedOn", "sourceRecorded", "saveUnavailable", ...authorityIntelligenceFields];
++  for (const language of ["en", "hi", "or"]) {
++    const locale = JSON.parse(readFileSync(new URL(`../src/i18n/locales/${language}.json`, import.meta.url), "utf8"));
++    for (const key of keys) assert.ok(locale.authorityIntelligence[key]?.trim(), `${language}:${key}`);
++    for (const key of ["title", "help", "content", "includeName", "preview", "download"]) assert.ok(locale.individualAppeal[key]?.trim(), `${language}:${key}`);
++  }
++});
++
++function runComponent(component, props, environment = {}) {
++  const cells = [];
++  let cursor = 0;
++  const jsx = (type, props) => ({ type, props: props ?? {} });
++  const context = vm.createContext({
++    exports: {}, Error,
++    require(name) {
++      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
++      if (name === "react") return {
++        useState(initial) {
++          const i = cursor++;
++          if (!(i in cells)) cells[i] = initial;
++          return [cells[i], value => { cells[i] = value; }];
++        },
++        useRef(initial) { const i = cursor++; return cells[i] ??= { current: initial }; }
++      };
++      if (name.includes("useTranslation")) return { useTranslation: () => ({ t: key => key }) };
++      if (name.includes("authorityIntelligence")) return research;
++      if (name.includes("individualAppeal")) return appeal;
++      if (name.includes("backend")) return environment.backend;
++      throw new Error(name);
++    },
++    ...environment
++  });
++  const source = readFileSync(new URL(`../src/components/${component}.tsx`, import.meta.url), "utf8");
++  vm.runInContext(ts.transpileModule(source, {
++    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX }
++  }).outputText, context);
++  return () => {
++    cursor = 0;
++    const root = context.exports[component](props);
++    const nodes = [];
++    const visit = node => {
++      if (Array.isArray(node)) return node.forEach(visit);
++      if (!node || typeof node !== "object") return;
++      nodes.push(node);
++      visit(node.props.children);
++    };
++    visit(root);
++    return nodes;
++  };
++}
++
++test("the actual editor only applies research after the server confirms its public projection guard", async () => {
++  let protectedProjection = false;
++  const applied = [];
++  const render = runComponent("AuthorityIntelligenceEditor", { authority, onApply: (...args) => applied.push(args) }, {
++    backend: { authorityResearchWritesSupported: async () => protectedProjection },
++    // Model the browser's successful controls, including the prefilled legacy inputs.
++    FormData: class {
++      get(key) { return key === "officeholder" ? "New officeholder" : readAuthorityDetail(authority, key).value; }
++    }
++  });
++  const submit = () => render().find(node => node.type === "form").props.onSubmit({ preventDefault() {}, currentTarget: {} });
++  await submit();
++  assert.equal(applied.length, 0);
++  assert.ok(render().some(node => node.props.children === "authorityIntelligence.saveUnavailable"));
++  protectedProjection = true;
++  await submit();
++  assert.equal(applied.length, 1);
++  assert.equal(applied[0][0].intelligence.details.officeholder.value, "New officeholder");
++  assert.equal(applied[0][1], authority);
++});
++
++test("the actual letter download uses the displayed preview and only includes the name after opt-in", async () => {
++  const downloads = [];
++  let content;
++  const link = { click() { downloads.push({ filename: this.download, content }); }, remove() {} };
++  const render = runComponent("IndividualAppealLetter", { recipient: authority, campaignTitle: "Safer roads", appeal: "Original wording", supporterName: "Private name" }, {
++    Blob,
++    URL: { createObjectURL(blob) { content = blob; return "blob:fixture"; }, revokeObjectURL() {} },
++    document: { createElement: () => link, body: { append() {} } },
++    window: { setTimeout: callback => callback() }
++  });
++  const preview = () => render().find(node => node.type === "textarea" && node.props.readOnly).props.value;
++  const download = () => render().find(node => node.type === "button").props.onClick();
++  assert.ok(!preview().includes("Private name"));
++  assert.equal(downloads.length, 0);
++  render().find(node => node.type === "textarea" && !node.props.readOnly).props.onChange({ target: { value: "Reviewed wording" } });
++  render().find(node => node.type === "input" && node.props.type === "checkbox").props.onChange({ target: { checked: true } });
++  download();
++  assert.equal(downloads[0].filename, "voiceup-individual-appeal.txt");
++  assert.equal(await downloads[0].content.text(), preview());
++  assert.match(preview(), /Reviewed wording\n\nPrivate name/);
++  render().find(node => node.type === "input" && node.props.type === "checkbox").props.onChange({ target: { checked: false } });
++  assert.ok(!preview().includes("Private name"));
++});

@@ -1,0 +1,699 @@
+diff --git a/src/components/PublicOfficeholderProfileResults.tsx b/src/components/PublicOfficeholderProfileResults.tsx
+--- a/src/components/PublicOfficeholderProfileResults.tsx
++++ b/src/components/PublicOfficeholderProfileResults.tsx
+@@ -4,7 +4,8 @@
+ function evidenceHref(value: string): string | undefined {
+   try {
+     const url = new URL(value);
+-    if (!url.username && !url.password && ["https://assembly.odisha.gov.in", "https://www.wikidata.org", "https://fard.odisha.gov.in"].includes(url.origin)) {
++    if (!url.username && !url.password && ["https://assembly.odisha.gov.in", "https://www.wikidata.org", "https://fard.odisha.gov.in",
++      "https://members.parliament.uk", "https://members-api.parliament.uk"].includes(url.origin)) {
+       return url.href;
+     }
+   } catch { /* Imported workspace data can contain an invalid URL. */ }
+@@ -28,14 +29,19 @@
+     <p>{tr("noSendingAuthority")}</p>
+     <dl>{publicProfileFields.map(field => {
+       const finding = profile.fields[field];
+-      if (!finding) return null;
+       return <div key={field}>
+         <dt>{tr(field)}</dt>
+         <dd>
+-          <strong>{tr(finding.status)}</strong>
+-          {finding.confidence !== "none" && <> · {tr(finding.confidence)}</>}
+-          {finding.values.length > 0 && <ul>{finding.values.map(value => <li key={value}><bdi>{value}</bdi></li>)}</ul>}
+-          {finding.evidence.length > 0 && <ul>{finding.evidence.map(source => <li key={source.url + source.basis}>
++          <strong>{tr(finding?.status ?? "notAttempted")}</strong>
++          {finding && finding.confidence !== "none" && <> · {tr(finding.confidence)}</>}
++          {Boolean(finding?.values.length) && <ul>{finding?.values.map(value => <li key={value}><bdi>{value}</bdi></li>)}</ul>}
++          {Boolean(finding?.checks?.length) && <ul>{finding?.checks?.map(check => <li key={check.source}>
++            {check.url
++              ? <a href={evidenceHref(check.url)} target="_blank" rel="noopener noreferrer">{tr(check.source)}</a>
++              : tr(check.source)} · {tr(check.outcome)}
++            {check.checkedOn && <> · <time dateTime={check.checkedOn}>{check.checkedOn}</time></>}
++          </li>)}</ul>}
++          {Boolean(finding?.evidence.length) && <ul>{finding?.evidence.map(source => <li key={source.url + source.basis}>
+             <a href={evidenceHref(source.url)} target="_blank" rel="noopener noreferrer">{tr(source.basis)}</a>{" "}
+             <time dateTime={source.retrievedOn}>{source.retrievedOn}</time>
+           </li>)}</ul>}
+diff --git a/src/i18n/campaignStudioEditorTranslations.ts b/src/i18n/campaignStudioEditorTranslations.ts
+--- a/src/i18n/campaignStudioEditorTranslations.ts
++++ b/src/i18n/campaignStudioEditorTranslations.ts
+@@ -11,6 +11,8 @@
+     "featureSelect": "Choose a feature",
+     "featureFailed": "The policy or allocation could not be loaded or saved.",
+     "featureSaved": "Feature settings saved.",
++    "featureSavedRefreshFailed": "Feature settings saved. Reload the current settings before editing again.",
++    "featureRetryRead": "Reload feature settings",
+     "featureEnabled": "Available under app policy",
+     "featureDisabled": "Unavailable under app policy",
+     "featureUnmanaged": "Uses the existing entitlement policy",
+@@ -160,6 +162,8 @@
+     "featureSelect": "एक सुविधा चुनें",
+     "featureFailed": "नीति या आवंटन लोड या सहेजा नहीं जा सका।",
+     "featureSaved": "सुविधा की सेटिंग सहेजी गई।",
++    "featureSavedRefreshFailed": "सुविधा की सेटिंग सहेज दी गई है। फिर संपादित करने से पहले वर्तमान सेटिंग दोबारा लोड करें।",
++    "featureRetryRead": "सुविधा की सेटिंग दोबारा लोड करें",
+     "featureEnabled": "ऐप नीति में उपलब्ध",
+     "featureDisabled": "ऐप नीति में अनुपलब्ध",
+     "featureUnmanaged": "मौजूदा अधिकार नीति लागू है",
+@@ -309,6 +313,8 @@
+     "featureSelect": "ସୁବିଧା ବାଛନ୍ତୁ",
+     "featureFailed": "ନୀତି କିମ୍ବା ବଣ୍ଟନ ଲୋଡ୍ ବା ସଞ୍ଚୟ ହୋଇନାହିଁ।",
+     "featureSaved": "ସୁବିଧା ସେଟିଂ ସଞ୍ଚୟ ହୋଇଛି।",
++    "featureSavedRefreshFailed": "ସୁବିଧାର ସେଟିଂ ସଞ୍ଚୟ ହୋଇଛି। ପୁଣି ସମ୍ପାଦନା ପୂର୍ବରୁ ବର୍ତ୍ତମାନ ସେଟିଂ ଲୋଡ୍ କରନ୍ତୁ।",
++    "featureRetryRead": "ସୁବିଧାର ସେଟିଂ ପୁଣି ଲୋଡ୍ କରନ୍ତୁ",
+     "featureEnabled": "ଆପ୍ ନୀତିରେ ଉପଲବ୍ଧ",
+     "featureDisabled": "ଆପ୍ ନୀତିରେ ଅନୁପଲବ୍ଧ",
+     "featureUnmanaged": "ବିଦ୍ୟମାନ ଅଧିକାର ନୀତି ପ୍ରଯୁଜ୍ୟ",
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4780,6 +4780,14 @@
+     "saveUnavailable": "Authority research cannot be applied until protected storage is available."
+   },
+   "officeholderProfile": {
++    "platformSearch": "External platform search",
++    "notAttempted": "Search not attempted",
++    "sourceUnavailable": "Source unavailable",
++    "candidateFound": "Candidate found",
++    "supported": "Supported by source",
++    "officialDirectory": "Official directory",
++    "openDirectory": "Open data directory",
++    "parliamentContacts": "Parliament’s contact directory",
+     "district": "District",
+     "title": "Public officeholder profiles",
+     "constituency": "Constituency",
+@@ -4803,7 +4811,7 @@
+     "verifiedIndividual": "Verified individual public profile",
+     "unconfirmed": "Unconfirmed candidate",
+     "conflicting": "Conflicting identity",
+-    "notFound": "Not found",
++    "notFound": "No match in searched sources",
+     "high": "High confidence",
+     "limited": "Limited confidence",
+     "officialRecord": "Official record",
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4779,6 +4779,14 @@
+     "saveUnavailable": "सुरक्षित भंडारण उपलब्ध होने तक शोध लागू नहीं हो सकता।"
+   },
+   "officeholderProfile": {
++    "platformSearch": "बाहरी प्लेटफ़ॉर्म खोज",
++    "notAttempted": "खोज नहीं की गई",
++    "sourceUnavailable": "स्रोत उपलब्ध नहीं",
++    "candidateFound": "संभावित मिलान मिला",
++    "supported": "स्रोत से पुष्टि",
++    "officialDirectory": "आधिकारिक निर्देशिका",
++    "openDirectory": "खुली डेटा निर्देशिका",
++    "parliamentContacts": "संसद की संपर्क निर्देशिका",
+     "district": "ज़िला",
+     "title": "पदधारक की सार्वजनिक प्रोफ़ाइल",
+     "constituency": "निर्वाचन क्षेत्र",
+@@ -4802,7 +4810,7 @@
+     "verifiedIndividual": "सत्यापित व्यक्तिगत सार्वजनिक प्रोफ़ाइल",
+     "unconfirmed": "अपुष्ट संभावित मिलान",
+     "conflicting": "पहचान में विरोध",
+-    "notFound": "नहीं मिला",
++    "notFound": "खोजे गए स्रोतों में कोई मिलान नहीं",
+     "high": "उच्च विश्वसनीयता",
+     "limited": "सीमित विश्वसनीयता",
+     "officialRecord": "आधिकारिक रिकॉर्ड",
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4779,6 +4779,14 @@
+     "saveUnavailable": "ସୁରକ୍ଷିତ ଭଣ୍ଡାର ଉପଲବ୍ଧ ହେବା ପର୍ଯ୍ୟନ୍ତ ଗବେଷଣା ଲାଗୁ କରିହେବ ନାହିଁ।"
+   },
+   "officeholderProfile": {
++    "platformSearch": "ବାହ୍ୟ ପ୍ଲାଟଫର୍ମ ଖୋଜ",
++    "notAttempted": "ଖୋଜାଯାଇନାହିଁ",
++    "sourceUnavailable": "ଉତ୍ସ ଉପଲବ୍ଧ ନାହିଁ",
++    "candidateFound": "ସମ୍ଭାବ୍ୟ ମେଳ ମିଳିଛି",
++    "supported": "ଉତ୍ସରୁ ସମର୍ଥିତ",
++    "officialDirectory": "ଆଧିକାରିକ ଡିରେକ୍ଟୋରୀ",
++    "openDirectory": "ଖୋଲା ତଥ୍ୟ ଡିରେକ୍ଟୋରୀ",
++    "parliamentContacts": "ସଂସଦର ଯୋଗାଯୋଗ ଡିରେକ୍ଟୋରୀ",
+     "district": "ଜିଲ୍ଲା",
+     "title": "ପଦାଧିକାରୀଙ୍କ ସାର୍ବଜନୀନ ପ୍ରୋଫାଇଲ୍",
+     "constituency": "ନିର୍ବାଚନ ମଣ୍ଡଳୀ",
+@@ -4802,7 +4810,7 @@
+     "verifiedIndividual": "ଯାଞ୍ଚ ହୋଇଥିବା ବ୍ୟକ୍ତିଗତ ସାର୍ବଜନୀନ ପ୍ରୋଫାଇଲ୍",
+     "unconfirmed": "ଯାଞ୍ଚ ହୋଇନଥିବା ସମ୍ଭାବ୍ୟ ମେଳ",
+     "conflicting": "ପରିଚୟରେ ବିରୋଧ",
+-    "notFound": "ମିଳିଲା ନାହିଁ",
++    "notFound": "ଖୋଜାଯାଇଥିବା ଉତ୍ସରେ ମେଳ ମିଳିଲା ନାହିଁ",
+     "high": "ଉଚ୍ଚ ବିଶ୍ୱାସଯୋଗ୍ୟତା",
+     "limited": "ସୀମିତ ବିଶ୍ୱାସଯୋଗ୍ୟତା",
+     "officialRecord": "ଆଧିକାରିକ ରେକର୍ଡ",
+diff --git a/src/pages/app/CampaignStudioFeaturesPanel.tsx b/src/pages/app/CampaignStudioFeaturesPanel.tsx
+--- a/src/pages/app/CampaignStudioFeaturesPanel.tsx
++++ b/src/pages/app/CampaignStudioFeaturesPanel.tsx
+@@ -21,6 +21,7 @@
+   const [show, setShow] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const [message, setMessage] = useState("");
++  const [reload, setReload] = useState(0);
+   const [model, setModel] = useState<CommercialModel>("free");
+   const [unitPrice, setUnitPrice] = useState("0");
+   const [budget, setBudget] = useState("");
+@@ -28,7 +29,7 @@
+   const currentScope = useRef({ scope });
+   if (currentScope.current.scope !== scope) currentScope.current = { scope };
+   useEffect(() => () => { currentScope.current = { scope }; }, []);
+-  const mutation = useRef(false);
++  const mutation = useRef<object | null>(null);
+   const tx = (key: string) => t("cp2Functional." + key);
+   useEffect(() => {
+     if (!show) return;
+@@ -41,7 +42,7 @@
+       .catch(() => { if (active) setMessage("featureFailed"); })
+       .finally(() => { if (active) setBusy(false); });
+     return () => { active = false; };
+-  }, [show, workspaceId, campaignId]);
++  }, [show, workspaceId, campaignId, reload]);
+ 
+   const selected = view?.features.find(entry => entry.featureKey === feature);
+   const selectFeature = (key: string) => {
+@@ -58,9 +59,10 @@
+     setMessage("");
+   };
+   async function save(kind: "policy" | "allocation" | "commercial") {
+-    if (!selected || busy || mutation.current) return;
+-    mutation.current = true;
+     const origin = currentScope.current;
++    if (!selected || busy || mutation.current === origin) return;
++    mutation.current = origin;
++    let committed = false;
+     setBusy(true);
+     setMessage("");
+     try {
+@@ -74,12 +76,17 @@
+         if (!selected.allocation || price === null || budget !== "" && ceiling === null) throw new Error("invalid");
+         await saveStudioCommercialAllocation(workspaceId, campaignId, feature, selected.allocation.startsAt, model, price, ceiling);
+       }
++      committed = true;
++      if (currentScope.current !== origin) return;
+       const refreshed = await readStudioFeatureGovernance(workspaceId, campaignId);
+       if (currentScope.current === origin) { setView(refreshed); setMessage("featureSaved"); }
+     } catch {
+-      if (currentScope.current === origin) setMessage("featureFailed");
++      if (currentScope.current === origin) {
++        if (committed) setView(null);
++        setMessage(committed ? "featureSavedRefreshFailed" : "featureFailed");
++      }
+     } finally {
+-      mutation.current = false;
++      if (mutation.current === origin) mutation.current = null;
+       if (currentScope.current === origin) setBusy(false);
+     }
+   }
+@@ -90,6 +97,9 @@
+     </button>
+     {show && <div className="form-grid">
+       {message && <p role={message === "featureFailed" ? "alert" : "status"}>{tr(message)}</p>}
++      {!view && !busy && message && <button type="button" className="button secondary" onClick={() => setReload(value => value + 1)}>
++        {tr("featureRetryRead")}
++      </button>}
+       <label>{tr("feature")}
+         <select value={feature} disabled={busy} onChange={event => selectFeature(event.target.value)}>
+           <option value="">{tr("featureSelect")}</option>
+diff --git a/supabase/functions/_shared/odishaAuthorityDiscovery.ts b/supabase/functions/_shared/odishaAuthorityDiscovery.ts
+--- a/supabase/functions/_shared/odishaAuthorityDiscovery.ts
++++ b/supabase/functions/_shared/odishaAuthorityDiscovery.ts
+@@ -1,4 +1,7 @@
+ import type { PublicOfficeholderProfile } from "./publicOfficeholderProfiles.ts";
++import { readLimitedAuthorityText } from "./boundedAuthorityResponse.ts";
++
++export { readLimitedAuthorityText } from "./boundedAuthorityResponse.ts";
+ 
+ const home = new URL("https://fard.odisha.gov.in/en");
+ const register = new URL("https://odisha.gov.in/index.php/en/about-us/whos-who/department?page=2");
+@@ -55,26 +58,6 @@
+   .replace(/&(?:amp|#38);/g, "&").replace(/&(?:nbsp|#160);/g, " ").replace(/&(?:quot|#34);/g, '"')
+   .replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim();
+ const key = (label: string) => label.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+-
+-export async function readLimitedAuthorityText(response: Response, limit: number): Promise<string> {
+-  const reader = response.body?.getReader();
+-  if (!reader) throw new Error("authority_source_empty");
+-  const decoder = new TextDecoder();
+-  let total = 0;
+-  let text = "";
+-  try {
+-    for (;;) {
+-      const part = await reader.read();
+-      if (part.done) return text + decoder.decode();
+-      total += part.value.byteLength;
+-      if (total > limit) throw new Error("authority_source_too_large");
+-      text += decoder.decode(part.value, { stream: true });
+-    }
+-  } finally {
+-    await reader.cancel().catch(() => {});
+-    reader.releaseLock();
+-  }
+-}
+ 
+ async function retrieve(url: URL, transport: typeof fetch): Promise<string> {
+   if (!allowedOrigins.has(url.origin) || url.username || url.password || url.protocol !== "https:") {
+diff --git a/supabase/functions/_shared/publicOfficeholderProfiles.ts b/supabase/functions/_shared/publicOfficeholderProfiles.ts
+--- a/supabase/functions/_shared/publicOfficeholderProfiles.ts
++++ b/supabase/functions/_shared/publicOfficeholderProfiles.ts
+@@ -1,7 +1,13 @@
+ export const publicProfileFields = ["assemblyProfile", "facebook", "x", "instagram", "linkedin", "youtube",
+   "professionalWebsite", "officialEmail", "officeTelephone", "constituentMobile", "whatsapp"] as const;
+ export type PublicProfileField = typeof publicProfileFields[number];
+-export type ProfileStatus = "institutional" | "verifiedIndividual" | "unconfirmed" | "conflicting" | "notFound";
++export type ProfileStatus = "institutional" | "verifiedIndividual" | "unconfirmed" | "conflicting" | "notFound" | "sourceUnavailable" | "notAttempted";
++export interface PublicProfileCheck {
++  source: "officialDirectory" | "openDirectory" | "parliamentContacts" | "platformSearch";
++  outcome: "notAttempted" | "sourceUnavailable" | "notFound" | "candidateFound" | "supported";
++  url?: string;
++  checkedOn?: string;
++}
+ export interface PublicProfileEvidence {
+   url: string;
+   retrievedOn: string;
+@@ -12,10 +18,11 @@
+   confidence: "high" | "limited" | "none";
+   values: string[];
+   evidence: PublicProfileEvidence[];
++  checks?: PublicProfileCheck[];
+ }
+ export interface PublicOfficeholderProfile {
+   name: string;
+-  jurisdiction: "in-state-odisha";
++  jurisdiction: string;
+   constituency?: string;
+   district?: { name: string; evidence: PublicProfileEvidence };
+   role: string;
+@@ -44,10 +51,10 @@
+   linkedin: { property: "P6634", origin: "https://www.linkedin.com", prefix: "in/" },
+   youtube: { property: "P2397", origin: "https://www.youtube.com", prefix: "channel/" }
+ } as const;
+-type SocialField = keyof typeof social;
++export type SocialField = keyof typeof social;
+ export const socialProfileFields = Object.keys(social) as SocialField[];
+ 
+-function publicProfileUrl(raw: string, field: SocialField | "professionalWebsite"): string | null {
++export function publicProfileUrl(raw: string, field: SocialField | "professionalWebsite"): string | null {
+   try {
+     const url = new URL(raw);
+     if (url.protocol !== "https:" || url.username || url.password || url.port || raw.length > 256) return null;
+@@ -60,12 +67,38 @@
+     const hostname = url.hostname.replace(/^www\./, "");
+     if (hostname !== new URL(origin).hostname.replace(/^www\./, "") && (field !== "x" || hostname !== "twitter.com")) return null;
+     const path = url.pathname.replace(/^\//, "").replace(/\/$/, "");
++    if (field === "youtube" && /^@[a-z\d][a-z\d_.-]{1,79}$/i.test(path)) return origin + "/" + path.toLowerCase();
+     if (!path.startsWith(prefix)) return null;
+     const handle = path.slice(prefix.length);
+     if (field === "youtube" ? !/^UC[A-Za-z0-9_-]{22}$/.test(handle) : !/^[a-z\d][a-z\d_.-]{1,79}$/i.test(handle)) return null;
+     if (/^(?:share|sharer\.php|intent|home|about|login|watch|explore|reels?|search|help|settings|profile\.php)$/i.test(handle)) return null;
+     return origin + "/" + prefix + (field === "youtube" ? handle : handle.toLowerCase());
+   } catch { return null; }
++}
++
++export function resolvePublicProfileFinding(
++  field: PublicProfileField,
++  entries: ReadonlyArray<readonly [string, PublicProfileEvidence[]]>,
++  checks: PublicProfileCheck[]
++): PublicProfileFinding {
++  const grouped = new Map<string, PublicProfileEvidence[]>();
++  for (const [value, sources] of entries) {
++    if (!value.trim()) continue;
++    const previous = grouped.get(value) ?? [];
++    const bySource = new Map([...previous, ...sources].map(item => [item.url + "|" + item.basis, item]));
++    grouped.set(value, [...bySource.values()]);
++  }
++  const candidates = [...grouped.entries()];
++  const official = candidates.filter(([, sources]) => sources.some(item => item.basis !== "publicDirectory"));
++  const selected = official.length ? official : candidates;
++  const status: ProfileStatus = selected.length > 1 ? "conflicting" : selected.length === 1
++    ? !official.length ? "unconfirmed" : field === "assemblyProfile" || field === "officeTelephone" ? "institutional" : "verifiedIndividual"
++    : checks.some(check => check.outcome === "sourceUnavailable") ? "sourceUnavailable"
++      : checks.some(check => check.outcome !== "notAttempted") ? "notFound" : "notAttempted";
++  return {
++    status, confidence: status === "institutional" || status === "verifiedIndividual" ? "high" : status === "unconfirmed" ? "limited" : "none",
++    values: selected.map(([value]) => value), evidence: selected.flatMap(([, sources]) => sources), checks
++  };
+ }
+ 
+ function api(parameters: Record<string, string>): URL {
+@@ -114,6 +147,9 @@
+   }
+   if (input.departmentPhone) add("officeTelephone", input.departmentPhone.value, evidence(input.departmentPhone.sourceUrl));
+   let memberUrl: URL | undefined;
++  let officialIdentityNoMatch = false;
++  let queriedOpenDirectory = false;
++  let openDirectorySucceeded = false;
+   try {
+     const listing = await read(council, "html");
+     const matches = [...listing.matchAll(/<h4[^>]*>([^<]{1,180})<\/h4>([\s\S]{0,850}?)<a\b[^>]*href=['"](Details\.aspx\?page=CouncilOfMinister\/[^'"&<>]{1,160}\.HTML)['"]/gi)]
+@@ -156,8 +192,9 @@
+       const value = kind && publicProfileUrl(href, kind);
+       if (kind && value) add(kind, value, evidence(url.href, "officialCrossLink"));
+     }
+-  } catch {
+-    result.gaps.push("assemblyUnavailable");
++  } catch (error) {
++    officialIdentityNoMatch = error instanceof Error && error.message === "assembly_identity_unconfirmed";
++    if (!officialIdentityNoMatch) result.gaps.push("assemblyUnavailable");
+   }
+ 
+   if (result.constituency && /^[a-z][a-z .-]{0,79}$/i.test(result.constituency)) {
+@@ -177,6 +214,7 @@
+   // Public APIs only. Community data contributes candidates rather than
+   // verification. It must match the official name, legislature and seat.
+   if (memberUrl && (!requested || socialProfileFields.includes(requested as SocialField) || requested === "professionalWebsite")) {
++    queriedOpenDirectory = true;
+     try {
+       const search = await wikiJson(api({ action: "wbsearchentities", search: input.name.replace(/^(?:Shri|Sri)\s+/i, ""), language: "en", limit: "5" }), read);
+       const ids = [...new Set<string>((Array.isArray(search.search) ? search.search : []).slice(0, 5).map((hit: LooseRecord) => hit.id).filter(qid))];
+@@ -219,19 +257,27 @@
+           }
+         }
+       }
++      openDirectorySucceeded = true;
+     } catch { result.gaps.push("publicDirectoryUnavailable"); }
+   }
+ 
+   for (const field of publicProfileFields.filter(target)) {
+     const entries = [...(candidates.get(field)?.entries() ?? [])];
+-    // An explicit authoritative link wins over weaker unrelated aliases.
+-    const official = entries.filter(([, sources]) => sources.some(item => item.basis !== "publicDirectory"));
+-    const selected = official.length ? official : entries;
+-    const status: ProfileStatus = !selected.length ? "notFound" : selected.length > 1 ? "conflicting"
+-      : !official.length ? "unconfirmed" : field === "assemblyProfile" || field === "officeTelephone" ? "institutional" : "verifiedIndividual";
+-    result.fields[field] = { status, confidence: status === "institutional" || status === "verifiedIndividual" ? "high"
+-      : status === "unconfirmed" ? "limited" : "none",
+-      values: selected.map(([value]) => value), evidence: selected.flatMap(([, sources]) => sources) };
++    const supported = entries.some(([, sources]) => sources.some(item => item.basis !== "publicDirectory"));
++    const openCandidate = entries.some(([, sources]) => sources.some(item => item.basis === "publicDirectory"));
++    const checks: PublicProfileCheck[] = [{
++      source: "officialDirectory", url: memberUrl?.href ?? council.href, checkedOn: retrievedOn,
++      outcome: supported ? "supported" : memberUrl || officialIdentityNoMatch ? "notFound" : "sourceUnavailable"
++    }];
++    if (socialProfileFields.includes(field as SocialField) || field === "professionalWebsite") {
++      checks.push({
++        source: "openDirectory", url: wikidata + "/wiki/Wikidata:Main_Page",
++        ...(queriedOpenDirectory ? { checkedOn: retrievedOn } : {}),
++        outcome: openCandidate ? "candidateFound" : !queriedOpenDirectory ? "notAttempted" : openDirectorySucceeded ? "notFound" : "sourceUnavailable"
++      });
++      checks.push({ source: "platformSearch", outcome: "notAttempted" });
++    }
++    result.fields[field] = resolvePublicProfileFinding(field, entries, checks);
+   }
+   return result;
+ }
+diff --git a/tests/cp2PanelViewIdentity.test.mjs b/tests/cp2PanelViewIdentity.test.mjs
+--- a/tests/cp2PanelViewIdentity.test.mjs
++++ b/tests/cp2PanelViewIdentity.test.mjs
+@@ -64,6 +64,23 @@
+   p.scope('B');await p.ready();p.scope('A');await p.ready();assert.ok(p.options().includes('new-feature'));
+   pending.resolve(governance('old-feature'));await flush();assert.ok(p.options().includes('new-feature'));assert.ok(!p.options().includes('old-feature'));
+ });
++test('a committed feature save with a failed refresh can be recovered with a read only',async()=>{
++  let reads=0,writes=0;
++  const p=panel('CampaignStudioFeaturesPanel',{
++    readStudioFeatureGovernance:async()=>{if(++reads===2)throw Error('read unavailable');return governance('feature');},
++    saveStudioFeaturePolicy:async()=>{writes++;}
++  });
++  p.open();await p.ready();
++  p.nodes().find(n=>n.type==='select').props.onChange({target:{value:'feature'}});
++  p.click('cp2Studio.featureSavePolicy');await flush();
++  assert.equal(writes,1);
++  assert.ok(p.nodes().some(n=>n.props.children==='cp2Studio.featureSavedRefreshFailed'));
++  assert.ok(!p.nodes().some(n=>n.props.children==='cp2Studio.featureSavePolicy'));
++  p.click('cp2Studio.featureRetryRead');p.nodes();await p.ready();
++  assert.equal(reads,3);
++  assert.equal(writes,1);
++  assert.ok(p.options().includes('feature'));
++});
+ test('delegation A→B→A cannot replace freshly loaded assignments with an old mutation refresh',async()=>{
+   let reads=0;const pending=deferred();const row=id=>({id,userId:'11111111-1111-4111-8111-111111111111',expiresAt:null});
+   const p=panel('CampaignStudioDelegationPanel',{loadStudioDelegations:async(_w,c)=>c==='A'?(++reads===2?pending.promise:[row(reads===1?'old-assignment':'new-assignment')]):[row('B-assignment')],assignStudioExistingMember:async()=>{}});
+diff --git a/tests/publicOfficeholderProfiles.test.mjs b/tests/publicOfficeholderProfiles.test.mjs
+--- a/tests/publicOfficeholderProfiles.test.mjs
++++ b/tests/publicOfficeholderProfiles.test.mjs
+@@ -93,13 +93,23 @@
+ test("a non-current official record or non-government search scope fails closed", async () => {
+   const calls = [];
+   const retired = await discoverPublicOfficeholderProfile(input, fixture({ directory: council.replace("Continuing", "Ended"), calls }), at);
+-  assert.deepEqual(retired.gaps, ["assemblyUnavailable"]);
++  assert.deepEqual(retired.gaps, []);
+   assert.equal(retired.fields.officialEmail.status, "notFound");
++  assert.deepEqual(retired.fields.x.checks.map(check => check.outcome), ["notFound", "notAttempted", "notAttempted"]);
+   assert.equal(calls.length, 1);
+   const read = createOdishaProfileSourceReader(() => assert.fail("Off-domain call forbidden"));
+   await assert.rejects(read(new URL("https://www.facebook.com/test"), "html"), /profile_source_not_allowed/);
+   await assert.rejects(read(new URL("https://www.wikidata.org/w/api.php?action=wbeditentity"), "json"), /profile_source_not_allowed/);
+   await assert.rejects(read(new URL("https://assembly.odisha.gov.in/Details.aspx?page=OtherPrivatePath"), "html"), /profile_source_not_allowed/);
++});
++
++test("a failed source is visibly different from a successful search with no candidate", async () => {
++  const failed = await discoverPublicOfficeholderProfile(input, async () => { throw new Error("HTTP 503"); }, at, "x");
++  assert.equal(failed.fields.x.status, "sourceUnavailable");
++  assert.deepEqual(failed.fields.x.checks.map(check => check.outcome), ["sourceUnavailable", "notAttempted", "notAttempted"]);
++  const empty = await discoverPublicOfficeholderProfile(input, fixture(), at, "x");
++  assert.equal(empty.fields.x.status, "notFound");
++  assert.deepEqual(empty.fields.x.checks.map(check => check.outcome), ["notFound", "notFound", "notAttempted"]);
+ });
+ 
+ test("confirmed partial refresh preserves other results and a new officeholder keeps the former holder in history", async () => {
+diff --git a/supabase/functions/_shared/boundedAuthorityResponse.ts b/supabase/functions/_shared/boundedAuthorityResponse.ts
+new file mode 100644
+--- /dev/null
++++ b/supabase/functions/_shared/boundedAuthorityResponse.ts
+@@ -0,0 +1,19 @@
++export async function readLimitedAuthorityText(response: Response, limit: number): Promise<string> {
++  const reader = response.body?.getReader();
++  if (!reader) throw new Error("authority_source_empty");
++  const decoder = new TextDecoder();
++  let total = 0;
++  let text = "";
++  try {
++    for (;;) {
++      const part = await reader.read();
++      if (part.done) return text + decoder.decode();
++      total += part.value.byteLength;
++      if (total > limit) throw new Error("authority_source_too_large");
++      text += decoder.decode(part.value, { stream: true });
++    }
++  } finally {
++    await reader.cancel().catch(() => {});
++    reader.releaseLock();
++  }
++}
+diff --git a/supabase/functions/_shared/ukParliamentOfficeholderProfiles.ts b/supabase/functions/_shared/ukParliamentOfficeholderProfiles.ts
+new file mode 100644
+--- /dev/null
++++ b/supabase/functions/_shared/ukParliamentOfficeholderProfiles.ts
+@@ -0,0 +1,119 @@
++import { readLimitedAuthorityText } from "./boundedAuthorityResponse.ts";
++import {
++  publicProfileFields, publicProfileUrl, resolvePublicProfileFinding, socialProfileFields,
++  type PublicOfficeholderProfile, type PublicProfileEvidence, type PublicProfileField, type SocialField
++} from "./publicOfficeholderProfiles.ts";
++
++const origin = "https://members-api.parliament.uk";
++const normal = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\s.]+/g, "");
++
++interface CommonsMember {
++  id?: number;
++  nameDisplayAs?: string;
++  latestHouseMembership?: { house?: number; membershipFrom?: string; membershipFromId?: number; membershipEndDate?: string | null; membershipStatus?: { statusIsActive?: boolean } };
++}
++interface PublishedContact { type?: string; email?: string; phone?: string; website?: string; isWebAddress?: boolean; line1?: string }
++
++export async function discoverUkParliamentOfficeholderProfiles(
++  identity: { name: string; constituency: string; constituencyId: number },
++  transport = fetch,
++  now = new Date(),
++  requested?: PublicProfileField
++): Promise<PublicOfficeholderProfile> {
++  if (!identity.name.trim() || identity.name.length > 120 || !identity.constituency.trim() || identity.constituency.length > 150
++      || !Number.isSafeInteger(identity.constituencyId) || identity.constituencyId < 1) {
++    throw new Error("parliament_scope_invalid");
++  }
++  const get = async (path: string, parameters?: URLSearchParams) => {
++    const url = new URL(path, origin);
++    if (parameters) url.search = parameters.toString();
++    const response = await transport(url, {
++      redirect: "error", signal: AbortSignal.timeout(6500),
++      headers: { Accept: "application/json", "User-Agent": "VoiceUpAuthorityDiscovery/1.0 (+https://voiceup.live/)" }
++    });
++    if (!response.ok || !response.headers.get("content-type")?.toLowerCase().includes("application/json")
++      || (response.url && new URL(response.url).href !== url.href)) throw new Error("parliament_source_unavailable");
++    return { url: url.href, payload: JSON.parse(await readLimitedAuthorityText(response, 400_000)) };
++  };
++  const { url: searchUrl, payload: listing } = await get("/api/Members/Search",
++    new URLSearchParams({ Name: identity.name, House: "1", IsCurrentMember: "true", Take: "20" }));
++  if (!Array.isArray(listing?.items)) throw new Error("parliament_source_unavailable");
++  const matches = listing.items.slice(0, 20).map((item: { value?: CommonsMember }) => item?.value).filter((member: CommonsMember | undefined) => {
++    const term = member?.latestHouseMembership;
++    return typeof member?.nameDisplayAs === "string" && normal(member.nameDisplayAs) === normal(identity.name)
++      && term?.house === 1 && term.membershipFromId === identity.constituencyId
++      && typeof term.membershipFrom === "string" && normal(term.membershipFrom) === normal(identity.constituency)
++      && term.membershipEndDate === null && term.membershipStatus?.statusIsActive === true;
++  }) as CommonsMember[];
++  if (matches.length !== 1 || !Number.isSafeInteger(matches[0].id) || (matches[0].id ?? 0) <= 0) {
++    throw new Error("parliament_identity_unconfirmed");
++  }
++  const member = matches[0];
++  const memberPage = `https://members.parliament.uk/member/${member.id}/contact`;
++  const evidence = (url: string, basis: PublicProfileEvidence["basis"]): PublicProfileEvidence =>
++    ({ url, retrievedOn: now.toISOString().slice(0, 10), basis });
++  const fields: PublicOfficeholderProfile["fields"] = {};
++  const result: PublicOfficeholderProfile = {
++    name: member.nameDisplayAs!, role: "Member of Parliament", department: "House of Commons",
++    constituency: member.latestHouseMembership!.membershipFrom,
++    jurisdiction: "uk-parliament-constituency:" + identity.constituencyId,
++    names: { en: [member.nameDisplayAs!] }, identityEvidence: [evidence(searchUrl, "officialRecord")],
++    fields, gaps: []
++  };
++  let contacts: PublishedContact[] = [];
++  let contactResponseAvailable = false;
++  if (requested !== "assemblyProfile") {
++    try {
++      const { payload } = await get(`/api/Members/${member.id}/Contact`);
++      if (!Array.isArray(payload?.value)) throw new Error("parliament_source_unavailable");
++      contacts = payload.value.slice(0, 50);
++      contactResponseAvailable = true;
++    } catch { result.gaps.push("assemblyUnavailable"); }
++  }
++  for (const field of publicProfileFields.filter(item => !requested || item === requested)) {
++    const entries: [string, PublicProfileEvidence[]][] = [];
++    const add = (value: string | undefined | null, basis: PublicProfileEvidence["basis"] = "officialRecord") => {
++      if (value) entries.push([value, [evidence(memberPage, basis)]]);
++    };
++    if (field === "assemblyProfile") entries.push([memberPage, [evidence(searchUrl, "officialRecord")]]);
++    for (const contact of contacts) {
++      if (!contact || typeof contact.type !== "string") continue;
++      if (field === "officialEmail" && contact.type === "Parliamentary office" && typeof contact.email === "string"
++          && /^[a-z0-9._-]+@parliament\.uk$/i.test(contact.email)) {
++        add(contact.email.toLowerCase());
++      }
++      if (field === "officeTelephone" && contact.type === "Parliamentary office") {
++        const phone = typeof contact.phone === "string" ? contact.phone.replace(/[ ()-]/g, "") : "";
++        if (phone && /^(?:0[1-3]\d{8,9}|\+44[1-3]\d{8,9})$/.test(phone)) add(phone);
++      }
++      const web = typeof contact.website === "string" ? contact.website
++        : contact.isWebAddress === true && typeof contact.line1 === "string" ? contact.line1 : undefined;
++      if (field === "professionalWebsite" && contact.type === "Website" && web) {
++        const secure = publicProfileUrl(web, "professionalWebsite");
++        if (secure) add(secure, "officialCrossLink");
++        // An HTTP-only listing stays a candidate. No domain is fetched or
++        // reported as a verified HTTPS profile by changing its scheme.
++        else if (web.startsWith("http://") && publicProfileUrl(web.replace(/^http:/, "https:"), "professionalWebsite")) {
++          add(web, "publicDirectory");
++        }
++      }
++      const type = contact.type.toLowerCase();
++      if (socialProfileFields.includes(field as SocialField) && web
++          && (type === field || (field === "x" && ["twitter", "x/twitter", "x (twitter)"].includes(type)))) {
++        add(publicProfileUrl(web, field as SocialField), "officialCrossLink");
++      }
++      // A generic office phone never becomes a constituent mobile or WhatsApp.
++      if ((field === "constituentMobile" && type === "official constituent mobile")
++        || (field === "whatsapp" && type === "official constituent whatsapp")) {
++        const phone = typeof contact.phone === "string" ? contact.phone.replace(/[ ()-]/g, "") : "";
++        if (phone && /^\+447\d{9}$/.test(phone)) add(phone);
++      }
++    }
++    fields[field] = resolvePublicProfileFinding(field, entries, [{
++      source: "parliamentContacts", url: field === "assemblyProfile" ? searchUrl : memberPage, checkedOn: now.toISOString().slice(0, 10),
++      outcome: entries.some(([, sources]) => sources.some(item => item.basis !== "publicDirectory")) ? "supported"
++        : entries.length ? "candidateFound" : contactResponseAvailable ? "notFound" : "sourceUnavailable"
++    }]);
++  }
++  return result;
++}
+diff --git a/tests/manual/uk-parliament-profile-proof.mjs b/tests/manual/uk-parliament-profile-proof.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/manual/uk-parliament-profile-proof.mjs
+@@ -0,0 +1,26 @@
++import assert from "node:assert/strict";
++import { execFileSync } from "node:child_process";
++import { writeFileSync } from "node:fs";
++import { discoverUkParliamentOfficeholderProfiles } from "../../supabase/functions/_shared/ukParliamentOfficeholderProfiles.ts";
++
++const requests = [];
++const result = await discoverUkParliamentOfficeholderProfiles(
++  { name: "Layla Moran", constituency: "Oxford West and Abingdon", constituencyId: 4235 },
++  async (url, options) => {
++    const raw = execFileSync(process.platform === "win32" ? "curl.exe" : "curl", [
++      "--proto", "=https", "--connect-timeout", "4", "--max-time", "8", "-sS",
++      "--user-agent", options.headers["User-Agent"], "-w", "\n%{http_code}\n%{content_type}", url.href
++    ], { encoding: "utf8", maxBuffer: 450_000 });
++    const meta = raw.match(/\n(\d{3})\n([^\n]*)$/);
++    if (!meta) throw new Error("transport_metadata_missing");
++    requests.push({ url: url.href, status: Number(meta[1]) });
++    return new Response(raw.slice(0, meta.index), { status: Number(meta[1]), headers: { "content-type": meta[2] } });
++  }
++);
++assert.equal(result.fields.assemblyProfile.status, "institutional");
++assert.equal(result.fields.facebook.status, "verifiedIndividual");
++assert.equal(result.fields.officialEmail.status, "verifiedIndividual");
++assert.equal(result.fields.whatsapp.status, "notFound");
++const evidence = { requests, result, boundary: "Live adapter only. No authentication, campaign workspace, or Authority Master write was performed." };
++if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify(evidence, null, 2) + "\n", { flag: "wx" });
++console.log(JSON.stringify({ requests, fields: Object.fromEntries(Object.entries(result.fields).map(([key, finding]) => [key, finding.status])) }));
+diff --git a/tests/ukParliamentOfficeholderProfiles.test.mjs b/tests/ukParliamentOfficeholderProfiles.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/ukParliamentOfficeholderProfiles.test.mjs
+@@ -0,0 +1,52 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import { discoverUkParliamentOfficeholderProfiles } from "../supabase/functions/_shared/ukParliamentOfficeholderProfiles.ts";
++import { resolvePublicProfileFinding } from "../supabase/functions/_shared/publicOfficeholderProfiles.ts";
++
++const identity = { name: "Fixture Member", constituency: "Fixture West", constituencyId: 1234 };
++const date = new Date("2026-12-13T12:00:00Z");
++const member = { id: 987, nameDisplayAs: identity.name,
++  latestHouseMembership: { house: 1, membershipFrom: identity.constituency, membershipFromId: identity.constituencyId,
++    membershipEndDate: null, membershipStatus: { statusIsActive: true } } };
++function fixture(contacts, { record = member, calls = [], unavailable = false } = {}) {
++  return async (url, options) => {
++    assert.equal(url.origin, "https://members-api.parliament.uk");
++    assert.equal(options.redirect, "error");
++    calls.push(url.pathname);
++    const search = url.pathname.endsWith("/Search");
++    return new Response(JSON.stringify(search ? { items: [{ value: record }] } : { value: contacts }),
++      { status: !search && unavailable ? 503 : 200, headers: { "content-type": "application/json" } });
++  };
++}
++
++test("published Commons contact links supply field-level evidence through the same resolver as Odisha", async () => {
++  const result = await discoverUkParliamentOfficeholderProfiles(identity, fixture([
++    { type: "Facebook", isWebAddress: true, website: null, line1: "https://www.facebook.com/FixtureMP" },
++    { type: "Website", website: "http://www.fixture.example.org" },
++    { type: "Parliamentary office", phone: "0207 219 3905", email: "fixture.mp@parliament.uk" },
++    { type: "Mobile", phone: "+447999000000" }
++  ]), date);
++  assert.equal(result.jurisdiction, "uk-parliament-constituency:1234");
++  assert.equal(result.fields.facebook.status, "verifiedIndividual");
++  assert.equal(result.fields.facebook.values[0], "https://www.facebook.com/fixturemp");
++  assert.equal(result.fields.professionalWebsite.status, "unconfirmed");
++  assert.equal(result.fields.officeTelephone.status, "institutional");
++  assert.equal(result.fields.constituentMobile.status, "notFound");
++  assert.ok(!JSON.stringify(result).includes("+447999000000"));
++});
++
++test("exact constituency ID and an active Commons membership are mandatory before retrieving contact details", async () => {
++  for (const changes of [{ membershipFromId: 999 }, { membershipStatus: { statusIsActive: false } }, { house: 2 }]) {
++    const calls = [];
++    const record = { ...member, latestHouseMembership: { ...member.latestHouseMembership, ...changes } };
++    await assert.rejects(discoverUkParliamentOfficeholderProfiles(identity, fixture([], { record, calls }), date), /parliament_identity_unconfirmed/);
++    assert.deepEqual(calls, ["/api/Members/Search"]);
++  }
++});
++
++test("a 503 contact response is not labeled as a search with no candidates", async () => {
++  const result = await discoverUkParliamentOfficeholderProfiles(identity, fixture([], { unavailable: true }), date, "facebook");
++  assert.deepEqual(Object.keys(result.fields), ["facebook"]);
++  assert.equal(result.fields.facebook.status, "sourceUnavailable");
++  assert.equal(resolvePublicProfileFinding("facebook", [], []).status, "notAttempted");
++});

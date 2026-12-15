@@ -1,0 +1,467 @@
+diff --git a/src/campaignStudio/editor.ts b/src/campaignStudio/editor.ts
+--- a/src/campaignStudio/editor.ts
++++ b/src/campaignStudio/editor.ts
+@@ -1,4 +1,6 @@
+ import type { Campaign, CampaignCategory, CampaignLocalizedContentMap, SignerRequiredField } from "../types.ts";
++import { canonicalContainsNode } from "../businessOs/location/persistence/LocationReferenceGovernance.ts";
++import type { PersistedCanonicalLocationReference, PersistedLocationVerificationState } from "../businessOs/location/persistence/PersistedLocationReference.ts";
+ 
+ export const extendedStudioConfigurationKeys = ["objectives", "authorityTargetLevel", "authoritySelectionMode", "selectedAuthorityId",
+   "geographyMode", "campaignScope", "country", "state", "district", "block", "panchayat", "location", "postalCode",
+@@ -39,8 +41,38 @@
+   configuration: CampaignStudioConfiguration;
+ }
+ 
++export interface StudioAuthorityOption {
++  id: string;
++  name: string;
++  level: string;
++  category: string;
++  state?: string;
++  district?: string;
++  block?: string;
++  panchayat?: string;
++  jurisdictionLocationReference?: Pick<PersistedCanonicalLocationReference,
++    "verificationState" | "authority" | "sourceDataset" | "datasetVersion" | "canonicalNodeId">
++    | { verificationState: Exclude<PersistedLocationVerificationState, "canonical_verified"> }
++    | null;
++}
++
++export function studioAuthorityMatches(configuration: CampaignStudioConfiguration, authority: StudioAuthorityOption): boolean {
++  if (configuration.category && authority.category !== "Any" && authority.category !== configuration.category) return false;
++  if (configuration.authorityTargetLevel && authority.level !== "any" && authority.level !== configuration.authorityTargetLevel) return false;
++  const scope = authority.jurisdictionLocationReference;
++  if (scope) {
++    const location = configuration.locationReference;
++    return scope.verificationState === "canonical_verified" && location?.verificationState === "canonical_verified"
++      && scope.authority === location.authority && scope.sourceDataset === location.sourceDataset
++      && scope.datasetVersion === location.datasetVersion && canonicalContainsNode(location, scope.canonicalNodeId);
++  }
++  return (["state", "district", "block", "panchayat"] as const).every(field =>
++    !authority[field] || authority[field] === configuration[field]
++  );
++}
++
+ export interface CampaignStudioEditorState {
+-  context?: { slug: string; organizationName: string; authorities: Array<{ id: string; name: string; level: string; category: string }> };
++  context?: { slug: string; organizationName: string; authorities: StudioAuthorityOption[] };
+   current: CampaignStudioConfiguration;
+   currentChecksum: string;
+   versionedVerification?: boolean;
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4509,6 +4509,10 @@
+     }
+   },
+   "organiseAccess": {
++    "useInvitation": "Accepted invitation",
++    "withoutInvitation": "Apply without an invitation",
++    "invitationUnavailable": "This invitation is unavailable. Refresh and check qualification again.",
++    "campaignCountryRequired": "Set the campaign country before checking qualification.",
+     "qualificationExpired": "Qualification has expired. Check qualification again before applying."
+   },
+   "accountSession": {
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4509,6 +4509,10 @@
+     }
+   },
+   "organiseAccess": {
++    "useInvitation": "स्वीकृत निमंत्रण",
++    "withoutInvitation": "बिना निमंत्रण आवेदन करें",
++    "invitationUnavailable": "यह निमंत्रण उपलब्ध नहीं है। सूची ताज़ा करें और योग्यता फिर जाँचें।",
++    "campaignCountryRequired": "योग्यता जाँचने से पहले अभियान का देश तय करें।",
+     "qualificationExpired": "योग्यता की अवधि समाप्त हो गई है। आवेदन से पहले योग्यता फिर जाँचें।"
+   },
+   "accountSession": {
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4509,6 +4509,10 @@
+     }
+   },
+   "organiseAccess": {
++    "useInvitation": "ଗ୍ରହଣ କରାଯାଇଥିବା ନିମନ୍ତ୍ରଣ",
++    "withoutInvitation": "ନିମନ୍ତ୍ରଣ ବିନା ଆବେଦନ କରନ୍ତୁ",
++    "invitationUnavailable": "ଏହି ନିମନ୍ତ୍ରଣ ଉପଲବ୍ଧ ନାହିଁ। ତାଲିକା ସତେଜ କରି ପୁଣି ଯୋଗ୍ୟତା ଯାଞ୍ଚ କରନ୍ତୁ।",
++    "campaignCountryRequired": "ଯୋଗ୍ୟତା ଯାଞ୍ଚ ପୂର୍ବରୁ ଅଭିଯାନର ଦେଶ ବାଛନ୍ତୁ।",
+     "qualificationExpired": "ଯୋଗ୍ୟତାର ମିଆଦ ସରିଛି। ଆବେଦନ ପୂର୍ବରୁ ପୁଣି ଯୋଗ୍ୟତା ଯାଞ୍ଚ କରନ୍ତୁ।"
+   },
+   "accountSession": {
+diff --git a/src/pages/app/CampaignStudioConfigurationFields.tsx b/src/pages/app/CampaignStudioConfigurationFields.tsx
+--- a/src/pages/app/CampaignStudioConfigurationFields.tsx
++++ b/src/pages/app/CampaignStudioConfigurationFields.tsx
+@@ -1,5 +1,5 @@
+ import type { Dispatch, SetStateAction } from "react";
+-import type { CampaignStudioConfiguration, CampaignStudioEditorState } from "../../campaignStudio/editor";
++import { studioAuthorityMatches, type CampaignStudioConfiguration, type CampaignStudioEditorState } from "../../campaignStudio/editor";
+ import { invokeWorkspaceLocationCatalog } from "../../backend";
+ import { WorkspaceCanonicalLocationPicker } from "../../businessOs/location/ui";
+ import { useTranslation } from "../../i18n";
+@@ -38,10 +38,8 @@
+           <option value="">{tr("authorityNone")}</option>
+           {value.selectedAuthorityId && !context?.authorities.some(authority => authority.id === value.selectedAuthorityId) &&
+             <option value={value.selectedAuthorityId}>{tr("existing")} ({value.selectedAuthorityId})</option>}
+-          {context?.authorities.filter(authority => authority.id === value.selectedAuthorityId ||
+-            ((!value.category || authority.category === "Any" || authority.category === value.category) &&
+-             (!value.authorityTargetLevel || authority.level === "any" || authority.level === value.authorityTargetLevel)))
+-            .map(authority => <option key={authority.id} value={authority.id}>{authority.name}</option>)}
++          {context?.authorities.filter(authority => authority.id === value.selectedAuthorityId || studioAuthorityMatches(value, authority))
++            .map(authority => <option key={authority.id} value={authority.id} disabled={!studioAuthorityMatches(value, authority)}>{authority.name}</option>)}
+         </select>
+       </label>
+       <div className="wide">
+diff --git a/src/pages/app/CoordinatorNetworkTab.tsx b/src/pages/app/CoordinatorNetworkTab.tsx
+--- a/src/pages/app/CoordinatorNetworkTab.tsx
++++ b/src/pages/app/CoordinatorNetworkTab.tsx
+@@ -1484,8 +1484,9 @@
+ }) {
+   const { t } = useTranslation();
+   const [roleSnapshot, setRoleSnapshot] = useState<RoleManagementSnapshot | null>(null);
+-  const [eligibility, setEligibility] = useState<RoleEligibilitySnapshotResult | null>(null);
++  const [eligibility, setEligibility] = useState<(RoleEligibilitySnapshotResult & { invitationId?: string }) | null>(null);
+   const [targetRole, setTargetRole] = useState<"volunteer" | "coordinator">("volunteer");
++  const [invitationId, setInvitationId] = useState("");
+   const [statusMessage, setStatusMessage] = useState("");
+   const [errorMessage, setErrorMessage] = useState("");
+   const [busy, setBusy] = useState(false);
+@@ -1504,6 +1505,14 @@
+   const snapshotRequest = useRef(0);
+   const qualificationRequest = useRef(0);
+   const applicationSubmission = useRef<object | null>(null);
++  const availableInvitations = (roleSnapshot?.invitations ?? []).filter(item =>
++    item.workspace_id === workspaceId && item.campaign_id === campaignId && item.role_id === targetRole
++    && item.status === "accepted" && !item.revoked_at && !item.consumed_by_application_id
++    && typeof item.invitation_id === "string" && typeof item.jurisdiction_id === "string"
++    && Array.isArray(item.jurisdiction_path) && item.jurisdiction_path.length > 0
++    && item.jurisdiction_path.every(part => typeof part === "string" && part.trim())
++    && typeof item.expires_at === "string" && Date.parse(item.expires_at) > Date.now()
++  );
+   if (currentView.current.scope !== scope) currentView.current = { scope };
+   useEffect(() => () => { currentView.current = { scope }; }, []);
+ 
+@@ -1528,6 +1537,7 @@
+   useEffect(() => {
+     setRoleSnapshot(null);
+     setEligibility(null);
++    setInvitationId("");
+     setStatusMessage("");
+     setErrorMessage("");
+     void refreshRoles();
+@@ -1539,22 +1549,35 @@
+     const origin = currentView.current;
+     const request = ++qualificationRequest.current;
+     setBusy(true);
++    setEligibility(null);
+     setErrorMessage("");
+     setStatusMessage("");
+     try {
+-      const jurId = activeCampaign.country || "IN";
+-      const jurPath = [jurId];
+-      if (activeCampaign.state) jurPath.push(activeCampaign.state);
+-      if (activeCampaign.district) jurPath.push(activeCampaign.district);
++      const selectedInvitation = availableInvitations.find(item => item.invitation_id === invitationId);
++      if (invitationId && !selectedInvitation) {
++        setEligibility(null);
++        setErrorMessage(t("organiseAccess.invitationUnavailable"));
++        return;
++      }
++      const jurId = selectedInvitation ? String(selectedInvitation.jurisdiction_id) : activeCampaign.country?.trim();
++      if (!jurId) {
++        setEligibility(null);
++        setErrorMessage(t("organiseAccess.campaignCountryRequired"));
++        return;
++      }
++      const jurPath = selectedInvitation
++        ? (selectedInvitation.jurisdiction_path as string[])
++        : [jurId, activeCampaign.state, activeCampaign.district].filter((label): label is string => Boolean(label));
+       const result = await roleService.computeEligibilitySnapshot({
+         workspaceId,
+         campaignId: activeCampaign.id,
+         roleId: targetRole,
+         jurisdictionId: jurId,
+-        jurisdictionPath: jurPath
++        jurisdictionPath: jurPath,
++        ...(selectedInvitation ? { invitationId } : {})
+       });
+       if (currentView.current !== origin || qualificationRequest.current !== request) return;
+-      setEligibility(result);
++      setEligibility({ ...result, invitationId: selectedInvitation ? invitationId : undefined });
+       setStatusMessage(
+         result.eligible
+           ? `Qualified for ${targetRole} (${result.qualificationCount}/${result.qualificationRequired}).`
+@@ -1570,6 +1593,12 @@
+ 
+   async function submitApplication() {
+     if (!roleService || !eligibility?.eligibilitySnapshotId || !eligibility.eligible) return;
++    if (invitationId !== (eligibility.invitationId ?? "") ||
++      (invitationId && !availableInvitations.some(item => item.invitation_id === invitationId))) {
++      setEligibility(null);
++      setErrorMessage(t("organiseAccess.invitationUnavailable"));
++      return;
++    }
+     if (!Number.isFinite(Date.parse(eligibility.validUntil)) || Date.parse(eligibility.validUntil) <= Date.now()) {
+       setEligibility(null);
+       setErrorMessage(t("organiseAccess.qualificationExpired"));
+@@ -1583,9 +1612,11 @@
+     try {
+       await roleService.submitApplication({
+         eligibilitySnapshotId: eligibility.eligibilitySnapshotId,
++        ...(eligibility.invitationId ? { invitationId: eligibility.invitationId } : {}),
+         operationId: crypto.randomUUID()
+       });
+       if (currentView.current !== origin) return;
++      setEligibility(null);
+       setStatusMessage("Role application submitted for independent review.");
+       await refreshRoles();
+     } catch (err) {
+@@ -1645,6 +1676,21 @@
+                   <option value="coordinator">Coordinator</option>
+                 </select>
+               </label>
++              {(availableInvitations.length > 0 || invitationId) && <label>
++                {t("organiseAccess.useInvitation")}
++                <select value={invitationId} disabled={busy} onChange={event => {
++                  qualificationRequest.current += 1;
++                  setInvitationId(event.target.value);
++                  setEligibility(null);
++                  setStatusMessage("");
++                  setErrorMessage("");
++                }}>
++                  <option value="">{t("organiseAccess.withoutInvitation")}</option>
++                  {availableInvitations.map(item => <option key={String(item.invitation_id)} value={String(item.invitation_id)}>
++                    {(item.jurisdiction_path as string[]).join(" / ")}
++                  </option>)}
++                </select>
++              </label>}
+               <button type="button" className="secondary-button" disabled={busy || !roleService} onClick={() => void evaluateQualification()}>
+                 Check qualification
+               </button>
+diff --git a/tests/cp2CampaignStudioEditor.test.mjs b/tests/cp2CampaignStudioEditor.test.mjs
+--- a/tests/cp2CampaignStudioEditor.test.mjs
++++ b/tests/cp2CampaignStudioEditor.test.mjs
+@@ -3,6 +3,7 @@
+ import {
+   isStudioConfigurationReady,
+   sameStudioConfiguration,
++  studioAuthorityMatches,
+   setStudioVerificationMode,
+   studioVerificationMode
+ } from "../src/campaignStudio/editor.ts";
+@@ -21,6 +22,26 @@
+   screenOtpEnabled: null,
+   smsOtpEnabled: false
+ };
++
++test("studio recomputes legacy authority choices when the edited geography or category changes", () => {
++  const authority = { id: "a", name: "District office", level: "district", category: "Civic", state: "Odisha", district: "Fixture" };
++  const configuration = { ...legacy, authorityTargetLevel: "district", category: "Civic", state: "Odisha", district: "Fixture" };
++  assert.equal(studioAuthorityMatches(configuration, authority), true);
++  assert.equal(studioAuthorityMatches({ ...configuration, state: "Other state" }, authority), false);
++  assert.equal(studioAuthorityMatches({ ...configuration, district: null }, authority), false);
++  assert.equal(studioAuthorityMatches({ ...configuration, category: "Education" }, authority), false);
++});
++
++test("studio checks canonical lineage and dataset rather than matching location labels", () => {
++  const scope = { verificationState: "canonical_verified", authority: "LGD", sourceDataset: "india-lgd", datasetVersion: "v1", canonicalNodeId: "district-a" };
++  const authority = { id: "a", name: "District office", level: "district", category: "Any", jurisdictionLocationReference: scope };
++  const locationReference = { ...scope, canonicalNodeId: "block-a", lineageSnapshot: [scope] };
++  const configuration = { ...legacy, locationReference };
++  assert.equal(studioAuthorityMatches(configuration, authority), true);
++  assert.equal(studioAuthorityMatches({ ...configuration, locationReference: { ...locationReference, lineageSnapshot: [{ ...scope, canonicalNodeId: "district-b" }] } }, authority), false);
++  assert.equal(studioAuthorityMatches({ ...configuration, locationReference: { ...locationReference, datasetVersion: "v2" } }, authority), false);
++  assert.equal(studioAuthorityMatches({ ...configuration, locationReference: null }, authority), false);
++});
+ 
+ test("the four explicit modes map to the flags used by public signing", () => {
+   const cases = [
+diff --git a/tests/organiseViewIdentity.test.mjs b/tests/organiseViewIdentity.test.mjs
+--- a/tests/organiseViewIdentity.test.mjs
++++ b/tests/organiseViewIdentity.test.mjs
+@@ -56,12 +56,62 @@
+ test('valid current qualification still submits the exact server snapshot for manual review',async()=>{
+   const p=panel();await p.ready();await p.check();p.button('Apply for role').props.onClick();await flush();assert.equal(p.submitted.length,1);assert.equal(p.submitted[0].eligibilitySnapshotId,'snapshot');
+ });
++test('accepted in-scope invitation binds both the qualification and the application RPCs',async()=>{
++  const invite={invitation_id:'invite',workspace_id:'workspace',campaign_id:'A',role_id:'volunteer',status:'accepted',
++    jurisdiction_id:'India',jurisdiction_path:['India','Odisha'],expires_at:'2099-01-01T00:00:00Z'};
++  const requests=[];
++  const p=panel({
++    loadSnapshot:async()=>({...empty,invitations:[
++      invite,{...invite,invitation_id:'expired',expires_at:'2000-01-01T00:00:00Z'},
++      {...invite,invitation_id:'foreign',campaign_id:'B'},
++      {...invite,invitation_id:'consumed',consumed_by_application_id:'existing'}
++    ]}),
++    computeEligibilitySnapshot:async input=>{requests.push(input);return qualified();}
++  });
++  await p.ready();
++  const select=p.nodes().filter(n=>n.type==='select')[1];
++  assert.ok(select);
++  for(const denied of ['expired','foreign','consumed'])assert.ok(!p.nodes().some(n=>n.type==='option'&&n.props.value===denied));
++  select.props.onChange({target:{value:'invite'}});
++  await p.check();
++  assert.equal(requests[0].invitationId,'invite');
++  assert.deepEqual(Array.from(requests[0].jurisdictionPath),['India','Odisha']);
++  p.button('Apply for role').props.onClick();
++  await flush();
++  assert.equal(p.submitted[0].invitationId,'invite');
++  assert.equal(p.submitted[0].eligibilitySnapshotId,'snapshot');
++});
++test('removing the invitation selection invalidates its qualification before submission',async()=>{
++  const invite={invitation_id:'invite',workspace_id:'workspace',campaign_id:'A',role_id:'volunteer',status:'accepted',
++    jurisdiction_id:'India',jurisdiction_path:['India'],expires_at:'2099-01-01T00:00:00Z'};
++  const p=panel({loadSnapshot:async()=>({...empty,invitations:[invite]})});
++  await p.ready();
++  const select=()=>p.nodes().filter(n=>n.type==='select')[1];
++  select().props.onChange({target:{value:'invite'}});
++  await p.check();
++  assert.equal(p.button('Apply for role').props.disabled,false);
++  select().props.onChange({target:{value:''}});
++  assert.equal(p.button('Apply for role').props.disabled,true);
++  p.button('Apply for role').props.onClick();
++  assert.equal(p.submitted.length,0);
++});
+ test('an older same-view qualification reply cannot replace a more recent denial',async()=>{
+   const first=deferred(),second=deferred();let calls=0;
+   const p=panel({computeEligibilitySnapshot:async()=>++calls===1?first.promise:second.promise});await p.ready();
+   const check=p.button('Check qualification').props.onClick;check();check();
+   second.resolve({...qualified('latest'),eligible:false});await flush();assert.equal(p.button('Apply for role').props.disabled,true);
+   first.resolve(qualified('old'));await flush();assert.equal(p.button('Apply for role').props.disabled,true);
++});
++test('a failed recheck does not leave the previous eligibility available for application',async()=>{
++  let calls=0;
++  const p=panel({computeEligibilitySnapshot:async()=>{if(++calls===1)return qualified();throw new Error('qualification unavailable');}});
++  await p.ready();
++  await p.check();
++  assert.equal(p.button('Apply for role').props.disabled,false);
++  await p.check();
++  assert.equal(p.button('Apply for role').props.disabled,true);
++  p.button('Apply for role').props.onClick();
++  assert.equal(p.submitted.length,0);
+ });
+ test('double application submission sends one native service request',async()=>{
+   const pending=deferred();let calls=0;const p=panel({submitApplication:async()=>{calls++;await pending.promise;}});await p.ready();await p.check();
+diff --git a/supabase/migrations/20261213031000_cp2_authority_option_jurisdiction.sql b/supabase/migrations/20261213031000_cp2_authority_option_jurisdiction.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/20261213031000_cp2_authority_option_jurisdiction.sql
+@@ -0,0 +1,28 @@
++-- Return only the scope fields needed by the existing authorized Studio editor.
++begin;
++
++create or replace function public.voiceup_cp2_configuration_context(p_workspace_id text,p_campaign_id text)
++returns jsonb language plpgsql stable security definer set search_path=pg_catalog,public as $$
++declare w jsonb; c jsonb;
++begin
++  if public.voiceup_cp2_campaign_role(p_workspace_id,p_campaign_id) is null then
++    raise exception using errcode='42501',message='campaign_studio_forbidden';
++  end if;
++  select data into strict w from public.voiceup_workspaces where id=p_workspace_id;
++  select value into strict c from jsonb_array_elements(w->'campaigns') where value->>'id'=p_campaign_id;
++  return jsonb_build_object('slug',c->>'slug','organizationName',w#>>'{organization,name}',
++    'authorities',coalesce((select jsonb_agg(jsonb_build_object(
++      'id',a->>'id','name',a->>'name','level',a->>'level','category',a->>'category',
++      'state',a->>'state','district',a->>'district','block',a->>'block','panchayat',a->>'panchayat',
++      'jurisdictionLocationReference',case when jsonb_typeof(a->'jurisdictionLocationReference')='object'
++        then jsonb_build_object(
++          'verificationState',a#>>'{jurisdictionLocationReference,verificationState}',
++          'authority',a#>>'{jurisdictionLocationReference,authority}',
++          'sourceDataset',a#>>'{jurisdictionLocationReference,sourceDataset}',
++          'datasetVersion',a#>>'{jurisdictionLocationReference,datasetVersion}',
++          'canonicalNodeId',a#>>'{jurisdictionLocationReference,canonicalNodeId}'
++        ) end
++    )) from jsonb_array_elements(coalesce(w->'authorities','[]'::jsonb)) a),'[]'::jsonb));
++end;
++$$;
++commit;
+diff --git a/supabase/migrations/20261213032000_organise_campaign_country_boundary.sql b/supabase/migrations/20261213032000_organise_campaign_country_boundary.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/20261213032000_organise_campaign_country_boundary.sql
+@@ -0,0 +1,52 @@
++-- Close the country bypass for new Organise admissions, including pre-existing
++-- snapshots and invitations used after this migration. Historical rows remain intact.
++begin;
++
++create function public.voiceup_organise_country_matches(p_country text, p_path text[])
++returns boolean language sql immutable set search_path=pg_catalog as $$
++  select coalesce(
++    nullif(btrim(p_country), '') is not null
++    and array_ndims(p_path) = 1
++    and array_lower(p_path, 1) = 1
++    and nullif(btrim(p_path[1]), '') is not null
++    and (
++      btrim(p_path[1]) = btrim(p_country)
++      or (upper(btrim(p_country)) in ('INDIA', 'IN') and upper(btrim(p_path[1])) in ('INDIA', 'IN'))
++    ), false
++  )
++$$;
++
++create function public.voiceup_enforce_organise_campaign_country()
++returns trigger language plpgsql security definer set search_path=pg_catalog,public as $$
++declare v_country text; v_workspace jsonb;
++begin
++  select w.data into v_workspace from public.voiceup_workspaces w
++    where w.id=new.workspace_id for share;
++  v_country := (select c.value->>'country' from jsonb_array_elements(v_workspace->'campaigns') c
++    where c.value->>'id'=new.campaign_id);
++  if not public.voiceup_organise_country_matches(v_country,new.jurisdiction_path) then
++    raise exception using errcode='22023', message='organise_jurisdiction_scope_mismatch';
++  end if;
++  return new;
++end;
++$$;
++
++revoke all on function public.voiceup_organise_country_matches(text,text[]),
++  public.voiceup_enforce_organise_campaign_country() from public,anon,authenticated;
++
++create trigger voiceup_enforce_organise_snapshot_country
++  before insert on public.voiceup_role_eligibility_snapshots
++  for each row execute function public.voiceup_enforce_organise_campaign_country();
++create trigger voiceup_enforce_organise_application_country
++  before insert on public.voiceup_role_applications
++  for each row execute function public.voiceup_enforce_organise_campaign_country();
++create trigger voiceup_enforce_organise_invitation_country
++  before insert or update of status on public.voiceup_role_invitations
++  for each row when (new.status in ('pending','accepted'))
++  execute function public.voiceup_enforce_organise_campaign_country();
++create trigger voiceup_enforce_organise_assignment_country
++  before insert or update of status on public.voiceup_role_assignments
++  for each row when (new.status='active' and new.role_id in ('volunteer','coordinator'))
++  execute function public.voiceup_enforce_organise_campaign_country();
++
++commit;
+diff --git a/tests/organiseCampaignCountryCertification.sql b/tests/organiseCampaignCountryCertification.sql
+new file mode 100644
+--- /dev/null
++++ b/tests/organiseCampaignCountryCertification.sql
+@@ -0,0 +1,27 @@
++-- Run after both the existing Organise migrations and the forward country guard.
++-- Uses only read-only assertions. Full RPC/role fixture certification is separate.
++begin read only;
++do $$
++begin
++  if not public.voiceup_organise_country_matches('India', array['India','Odisha'])
++     or not public.voiceup_organise_country_matches('India', array['IN','Odisha'])
++     or not public.voiceup_organise_country_matches('Nepal', array['Nepal','Bagmati'])
++     or public.voiceup_organise_country_matches('Nepal', array['IN','Bagmati'])
++     or public.voiceup_organise_country_matches('India', array['Nepal','Odisha'])
++     or public.voiceup_organise_country_matches(null, array['IN'])
++     or public.voiceup_organise_country_matches('India', array[null::text,'Odisha'])
++     or public.voiceup_organise_country_matches('India', array[]::text[])
++     or public.voiceup_organise_country_matches('India', '[0:1]={India,Odisha}'::text[]) then
++    raise exception 'Organise country boundary assertion failed';
++  end if;
++  if has_function_privilege('authenticated', 'public.voiceup_enforce_organise_campaign_country()', 'EXECUTE')
++     or has_function_privilege('anon', 'public.voiceup_enforce_organise_campaign_country()', 'EXECUTE') then
++    raise exception 'Organise country trigger must not be executable by clients';
++  end if;
++  if (select count(*) from pg_trigger where not tgisinternal and tgenabled in ('O','A')
++      and tgfoid='public.voiceup_enforce_organise_campaign_country()'::regprocedure) <> 4 then
++    raise exception 'Organise country write boundaries are incomplete';
++  end if;
++end;
++$$;
++rollback;

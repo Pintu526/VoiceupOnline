@@ -1,0 +1,26 @@
+diff --git a/src/pages/OnboardingWizard.tsx b/src/pages/OnboardingWizard.tsx
+--- a/src/pages/OnboardingWizard.tsx
++++ b/src/pages/OnboardingWizard.tsx
+@@ -907,7 +907,7 @@
+                 {!otpPolicyReady && (
+                   <p role="status">{otpMessage || "Loading verification policy..."}</p>
+                 )}
+-                {otpPolicyReady && availableOtpChannels.length === 0 && (
++                {otpPolicyReady && otpPolicy.verificationRequired && availableOtpChannels.length === 0 && (
+                   <p role="alert">Registration is temporarily unavailable. No verification channel is operational.</p>
+                 )}
+                 {otpPolicyReady && availableOtpChannels.length > 1 && (
+diff --git a/tests/onboardingLifecycle.test.mjs b/tests/onboardingLifecycle.test.mjs
+--- a/tests/onboardingLifecycle.test.mjs
++++ b/tests/onboardingLifecycle.test.mjs
+@@ -122,6 +122,10 @@
+   await w.ready();await w.brief();assert.equal(w.success(),true);assert.equal(payload.otpVerifiedAt,'');assert.equal(payload.otpVerificationToken,'');
+   assert.equal(w.calls.includes('verify'),false);
+ });
++test('optional verification does not falsely block a verified account when no OTP channel is operational',async()=>{
++  const w=wizard({policy:{...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:[],operationalChannels:[],verificationRequired:false}});
++  await w.ready();assert.equal(w.nodes().some(n=>n.props.role==='alert'),false);await w.brief();assert.equal(w.success(),true);assert.equal(w.calls.includes('send'),false);assert.equal(w.calls.includes('verify'),false);
++});
+ test('SMS verification remains a single selected channel and requires ownership evidence',async()=>{
+   for(const ownership of [true,false]){
+     let verificationCalls=0;

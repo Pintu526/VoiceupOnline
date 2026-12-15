@@ -1,0 +1,13 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index 8b8c6ac..9110453 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1203,7 +1203,7 @@ function App() {
+     if (!isBackendConfigured || !workspaceEditingContext) return;
+     let cancelled = false;
+     let inFlight = false;
+-    let timer: ReturnType<typeof window.setTimeout>;
++    let timer: number | undefined;
+     const schedule = () => {
+       timer = window.setTimeout(revalidate, Math.max(0, getWorkspaceHydrationDeadline() - Date.now()));
+     };

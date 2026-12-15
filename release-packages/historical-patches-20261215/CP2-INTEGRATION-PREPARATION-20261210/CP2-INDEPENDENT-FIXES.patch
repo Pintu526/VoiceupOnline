@@ -1,0 +1,168 @@
+diff --git a/docs/campaignos/MASTER_COMPLETION_TRACKER.md b/docs/campaignos/MASTER_COMPLETION_TRACKER.md
+index ba390dd..3982ff7 100644
+--- a/docs/campaignos/MASTER_COMPLETION_TRACKER.md
++++ b/docs/campaignos/MASTER_COMPLETION_TRACKER.md
+@@ -1,5 +1,14 @@
+ # CampaignOS master completion tracker
+ 
++## CP2 integration preparation — 10 December 2026
++
++The authoritative workspace remains read-only. Reconciliation targets its current dirty worktree at HEAD `57fc50bfcbbe8392113f14d8daff5207e3092443`, not an older clean checkout. CP1 dependent participation in PublicCampaignPage and all current CP1/CP3/CP4/Engine source are preserved in the proposed artifact. The five duplicate migration versions require a separate 13-file integration naming map; original migration files and prior certification evidence remain unchanged.
++
++Safe independent corrections completed in this existing isolated workspace: direct notification and receipt delivery reject the reserved CP1 provider-login alias namespace; the certification runner pins its reviewed seven-file forward chain; locality and postal-code fields now have the missing advanced-editor controls and EN/HI/Odia labels. Five focused new behavioral tests PASS with mocked provider delivery (and the earlier focused notification checks PASS). Only a syntax check of the runner was performed; no completed full certification, compilation, browser, container or database operation was repeated.
++
++The authoritative-compatible patch, exact per-file decisions, requirement-gap classification and precondition hashes are separate review artifacts at `C:\Users\debas\Documents\Codex\CP2-INTEGRATION-PREPARATION-20261210`. Do not apply the two earlier isolate-relative patches to the authoritative workspace. Full compilation/security certification of the proposed combined source remains pending, as do actual implementation gaps, CP1/CP3/CP4 integration, isolated-native environment gates and unapproved business rules. No new development workspace, database writes, container recreation/deletion, commit, push or deployment occurred.
++
++
+ ## CP2 priority closure — 10 December 2026
+ 
+ Implementation continues from the verified restart archive; no restart, restore or authoritative integration occurred. The compiler resource blocker is resolved: full TypeScript PASS with a controlled 3072 MiB heap after checking available memory, and the final production build PASS. The build retains the existing large geography-chunk warning; Engine code was not changed.
+diff --git a/src/i18n/campaignStudioFunctionalTranslations.ts b/src/i18n/campaignStudioFunctionalTranslations.ts
+index e7b028a..5ea6c8e 100644
+--- a/src/i18n/campaignStudioFunctionalTranslations.ts
++++ b/src/i18n/campaignStudioFunctionalTranslations.ts
+@@ -7,7 +7,7 @@ export const campaignStudioFunctionalTranslations = {
+   verifyingAccess: "Verifying access…", manageCampaign: "Manage campaign", noMatchingCampaigns: "No matching campaigns.",
+   memberId: "Existing workspace member User ID", assignMember: "Assign existing campaign administrator",
+   configuration: "Complete campaign configuration", organization: "Organization", identity: "Permanent campaign URL", existing: "Keep existing setting",
+-  objectives: "Campaign objectives", heroImage: "Hero image URL", campaignVideoUrl: "Campaign video URL", heroImagePosition: "Image position", heroImageZoom: "Image zoom",
++  objectives: "Campaign objectives", location: "Locality / address", postalCode: "Postal code", heroImage: "Hero image URL", campaignVideoUrl: "Campaign video URL", heroImagePosition: "Image position", heroImageZoom: "Image zoom",
+   donationUpiId: "Public contribution UPI ID", donationQrImage: "Contribution QR image URL", donationPaymentDetails: "Public contribution instructions",
+   geographyMode: "Geography model", campaignScope: "Campaign scope", authorityTargetLevel: "Authority level", authoritySelectionMode: "Authority selection",
+   signerLocationRestrictionLevel: "Participant geographic eligibility", selectedAuthorityId: "Official authority", authorityNone: "No fixed authority",
+@@ -34,7 +34,7 @@ export const campaignStudioFunctionalTranslations = {
+   verifyingAccess: "पहुँच सत्यापित हो रही है…", manageCampaign: "अभियान प्रबंधित करें", noMatchingCampaigns: "कोई मिलता अभियान नहीं।",
+   memberId: "मौजूदा कार्यस्थल सदस्य की यूज़र आईडी", assignMember: "मौजूदा अभियान प्रशासक नियुक्त करें",
+   configuration: "संपूर्ण अभियान कॉन्फ़िगरेशन", organization: "संगठन", identity: "स्थायी अभियान यूआरएल", existing: "मौजूदा सेटिंग रखें",
+-  objectives: "अभियान के उद्देश्य", heroImage: "मुख्य छवि का यूआरएल", campaignVideoUrl: "अभियान वीडियो का यूआरएल", heroImagePosition: "छवि की स्थिति", heroImageZoom: "छवि ज़ूम",
++  objectives: "अभियान के उद्देश्य", location: "स्थानीय क्षेत्र / पता", postalCode: "डाक कोड", heroImage: "मुख्य छवि का यूआरएल", campaignVideoUrl: "अभियान वीडियो का यूआरएल", heroImagePosition: "छवि की स्थिति", heroImageZoom: "छवि ज़ूम",
+   donationUpiId: "सार्वजनिक योगदान यूपीआई आईडी", donationQrImage: "योगदान क्यूआर छवि का यूआरएल", donationPaymentDetails: "सार्वजनिक योगदान निर्देश",
+   geographyMode: "भौगोलिक मॉडल", campaignScope: "अभियान का क्षेत्र", authorityTargetLevel: "प्राधिकारी स्तर", authoritySelectionMode: "प्राधिकारी चयन",
+   signerLocationRestrictionLevel: "प्रतिभागी की भौगोलिक पात्रता", selectedAuthorityId: "आधिकारिक प्राधिकारी", authorityNone: "कोई निश्चित प्राधिकारी नहीं",
+@@ -61,7 +61,7 @@ export const campaignStudioFunctionalTranslations = {
+   verifyingAccess: "ପ୍ରବେଶ ଯାଞ୍ଚ ହେଉଛି…", manageCampaign: "ଅଭିଯାନ ପରିଚାଳନା", noMatchingCampaigns: "କୌଣସି ମେଳ ଅଭିଯାନ ନାହିଁ।",
+   memberId: "ବର୍ତ୍ତମାନ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ସଦସ୍ୟଙ୍କ User ID", assignMember: "ବର୍ତ୍ତମାନ ଅଭିଯାନ ପ୍ରଶାସକ ନିଯୁକ୍ତ କରନ୍ତୁ",
+   configuration: "ସମ୍ପୂର୍ଣ୍ଣ ଅଭିଯାନ ବିନ୍ୟାସ", organization: "ସଂଗଠନ", identity: "ସ୍ଥାୟୀ ଅଭିଯାନ URL", existing: "ବର୍ତ୍ତମାନ ସେଟିଂ ରଖନ୍ତୁ",
+-  objectives: "ଅଭିଯାନର ଉଦ୍ଦେଶ୍ୟ", heroImage: "ମୁଖ୍ୟ ଛବି URL", campaignVideoUrl: "ଅଭିଯାନ ଭିଡିଓ URL", heroImagePosition: "ଛବି ଅବସ୍ଥାନ", heroImageZoom: "ଛବି ଜୁମ୍",
++  objectives: "ଅଭିଯାନର ଉଦ୍ଦେଶ୍ୟ", location: "ସ୍ଥାନୀୟ ଅଞ୍ଚଳ / ଠିକଣା", postalCode: "ଡାକ କୋଡ୍", heroImage: "ମୁଖ୍ୟ ଛବି URL", campaignVideoUrl: "ଅଭିଯାନ ଭିଡିଓ URL", heroImagePosition: "ଛବି ଅବସ୍ଥାନ", heroImageZoom: "ଛବି ଜୁମ୍",
+   donationUpiId: "ସାର୍ବଜନୀନ ଅବଦାନ UPI ID", donationQrImage: "ଅବଦାନ QR ଛବି URL", donationPaymentDetails: "ସାର୍ବଜନୀନ ଅବଦାନ ନିର୍ଦ୍ଦେଶ",
+   geographyMode: "ଭୌଗୋଳିକ ମଡେଲ୍", campaignScope: "ଅଭିଯାନ ପରିସର", authorityTargetLevel: "କର୍ତ୍ତୃପକ୍ଷ ସ୍ତର", authoritySelectionMode: "କର୍ତ୍ତୃପକ୍ଷ ଚୟନ",
+   signerLocationRestrictionLevel: "ଅଂଶଗ୍ରହଣକାରୀଙ୍କ ଭୌଗୋଳିକ ଯୋଗ୍ୟତା", selectedAuthorityId: "ସରକାରୀ କର୍ତ୍ତୃପକ୍ଷ", authorityNone: "ନିର୍ଦ୍ଦିଷ୍ଟ କର୍ତ୍ତୃପକ୍ଷ ନାହିଁ",
+diff --git a/src/pages/app/CampaignStudioConfigurationFields.tsx b/src/pages/app/CampaignStudioConfigurationFields.tsx
+index ef636e3..4f40ec5 100644
+--- a/src/pages/app/CampaignStudioConfigurationFields.tsx
++++ b/src/pages/app/CampaignStudioConfigurationFields.tsx
+@@ -10,7 +10,7 @@ export function CampaignStudioConfigurationFields({ value, update, workspaceId,
+ }) {
+   const { t } = useTranslation(); const tr = (key: string) => t("cp2Functional." + key);
+   const set = (key: keyof CampaignStudioConfiguration, next: unknown) => update(previous => previous && ({ ...previous, [key]: next }));
+-  const textFields = ["objectives", "heroImage", "campaignVideoUrl", "heroImagePosition", "donationUpiId", "donationQrImage", "donationPaymentDetails"] as const;
++  const textFields = ["objectives", "location", "postalCode", "heroImage", "campaignVideoUrl", "heroImagePosition", "donationUpiId", "donationQrImage", "donationPaymentDetails"] as const;
+   const choices = {
+     geographyMode: ["india_detailed", "global"], campaignScope: ["local", "city", "state_province", "national", "global"],
+     authorityTargetLevel: ["district", "state", "country"], authoritySelectionMode: ["admin_enforced", "public_choice"],
+diff --git a/supabase/functions/_shared/deliveryRecipient.ts b/supabase/functions/_shared/deliveryRecipient.ts
+new file mode 100644
+index 0000000..68ef019
+--- /dev/null
++++ b/supabase/functions/_shared/deliveryRecipient.ts
+@@ -0,0 +1,7 @@
++// Provider-internal login aliases are never personal delivery destinations.
++// This guard does not establish contact ownership or account eligibility.
++export function isPersonalDeliveryAddress(value: unknown): value is string {
++  if (typeof value !== "string" || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value)) return false;
++  const domain = value.slice(value.lastIndexOf("@") + 1).toLowerCase();
++  return domain !== "cp1-auth.internal.invalid" && !domain.endsWith(".cp1-auth.internal.invalid");
++}
+diff --git a/supabase/functions/voiceup-notification-worker/index.ts b/supabase/functions/voiceup-notification-worker/index.ts
+index 08883b0..07f1167 100644
+--- a/supabase/functions/voiceup-notification-worker/index.ts
++++ b/supabase/functions/voiceup-notification-worker/index.ts
+@@ -1,6 +1,7 @@
+ import { createAdminClient } from "../_shared/voiceup.ts";
+ import { notificationEventRegistry } from "../_shared/notificationPolicyContract.ts";
+ import { requireFeatureAdmission } from "../_shared/featureAdmission.ts";
++import { isPersonalDeliveryAddress } from "../_shared/deliveryRecipient.ts";
+ const env = (key: string) => Deno.env.get(key) ?? "";
+ const response = (status: number, body: unknown) => new Response(JSON.stringify(body), {status, headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+@@ -53,7 +54,7 @@ Deno.serve(async (req: Request) => {
+     const user=await admin.auth.admin.getUserById(j.recipient_user_id);
+     if(user.error) return await complete("retry","recipient_lookup_failed");
+     const u=user.data.user;
+-    if(!u?.email_confirmed_at || !email.test(u.email??"")) return await complete("cancelled","recipient_unverified");
++    if(!u?.email_confirmed_at || !isPersonalDeliveryAddress(u.email)) return await complete("cancelled","recipient_unverified");
+     if(Date.parse(j.lease_expires_at)-Date.now()<20000) return await complete("retry","lease_near_expiry");
+     // Never retry an old job beyond the provider's 24-hour idempotency window.
+     if(!Number.isFinite(Date.parse(j.created_at)) || Date.now()-Date.parse(j.created_at)>23*3600000) return await complete("failed","idempotency_window_expired");
+diff --git a/supabase/functions/voiceup-participation-receipts/index.ts b/supabase/functions/voiceup-participation-receipts/index.ts
+index feab2a3..890ce5d 100644
+--- a/supabase/functions/voiceup-participation-receipts/index.ts
++++ b/supabase/functions/voiceup-participation-receipts/index.ts
+@@ -1,4 +1,5 @@
+ import { createAdminClient, jsonResponse } from "../_shared/voiceup.ts";
++import { isPersonalDeliveryAddress } from "../_shared/deliveryRecipient.ts";
+ 
+ const MAX_BODY_BYTES = 4096;
+ const DEVELOPMENT_PROJECT_REF = "ravweavcfrpiykfgtmbf";
+@@ -80,7 +81,7 @@ function isReceiptJob(value: unknown): value is ReceiptJob {
+   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+   const row = value as Record<string, unknown>;
+   return typeof row.receiptId === "string" && RECEIPT_ID.test(row.receiptId)
+-    && typeof row.recipientEmail === "string" && EMAIL.test(row.recipientEmail)
++    && isPersonalDeliveryAddress(row.recipientEmail)
+     && typeof row.participantName === "string" && row.participantName.length > 0 && row.participantName.length <= 160
+     && typeof row.campaignTitle === "string" && row.campaignTitle.length > 0 && row.campaignTitle.length <= 240
+     && typeof row.supporterReference === "string" && /^VU-[A-Z0-9]{6,64}$/.test(row.supporterReference)
+diff --git a/tests/cp2DeliveryIdentityBoundary.test.mjs b/tests/cp2DeliveryIdentityBoundary.test.mjs
+new file mode 100644
+index 0000000..4d8beed
+--- /dev/null
++++ b/tests/cp2DeliveryIdentityBoundary.test.mjs
+@@ -0,0 +1,26 @@
++import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import ts from 'typescript';
++import {isPersonalDeliveryAddress} from '../supabase/functions/_shared/deliveryRecipient.ts';
++import {campaignStudioFunctionalTranslations} from '../src/i18n/campaignStudioFunctionalTranslations.ts';
++import {studioConfigurationFromCampaign} from '../src/campaignStudio/editor.ts';
++test('locality and postal edits round-trip through the shared configuration with three-language labels',()=>{
++ const config=studioConfigurationFromCampaign({title:'Campaign',description:'',appealContent:'',consentText:'Consent',location:'Locality 12',postalCode:'A1 2BC',screenOtpEnabled:false,smsOtpEnabled:false});
++ assert.equal(config.location,'Locality 12');assert.equal(config.postalCode,'A1 2BC');
++ for(const language of ['en','hi','or'])for(const key of ['location','postalCode'])assert.ok(campaignStudioFunctionalTranslations[language][key].trim());
++});
++function load(source,require,deno){const exports={};new Function('require','exports','Deno',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(require,exports,deno);return exports;}
++test('reserved provider namespace never becomes a delivery destination',()=>{
++ for(const value of ['dependent@cp1-auth.internal.invalid','dependent@CP1-AUTH.INTERNAL.INVALID','dependent@sub.cp1-auth.internal.invalid','alias@cp1-auth.internal.invalid\r\nTo:other@example.invalid',null,''])assert.equal(isPersonalDeliveryAddress(value),false,String(value));
++ assert.equal(isPersonalDeliveryAddress('ordinary@example.invalid'),true);
++});
++for(const [address,confirmed,expected] of [['dependent@cp1-auth.internal.invalid',true,'cancelled'],['ordinary@example.invalid',false,'cancelled'],['ordinary@example.invalid',true,'sent']])test('actual notification worker: '+address+' confirmed='+confirmed,async()=>{
++ let handler,fetches=0,admissions=0,completion;
++ const job={id:'10000000-0000-4000-8000-000000000001',lease_token:'10000000-0000-4000-8000-000000000002',recipient_user_id:'10000000-0000-4000-8000-000000000003',workspace_id:'synthetic',campaign_id:'campaign',application_key:'voiceup',channel:'email',locale:'en',event_type:'campaign.paused',template_key:'campaign_paused_v1',created_at:new Date().toISOString(),lease_expires_at:new Date(Date.now()+60000).toISOString()};
++ const admin={rpc(name,args){if(name==='voiceup_claim_notifications_v1')return Promise.resolve({data:[job],error:null});if(name==='voiceup_complete_notification_v1'){completion=args;return Promise.resolve({data:true,error:null})}if(name==='voiceup_cp2_admit_feature'){admissions++;return{abortSignal:()=>Promise.resolve({data:{managed:false},error:null})}}throw Error('Unexpected RPC '+name)},from(table){const result=table==='voiceup_workspace_members'?{data:[{role:'workspace_admin'}],error:null}:{data:{enabled:true,template_key:'campaign_paused_v1'},error:null};const chain={select(){return chain},eq(){return chain},maybeSingle(){return Promise.resolve(result)},then(resolve,reject){return Promise.resolve(result).then(resolve,reject)}};return chain},auth:{admin:{getUserById:async()=>({data:{user:{email:address,email_confirmed_at:confirmed?new Date().toISOString():null}},error:null})}}};
++ const registry=load(fs.readFileSync(new URL('../supabase/functions/_shared/notificationPolicyContract.ts',import.meta.url),'utf8'),()=>({}),{});
++ const environment={SUPABASE_URL:'https://ravweavcfrpiykfgtmbf.supabase.co',VOICEUP_NOTIFICATION_WORKER_SECRET:'synthetic-local-fixture-secret-00000000000000000000',VOICEUP_NOTIFICATION_DELIVERY_ENABLED:'true',RESEND_API_KEY:'synthetic-provider-key-not-a-credential',VOICEUP_RECEIPT_FROM_EMAIL:'fixture@dev-mail.voiceup.live'};
++ const savedFetch=globalThis.fetch;globalThis.fetch=async()=>{fetches++;return new Response(JSON.stringify({id:'synthetic-provider-reference'}),{status:200})};
++ try{load(fs.readFileSync(new URL('../supabase/functions/voiceup-notification-worker/index.ts',import.meta.url),'utf8'),p=>p.includes('notificationPolicyContract')?registry:p.includes('featureAdmission')?{requireFeatureAdmission:async(transport,args)=>{const r=await transport(args);if(r.error)throw Error('denied');return r.data}}:p.includes('deliveryRecipient')?{isPersonalDeliveryAddress}:{createAdminClient:()=>admin},{env:{get:key=>environment[key]},serve:f=>handler=f});
++  const response=await handler(new Request('http://localhost/fixture',{method:'POST',headers:{Authorization:'Bearer '+environment.VOICEUP_NOTIFICATION_WORKER_SECRET}}));
++  assert.equal(response.status,200);assert.equal(completion.p_outcome,expected);assert.equal(fetches,expected==='sent'?1:0);assert.equal(admissions,expected==='sent'?1:0);
++ }finally{globalThis.fetch=savedFetch}
++});
+diff --git a/tests/manual/cp2-functional-postgres.mjs b/tests/manual/cp2-functional-postgres.mjs
+index 945e70d..45f3384 100644
+--- a/tests/manual/cp2-functional-postgres.mjs
++++ b/tests/manual/cp2-functional-postgres.mjs
+@@ -11,7 +11,14 @@ function run(name,args,input){const fd=name==='pg_ctl'?fs.openSync(path.join(evi
+  log.push(r.stdout??'',r.stderr??'');if(r.error||r.status!==0)throw Error(name+': '+(r.error?.message??r.stderr));return(r.stdout??'').trim();}
+ const conn=['-XAt','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p',String(port),'-U','cp2functional','-d','postgres'];
+ const sql=s=>run('psql',conn,s),file=p=>fs.readFileSync(path.join(root,p),'utf8');
+-const forwardMigrations=()=>fs.readdirSync(path.join(root,'supabase/migrations')).filter(n=>/^202612(?:09|10)/.test(n)&&n.includes('campaignos_')).sort();
++// Pin this suite to its reviewed CP2 forward chain. Integration must not pick up
++// another workstream's migrations merely because its filename matches a date.
++const forwardMigrations=()=>[
++ '20261209010000_campaignos_full_configuration.sql','20261209020000_campaignos_draft_identity.sql',
++ '20261209030000_campaignos_lifecycle_enforcement.sql','20261209040000_campaignos_provider_budget_enforcement.sql',
++ '20261209050000_campaignos_delegation_write_fence.sql','20261209060000_campaignos_consumer_admission.sql',
++ '20261210010000_campaignos_delegated_service_boundary.sql'
++];
+ const quote=value=>"'"+String(value).replaceAll("'","''")+"'";
+ function concurrentSql(query){return new Promise((resolve,reject)=>{
+  const child=spawn(path.join(bin,'psql.exe'),conn,{cwd:evidence,env,windowsHide:true});let stdout='',stderr='';

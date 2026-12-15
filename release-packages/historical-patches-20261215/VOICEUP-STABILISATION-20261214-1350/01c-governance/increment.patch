@@ -1,0 +1,78 @@
+diff --git a/supabase/functions/_shared/securityGovernancePolicy.ts b/supabase/functions/_shared/securityGovernancePolicy.ts
+--- a/supabase/functions/_shared/securityGovernancePolicy.ts
++++ b/supabase/functions/_shared/securityGovernancePolicy.ts
+@@ -31,8 +31,10 @@
+ }): { allowed: true } | { allowed: false; status: 401 | 403; code: string; error: string } {
+   const settings = input.effectiveSettings ?? {};
+   const nowMs = input.nowMs ?? Date.now();
+-  if (settings["security.mfa_required"] === true && !input.hasCustomerSession) {
+-    if (input.jwtClaims.aal !== "aal2") {
++  if (settings["security.mfa_required"] === true) {
++    // A customer session is a separate authorization route. An accompanying
++    // bearer token cannot establish MFA for that session.
++    if (input.hasCustomerSession || input.jwtClaims.aal !== "aal2") {
+       return {
+         allowed: false,
+         status: 403,
+@@ -44,12 +46,12 @@
+   const timeoutMinutes = settings["security.session_timeout_minutes"];
+   if (typeof timeoutMinutes === "number" && Number.isFinite(timeoutMinutes) && timeoutMinutes > 0) {
+     const maxAgeMs = timeoutMinutes * 60_000;
+-    const issuedMs = input.hasCustomerSession && input.customerSessionCreatedAt
+-      ? Date.parse(input.customerSessionCreatedAt)
++    const issuedMs = input.hasCustomerSession
++      ? Date.parse(input.customerSessionCreatedAt ?? "")
+       : typeof input.jwtClaims.iat === "number"
+         ? input.jwtClaims.iat * 1000
+         : NaN;
+-    if (Number.isFinite(issuedMs) && nowMs - issuedMs > maxAgeMs) {
++    if (!Number.isFinite(issuedMs) || issuedMs > nowMs || nowMs - issuedMs > maxAgeMs) {
+       return {
+         allowed: false,
+         status: 401,
+diff --git a/supabase/functions/_shared/voiceup.ts b/supabase/functions/_shared/voiceup.ts
+--- a/supabase/functions/_shared/voiceup.ts
++++ b/supabase/functions/_shared/voiceup.ts
+@@ -170,11 +170,29 @@
+   admin: ReturnType<typeof createAdminClient>,
+   customerSession?: { created_at?: string | null } | null
+ ): Promise<void> {
+-  const { data, error } = await admin.rpc("voiceup_governance_runtime_policy", {
+-    p_application: "campaignos"
+-  });
+-  if (error || !data || typeof data !== "object") return;
+-  const effective = (data as { effective?: Record<string, unknown> }).effective ?? {};
++  const unavailable = () => jsonResponse({
++    code: "governance_policy_unavailable",
++    error: "Unable to verify the current security policy."
++  }, 503);
++  let response;
++  try {
++    response = await admin.rpc("voiceup_governance_runtime_policy", { p_application: "campaignos" });
++  } catch {
++    throw unavailable();
++  }
++  const data = response?.data;
++  if (response?.error || !data || typeof data !== "object" || Array.isArray(data)
++      || (data.applicationId !== undefined && data.applicationId !== "campaignos")) throw unavailable();
++  const effective = data.effective;
++  if (!effective || typeof effective !== "object" || Array.isArray(effective)) throw unavailable();
++  const mfa = effective["security.mfa_required"];
++  const timeout = effective["security.session_timeout_minutes"];
++  // The RPC emits JSON null for an unconfigured key. A missing key indicates
++  // a partial/older policy and cannot establish a successful authorization.
++  if ((mfa != null && typeof mfa !== "boolean")
++      || (timeout != null && (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout < 0))) {
++    throw unavailable();
++  }
+   const verdict = evaluateGovernanceSecurityPolicy({
+     effectiveSettings: effective,
+     jwtClaims: decodeJwtSecurityClaims(req.headers.get("Authorization")),
+@@ -184,6 +202,7 @@
+   if (!verdict.allowed) {
+     throw jsonResponse({ error: verdict.error, code: verdict.code }, verdict.status);
+   }
++  if (mfa === undefined || timeout === undefined) throw unavailable();
+ }
+ 
+ export async function validateCustomerSession(

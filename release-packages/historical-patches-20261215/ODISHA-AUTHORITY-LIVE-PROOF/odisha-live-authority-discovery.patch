@@ -1,0 +1,603 @@
+diff --git a/src/backend.ts b/src/backend.ts
+--- a/src/backend.ts
++++ b/src/backend.ts
+@@ -3279,6 +3279,18 @@
+   return !error && data === true;
+ }
+ 
++export async function discoverCampaignAuthority(workspaceId: string, campaignId: string) {
++  if (getCurrentWorkspaceId() !== workspaceId) throw new Error("authority_scope_changed");
++  const { data, error } = await requireSupabase().functions.invoke<{
++    discovery: import("../supabase/functions/_shared/odishaAuthorityDiscovery.ts").OdishaAuthorityDiscovery;
++    locationReference: import("./businessOs/location/persistence/PersistedLocationReference.ts").PersistedCanonicalLocationReference;
++  }>("voiceup-authority-discovery", { body: { workspaceId, campaignId } });
++  if (error || !data?.discovery || !data.locationReference || getCurrentWorkspaceId() !== workspaceId) {
++    throw new Error("authority_discovery_unavailable");
++  }
++  return data;
++}
++
+ export async function listFieldCollectionCommunications(
+   workspaceId: string,
+   campaignId: string
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4768,5 +4768,15 @@
+     "includeName": "Include my name",
+     "preview": "Letter preview · recipient, content and personal information",
+     "download": "Download reviewed letter"
++  },
++  "authorityDiscovery": {
++    "find": "Find official authority",
++    "refresh": "Refresh official details",
++    "review": "Review discovered authority",
++    "source": "Official source",
++    "confirm": "Confirm and apply to Authority Master",
++    "applied": "Authority applied to the workspace editor.",
++    "unavailable": "Official sources could not be corroborated for this campaign. The pilot supports state-level animal welfare in canonical Odisha.",
++    "saveUnavailable": "Authority research cannot be applied until protected storage is available."
+   }
+ }
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4767,5 +4767,15 @@
+     "includeName": "मेरा नाम शामिल करें",
+     "preview": "पत्र का पूर्वावलोकन · प्राप्तकर्ता, विषयवस्तु और निजी जानकारी",
+     "download": "समीक्षित पत्र डाउनलोड करें"
++  },
++  "authorityDiscovery": {
++    "find": "आधिकारिक प्राधिकरण खोजें",
++    "refresh": "आधिकारिक विवरण ताज़ा करें",
++    "review": "मिले प्राधिकरण की समीक्षा करें",
++    "source": "आधिकारिक स्रोत",
++    "confirm": "पुष्टि करके प्राधिकरण सूची में लागू करें",
++    "applied": "प्राधिकरण कार्यक्षेत्र संपादक में लागू किया गया।",
++    "unavailable": "इस अभियान के आधिकारिक स्रोतों की पुष्टि नहीं हो सकी। परीक्षण ओडिशा के राज्य-स्तरीय पशु कल्याण अभियानों का समर्थन करता है।",
++    "saveUnavailable": "सुरक्षित भंडारण उपलब्ध होने तक शोध लागू नहीं हो सकता।"
+   }
+ }
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4767,5 +4767,15 @@
+     "includeName": "ମୋ ନାମ ସାମିଲ କରନ୍ତୁ",
+     "preview": "ପତ୍ର ପୂର୍ବାବଲୋକନ · ପ୍ରାପକ, ବିଷୟବସ୍ତୁ ଓ ବ୍ୟକ୍ତିଗତ ତଥ୍ୟ",
+     "download": "ଯାଞ୍ଚ କରାଯାଇଥିବା ପତ୍ର ଡାଉନଲୋଡ୍ କରନ୍ତୁ"
++  },
++  "authorityDiscovery": {
++    "find": "ଆଧିକାରିକ କର୍ତ୍ତୃପକ୍ଷ ଖୋଜନ୍ତୁ",
++    "refresh": "ଆଧିକାରିକ ତଥ୍ୟ ସତେଜ କରନ୍ତୁ",
++    "review": "ମିଳିଥିବା କର୍ତ୍ତୃପକ୍ଷଙ୍କୁ ସମୀକ୍ଷା କରନ୍ତୁ",
++    "source": "ଆଧିକାରିକ ଉତ୍ସ",
++    "confirm": "ନିଶ୍ଚିତ କରି କର୍ତ୍ତୃପକ୍ଷ ତାଲିକାରେ ଲାଗୁ କରନ୍ତୁ",
++    "applied": "କର୍ତ୍ତୃପକ୍ଷଙ୍କୁ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ସମ୍ପାଦକରେ ଲାଗୁ କରାଗଲା।",
++    "unavailable": "ଏହି ଅଭିଯାନ ପାଇଁ ଆଧିକାରିକ ଉତ୍ସ ମେଳ ଖାଇଲା ନାହିଁ। ପରୀକ୍ଷଣ ଓଡ଼ିଶାର ରାଜ୍ୟସ୍ତରୀୟ ପଶୁ କଲ୍ୟାଣକୁ ସମର୍ଥନ କରେ।",
++    "saveUnavailable": "ସୁରକ୍ଷିତ ଭଣ୍ଡାର ଉପଲବ୍ଧ ହେବା ପର୍ଯ୍ୟନ୍ତ ଗବେଷଣା ଲାଗୁ କରିହେବ ନାହିଁ।"
+   }
+ }
+diff --git a/src/pages/app/CampaignsTab.tsx b/src/pages/app/CampaignsTab.tsx
+--- a/src/pages/app/CampaignsTab.tsx
++++ b/src/pages/app/CampaignsTab.tsx
+@@ -1,6 +1,7 @@
+ import { isBackendConfigured } from "../../backend";
+ import { CampaignStudioRevisionEditor } from "./CampaignStudioRevisionEditor";
+ import { AuthorityIntelligenceEditor } from "../../components/AuthorityIntelligenceEditor";
++import { OdishaAuthorityDiscoveryPanel } from "../../components/OdishaAuthorityDiscoveryPanel";
+ import { CampaignNotificationSettingsPanel } from "../../components/CampaignNotificationSettingsPanel";
+ import { paperReviewCopy, resolveCampaignPaperConsentPolicy } from "../../paperScanCapture";
+ import { resolveCampaignCommunicationPolicy } from "../../confirmationQueue";
+@@ -2774,6 +2775,11 @@
+       </Panel>
+ 
+       <Panel title={t("campaignAdmin.authority.rules")} icon={<Landmark />}>
++        {isBackendConfigured && activeCampaign && authorityWorkspaceId && (
++          <OdishaAuthorityDiscoveryPanel key={JSON.stringify([authorityWorkspaceId, activeCampaign.id, activeCampaign.title,
++            activeCampaign.objectives, activeCampaign.description, activeCampaign.appealContent, activeCampaign.locationReference])}
++            campaign={activeCampaign} workspaceId={authorityWorkspaceId} authorities={authorities} setAuthorities={setAuthorities} />
++        )}
+         <button className="secondary-button" type="button" disabled={hasAuthorityPlaceholder} onClick={onAddAuthorityRule}>
+           <Plus size={18} /> {t("campaignAdmin.authority.addRule")}
+         </button>
+diff --git a/supabase/functions/_shared/odishaAuthorityDiscovery.ts b/supabase/functions/_shared/odishaAuthorityDiscovery.ts
+new file mode 100644
+--- /dev/null
++++ b/supabase/functions/_shared/odishaAuthorityDiscovery.ts
+@@ -0,0 +1,138 @@
++const home = new URL("https://fard.odisha.gov.in/en");
++const register = new URL("https://odisha.gov.in/index.php/en/about-us/whos-who/department?page=2");
++const department = "Fisheries & Animal Resources Development Department";
++const allowedOrigins = new Set([home.origin, register.origin]);
++
++export interface OdishaAuthorityEvidence {
++  value: string;
++  evidence: { sourceUrl: string; retrievedOn: string };
++}
++
++export interface OdishaAuthorityDiscovery {
++  institutionKey: "odisha-fard-minister";
++  fields: Record<"officeholder" | "designation" | "department" | "website", OdishaAuthorityEvidence>
++    & Partial<Record<"photograph" | "responsibilities" | "officeAddress" | "email" | "phone", OdishaAuthorityEvidence>>;
++  verifiedSources: string[];
++}
++
++export function supportsOdishaAuthorityDiscovery(campaign: {
++  title?: string; objectives?: string; description?: string; appealContent?: string;
++  locationReference?: { verificationState?: string; sourceDataset?: string; level?: string; officialCode?: string | null };
++}): boolean {
++  const location = campaign.locationReference;
++  return location?.verificationState === "canonical_verified"
++    && location.sourceDataset === "india-lgd" && location.level === "state" && location.officialCode === "21"
++    && /\b(?:animal husbandry|animal welfare|livestock|veterinary|cow|cattle|gau samman|gauvansh|gaushala)\b/i.test(
++      [campaign.title, campaign.objectives, campaign.description, campaign.appealContent].filter(Boolean).join(" ")
++    );
++}
++
++const decode = (html: string) => html.replace(/<[^>]*>/g, " ")
++  .replace(/&(?:amp|#38);/g, "&").replace(/&(?:nbsp|#160);/g, " ").replace(/&(?:quot|#34);/g, '"')
++  .replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim();
++const key = (label: string) => label.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
++
++export async function readLimitedAuthorityText(response: Response, limit: number): Promise<string> {
++  const reader = response.body?.getReader();
++  if (!reader) throw new Error("authority_source_empty");
++  const decoder = new TextDecoder();
++  let total = 0;
++  let text = "";
++  try {
++    for (;;) {
++      const part = await reader.read();
++      if (part.done) return text + decoder.decode();
++      total += part.value.byteLength;
++      if (total > limit) throw new Error("authority_source_too_large");
++      text += decoder.decode(part.value, { stream: true });
++    }
++  } finally {
++    await reader.cancel().catch(() => {});
++    reader.releaseLock();
++  }
++}
++
++async function retrieve(url: URL, transport: typeof fetch): Promise<string> {
++  if (!allowedOrigins.has(url.origin) || url.username || url.password || url.protocol !== "https:") {
++    throw new Error("authority_source_not_allowed");
++  }
++  const response = await transport(url, { redirect: "error", signal: AbortSignal.timeout(8000), headers: { Accept: "text/html" } });
++  if (!response.ok || !response.headers.get("content-type")?.toLowerCase().includes("text/html")
++    || (response.url && new URL(response.url).href !== url.href)) throw new Error("authority_source_unavailable");
++  return readLimitedAuthorityText(response, 600_000);
++}
++
++export async function discoverOdishaAnimalWelfareAuthority(
++  campaign: Parameters<typeof supportsOdishaAuthorityDiscovery>[0], transport = fetch, now = new Date()
++): Promise<OdishaAuthorityDiscovery> {
++  if (!supportsOdishaAuthorityDiscovery(campaign)) throw new Error("authority_scope_unsupported");
++  const officialPage = await retrieve(home, transport);
++  const portal = await retrieve(register, transport);
++  if (!key(decode(officialPage.match(/<title>([^<]+)<\/title>/i)?.[1] ?? "")).includes(key(department))) {
++    throw new Error("authority_department_mismatch");
++  }
++  // Role-specific link plus the bounded visible heading/role, rather than any
++  // personal name or contact elsewhere on either page.
++  const profiles = [...officialPage.matchAll(/(<img\b[^>]*>)?\s*<h3\b[^>]*>\s*<a\b[^>]*href="\/en\/honble-minister-state-indcharge\/[^"]+"[^>]*>([^<]+)<\/a>\s*<\/h3>\s*<p\b[^>]*>([^<]+)<\/p>/gi)];
++  if (profiles.length !== 1) throw new Error("authority_office_not_unique");
++  const [, imageTag, nameHTML, roleHTML] = profiles[0];
++  const name = decode(nameHTML);
++  const role = decode(roleHTML);
++  const corroborated = new Set<string>();
++  for (const row of portal.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
++    const cols = [...row[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].slice(0, 4).map(col => decode(col[1]));
++    if (key(cols[2] ?? "") === key(role) && key(cols[3] ?? "") === key(department)) {
++      corroborated.add(key(cols[1] ?? ""));
++    }
++  }
++  if (!name || name.length > 120 || !role || role.length > 120 || corroborated.size !== 1 || !corroborated.has(key(name))) {
++    throw new Error("authority_sources_disagree");
++  }
++  const retrievedOn = now.toISOString().slice(0, 10);
++  const sourced = (value: string, source: URL = home): OdishaAuthorityEvidence =>
++    ({ value, evidence: { sourceUrl: source.href, retrievedOn } });
++  const fields: OdishaAuthorityDiscovery["fields"] = {
++    officeholder: sourced(name),
++    designation: sourced(role, register),
++    department: sourced(department),
++    website: sourced(home.href)
++  };
++  const photoPath = imageTag?.match(/\bsrc="([^"]+)"/i)?.[1];
++  const photoAlt = imageTag?.match(/\balt="([^"]+)"/i)?.[1];
++  if (photoPath?.startsWith("/sites/default/files/") && photoAlt && key(decode(photoAlt)) === key(name)) {
++    const photo = new URL(photoPath, home);
++    if (photo.origin === home.origin) fields.photograph = sourced(photo.href);
++  }
++  const verifiedSources = [home.href, register.href];
++  const contactLink = officialPage.match(/href="(\/en\/contact-us)"/i)?.[1];
++  if (contactLink) {
++    const page = new URL(contactLink, home);
++    try {
++      const contact = decode(await retrieve(page, transport));
++      const office = contact.match(/Address:\s*(Fisheries & Animal Resources Development Department,[^<>]{1,220}?)\s+Phone:\s*\(0674\)\s*([2-9]\d{6})(?:,\s*\d{7})?\s+Fax:\s*[^<>]{1,55}?\s+Official Email:\s*([a-z0-9._-]+@(?:nic\.in|odisha\.gov\.in))\b/i);
++      if (office) {
++        fields.officeAddress = sourced(office[1], page);
++        fields.phone = sourced("0674-" + office[2], page);
++        fields.email = sourced(office[3], page);
++        verifiedSources.push(page.href);
++      }
++    } catch { /* Do not infer institutional contacts from other page content. */ }
++  }
++  const objectiveLink = officialPage.match(/href="(\/en\/about-us\/objectivess)"/i)?.[1];
++  if (objectiveLink) {
++    const page = new URL(objectiveLink, home);
++    try {
++      const body = await retrieve(page, transport);
++      const content = body.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i)?.[1] ?? "";
++      const actions = new Set([...content.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)]
++        .map(item => decode(item[1]).replace(/^[^\p{L}\p{N}]+/u, ""))
++        .filter(line => line.length <= 220 && /\b(?:livestock|animal management|veterinary|animal health)\b/i.test(line)));
++      const responsibilities = [...actions].slice(0, 2).join(" ");
++      if (responsibilities) {
++        fields.responsibilities = sourced(responsibilities, page);
++        verifiedSources.push(page.href);
++      }
++    } catch { /* Optional responsibilities remain unpopulated when the source fails. */ }
++  }
++  return { institutionKey: "odisha-fard-minister", fields, verifiedSources };
++}
+diff --git a/supabase/functions/voiceup-authority-discovery/index.ts b/supabase/functions/voiceup-authority-discovery/index.ts
+new file mode 100644
+--- /dev/null
++++ b/supabase/functions/voiceup-authority-discovery/index.ts
+@@ -0,0 +1,35 @@
++import { corsHeaders, createAdminClient, jsonResponse, readWorkspace } from "../_shared/voiceup.ts";
++import { requireCampaignNotificationAccess } from "../_shared/notificationAuthorization.ts";
++import { discoverOdishaAnimalWelfareAuthority, readLimitedAuthorityText } from "../_shared/odishaAuthorityDiscovery.ts";
++
++Deno.serve(async (request) => {
++  if (request.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
++  if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405);
++  try {
++    const body = JSON.parse(await readLimitedAuthorityText(new Response(request.body), 4096));
++    const { workspaceId, campaignId } = body ?? {};
++    if (typeof workspaceId !== "string" || typeof campaignId !== "string" || workspaceId.length > 256 || campaignId.length > 256) {
++      return jsonResponse({ error: "invalid_request" }, 400);
++    }
++    const admin = createAdminClient();
++    const access = await requireCampaignNotificationAccess(request, admin, workspaceId, campaignId);
++    if (access.role !== "platform_owner" && access.role !== "workspace_admin") {
++      return jsonResponse({ error: "authority_discovery_forbidden" }, 403);
++    }
++    const state = await readWorkspace(admin, workspaceId);
++    const campaigns = Array.isArray(state?.campaigns) ? state.campaigns.filter((item: { id?: string }) => item?.id === campaignId) : [];
++    if (campaigns.length !== 1) return jsonResponse({ error: "authority_scope_unsupported" }, 422);
++    const campaign = campaigns[0];
++    const { data: locationReference, error } = await admin.rpc("voiceup_validate_persisted_location_reference_v1", {
++      candidate: campaign.locationReference ?? null
++    });
++    if (error || !locationReference) return jsonResponse({ error: "authority_scope_unsupported" }, 422);
++    const discovery = await discoverOdishaAnimalWelfareAuthority({ ...campaign, locationReference });
++    return jsonResponse({ discovery, locationReference });
++  } catch (error) {
++    if (error instanceof Response) return error;
++    const message = error instanceof Error ? error.message : "";
++    if (message === "authority_scope_unsupported") return jsonResponse({ error: message }, 422);
++    return jsonResponse({ error: "authority_sources_unavailable_or_uncorroborated" }, 503);
++  }
++});
+diff --git a/src/businessOs/odishaAuthorityDraft.ts b/src/businessOs/odishaAuthorityDraft.ts
+new file mode 100644
+--- /dev/null
++++ b/src/businessOs/odishaAuthorityDraft.ts
+@@ -0,0 +1,45 @@
++import type { OdishaAuthorityDiscovery } from "../../supabase/functions/_shared/odishaAuthorityDiscovery.ts";
++import type { PersistedCanonicalLocationReference } from "./location/persistence/PersistedLocationReference.ts";
++import type { AuthorityRule, Campaign } from "../types.ts";
++import { updateAuthorityIntelligence } from "./authorityIntelligence.ts";
++
++export const odishaAuthorityId = "discovered-odisha-fard-minister";
++
++export function applyOdishaAuthorityDraft(
++  current: AuthorityRule[],
++  candidate: OdishaAuthorityDiscovery,
++  location: PersistedCanonicalLocationReference,
++  category: Campaign["category"],
++  now: Date
++): AuthorityRule[] {
++  if (candidate.institutionKey !== "odisha-fard-minister" || location.verificationState !== "canonical_verified"
++    || location.sourceDataset !== "india-lgd" || location.level !== "state" || location.officialCode !== "21") {
++    throw new Error("authority_scope_unsupported");
++  }
++  const { fields } = candidate;
++  const normalized = (value: string) => value.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
++  const matches = current.filter(row => row.id === odishaAuthorityId || (
++    row.level === "state" && row.jurisdictionLocationReference?.verificationState === "canonical_verified"
++    && row.jurisdictionLocationReference.canonicalNodeId === location.canonicalNodeId
++    && row.jurisdictionLocationReference.sourceDataset === location.sourceDataset
++    && normalized(row.department) === normalized(fields.department.value)
++    && normalized(row.position) === normalized(fields.designation.value)
++  ));
++  if (matches.length > 1) throw new Error("authority_office_ambiguous");
++  const previous = matches[0];
++  const base: AuthorityRule = previous ?? {
++    id: odishaAuthorityId, name: fields.department.value, department: "", position: "", level: "state",
++    state: location.labelSnapshot, district: "", address: "", phone: "", email: "", category,
++    locationKeyword: location.labelSnapshot, postalPrefix: "", submissionMethod: "Physical office", confidence: 0,
++    jurisdictionLocationReference: location
++  };
++  const researched = updateAuthorityIntelligence(base, fields, now);
++  const confirmed: AuthorityRule = {
++    ...researched, position: fields.designation.value, department: fields.department.value,
++    email: fields.email?.value ?? base.email, phone: fields.phone?.value ?? base.phone,
++    address: fields.officeAddress?.value ?? base.address,
++    submissionMethod: fields.email ? "Email" : base.submissionMethod,
++    jurisdictionLocationReference: location
++  };
++  return previous ? current.map(item => item === previous ? confirmed : item) : [...current, confirmed];
++}
+diff --git a/src/components/OdishaAuthorityDiscoveryPanel.tsx b/src/components/OdishaAuthorityDiscoveryPanel.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/OdishaAuthorityDiscoveryPanel.tsx
+@@ -0,0 +1,80 @@
++import { useEffect, useRef, useState } from "react";
++import { authorityResearchWritesSupported, discoverCampaignAuthority, getCurrentWorkspaceId, subscribeWorkspaceEditingContextInvalidation } from "../backend";
++import { useTranslation } from "../i18n/useTranslation";
++import { applyOdishaAuthorityDraft } from "../businessOs/odishaAuthorityDraft";
++import type { AuthorityRule, Campaign } from "../types";
++
++export function OdishaAuthorityDiscoveryPanel({ campaign, workspaceId, authorities, setAuthorities }: {
++  campaign: Campaign;
++  workspaceId: string;
++  authorities: AuthorityRule[];
++  setAuthorities(update: (previous: AuthorityRule[]) => AuthorityRule[]): void;
++}) {
++  const { t } = useTranslation();
++  const tr = (key: string) => t("authorityDiscovery." + key);
++  const [result, setResult] = useState<Awaited<ReturnType<typeof discoverCampaignAuthority>> | null>(null);
++  const [message, setMessage] = useState("");
++  const [applied, setApplied] = useState<AuthorityRule[] | null>(null);
++  const [busy, setBusy] = useState(false);
++  const request = useRef<object | null>(null);
++  const latestAuthorities = useRef(authorities);
++  latestAuthorities.current = authorities;
++  useEffect(() => {
++    const unsubscribe = subscribeWorkspaceEditingContextInvalidation(() => {
++      request.current = null;
++      setResult(null);
++      setBusy(false);
++      setMessage("");
++      setApplied(null);
++    });
++    return () => { request.current = null; unsubscribe(); };
++  }, []);
++
++  async function run(confirm: boolean) {
++    if (request.current || getCurrentWorkspaceId() !== workspaceId) return;
++    const operation = {};
++    request.current = operation;
++    const current = () => request.current === operation && getCurrentWorkspaceId() === workspaceId;
++    setBusy(true);
++    setMessage("");
++    setApplied(null);
++    if (!confirm) setResult(null);
++    try {
++      if (confirm) {
++        if (!result || !(await authorityResearchWritesSupported())) throw new Error("research_storage_unavailable");
++        if (!current()) return;
++        const { discovery, locationReference } = result;
++        const now = new Date();
++        const base = latestAuthorities.current;
++        const next = applyOdishaAuthorityDraft(base, discovery, locationReference, campaign.category, now);
++        setAuthorities(previous => previous === base ? next : previous);
++        setApplied(next);
++        setResult(null);
++      } else {
++        const located = await discoverCampaignAuthority(workspaceId, campaign.id);
++        if (current()) setResult(located);
++      }
++    } catch {
++      if (current()) setMessage(confirm ? "saveUnavailable" : "unavailable");
++    } finally {
++      if (request.current === operation) {
++        request.current = null;
++        setBusy(false);
++      }
++    }
++  }
++
++  return <div className="form-stack" aria-busy={busy}>
++    <button type="button" className="secondary-button" disabled={busy} onClick={() => void run(false)}>{tr(result ? "refresh" : "find")}</button>
++    {result && <section className="form-stack">
++      <h4>{tr("review")}</h4>
++      <dl>{Object.entries(result.discovery.fields).map(([field, detail]) => <div key={field}>
++        <dt>{t("authorityIntelligence." + field)}</dt>
++        <dd><bdi>{detail.value}</bdi> <a href={detail.evidence.sourceUrl} target="_blank" rel="noopener noreferrer">{tr("source")}</a></dd>
++      </div>)}</dl>
++      <button type="button" className="primary-button" disabled={busy} onClick={() => void run(true)}>{tr("confirm")}</button>
++    </section>}
++    {message && <p role="status">{tr(message)}</p>}
++    {applied && applied === authorities && <p role="status">{tr("applied")}</p>}
++  </div>;
++}
+diff --git a/tests/manual/odisha-authority-live-proof.mjs b/tests/manual/odisha-authority-live-proof.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/manual/odisha-authority-live-proof.mjs
+@@ -0,0 +1,108 @@
++import assert from "node:assert/strict";
++import { execFileSync } from "node:child_process";
++import { readFileSync, writeFileSync } from "node:fs";
++import vm from "node:vm";
++import ts from "typescript";
++import { discoverOdishaAnimalWelfareAuthority } from "../../supabase/functions/_shared/odishaAuthorityDiscovery.ts";
++import { applyOdishaAuthorityDraft } from "../../src/businessOs/odishaAuthorityDraft.ts";
++
++// Acceptance scope: the Gau Samman animal welfare objective and the existing
++// Odisha LGD state identifier. A local fixture supplies the campaign boundary;
++// every research field is populated by the same live algorithm as the Edge route.
++const now = new Date();
++const locationReference = {
++  schemaVersion: "voiceup.location-reference/v1", verificationState: "canonical_verified",
++  canonicalNodeId: "in-state-odisha", sourceDataset: "india-lgd", authority: "LGD",
++  datasetVersion: "proof-fixture", officialCode: "21", labelSnapshot: "Odisha", level: "state", entityKind: "state",
++  parents: [], lineageSnapshot: [], validation: { validatedAt: now.toISOString(), validatorVersion: "proof-fixture" }
++};
++const campaign = { title: "Goudhan.com — Gau Samman", objectives: "Cow protection and animal welfare", locationReference };
++const responses = [];
++const transport = async url => {
++  const output = execFileSync(process.platform === "win32" ? "curl.exe" : "curl", [
++    "--proto", "=https", "--connect-timeout", "4", "--max-time", "8", "-sS", "-w",
++    "\n%{http_code}\n%{content_type}", url.href
++  ], { encoding: "utf8", maxBuffer: 650000 });
++  const trailer = output.match(/\n(\d{3})\n([^\n]*)$/);
++  if (!trailer) throw new Error("official_transport_failed");
++  const body = output.slice(0, trailer.index);
++  responses.push({ url: url.href, status: Number(trailer[1]), bytes: Buffer.byteLength(body), contentType: trailer[2] });
++  return new Response(body, { status: Number(trailer[1]), headers: { "Content-Type": trailer[2] } });
++};
++let authorityMaster = [];
++let discovery;
++let cursor = 0;
++let error;
++const cells = [];
++const workspaceId = "odisha-proof";
++const jsx = (type, props) => ({ type, props: props ?? {} });
++const context = vm.createContext({
++  exports: {},
++  require(name) {
++    if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
++    if (name === "react") return {
++      useState(initial) {
++        const i = cursor++;
++        if (!(i in cells)) cells[i] = initial;
++        return [cells[i], value => { cells[i] = value; }];
++      },
++      useEffect(effect) { const i = cursor++; if (!(i in cells)) cells[i] = effect(); },
++      useRef(initial) { const i = cursor++; return cells[i] ??= { current: initial }; }
++    };
++    if (name.includes("useTranslation")) return { useTranslation: () => ({ t: key => key }) };
++    if (name.includes("odishaAuthorityDraft")) return { applyOdishaAuthorityDraft };
++    if (name.includes("backend")) return {
++      getCurrentWorkspaceId: () => workspaceId,
++      subscribeWorkspaceEditingContextInvalidation: () => () => {},
++      authorityResearchWritesSupported: async () => true,
++      discoverCampaignAuthority: async (w, id) => {
++        assert.equal(w, workspaceId);
++        assert.equal(id, "gau-samman-odisha-proof");
++        try { discovery = await discoverOdishaAnimalWelfareAuthority(campaign, transport, now); }
++        catch (failure) { error = failure; throw failure; }
++        return { discovery, locationReference };
++      }
++    };
++    throw new Error(name);
++  }
++});
++const componentSource = readFileSync(new URL("../../src/components/OdishaAuthorityDiscoveryPanel.tsx", import.meta.url), "utf8");
++vm.runInContext(ts.transpileModule(componentSource, {
++  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX }
++}).outputText, context);
++function buttons() {
++  cursor = 0;
++  const found = [];
++  function visit(value) {
++    if (Array.isArray(value)) return value.forEach(visit);
++    if (!value || typeof value !== "object") return;
++    if (value.type === "button") found.push(value);
++    visit(value.props.children);
++  }
++  visit(context.exports.OdishaAuthorityDiscoveryPanel({
++    workspaceId, campaign: { ...campaign, id: "gau-samman-odisha-proof", category: "Civic" }, authorities: authorityMaster,
++    setAuthorities(update) { authorityMaster = update(authorityMaster); }
++  }));
++  return found;
++}
++const getButton = name => buttons().find(node => node.props.children === "authorityDiscovery." + name);
++getButton("find").props.onClick();
++await new Promise(setImmediate);
++if (error) throw error;
++assert.ok(getButton("confirm"), "The actual panel must show confirmation after live discovery");
++assert.equal(authorityMaster.length, 0, "Research must stay separate before administrator confirmation");
++assert.ok(discovery.fields.officeholder.value.trim());
++assert.ok(discovery.fields.email?.value.endsWith("@nic.in"), "Expected the published institutional mailbox");
++assert.ok(discovery.fields.officeAddress?.value.includes("Odisha"));
++assert.equal(discovery.verifiedSources.includes(discovery.fields.email.evidence.sourceUrl), true);
++getButton("confirm").props.onClick();
++await new Promise(setImmediate);
++const confirmed = authorityMaster;
++assert.equal(confirmed.length, 1);
++assert.equal(confirmed[0].intelligence.details.officeholder.value, discovery.fields.officeholder.value);
++assert.equal(confirmed[0].email, discovery.fields.email.value);
++assert.equal(applyOdishaAuthorityDraft(confirmed, discovery, locationReference, "Civic", now).length, 1);
++const result = { executedAt: now.toISOString(), campaign, responses, discovery, confirmed, deduplicatedCount: 1,
++  appBoundary: "Actual Find and Confirm component handlers executed in a local React harness with live official HTTP retrieval and actual draft application. The campaign, authenticated transport boundary and persistence setter are fixture-scoped. Edge Auth, browser rendering and workspace persistence were not executed." };
++if (process.argv[2]) writeFileSync(process.argv[2], JSON.stringify(result, null, 2) + "\n", { flag: "wx" });
++console.log(JSON.stringify({ responses, fields: Object.keys(discovery.fields), confirmedRows: confirmed.length, officeholder: discovery.fields.officeholder.value }));
+diff --git a/tests/odishaAuthorityDiscovery.test.mjs b/tests/odishaAuthorityDiscovery.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/odishaAuthorityDiscovery.test.mjs
+@@ -0,0 +1,65 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import { discoverOdishaAnimalWelfareAuthority } from "../supabase/functions/_shared/odishaAuthorityDiscovery.ts";
++import { applyOdishaAuthorityDraft } from "../src/businessOs/odishaAuthorityDraft.ts";
++
++const locationReference = { verificationState: "canonical_verified", sourceDataset: "india-lgd", level: "state", officialCode: "21", labelSnapshot: "Odisha", canonicalNodeId: "in-state-odisha" };
++const campaign = { title: "Animal welfare", locationReference };
++const today = new Date("2026-12-13T12:00:00Z");
++const department = "Fisheries &amp; Animal Resources Development Department";
++const home = `<title>Home | ${department}</title><img src="/sites/default/files/photo.png" alt="Fixture Holder" />
++  <h3><a href="/en/honble-minister-state-indcharge/fixture">Fixture Holder</a></h3><p>Minister of State</p>
++  <a href="/en/contact-us">Office</a><a href="/en/about-us/objectivess">Objectives</a>`;
++const directory = `<tr><td>1</td><td>Fixture Holder</td><td>Minister of State</td><td>${department}</td><td>private@example.org</td></tr>`;
++const makeResponse = (text) => new Response(text, { headers: { "Content-Type": "text/html" } });
++function transport(overrides = {}) {
++  return async (url, options) => {
++    assert.equal(options.redirect, "error");
++    assert.ok(["fard.odisha.gov.in", "odisha.gov.in"].includes(url.hostname));
++    const pages = { "/en": home, "/index.php/en/about-us/whos-who/department": directory,
++      "/en/contact-us": `Address: ${department}, Fixture, Odisha 751001 Phone: (0674) 2536985,2322960 Fax: (0674) 2390681 Official Email: fixture@nic.in`,
++      "/en/about-us/objectivess": "<main><li>Expansion of livestock sector activities.</li></main>", ...overrides };
++    return makeResponse(pages[url.pathname]);
++  };
++}
++
++test("discovery extracts institutional evidence, ignores directory contact cells and only populates on confirmation", async () => {
++  const existing = [];
++  const result = await discoverOdishaAnimalWelfareAuthority(campaign, transport(), today);
++  assert.equal(existing.length, 0);
++  assert.equal(result.fields.email.value, "fixture@nic.in");
++  assert.equal(result.fields.responsibilities.value, "Expansion of livestock sector activities.");
++  assert.ok(!JSON.stringify(result).includes("private@example.org"));
++  const saved = applyOdishaAuthorityDraft(existing, result, locationReference, "Civic", today);
++  assert.equal(saved[0].intelligence.details.officeholder.value, "Fixture Holder");
++  assert.equal(saved[0].email, result.fields.email.value);
++  assert.equal(applyOdishaAuthorityDraft(saved, result, locationReference, "Civic", today).length, 1);
++  const existingEquivalent = { ...saved[0], id: "existing-authority" };
++  assert.equal(applyOdishaAuthorityDraft([existingEquivalent], result, locationReference, "Civic", today)[0].id, existingEquivalent.id);
++  assert.throws(() => applyOdishaAuthorityDraft([...saved, existingEquivalent], result, locationReference, "Civic", today), /authority_office_ambiguous/);
++});
++
++test("wrong jurisdiction, geography depth, or purpose rejects before any retrieval", async () => {
++  const fail = () => assert.fail("no external request expected");
++  for (const input of [
++    { ...campaign, locationReference: { ...locationReference, officialCode: "20" } },
++    { ...campaign, locationReference: { ...locationReference, level: "district" } },
++    { ...campaign, title: "Road widening" }
++  ]) await assert.rejects(discoverOdishaAnimalWelfareAuthority(input, fail, today), /authority_scope_unsupported/);
++});
++
++test("source disagreement blocks a draft even when the department page has a named holder", async () => {
++  await assert.rejects(discoverOdishaAnimalWelfareAuthority(campaign,
++    transport({ "/index.php/en/about-us/whos-who/department": directory.replace("Fixture Holder", "Other Holder") }), today),
++    /authority_sources_disagree/);
++});
++
++test("no personal or cross-origin source is substituted for missing official contact or photo fields", async () => {
++  const result = await discoverOdishaAnimalWelfareAuthority(campaign, transport({
++    "/en": home.replace("/sites/default/files/photo.png", "https://unlisted.example.org/photo.png"),
++    "/en/contact-us": "Personal Email: person@example.org"
++  }), today);
++  assert.equal(result.fields.photograph, undefined);
++  assert.equal(result.fields.email, undefined);
++  assert.equal(result.fields.phone, undefined);
++});

@@ -1,0 +1,31 @@
+diff --git a/supabase/functions/_shared/workspaceOwnership.ts b/supabase/functions/_shared/workspaceOwnership.ts
+--- a/supabase/functions/_shared/workspaceOwnership.ts
++++ b/supabase/functions/_shared/workspaceOwnership.ts
+@@ -209,13 +209,20 @@
+ ] as const;
+ 
+ function sanitizeOrganizationForCampaignScope(organization: unknown): unknown {
+-  if (!isRecord(organization)) return organization;
+-  return {
+-    ...organization,
+-    ownerEmail: "",
+-    billingEmail: "",
+-    paymentReference: ""
+-  };
++  if (!isRecord(organization)) return null;
++  // Delegates need feature limits, branding and geography. New organization
++  // fields must remain server-only until specifically reviewed for this scope.
++  const visible: JsonRecord = { ownerEmail: "", billingEmail: "", paymentReference: "" };
++  for (const key of [
++    "id", "name", "plan", "subscriptionStatus", "trialEndsAt", "monthlySignatureLimit",
++    "monthlyScanLimit", "monthlyMessageLimit", "bonusSignatureCredits", "bonusScanCredits",
++    "bonusMessageCredits", "customBranding", "customDomain", "seats", "campaignDurationDays",
++    "supporterCountEstimate", "enabledFeatureKeys", "locationGovernance", "bonusStorageMb",
++    "bonusOperatorSeats", "bonusSmsCredits", "bonusWhatsappCredits", "bonusOcrPages", "bonusAiCredits"
++  ]) {
++    if (Object.prototype.hasOwnProperty.call(organization, key)) visible[key] = organization[key];
++  }
++  return visible;
+ }
+ 
+ /**

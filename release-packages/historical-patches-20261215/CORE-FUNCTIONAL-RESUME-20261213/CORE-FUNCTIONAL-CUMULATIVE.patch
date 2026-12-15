@@ -1,0 +1,1094 @@
+diff --git a/src/App.tsx b/src/App.tsx
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -3,6 +3,7 @@
+ import { sameStudioConfiguration, studioConfigurationFromCampaign } from "./campaignStudio/editor";
+ import { useTranslation } from "./i18n";
+ import SharedMediaPage from "./pages/SharedMediaPage.tsx";
++import { FieldCollectionRoute } from "./components/FieldCollectionRoute";
+ import type { Tab } from "./components/NavButton";
+ import { purgeGrowthExecutionStorage } from "./growth/commands/storage";
+ import { canRenderWorkspaceHydration } from "./workspaceHydration";
+@@ -218,6 +219,7 @@
+   getSupporterAccountDashboardId,
+   getSupporterPortalCode
+ } from "./utils/routing";
++import { resolveFieldCollectionRoute } from "./utils/routing";
+ import { updateSeoMetadata } from "./utils/seo";
+ import {
+   clearCampaignAdminSupabaseSession,
+@@ -5231,6 +5233,8 @@
+ 
+ function VoiceUpRoot() {
+   if (window.location.pathname.startsWith("/m/")) return <SharedMediaPage />;
++  const fieldRoute = resolveFieldCollectionRoute(window.location.pathname, window.location.search);
++  if (fieldRoute) return <FieldCollectionRoute route={fieldRoute} />;
+   return <App />;
+ }
+ 
+diff --git a/src/accountAccess.ts b/src/accountAccess.ts
+--- a/src/accountAccess.ts
++++ b/src/accountAccess.ts
+@@ -1,5 +1,6 @@
+ import { selectVerifiedVoiceupWorkspace } from "./workspaceSelectionLifecycle.ts";
+ import { getSupporterAuthClient } from "./supporterAuth.ts";
++import { normalizeAccountId } from "./universalIdentity.ts";
+ import {
+   getCampaignWorkspacePath,
+   type CampaignAuthContext
+@@ -186,8 +187,8 @@
+   const userId = stringValue(value.user.id);
+   const email = stringValue(value.user.email);
+   const phone = stringValue(value.user.phone);
+-  const permanentAccountId = stringValue(value.user.permanentAccountId);
+-  if (!userId || (!email && !phone)) return null;
++  const permanentAccountId = normalizeAccountId(stringValue(value.user.permanentAccountId));
++  if (!userId || (!email && !phone && !permanentAccountId)) return null;
+ 
+   const supporterOwnerships = records(value.supporterOwnerships).map((row) => ({
+     accountId: stringValue(row.accountId),
+@@ -202,7 +203,8 @@
+     claimedAt: stringValue(row.claimedAt)
+   })).filter((row) => row.accountId && row.workspaceId && row.campaignId && row.supporterId);
+ 
+-  const volunteerAssignments = records(value.volunteerAssignments).map((row) => ({
++  const volunteerAssignments = records(value.volunteerAssignments)
++    .filter((row) => row.status === "approved" || row.status === "assigned").map((row) => ({
+     requestId: stringValue(row.requestId),
+     accountId: stringValue(row.accountId),
+     workspaceId: stringValue(row.workspaceId),
+@@ -214,7 +216,7 @@
+     approvedAt: stringValue(row.approvedAt)
+   })).filter((row) => row.requestId && row.accountId && row.workspaceId && row.supporterId);
+ 
+-  const coordinatorBindings = records(value.coordinatorBindings).map((row) => {
++  const coordinatorBindings = records(value.coordinatorBindings).filter((row) => row.status === "active").map((row) => {
+     const geography = isRecord(row.geography) ? {
+       id: stringValue(row.geography.id),
+       level: stringValue(row.geography.level),
+@@ -416,9 +418,10 @@
+ 
+ export interface AccessDestination {
+   id: string;
+-  kind: "platform" | "workspace" | "campaign_admin" | "supporter" | "coordinator";
++  kind: "platform" | "workspace" | "campaign_admin" | "supporter" | "coordinator" | "field_collection";
+   path: string;
+   workspaceId?: string;
++  campaignId?: string;
+   title: string;
+   detail: string;
+ }
+@@ -497,9 +500,37 @@
+     });
+   }
+ 
++  destinations.push(...getOperationalFieldDestinations(manifest));
+   return destinations.filter((destination, index, all) =>
+     all.findIndex((candidate) => candidate.id === destination.id) === index
+   );
++}
++
++// Operational access is independent of workspace-administrator access. The
++// portal rechecks the native principal and assignment on the server.
++function getOperationalFieldDestinations(manifest: VoiceupAccessManifest): AccessDestination[] {
++  const scopes = new Map<string, { workspaceId: string; campaignId: string }>();
++  const add = (workspaceId: string, campaignId: string) => {
++    if (workspaceId && campaignId) scopes.set(JSON.stringify([workspaceId, campaignId]), { workspaceId, campaignId });
++  };
++  for (const item of manifest.volunteerAssignments) {
++    if (item.status === "approved" || item.status === "assigned") add(item.workspaceId, item.campaignId);
++  }
++  for (const item of manifest.coordinatorBindings) {
++    if (item.status === "active") for (const campaignId of item.campaignIds) add(item.workspaceId, campaignId);
++  }
++  return [...scopes.values()].map(({ workspaceId, campaignId }) => ({
++    id: `field-collection:${JSON.stringify([workspaceId, campaignId])}`,
++    kind: "field_collection" as const,
++    path: `/field-collection?workspaceId=${encodeURIComponent(workspaceId)}&campaignId=${encodeURIComponent(campaignId)}`,
++    workspaceId, campaignId,
++    title: "Field Collection Portal", detail: `${workspaceId} · ${campaignId}`
++  }));
++}
++
++export function getDestinationWorkspaceSelection(destination: AccessDestination): string | undefined {
++  // A Collector/Coordinator destination must never select an administrative workspace.
++  return destination.kind === "field_collection" ? undefined : destination.workspaceId;
+ }
+ 
+ export function resolveAutomaticDestination(manifest: VoiceupAccessManifest): AccessDestination | null {
+@@ -587,6 +618,15 @@
+     }
+   }
+ 
++  for (const destination of getOperationalFieldDestinations(manifest)) {
++    if (destination.campaignId !== context.campaignId) continue;
++    const roles: CampaignAccessRole[] = [];
++    if (manifest.volunteerAssignments.some((a) => a.workspaceId === destination.workspaceId
++      && a.campaignId === context.campaignId && (a.status === "approved" || a.status === "assigned"))) roles.push("approved_volunteer");
++    if (manifest.coordinatorBindings.some((c) => c.workspaceId === destination.workspaceId
++      && c.status === "active" && c.campaignIds.includes(context.campaignId))) roles.push("coordinator");
++    destinations.push({ ...destination, campaignRoles: roles, priority: 1 });
++  }
+   return destinations.sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
+ }
+ 
+diff --git a/src/components/AccountDependentReviews.tsx b/src/components/AccountDependentReviews.tsx
+--- a/src/components/AccountDependentReviews.tsx
++++ b/src/components/AccountDependentReviews.tsx
+@@ -68,7 +68,7 @@
+       const url = new URL("/login", window.location.origin);
+       url.searchParams.set("dependent_invitation", invitation.invitationToken);
+       setInvitationUrl(url.href);
+-    }, "Dependent registration link created. It expires in 30 minutes.");
++    }, "dependentRegistration.invitationCreated");
+   }
+ 
+   function actions(item: ActivationReview | ParticipationReview) {
+@@ -81,9 +81,9 @@
+   return <details className="account-state-card" onToggle={onToggle}>
+     <summary>{t("account.dependentReviews.title")}</summary>
+     <div className="form-stack" aria-busy={busy}>
+-      <p>Create a short-lived registration link. The dependent sets their password privately; it is never shown to the referrer.</p>
+-      <button type="button" className="secondary-button" disabled={busy} onClick={() => void createInvitation()}>Create dependent registration link</button>
+-      {invitationUrl && <label className="field"><span className="label">Private registration link</span><input readOnly value={invitationUrl} onFocus={event => event.currentTarget.select()} /></label>}
++      <p>{t("dependentRegistration.invitationPrivacy")}</p>
++      <button type="button" className="secondary-button" disabled={busy} onClick={() => void createInvitation()}>{t("dependentRegistration.createInvitation")}</button>
++      {invitationUrl && <label className="field"><span className="label">{t("dependentRegistration.privateLink")}</span><input readOnly value={invitationUrl} onFocus={event => event.currentTarget.select()} /></label>}
+       {busy && <p role="status">{t("account.login.working")}</p>}
+       {message && <p role="status">{t(message)}</p>}
+       {queue && <div>
+diff --git a/src/components/DependentAccountRegistration.tsx b/src/components/DependentAccountRegistration.tsx
+--- a/src/components/DependentAccountRegistration.tsx
++++ b/src/components/DependentAccountRegistration.tsx
+@@ -1,8 +1,12 @@
+-import { useState, type FormEvent } from "react";
++import { useRef, useState, type FormEvent } from "react";
++import { useTranslation } from "../i18n/useTranslation";
+ import { PasswordField } from "../ui/PasswordField";
+ import { provisionDependentAccount, type DependentProvisioningResult } from "../dependentAccounts.ts";
+ 
+ export function DependentAccountRegistration({ invitationToken }: { invitationToken: string }) {
++  const { t } = useTranslation();
++  const inFlight = useRef(false);
++  const completed = useRef(false);
+   const [chosenId, setChosenId] = useState("");
+   const [password, setPassword] = useState("");
+   const [confirm, setConfirm] = useState("");
+@@ -12,43 +16,47 @@
+ 
+   async function submit(event: FormEvent) {
+     event.preventDefault();
++    if (inFlight.current || completed.current) return;
+     setError("");
+-    if (password !== confirm) { setError("Passwords do not match."); return; }
++    if (password !== confirm) { setError("dependentRegistration.passwordMismatch"); return; }
++    inFlight.current = true;
+     setBusy(true);
+     try {
+-      setResult(await provisionDependentAccount(invitationToken, chosenId, password));
++      const provisioned = await provisionDependentAccount(invitationToken, chosenId, password);
++      completed.current = true;
++      setResult(provisioned);
+       setPassword(""); setConfirm("");
+-    } catch { setError("This invitation is invalid, expired, or the Account ID is unavailable."); }
+-    finally { setBusy(false); }
++    } catch { setError("dependentRegistration.unavailable"); }
++    finally { inFlight.current = false; setBusy(false); }
+   }
+ 
+   if (result) return <section className="account-state-card" aria-live="polite">
+-    <h2>Account awaiting approval</h2>
+-    <p>Keep this permanent Account ID. Your referrer must approve activation before you can sign in.</p>
+-    <p><strong>Account ID:</strong> <bdi>{result.accountId}</bdi></p>
+-    <p><strong>Chosen ID:</strong> <bdi>{result.chosenId}</bdi></p>
+-    <p>Password recovery is not available for this contact-free account.</p>
+-    <a className="primary-link-button" href="/login">Return to sign in</a>
++    <h2>{t("dependentRegistration.pending")}</h2>
++    <p>{t("dependentRegistration.keepAccountId")}</p>
++    <p><strong>{t("dependentRegistration.accountId")}:</strong> <bdi>{result.accountId}</bdi></p>
++    <p><strong>{t("dependentRegistration.chosenId")}:</strong> <bdi>{result.chosenId}</bdi></p>
++    <p>{t("dependentRegistration.recoveryUnavailable")}</p>
++    <a className="primary-link-button" href="/login">{t("dependentRegistration.returnToLogin")}</a>
+   </section>;
+ 
+   return <form className="form-stack login-form" onSubmit={submit} aria-busy={busy}>
+-    <h2>Create a contact-free dependent account</h2>
+-    <p>Your email and mobile number are not required. Your referrer cannot see your password or private account session.</p>
+-    <label className="field" htmlFor="dependent-chosen-id"><span className="label">Chosen ID</span>
++    <h2>{t("dependentRegistration.title")}</h2>
++    <p>{t("dependentRegistration.privacy")}</p>
++    <label className="field" htmlFor="dependent-chosen-id"><span className="label">{t("dependentRegistration.chosenId")}</span>
+       <input id="dependent-chosen-id" type="text" autoComplete="username" required minLength={4} maxLength={32}
+         pattern="[A-Za-z][A-Za-z0-9._-]{3,31}" disabled={busy} value={chosenId}
+         onChange={event => setChosenId(event.target.value)} />
+     </label>
+-    <label className="field" htmlFor="dependent-password"><span className="label">Password</span>
++    <label className="field" htmlFor="dependent-password"><span className="label">{t("dependentRegistration.password")}</span>
+       <PasswordField id="dependent-password" name="password" autoComplete="new-password" required minLength={12} maxLength={128}
+-        disabled={busy} value={password} onChange={event => setPassword(event.target.value)} showLabel="Show password" hideLabel="Hide password" />
++        disabled={busy} value={password} onChange={event => setPassword(event.target.value)} showLabel={t("account.login.showPassword")} hideLabel={t("account.login.hidePassword")} />
+     </label>
+-    <label className="field" htmlFor="dependent-password-confirm"><span className="label">Confirm password</span>
++    <label className="field" htmlFor="dependent-password-confirm"><span className="label">{t("dependentRegistration.confirmPassword")}</span>
+       <PasswordField id="dependent-password-confirm" name="password-confirm" autoComplete="new-password" required minLength={12} maxLength={128}
+-        disabled={busy} value={confirm} onChange={event => setConfirm(event.target.value)} showLabel="Show password" hideLabel="Hide password" />
++        disabled={busy} value={confirm} onChange={event => setConfirm(event.target.value)} showLabel={t("account.login.showPassword")} hideLabel={t("account.login.hidePassword")} />
+     </label>
+-    <p>No email, OTP, magic link, or recovery message will be sent for this account.</p>
+-    {error && <p className="error-message" role="alert">{error}</p>}
+-    <button className="primary-button" type="submit" disabled={busy}>{busy ? "Creating securely…" : "Create dependent account"}</button>
++    <p>{t("dependentRegistration.noMessages")}</p>
++    {error && <p className="error-message" role="alert">{t(error)}</p>}
++    <button className="primary-button" type="submit" disabled={busy}>{t(busy ? "dependentRegistration.creating" : "dependentRegistration.create")}</button>
+   </form>;
+ }
+diff --git a/src/components/FieldCollectionRoute.tsx b/src/components/FieldCollectionRoute.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/FieldCollectionRoute.tsx
+@@ -0,0 +1,82 @@
++import { lazy, Suspense, useEffect, useRef, useState } from "react";
++import { useTranslation } from "../i18n/useTranslation";
++import { getCurrentSupporterIdentity, logoutSupporter } from "../supporterAuth.ts";
++import { subscribeWorkspaceEditingContextInvalidation } from "../backend";
++import { clearAccountFieldCollectionRecovery } from "../fieldCollectionRecovery";
++import type { FieldCollectionRoute as RequestedRoute } from "../utils/routing";
++
++const Portal = lazy(() => import("../fieldCollection/FieldCollectionPortal.tsx")
++  .then(module => ({ default: module.FieldCollectionPortal })));
++
++// Core-owned route boundary. URL scope is a request; the FC server remains the
++// authority for assignments, geography, capture, review and approval permissions.
++export function FieldCollectionRoute({ route }: { route: RequestedRoute }) {
++  const { t } = useTranslation();
++  const [principal, setPrincipal] = useState<string | null>();
++  const [generation, setGeneration] = useState(0);
++  const [error, setError] = useState(false);
++  const [retry, setRetry] = useState(0);
++  const requestRef = useRef(0);
++  const signingOut = useRef(false);
++
++  useEffect(() => {
++    let mounted = true;
++    async function check() {
++      const request = ++requestRef.current;
++      setPrincipal(undefined);
++      setGeneration(current => current + 1);
++      setError(false);
++      if (signingOut.current) return;
++      try {
++        const identity = await getCurrentSupporterIdentity();
++        if (mounted && request === requestRef.current) setPrincipal(identity?.id ?? null);
++      } catch {
++        if (mounted && request === requestRef.current) setError(true);
++      }
++    }
++    void check();
++    const unsubscribe = subscribeWorkspaceEditingContextInvalidation(reason => {
++      if (reason === "authentication_changed" || reason === "logout") void check();
++    });
++    return () => { mounted = false; requestRef.current += 1; unsubscribe(); };
++  }, [retry]);
++
++  async function signOut() {
++    if (signingOut.current) return;
++    signingOut.current = true;
++    const request = ++requestRef.current;
++    setPrincipal(undefined);
++    setError(false);
++    try {
++      if ((await getCurrentSupporterIdentity())?.id !== principal || request !== requestRef.current) throw new Error("account_changed");
++      await clearAccountFieldCollectionRecovery();
++      if (request !== requestRef.current) throw new Error("account_changed");
++      await logoutSupporter();
++      if (await getCurrentSupporterIdentity()) throw new Error("sign_out_not_confirmed");
++      window.location.assign("/login");
++    } catch {
++      setError(true);
++    } finally {
++      signingOut.current = false;
++    }
++  }
++
++  return <main>
++    <nav className="account-card-actions" aria-label={t("fieldCollectionAccess.navigation")}>
++      <a className="secondary-link-button" href="/account">{t("fieldCollectionAccess.account")}</a>
++      <a className="secondary-link-button" href="/login">{t("fieldCollectionAccess.signIn")}</a>
++    </nav>
++    {route.invalid
++      ? <section role="alert"><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.invalidScope")}</p><a href="/field-collection">{t("fieldCollectionAccess.chooseCampaign")}</a></section>
++      : error
++        ? <section role="alert"><p>{t("fieldCollectionAccess.checkFailed")}</p><button type="button" onClick={() => setRetry(value => value + 1)}>{t("fieldCollectionAccess.retry")}</button></section>
++        : principal === undefined
++          ? <p role="status">{t("fieldCollectionAccess.checking")}</p>
++          : !principal
++            ? <section><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.signInRequired")}</p></section>
++            : <Suspense fallback={<p role="status">{t("fieldCollectionAccess.checking")}</p>}>
++              <Portal key={JSON.stringify([principal, generation, route.initialWorkspaceId ?? null, route.initialCampaignId ?? null])} initialWorkspaceId={route.initialWorkspaceId}
++                initialCampaignId={route.initialCampaignId} onSignOut={signOut} />
++            </Suspense>}
++  </main>;
++}
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4461,6 +4461,43 @@
+       "noAccessTitle": "No authorized workspace",
+       "noAccess": "This account is authenticated but no approved role or claimed supporter profile is linked yet."
+     }
++  },
++  "dependentRegistration": {
++    "title": "Create a contact-free dependent account",
++    "privacy": "Email and mobile are not required. Your referrer cannot see your password or private account session.",
++    "chosenId": "Chosen login ID",
++    "accountId": "Permanent Account ID",
++    "password": "Password",
++    "confirmPassword": "Confirm password",
++    "passwordMismatch": "Passwords do not match.",
++    "unavailable": "This invitation is invalid, expired, or the Account ID is unavailable.",
++    "pending": "Account awaiting approval",
++    "keepAccountId": "Keep this permanent Account ID. Your referrer must approve activation before you can sign in.",
++    "recoveryUnavailable": "Password recovery is not available for this contact-free account.",
++    "returnToLogin": "Return to sign in",
++    "noMessages": "No email, OTP, magic link, or recovery message will be sent for this account.",
++    "creating": "Creating securely…",
++    "create": "Create dependent account",
++    "invitationPrivacy": "Create a short-lived registration link. The dependent sets their password privately; it is never shown to the referrer.",
++    "createInvitation": "Create dependent registration link",
++    "privateLink": "Private registration link",
++    "invitationCreated": "Dependent registration link created. It expires in 30 minutes."
++  },
++  "accountSession": {
++    "signOutFailed": "Sign out could not be confirmed. Your private view is hidden; retry from sign in.",
++    "retry": "Retry account verification"
++  },
++  "fieldCollectionAccess": {
++    "title": "Field Collection Portal",
++    "navigation": "Field Collection account navigation",
++    "account": "My account",
++    "signIn": "Sign in or switch account",
++    "invalidScope": "This campaign link is incomplete or invalid. Choose an authorized campaign to continue.",
++    "chooseCampaign": "Choose a campaign",
++    "checkFailed": "Your account could not be securely checked. Retry before opening Field Collection.",
++    "retry": "Retry",
++    "checking": "Checking your authenticated account…",
++    "signInRequired": "Sign in with your own account. Active campaign assignments are checked before capture, upload or review."
+   },
+   "phase3": {
+     "lifecycleCampaign": "Campaign",
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4462,6 +4462,43 @@
+       }
+     }
+   },
++  "dependentRegistration": {
++    "title": "बिना संपर्क जानकारी का आश्रित खाता बनाएँ",
++    "privacy": "ईमेल और मोबाइल आवश्यक नहीं हैं। आपका रेफ़रर आपका पासवर्ड या निजी खाता सत्र नहीं देख सकता।",
++    "chosenId": "चुनी हुई लॉगिन आईडी",
++    "accountId": "स्थायी खाता आईडी",
++    "password": "पासवर्ड",
++    "confirmPassword": "पासवर्ड की पुष्टि करें",
++    "passwordMismatch": "पासवर्ड मेल नहीं खाते।",
++    "unavailable": "यह आमंत्रण अमान्य या समाप्त है, या खाता आईडी उपलब्ध नहीं है।",
++    "pending": "खाता अनुमोदन की प्रतीक्षा में है",
++    "keepAccountId": "यह स्थायी खाता आईडी सुरक्षित रखें। साइन इन करने से पहले आपके रेफ़रर को सक्रियण की अनुमति देनी होगी।",
++    "recoveryUnavailable": "इस बिना संपर्क जानकारी वाले खाते के लिए पासवर्ड पुनर्प्राप्ति उपलब्ध नहीं है।",
++    "returnToLogin": "साइन इन पर लौटें",
++    "noMessages": "इस खाते के लिए ईमेल, OTP, मैजिक लिंक या पुनर्प्राप्ति संदेश नहीं भेजा जाएगा।",
++    "creating": "सुरक्षित रूप से बनाया जा रहा है…",
++    "create": "आश्रित खाता बनाएँ",
++    "invitationPrivacy": "सीमित अवधि का पंजीकरण लिंक बनाएँ। आश्रित अपना पासवर्ड निजी रूप से तय करता है; रेफ़रर को यह कभी नहीं दिखाया जाता।",
++    "createInvitation": "आश्रित पंजीकरण लिंक बनाएँ",
++    "privateLink": "निजी पंजीकरण लिंक",
++    "invitationCreated": "आश्रित पंजीकरण लिंक बन गया है। यह 30 मिनट में समाप्त होगा।"
++  },
++  "accountSession": {
++    "signOutFailed": "साइन आउट की पुष्टि नहीं हो सकी। आपका निजी दृश्य छिपा दिया गया है; साइन इन पृष्ठ से फिर प्रयास करें।",
++    "retry": "खाते का सत्यापन फिर करें"
++  },
++  "fieldCollectionAccess": {
++    "title": "फ़ील्ड संग्रह पोर्टल",
++    "navigation": "फ़ील्ड संग्रह खाता नेविगेशन",
++    "account": "मेरा खाता",
++    "signIn": "साइन इन करें या खाता बदलें",
++    "invalidScope": "यह अभियान लिंक अधूरा या अमान्य है। आगे बढ़ने के लिए अधिकृत अभियान चुनें।",
++    "chooseCampaign": "अभियान चुनें",
++    "checkFailed": "आपके खाते की सुरक्षित जाँच नहीं हो सकी। फ़ील्ड संग्रह खोलने से पहले फिर प्रयास करें।",
++    "retry": "फिर प्रयास करें",
++    "checking": "आपके प्रमाणित खाते की जाँच हो रही है…",
++    "signInRequired": "अपने खाते से साइन इन करें। कैप्चर, अपलोड या समीक्षा से पहले सक्रिय अभियान नियुक्तियों की जाँच की जाती है।"
++  },
+   "phase3": {
+     "lifecycleCampaign": "अभियान",
+     "lifecyclePending": "आपके सुरक्षित कार्यक्षेत्र की पुष्टि हो रही है",
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4462,6 +4462,43 @@
+       }
+     }
+   },
++  "dependentRegistration": {
++    "title": "ଯୋଗାଯୋଗ ତଥ୍ୟ ବିନା ନିର୍ଭରଶୀଳ ଖାତା ଖୋଲନ୍ତୁ",
++    "privacy": "ଇମେଲ୍ ଓ ମୋବାଇଲ୍ ଆବଶ୍ୟକ ନୁହେଁ। ଆପଣଙ୍କ ରେଫରର୍ ଆପଣଙ୍କ ପାସୱାର୍ଡ କିମ୍ବା ବ୍ୟକ୍ତିଗତ ଖାତା ସେସନ୍ ଦେଖିପାରିବେ ନାହିଁ।",
++    "chosenId": "ବାଛିଥିବା ଲଗଇନ୍ ଆଇଡି",
++    "accountId": "ସ୍ଥାୟୀ ଖାତା ଆଇଡି",
++    "password": "ପାସୱାର୍ଡ",
++    "confirmPassword": "ପାସୱାର୍ଡ ନିଶ୍ଚିତ କରନ୍ତୁ",
++    "passwordMismatch": "ପାସୱାର୍ଡ ମେଳ ଖାଉନାହିଁ।",
++    "unavailable": "ଏହି ଆମନ୍ତ୍ରଣ ଅବୈଧ କିମ୍ବା ମିଆଦ ସରିଛି, କିମ୍ବା ଖାତା ଆଇଡି ଉପଲବ୍ଧ ନାହିଁ।",
++    "pending": "ଖାତା ଅନୁମୋଦନ ଅପେକ୍ଷାରେ ଅଛି",
++    "keepAccountId": "ଏହି ସ୍ଥାୟୀ ଖାତା ଆଇଡି ସୁରକ୍ଷିତ ରଖନ୍ତୁ। ସାଇନ୍ ଇନ୍ ପୂର୍ବରୁ ଆପଣଙ୍କ ରେଫରର୍ ସକ୍ରିୟକରଣ ଅନୁମୋଦନ କରିବା ଦରକାର।",
++    "recoveryUnavailable": "ଏହି ଯୋଗାଯୋଗ ତଥ୍ୟ ବିହୀନ ଖାତା ପାଇଁ ପାସୱାର୍ଡ ପୁନରୁଦ୍ଧାର ଉପଲବ୍ଧ ନାହିଁ।",
++    "returnToLogin": "ସାଇନ୍ ଇନ୍‌କୁ ଫେରନ୍ତୁ",
++    "noMessages": "ଏହି ଖାତା ପାଇଁ ଇମେଲ୍, OTP, ମ୍ୟାଜିକ୍ ଲିଙ୍କ୍ କିମ୍ବା ପୁନରୁଦ୍ଧାର ସନ୍ଦେଶ ପଠାଯିବ ନାହିଁ।",
++    "creating": "ସୁରକ୍ଷିତ ଭାବେ ସୃଷ୍ଟି ହେଉଛି…",
++    "create": "ନିର୍ଭରଶୀଳ ଖାତା ଖୋଲନ୍ତୁ",
++    "invitationPrivacy": "ସ୍ୱଳ୍ପ ସମୟ ପାଇଁ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍ ସୃଷ୍ଟି କରନ୍ତୁ। ନିର୍ଭରଶୀଳ ବ୍ୟକ୍ତି ଗୋପନରେ ନିଜ ପାସୱାର୍ଡ ରଖନ୍ତି; ରେଫରର୍ ଏହା କେବେ ଦେଖନ୍ତି ନାହିଁ।",
++    "createInvitation": "ନିର୍ଭରଶୀଳ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍ ସୃଷ୍ଟି କରନ୍ତୁ",
++    "privateLink": "ବ୍ୟକ୍ତିଗତ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍",
++    "invitationCreated": "ନିର୍ଭରଶୀଳ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍ ସୃଷ୍ଟି ହୋଇଛି। 30 ମିନିଟ୍ ପରେ ଏହାର ମିଆଦ ସରିବ।"
++  },
++  "accountSession": {
++    "signOutFailed": "ସାଇନ୍ ଆଉଟ୍ ପୁଷ୍ଟି ହୋଇପାରିଲା ନାହିଁ। ଆପଣଙ୍କ ବ୍ୟକ୍ତିଗତ ଦୃଶ୍ୟ ଲୁଚାଯାଇଛି; ସାଇନ୍ ଇନ୍ ପୃଷ୍ଠାରୁ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
++    "retry": "ଖାତା ଯାଞ୍ଚ ପୁଣି କରନ୍ତୁ"
++  },
++  "fieldCollectionAccess": {
++    "title": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ପୋର୍ଟାଲ୍",
++    "navigation": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ଖାତା ନେଭିଗେସନ୍",
++    "account": "ମୋ ଖାତା",
++    "signIn": "ସାଇନ୍ ଇନ୍ କରନ୍ତୁ କିମ୍ବା ଖାତା ବଦଳାନ୍ତୁ",
++    "invalidScope": "ଏହି ଅଭିଯାନ ଲିଙ୍କ୍ ଅସମ୍ପୂର୍ଣ୍ଣ କିମ୍ବା ଅବୈଧ। ଆଗକୁ ବଢ଼ିବାକୁ ଅନୁମୋଦିତ ଅଭିଯାନ ବାଛନ୍ତୁ।",
++    "chooseCampaign": "ଅଭିଯାନ ବାଛନ୍ତୁ",
++    "checkFailed": "ଆପଣଙ୍କ ଖାତାର ସୁରକ୍ଷିତ ଯାଞ୍ଚ ହୋଇପାରିଲା ନାହିଁ। କ୍ଷେତ୍ର ସଂଗ୍ରହ ଖୋଲିବା ପୂର୍ବରୁ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
++    "retry": "ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ",
++    "checking": "ଆପଣଙ୍କ ପ୍ରମାଣିତ ଖାତା ଯାଞ୍ଚ ହେଉଛି…",
++    "signInRequired": "ନିଜ ଖାତାରେ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ। କ୍ୟାପଚର୍, ଅପଲୋଡ୍ କିମ୍ବା ସମୀକ୍ଷା ପୂର୍ବରୁ ସକ୍ରିୟ ଅଭିଯାନ ନିଯୁକ୍ତି ଯାଞ୍ଚ କରାଯାଏ।"
++  },
+   "phase3": {
+     "lifecycleCampaign": "ଅଭିଯାନ",
+     "lifecyclePending": "ଆପଣଙ୍କ ସୁରକ୍ଷିତ କାର୍ଯ୍ୟକ୍ଷେତ୍ରର ପୁଷ୍ଟି କରାଯାଉଛି",
+diff --git a/src/pages/VoiceupAccountPage.tsx b/src/pages/VoiceupAccountPage.tsx
+--- a/src/pages/VoiceupAccountPage.tsx
++++ b/src/pages/VoiceupAccountPage.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useMemo, useState } from "react";
++import { useEffect, useMemo, useRef, useState } from "react";
+ import {
+   ArrowRight,
+   BriefcaseBusiness,
+@@ -13,6 +13,7 @@
+ import {
+   AccountAccessError,
+   getAuthorizedDestinations,
++  getDestinationWorkspaceSelection,
+   loadOwnedSupporterDashboard,
+   loadVoiceupAccessManifest,
+   resolveAutomaticDestination,
+@@ -23,6 +24,8 @@
+   type VoiceupAccessManifest
+ } from "../accountAccess.ts";
+ import { getCurrentSupporterIdentity, logoutSupporter } from "../supporterAuth.ts";
++import { subscribeWorkspaceEditingContextInvalidation } from "../backend";
++import { clearAccountFieldCollectionRecovery } from "../fieldCollectionRecovery";
+ import { SupporterDashboardV2 } from "./SupporterDashboardV2";
+ import { AccountLoginIdentifiers } from "../components/AccountLoginIdentifiers";
+ import { AccountDependentReviews } from "../components/AccountDependentReviews";
+@@ -48,36 +51,60 @@
+   const [loading, setLoading] = useState(true);
+   const [message, setMessage] = useState("");
+   const [dependentManifest, setDependentManifest] = useState<DependentAccountManifest | null>(null);
++  const signingOut = useRef(false);
++  const accountGeneration = useRef(0);
++  const [reload, setReload] = useState(0);
+ 
+   useEffect(() => {
+     let active = true;
+-    void (async () => {
++    async function load() {
++      const request = ++accountGeneration.current;
++      const current = () => active && request === accountGeneration.current && !signingOut.current;
++      setLoading(true);
++      setManifest(null);
++      setDashboard(null);
++      setDependentManifest(null);
++      setMessage("");
++      if (signingOut.current) return;
+       try {
+         const identity = await getCurrentSupporterIdentity();
++        if (!current()) return;
+         if (!identity) throw new AccountAccessError("authentication_required");
+         if (identity.dependentAccount) {
+           const dependent = await loadDependentAccountManifest(identity.id);
+-          if (active) setDependentManifest(dependent);
++          const completionIdentity = await getCurrentSupporterIdentity();
++          if (!current()) return;
++          if (completionIdentity?.id !== identity.id) throw new AccountAccessError("authentication_required");
++          setDependentManifest(dependent);
+           return;
+         }
+         const nextManifest = await loadVoiceupAccessManifest();
+-        if (!active) return;
++        if (!current()) return;
++        const nextDashboard = supporterAccountId ? await loadOwnedSupporterDashboard(supporterAccountId) : null;
++        const completionIdentity = await getCurrentSupporterIdentity();
++        if (!current()) return;
++        if (nextManifest.user.id !== identity.id || completionIdentity?.id !== identity.id) {
++          throw new AccountAccessError("authentication_required");
++        }
+         setManifest(nextManifest);
++        setDashboard(nextDashboard);
+         if (supporterAccountId) {
+-          const nextDashboard = await loadOwnedSupporterDashboard(supporterAccountId);
+-          if (!active) return;
+-          setDashboard(nextDashboard);
++          if (!nextDashboard) throw new AccountAccessError("supporter_dashboard_not_authorized");
+         } else {
+           const destination = resolveAutomaticDestination(nextManifest);
+           if (destination && destination.path !== "/account") {
+-            if (destination.workspaceId) selectVoiceupWorkspace(destination.workspaceId);
++            const workspaceSelection = getDestinationWorkspaceSelection(destination);
++            if (workspaceSelection) selectVoiceupWorkspace(workspaceSelection);
+             writeUnifiedLoginHandoff(nextManifest, destination);
+             window.location.replace(destination.path);
+             return;
+           }
+         }
+       } catch (error) {
+-        if (!active) return;
++        if (!current()) return;
++        setManifest(null);
++        setDashboard(null);
++        setDependentManifest(null);
+         if (error instanceof AccountAccessError) {
+           if (error.code === "authentication_required" || error.code === "email_confirmation_required") {
+             setMessage(t("account.dashboard.sessionExpired"));
+@@ -90,25 +117,50 @@
+           setMessage(t("account.dashboard.unavailable"));
+         }
+       } finally {
+-        if (active) setLoading(false);
++        if (current()) setLoading(false);
+       }
+-    })();
+-    return () => { active = false; };
+-  }, [supporterAccountId, t]);
++    }
++    void load();
++    const unsubscribe = subscribeWorkspaceEditingContextInvalidation(reason => {
++      if (reason === "authentication_changed" || reason === "logout") void load();
++    });
++    window.addEventListener("focus", load);
++    return () => { active = false; accountGeneration.current += 1; unsubscribe(); window.removeEventListener("focus", load); };
++  }, [supporterAccountId, t, reload]);
+ 
+   const destinations = useMemo(() => manifest ? getAuthorizedDestinations(manifest) : [], [manifest]);
+   const supporterLocation = dashboard ? compactLocation(dashboard.supporter.location) : "";
+ 
+   function openDestination(destination: AccessDestination) {
+     if (!manifest) return;
+-    if (destination.workspaceId) selectVoiceupWorkspace(destination.workspaceId);
++    const workspaceSelection = getDestinationWorkspaceSelection(destination);
++    if (workspaceSelection) selectVoiceupWorkspace(workspaceSelection);
+     writeUnifiedLoginHandoff(manifest, destination);
+     window.location.assign(destination.path);
+   }
+ 
+   async function signOut() {
+-    await logoutSupporter();
+-    window.location.assign("/login");
++    if (signingOut.current) return;
++    signingOut.current = true;
++    accountGeneration.current += 1;
++    const expectedPrincipal = manifest?.user.id ?? dependentManifest?.authUserId;
++    setLoading(true);
++    setManifest(null);
++    setDashboard(null);
++    setDependentManifest(null);
++    try {
++      if (!expectedPrincipal || (await getCurrentSupporterIdentity())?.id !== expectedPrincipal) throw new Error("account_changed");
++      await clearAccountFieldCollectionRecovery();
++      if ((await getCurrentSupporterIdentity())?.id !== expectedPrincipal) throw new Error("account_changed");
++      await logoutSupporter();
++      if (await getCurrentSupporterIdentity()) throw new Error("sign_out_not_confirmed");
++      window.location.assign("/login");
++    } catch {
++      setMessage(t("accountSession.signOutFailed"));
++      setLoading(false);
++    } finally {
++      signingOut.current = false;
++    }
+   }
+ 
+   if (loading) {
+@@ -120,7 +172,7 @@
+     );
+   }
+   if (dependentManifest) {
+-    return <DependentAccountDashboard manifest={dependentManifest} onSignOut={() => void signOut()} />;
++    return <DependentAccountDashboard manifest={dependentManifest} onSignOut={signOut} />;
+   }
+   if (message || !manifest) {
+     return (
+@@ -128,6 +180,7 @@
+         <ShieldCheck size={34} aria-hidden="true" />
+         <h1>{t("account.dashboard.accessTitle")}</h1>
+         <p>{message || t("account.dashboard.unavailable")}</p>
++        <button className="secondary-button" type="button" onClick={() => setReload(value => value + 1)}>{t("accountSession.retry")}</button>
+         <a className="primary-link-button" href="/login">{t("account.dashboard.signIn")}</a>
+       </section></main>
+     );
+@@ -142,8 +195,8 @@
+         </a>
+         <div className="account-header-actions">
+           <LanguageSwitcher />
+-          <span className="account-identity">{manifest.user.email || manifest.user.phone}</span>
+-          <button className="secondary-button" type="button" onClick={() => void signOut()}>
++          <span className="account-identity">{manifest.user.email || manifest.user.phone || manifest.user.permanentAccountId}</span>
++          <button className="secondary-button" type="button" onClick={signOut}>
+             <LogOut size={16} /> {t("account.dashboard.signOut")}
+           </button>
+         </div>
+@@ -179,7 +232,7 @@
+                   <span className="account-destination-icon">
+                     {destination.kind === "supporter" ? <UserRound size={22} /> : destination.kind === "coordinator" ? <UsersRound size={22} /> : <BriefcaseBusiness size={22} />}
+                   </span>
+-                  <span><strong>{destination.title}</strong><small>{destination.detail}</small></span>
++                  <span><strong>{destination.kind === "field_collection" ? t("fieldCollectionAccess.title") : destination.title}</strong><small>{destination.detail}</small></span>
+                   <ArrowRight size={18} />
+                 </button>
+               ))}
+diff --git a/src/pages/VoiceupLoginPage.tsx b/src/pages/VoiceupLoginPage.tsx
+--- a/src/pages/VoiceupLoginPage.tsx
++++ b/src/pages/VoiceupLoginPage.tsx
+@@ -22,6 +22,7 @@
+ import {
+   AccountAccessError,
+   getAuthorizedDestinations,
++  getDestinationWorkspaceSelection,
+   loadVoiceupAccessManifest,
+   resolveCampaignSupporterDestination,
+   selectVoiceupWorkspace,
+@@ -82,7 +83,8 @@
+   const [paperActivationPendingSubject, setPaperActivationPendingSubject] = useState("");
+ 
+   function openDestination(manifest: VoiceupAccessManifest, destination: AccessDestination) {
+-    if (destination.workspaceId) selectVoiceupWorkspace(destination.workspaceId);
++    const workspaceSelection = getDestinationWorkspaceSelection(destination);
++    if (workspaceSelection) selectVoiceupWorkspace(workspaceSelection);
+     writeUnifiedLoginHandoff(manifest, destination);
+     if (destination.kind === "supporter") {
+       // With noopener, window.open may return null even when the tab opens.
+@@ -158,8 +160,14 @@
+     setMessage(t(manifest.hasAuthorizedAccess ? "account.login.chooseDestination" : "account.login.noAccess"));
+   }
+ 
+-  async function finishAuthentication(expected: SupporterIdentity) {
++  async function finishAuthentication(expected: SupporterIdentity, isCurrent = () => true) {
++    if (!isCurrent()) return;
+     if (expected.dependentAccount) {
++      const current = await getCurrentSupporterIdentity();
++      if (!isCurrent()) return;
++      if (current?.id !== expected.id) {
++        throw new AccountAccessError("authentication_required");
++      }
+       if (campaignContext && paperActivationToken) {
+         await claimAndRoutePaperActivation(expected.email || expected.phone || "");
+         return;
+@@ -170,6 +178,7 @@
+     setMessage(t("account.login.checking"));
+     const manifest = await loadVoiceupAccessManifest();
+     const current = await getCurrentSupporterIdentity();
++    if (!isCurrent()) return;
+     if (manifest.user.id !== expected.id || current?.id !== expected.id) {
+       throw new AccountAccessError("authentication_required");
+     }
+@@ -187,6 +196,9 @@
+   }
+ 
+   useEffect(() => {
++    // An invitation is an explicit registration journey, including on a shared
++    // device already signed in as the referrer. Never replace it with auto-resume.
++    if (dependentInvitation) return;
+     let active = true;
+     void (async () => {
+       try {
+@@ -194,6 +206,10 @@
+         if (!active || !identity) return;
+         setEmail(identity.primaryIdentifier ?? identity.email ?? identity.phone ?? "");
+         setBusy(true);
++        if (identity.dependentAccount) {
++          await finishAuthentication(identity, () => active);
++          return;
++        }
+         if (identity.passwordEnrollmentPending || readSupporterEnrollmentContinuation(identity.id)?.authUserId === identity.id) {
+           const resumed = await resumeEnrollment(identity);
+           if (active) { setResume(resumed); setMode("register"); }
+@@ -394,7 +410,7 @@
+                   {alternatives.map((destination) => (
+                     <button key={destination.id} type="button" onClick={() => openDestination(authenticatedManifest, destination)}>
+                       <BriefcaseBusiness size={18} aria-hidden="true" />
+-                      <span>{destination.title}<small>{destination.detail}</small></span>
++                      <span>{destination.kind === "field_collection" ? t("fieldCollectionAccess.title") : destination.title}<small>{destination.detail}</small></span>
+                       <ArrowRight size={16} aria-hidden="true" />
+                     </button>
+                   ))}
+diff --git a/src/utils/routing.ts b/src/utils/routing.ts
+--- a/src/utils/routing.ts
++++ b/src/utils/routing.ts
+@@ -4,6 +4,26 @@
+ } from "../config/goudhanProduction.ts";
+ 
+ const GAUMATA_ROOT_CAMPAIGN_SLUG = GOUDHAN_CAMPAIGN_SLUG;
++
++export interface FieldCollectionRoute {
++  invalid: boolean;
++  initialWorkspaceId?: string;
++  initialCampaignId?: string;
++}
++
++// Deep-link values select a requested scope; they never grant authorization.
++export function resolveFieldCollectionRoute(pathname: string, search = ""): FieldCollectionRoute | null {
++  if (pathname !== "/field-collection" && pathname !== "/field-collection/") return null;
++  const params = new URLSearchParams(search);
++  const workspaceId = params.get("workspaceId") ?? "";
++  const campaignId = params.get("campaignId") ?? "";
++  const validId = (id: string) => id.length <= 256 && id === id.trim() && !/[\u0000-\u001f\u007f]/.test(id);
++  if (params.getAll("workspaceId").length > 1 || params.getAll("campaignId").length > 1
++    || Boolean(workspaceId) !== Boolean(campaignId) || !validId(workspaceId) || !validId(campaignId)) {
++    return { invalid: true };
++  }
++  return { invalid: false, ...(workspaceId ? { initialWorkspaceId: workspaceId, initialCampaignId: campaignId } : {}) };
++}
+ 
+ export interface PublicCampaignRouteLocation {
+   pathname: string;
+diff --git a/tests/accountSessionLifecycle.test.mjs b/tests/accountSessionLifecycle.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/accountSessionLifecycle.test.mjs
+@@ -0,0 +1,126 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import ts from 'typescript';
++import * as access from '../src/accountAccess.ts';
++
++const accountId='11111111-1111-4111-8111-111111111111';
++const model=(id='native-a',extra={})=>({schemaVersion:1,user:{id,email:`${id}@example.test`},platformAdmin:false,supporterOwnerships:[],volunteerAssignments:[],coordinatorBindings:[],workspaceMemberships:[],hasAuthorizedAccess:true,...extra});
++test('contact-free manifest accepts only a valid permanent Account ID and native principal',async()=>{
++  const input=model('native-a',{user:{id:'native-a',email:'',phone:'',permanentAccountId:accountId.toUpperCase()}});
++  const result=await access.loadVoiceupAccessManifest({rpc:async()=>({data:input,error:null})});
++  assert.equal(result.user.permanentAccountId,accountId);assert.equal(result.user.email,'');assert.equal(result.user.phone,undefined);
++  for(const user of [{id:'native-a',email:'',permanentAccountId:'not-an-account-id'},{id:'',email:'',permanentAccountId:accountId}]){
++    await assert.rejects(()=>access.loadVoiceupAccessManifest({rpc:async()=>({data:model('native-a',{user}),error:null})}),/access_manifest_unavailable/);
++  }
++});
++test('email-only and mobile-only manifest behavior is preserved',async()=>{
++  for(const user of [{id:'native-a',email:'owner@example.test'},{id:'native-a',email:'',phone:'+919876543210'}]){
++    const result=await access.loadVoiceupAccessManifest({rpc:async()=>({data:model('native-a',{user}),error:null})});assert.equal(result.user.id,'native-a');
++  }
++});
++
++// Execute the actual page and its effects with controlled React/provider facts.
++// Native Auth, PostgreSQL and browser behavior are not certified by these fixtures.
++const code=ts.transpileModule(readFileSync(new URL('../src/pages/VoiceupAccountPage.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
++const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};};
++const flush=()=>new Promise(setImmediate);
++function page({identity:identityRead,loadManifest=async()=>model(),loadDependent=async id=>({authUserId:id,accountId}),loadDashboard=async()=>({account:{accountId:'owned'},supporter:{location:{}}}),logout:logoutHandler,purge=async()=>{},supporterAccountId}={}){
++  const cells=[],effects=[],listeners=new Set(),focus=new Set(),navigation=[],selections=[],events=[];
++  let cursor=0,identity={id:'native-a',email:'native-a@example.test'};
++  const t=k=>k;
++  const react={useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],v=>{cells[i]=typeof v==='function'?v(cells[i]):v;}];},
++    useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
++    useMemo(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n])))cells[i]={deps,value:fn()};return cells[i].value;},
++    useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}
++  };
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},window:{location:{replace:p=>navigation.push(p),assign:p=>navigation.push(p)},addEventListener:(name,fn)=>{if(name==='focus')focus.add(fn);},removeEventListener:(name,fn)=>focus.delete(fn)},require(name){
++    if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};if(name==='lucide-react')return new Proxy({},{get:(_,key)=>key});
++    if(name.endsWith('/i18n'))return{LanguageSwitcher:'languages'};if(name.includes('useTranslation'))return{useTranslation:()=>({t})};
++    if(name.includes('accountAccess'))return{...access,loadVoiceupAccessManifest:loadManifest,loadOwnedSupporterDashboard:loadDashboard,selectVoiceupWorkspace:id=>selections.push(id),writeUnifiedLoginHandoff(){}};
++    if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:identityRead??(async()=>identity),logoutSupporter:async()=>{events.push('logout');if(logoutHandler)await logoutHandler();else identity=null;}};
++    if(name.includes('dependentAccounts'))return{loadDependentAccountManifest:loadDependent};
++    if(name.endsWith('/backend'))return{subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);}};
++    if(name.includes('fieldCollectionRecovery'))return{clearAccountFieldCollectionRecovery:async()=>{events.push('purge');await purge();}};
++    for(const component of ['AccountLoginIdentifiers','SupporterDashboardV2','DependentAccountDashboard','AccountDependentReviews'])if(name.includes(component))return{[component]:component};
++    throw Error(`Unexpected dependency ${name}`);
++  }});
++  vm.runInContext(code,ctx);
++  function nodes(){let tree;for(let i=0;i<5;i++){cursor=0;tree=ctx.exports.VoiceupAccountPage({supporterAccountId});if(!effects.length)break;for(const fn of effects.splice(0))fn();}
++    const all=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;all.push(n);visit(n.props.children);}visit(tree);return all;
++  }
++  return{nodes,navigation,selections,events,async ready(){nodes();await flush();nodes();},identity(value){identity=value;},invalidate(){for(const fn of [...listeners])fn('authentication_changed');},focus(){for(const fn of focus)fn();},ids(){return nodes().find(n=>n.type==='AccountLoginIdentifiers');},dependent(){return nodes().find(n=>n.type==='DependentAccountDashboard');},signOut(){return nodes().find(n=>n.type==='button'&&n.props.onClick?.name==='signOut').props.onClick();}};
++}
++test('delayed account A manifest cannot overwrite the verified account B view',async()=>{
++  let id='native-a';const pending=deferred();const p=page({identity:async()=>({id}),loadManifest:async()=>id==='native-a'?pending.promise:model('native-b')});
++  await p.ready();id='native-b';p.invalidate();assert.equal(p.ids(),undefined);await p.ready();assert.equal(p.ids().props.authUserId,'native-b');
++  pending.resolve(model('native-a'));await flush();assert.equal(p.ids().props.authUserId,'native-b');
++});
++test('ordinary account switch clears private identifiers immediately before reloading',async()=>{
++  let id='native-a';const p=page({identity:async()=>({id}),loadManifest:async()=>model(id)});await p.ready();assert.equal(p.ids().props.authUserId,'native-a');
++  id='native-b';p.invalidate();assert.equal(p.ids(),undefined);await p.ready();assert.equal(p.ids().props.authUserId,'native-b');
++});
++test('native principal change without a matching manifest withholds the private view',async()=>{
++  let calls=0;const p=page({identity:async()=>({id:++calls===1?'native-a':'native-b'})});await p.ready();assert.equal(p.ids(),undefined);assert.deepEqual(p.navigation,[]);
++});
++test('dependent manifest completion is also principal- and generation-bound',async()=>{
++  const pending=deferred();let id='dependent-a';const p=page({identity:async()=>({id,dependentAccount:true}),loadDependent:async owner=>owner==='dependent-a'?pending.promise:{authUserId:owner,accountId}});
++  await p.ready();id='dependent-b';p.invalidate();await p.ready();assert.equal(p.dependent().props.manifest.authUserId,'dependent-b');
++  pending.resolve({authUserId:'dependent-a',accountId});await flush();assert.equal(p.dependent().props.manifest.authUserId,'dependent-b');
++});
++test('focus revalidation revokes the retained private view when authority is denied',async()=>{
++  let denied=false;const p=page({loadManifest:async()=>{if(denied)throw new access.AccountAccessError('authentication_required');return model();}});
++  await p.ready();assert.ok(p.ids());denied=true;p.focus();assert.equal(p.ids(),undefined);await p.ready();assert.equal(p.ids(),undefined);
++});
++test('private dashboard failure is explicit and cannot fall back to a partially loaded account view',async()=>{
++  const p=page({supporterAccountId:'owned',loadDashboard:async()=>{throw new access.AccountAccessError('supporter_dashboard_not_authorized');}});await p.ready();assert.equal(p.ids(),undefined);assert.equal(p.nodes().some(n=>n.type==='SupporterDashboardV2'),false);
++});
++test('automatic operational destination never selects an administrative workspace',async()=>{
++  const value=model('native-a',{volunteerAssignments:[{requestId:'v',accountId:'a',workspaceId:'collector-w',campaignId:'campaign',supporterId:'s',status:'approved'}]});
++  const p=page({loadManifest:async()=>value});await p.ready();assert.deepEqual(p.selections,[]);assert.equal(p.navigation.length,1);assert.match(p.navigation[0],/^\/field-collection\?workspaceId=collector-w/);
++});
++test('privacy cleanup failure does not claim successful logout or leave private data visible',async()=>{
++  const p=page({purge:async()=>{throw Error('cleanup failed');}});await p.ready();await p.signOut();assert.equal(p.ids(),undefined);assert.deepEqual(p.navigation,[]);assert.deepEqual(p.events,['purge']);
++});
++test('confirmed account logout clears recovery data before native logout and redirect',async()=>{
++  const p=page();await p.ready();await p.signOut();assert.deepEqual(p.events,['purge','logout']);assert.deepEqual(p.navigation,['/login']);assert.equal(p.ids(),undefined);
++});
++
++const loginSource=readFileSync(new URL('../src/pages/VoiceupLoginPage.tsx',import.meta.url),'utf8');
++const loginTree=ts.createSourceFile('login.tsx',loginSource,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
++let finishNode,mountNode;
++function visitLogin(node){
++  if(ts.isFunctionDeclaration(node)&&node.name?.text==='finishAuthentication')finishNode=node;
++  if(ts.isCallExpression(node)&&ts.isIdentifier(node.expression)&&node.expression.text==='useEffect'&&!mountNode)mountNode=node.arguments[0];
++  ts.forEachChild(node,visitLogin);
++}
++visitLogin(loginTree);assert.ok(finishNode);assert.ok(mountNode);
++function dependentLogin(identity, invitation=''){
++  const navigation=[];let ordinaryManifestReads=0;
++  const noop=()=>{};
++  const ctx=vm.createContext({AccountAccessError:access.AccountAccessError,campaignContext:null,paperActivationToken:'',dependentInvitation:invitation,campaignPath:'/',window:{location:{assign:p=>navigation.push(p)}},
++    getCurrentSupporterIdentity:identity,setMessage:noop,setEmail:noop,setBusy:noop,setResume:noop,setMode:noop,t:k=>k,
++    loadVoiceupAccessManifest:async()=>{ordinaryManifestReads++;throw Error('contact-free resume must not require an ordinary contact manifest');},
++    readSupporterEnrollmentContinuation:()=>null,routeAuthenticatedManifest:noop});
++  const source=finishNode.getText(loginTree)+`\nconst mount = ${mountNode.getText(loginTree)};`;
++  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,ctx);
++  return{navigation,reads:()=>ordinaryManifestReads,mount:()=>vm.runInContext('mount()',ctx),finish:expected=>ctx.finishAuthentication(expected)};
++}
++test('actual login mount resumes a native dependent session without requiring personal contact',async()=>{
++  const fixture=dependentLogin(async()=>({id:'dependent',dependentAccount:true,permanentAccountId:accountId}));fixture.mount();await flush();
++  assert.equal(fixture.reads(),0);assert.deepEqual(fixture.navigation,['/account']);
++});
++test('dependent login handoff denies a different current principal',async()=>{
++  const fixture=dependentLogin(async()=>({id:'different-account'}));
++  await assert.rejects(()=>fixture.finish({id:'dependent',dependentAccount:true}),/authentication_required/);assert.deepEqual(fixture.navigation,[]);
++});
++test('unmounted login cannot redirect after a delayed dependent-principal check',async()=>{
++  let calls=0;const pending=deferred();const fixture=dependentLogin(async()=>++calls===1?{id:'dependent',dependentAccount:true}:pending.promise);
++  const cleanup=fixture.mount();await flush();assert.equal(calls,2);cleanup();pending.resolve({id:'dependent',dependentAccount:true});await flush();assert.deepEqual(fixture.navigation,[]);
++});
++test('explicit dependent invitation is not replaced by referrer session auto-resume',async()=>{
++  let identityReads=0;const fixture=dependentLogin(async()=>{identityReads++;return{id:'referrer'};},'private-invitation');
++  fixture.mount();await flush();assert.equal(identityReads,0);assert.equal(fixture.reads(),0);assert.deepEqual(fixture.navigation,[]);
++});
+diff --git a/tests/campaignContextualLogin.test.mjs b/tests/campaignContextualLogin.test.mjs
+--- a/tests/campaignContextualLogin.test.mjs
++++ b/tests/campaignContextualLogin.test.mjs
+@@ -140,6 +140,7 @@
+   const destinations = getCampaignAuthorizedDestinations(value, context);
+   assert.deepEqual(destinations.map((item) => item.campaignRoles), [
+     ["supporter", "approved_volunteer"],
++    ["approved_volunteer"],
+     ["admin"]
+   ]);
+   assert.equal(resolveCampaignAutomaticDestination(value, context)?.path, "/account/supporter/account-1");
+@@ -151,13 +152,15 @@
+     role: "district_coordinator", status: "active", geography: null,
+     campaignIds: ["campaign-1"], workspaceRole: "viewer", canOpenBusinessOs: true
+   };
+-  assert.deepEqual(getCampaignAuthorizedDestinations(manifest({ coordinatorBindings: [coordinator] }), context), []);
++  const operationalOnly = getCampaignAuthorizedDestinations(manifest({ coordinatorBindings: [coordinator] }), context);
++  assert.deepEqual(operationalOnly.map(item => item.kind), ["field_collection"]);
++  assert.equal(operationalOnly.some(item => item.path.startsWith("/app")), false);
+ 
+   const authorized = manifest({
+     coordinatorBindings: [coordinator],
+     workspaceMemberships: [{ workspaceId: "ws-1", workspaceName: "One", role: "viewer", permissions: [], campaignAssignments: [] }]
+   });
+-  const [destination] = getCampaignAuthorizedDestinations(authorized, context);
++  const destination = getCampaignAuthorizedDestinations(authorized, context).find(item => item.kind === "coordinator");
+   assert.equal(destination.kind, "coordinator");
+   assert.equal(destination.path, "/app?campaign=save--river&campaignId=campaign-1");
+ });
+diff --git a/tests/dependentRegistrationExperience.test.mjs b/tests/dependentRegistrationExperience.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/dependentRegistrationExperience.test.mjs
+@@ -0,0 +1,58 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import ts from 'typescript';
++
++const locales=Object.fromEntries(['en','hi','or'].map(l=>[l,JSON.parse(readFileSync(new URL(`../src/i18n/locales/${l}.json`,import.meta.url),'utf8'))]));
++const codes=Object.fromEntries(['DependentAccountRegistration','AccountDependentReviews'].map(n=>[n,ts.transpileModule(readFileSync(new URL(`../src/components/${n}.tsx`,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText]));
++const result={status:'activation_pending',accountId:'11111111-1111-4111-8111-111111111111',chosenId:'family.member'};
++const flush=()=>new Promise(setImmediate);
++function view(component,{language='en',provision=async()=>result,invite=async()=>({invitationToken:'fixture-private-token',expiresAt:'2026-12-14T00:00:00Z'})}={}){
++  const cells=[],calls=[];let cursor=0,lang=language;
++  const t=key=>{const value=key.split('.').reduce((value,k)=>value?.[k],locales[lang]);assert.equal(typeof value,'string',`Missing ${lang}:${key}`);return value;};
++  const react={useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],value=>{cells[i]=typeof value==='function'?value(cells[i]):value;}];},useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});}};
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},URL,window:{location:{origin:'http://localhost:5173'}},require(name){
++    if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
++    if(name.includes('useTranslation'))return{useTranslation:()=>({t,language:lang})};
++    if(name.includes('PasswordField'))return{PasswordField:'password-field'};
++    if(name.includes('dependentAccounts'))return{provisionDependentAccount:async(...args)=>{calls.push('provision');return provision(...args);},createDependentInvitation:async id=>{calls.push('invite');assert.equal(id,'referrer');return invite(id);}};
++    if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:async()=>({id:'referrer'}),getSupporterAuthClient:()=>({rpc:async()=>({data:{activations:[],participations:[]},error:null})})};
++    throw Error(`Unexpected dependency ${name}`);
++  }});
++  vm.runInContext(codes[component],ctx);
++  function nodes(){cursor=0;const tree=ctx.exports[component](component==='DependentAccountRegistration'?{invitationToken:'fixture-token'}:{authUserId:'referrer'});const all=[];function visit(node){if(Array.isArray(node))return node.forEach(visit);if(!node||typeof node!=='object')return;all.push(node);visit(node.props.children);}visit(tree);return all;}
++  return{nodes,calls,t,language(value){lang=value;},submit(){return nodes().find(n=>n.type==='form').props.onSubmit({preventDefault(){}});},fill(password='dependent-private-password',confirmation=password){nodes().find(n=>n.props.id==='dependent-chosen-id').props.onChange({target:{value:'family.member'}});nodes().find(n=>n.props.id==='dependent-password').props.onChange({target:{value:password}});nodes().find(n=>n.props.id==='dependent-password-confirm').props.onChange({target:{value:confirmation}});}};
++}
++function hasText(nodes,text){return nodes.some(n=>n.props.children===text);}
++for(const lang of ['en','hi','or']){
++  test(`${lang}: actual registration, errors and pending approval use complete localized contracts`,async()=>{
++    const v=view('DependentAccountRegistration',{language:lang});assert.ok(hasText(v.nodes(),v.t('dependentRegistration.title')));
++    v.fill('dependent-private-password','does-not-match');await v.submit();assert.equal(v.calls.length,0);assert.ok(hasText(v.nodes(),v.t('dependentRegistration.passwordMismatch')));
++    v.fill();await v.submit();assert.ok(hasText(v.nodes(),v.t('dependentRegistration.pending')));assert.equal(v.calls.length,1);
++    assert.ok(hasText(v.nodes(),v.t('dependentRegistration.recoveryUnavailable')));
++  });
++  test(`${lang}: actual referrer invitation panel shows localized private-link and result copy`,async()=>{
++    const v=view('AccountDependentReviews',{language:lang});
++    v.nodes().find(n=>n.type==='button'&&n.props.children===v.t('dependentRegistration.createInvitation')).props.onClick();await flush();
++    assert.equal(v.calls.length,1);assert.ok(hasText(v.nodes(),v.t('dependentRegistration.privateLink')));assert.ok(hasText(v.nodes(),v.t('dependentRegistration.invitationCreated')));
++  });
++}
++test('double submit and a stale completed handler cannot provision a second dependent',async()=>{
++  let resolve;const pending=new Promise(r=>{resolve=r;});const v=view('DependentAccountRegistration',{provision:async()=>pending});v.fill();
++  const handler=v.nodes().find(n=>n.type==='form').props.onSubmit;
++  const first=handler({preventDefault(){}});await handler({preventDefault(){}});assert.equal(v.calls.length,1);
++  resolve(result);await first;await handler({preventDefault(){}});assert.equal(v.calls.length,1);
++});
++test('provisioning failure stays generic, permits retry, and translates after a language change',async()=>{
++  let fail=true;const v=view('DependentAccountRegistration',{provision:async()=>{if(fail)throw Error('private provider diagnostic');return result;}});v.fill();await v.submit();
++  assert.ok(hasText(v.nodes(),v.t('dependentRegistration.unavailable')));v.language('or');assert.ok(hasText(v.nodes(),v.t('dependentRegistration.unavailable')));
++  fail=false;await v.submit();assert.ok(hasText(v.nodes(),v.t('dependentRegistration.pending')));assert.equal(v.calls.length,2);
++});
++test('new account-session, routing and dependent UI translation keys have exact EN/HI/OR parity',()=>{
++  for(const group of ['dependentRegistration','accountSession','fieldCollectionAccess'])for(const language of ['hi','or']){
++    assert.deepEqual(Object.keys(locales[language][group]).sort(),Object.keys(locales.en[group]).sort());
++    assert.ok(Object.values(locales[language][group]).every(v=>typeof v==='string'&&v.trim()));
++  }
++});
+diff --git a/tests/fieldCollectionSharedRouting.test.mjs b/tests/fieldCollectionSharedRouting.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/fieldCollectionSharedRouting.test.mjs
+@@ -0,0 +1,99 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {readFileSync} from 'node:fs';
++import vm from 'node:vm';
++import ts from 'typescript';
++import {resolveFieldCollectionRoute} from '../src/utils/routing.ts';
++import {getAuthorizedDestinations,getCampaignAuthorizedDestinations,getDestinationWorkspaceSelection,loadVoiceupAccessManifest} from '../src/accountAccess.ts';
++
++const manifest=overrides=>({schemaVersion:1,user:{id:'actor',email:'owner@example.test'},platformAdmin:false,supporterOwnerships:[],volunteerAssignments:[],coordinatorBindings:[],workspaceMemberships:[],hasAuthorizedAccess:true,...overrides});
++const volunteer=overrides=>({requestId:'request',accountId:'account',workspaceId:'own-workspace',campaignId:'campaign',supporterId:'signer',role:'volunteer',status:'approved',geographicScope:{},approvedAt:'now',...overrides});
++const context={campaignId:'campaign',campaignSlug:'own-campaign'};
++
++test('direct route accepts only exact path and a complete, single scope pair',()=>{
++  assert.deepEqual(resolveFieldCollectionRoute('/field-collection'),{invalid:false});
++  assert.deepEqual(resolveFieldCollectionRoute('/field-collection/','?workspaceId=one&campaignId=two'),{invalid:false,initialWorkspaceId:'one',initialCampaignId:'two'});
++  for(const path of ['/field-collection-fake','/field-collection/campaign','/m/field-collection'])assert.equal(resolveFieldCollectionRoute(path),null);
++  for(const search of ['?workspaceId=one','?campaignId=two','?workspaceId=a&workspaceId=b&campaignId=c','?workspaceId=a&campaignId=b&campaignId=c','?workspaceId=%00&campaignId=c','?workspaceId=%20a&campaignId=c'])assert.equal(resolveFieldCollectionRoute('/field-collection',search).invalid,true);
++});
++test('a volunteer link uses its own workspace even when a foreign supporter ownership is first',()=>{
++  const value=manifest({volunteerAssignments:[volunteer({})],supporterOwnerships:[{accountId:'foreign',workspaceId:'foreign-workspace',campaignId:'campaign',campaignSlug:'own-campaign'}]});
++  const target=getCampaignAuthorizedDestinations(value,context).find(d=>d.kind==='field_collection');
++  assert.equal(new URL(target.path,'http://localhost').searchParams.get('workspaceId'),'own-workspace');
++  assert.deepEqual(target.campaignRoles,['approved_volunteer']);
++  assert.equal(getDestinationWorkspaceSelection(target),undefined);
++});
++test('pending, rejected and revoked operational rows never become approved during parsing',async()=>{
++  for(const status of ['pending','rejected','revoked','expired',undefined]){
++    const value=manifest({volunteerAssignments:[volunteer({status})],coordinatorBindings:[{coordinatorId:'c',workspaceId:'w',campaignIds:['campaign'],status}]});
++    const parsed=await loadVoiceupAccessManifest({rpc:async()=>({data:value,error:null})});
++    assert.equal(parsed.volunteerAssignments.length,0);assert.equal(parsed.coordinatorBindings.length,0);
++    assert.equal(getAuthorizedDestinations(parsed).some(d=>d.kind==='field_collection'),false);
++  }
++});
++test('active coordinator can reach operational portal without acquiring administrative workspace authority',()=>{
++  const value=manifest({coordinatorBindings:[{coordinatorId:'c',workspaceId:'w',campaignIds:['campaign'],status:'active',canOpenBusinessOs:false}]});
++  const destinations=getCampaignAuthorizedDestinations(value,context);
++  assert.deepEqual(destinations.map(d=>d.kind),['field_collection']);assert.equal(getDestinationWorkspaceSelection(destinations[0]),undefined);
++  assert.equal(getCampaignAuthorizedDestinations(value,{...context,campaignId:'other'}).length,0);
++  assert.equal(getDestinationWorkspaceSelection({kind:'workspace',workspaceId:'w'}),'w');
++});
++test('same scope deduplicates, distinct scopes remain separate and URLs encode identifiers',()=>{
++  const value=manifest({volunteerAssignments:[volunteer({workspaceId:'w&x',campaignId:'c?x'}),volunteer({workspaceId:'w&x',campaignId:'c?x'}),volunteer({workspaceId:'other',campaignId:'c?x'})]});
++  const destinations=getAuthorizedDestinations(value).filter(d=>d.kind==='field_collection');assert.equal(destinations.length,2);
++  const u=new URL(destinations[0].path,'http://localhost');assert.equal(u.searchParams.get('workspaceId'),'w&x');assert.equal(u.searchParams.get('campaignId'),'c?x');
++});
++
++// Actual core-owned boundary with deterministic React/native-identity facts.
++// Does not import or alter Antigravity modules and does not claim native/browser certification.
++const code=ts.transpileModule(readFileSync(new URL('../src/components/FieldCollectionRoute.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
++const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};};
++async function settle(){for(let i=0;i<10;i++)await Promise.resolve();}
++function boundary({identity=async()=>({id:'one'}),purge=async()=>{},logout=async()=>{},initialRoute={invalid:false}}={}){
++  const cells=[],effects=[],listeners=new Set(),navigations=[];let cursor=0,route=initialRoute;
++  const react={lazy:()=> 'fc-portal',Suspense:'suspense',
++    useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],v=>{cells[i]=typeof v==='function'?v(cells[i]):v;}];},
++    useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
++    useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,j)=>!Object.is(v,old.deps[j]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}
++  };
++  const jsx=(type,props,key)=>({type,props:props??{},key});
++  const c=vm.createContext({exports:{},window:{location:{assign:p=>navigations.push(p)}},require(name){
++    if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
++    if(name.includes('useTranslation'))return{useTranslation:()=>({t:k=>k})};
++    if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:identity,logoutSupporter:logout};
++    if(name.endsWith('/backend'))return{subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);}};
++    if(name.includes('fieldCollectionRecovery'))return{clearAccountFieldCollectionRecovery:purge};
++    throw Error(`Unexpected dependency ${name}`);
++  }});
++  vm.runInContext(code,c);
++  function nodes(){cursor=0;const tree=c.exports.FieldCollectionRoute({route});for(const f of effects.splice(0))f();const result=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;result.push(n);visit(n.props.children);}visit(tree);return result;}
++  return{nodes,navigations,async ready(){nodes();await settle();nodes();},portal(){return nodes().find(n=>n.type==='fc-portal');},invalidate(){for(const f of listeners)f('authentication_changed');},route(value){route=value;},retry(){nodes().find(n=>n.type==='button').props.onClick();}};
++}
++test('anonymous and invalid-link visitors never mount the operational portal',async()=>{
++  for(const options of [{identity:async()=>null},{initialRoute:{invalid:true}}]){const b=boundary(options);await b.ready();assert.equal(b.portal(),undefined);}
++});
++test('account changes synchronously withhold old portal and reject delayed old identity',async()=>{
++  const old=deferred(),current=deferred();let calls=0;
++  const b=boundary({identity:async()=>++calls===1?old.promise:current.promise});await b.ready();b.invalidate();assert.equal(b.portal(),undefined);
++  current.resolve({id:'two'});await settle();const key=b.portal().key;assert.ok(key.includes('two'));
++  old.resolve({id:'one'});await settle();assert.equal(b.portal().key,key);
++});
++test('changing requested campaign remounts the portal scope without selecting an administrative workspace',async()=>{
++  const b=boundary({initialRoute:{invalid:false,initialWorkspaceId:'one',initialCampaignId:'c1'}});await b.ready();const key=b.portal().key;
++  b.route({invalid:false,initialWorkspaceId:'two',initialCampaignId:'c2'});assert.notEqual(b.portal().key,key);assert.equal(b.portal().props.initialWorkspaceId,'two');
++});
++test('failed identity lookup shows retry and never falls back to retained portal state',async()=>{
++  let fails=true;const b=boundary({identity:async()=>{if(fails)throw Error('unavailable');return{id:'one'};}});await b.ready();assert.equal(b.portal(),undefined);
++  fails=false;b.retry();await b.ready();assert.ok(b.portal());
++});
++test('logout privacy cleanup failure hides portal and does not falsely redirect to login',async()=>{
++  let purges=0,logouts=0;
++  const b=boundary({purge:async()=>{purges++;throw Error('private data cleanup failed');},logout:async()=>{logouts++;}});await b.ready();await b.portal().props.onSignOut();
++  assert.equal(purges,1);assert.equal(logouts,0);assert.equal(b.portal(),undefined);assert.deepEqual(b.navigations,[]);
++});
++test('confirmed logout clears private recovery once before redirecting',async()=>{
++  const events=[];let signedOut=false;
++  const b=boundary({identity:async()=>signedOut?null:{id:'one'},purge:async()=>events.push('purge'),logout:async()=>{events.push('logout');signedOut=true;}});
++  await b.ready();await b.portal().props.onSignOut();
++  assert.deepEqual(events,['purge','logout']);assert.deepEqual(b.navigations,['/login']);assert.equal(b.portal(),undefined);
++});

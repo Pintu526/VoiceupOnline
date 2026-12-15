@@ -1,0 +1,479 @@
+diff --git a/src/pages/app/PlanHubTab.tsx b/src/pages/app/PlanHubTab.tsx
+--- a/src/pages/app/PlanHubTab.tsx
++++ b/src/pages/app/PlanHubTab.tsx
+@@ -1,11 +1,16 @@
+ import { CalendarClock, CheckCircle2, Compass, Layers, MapPinned, Settings, Target } from "lucide-react";
+-import type { AuthorityRule, Campaign, Signer } from "../../types";
++import type { AuthorityRule, Campaign, Organization, Signer } from "../../types";
++import { useTranslation } from "../../i18n";
++import { getAuthorityOptionsForCampaign } from "../../utils/authority";
++import { campaignAvailability } from "../../campaignStudio/lifecycle";
+ import { MetricCard } from "../../ui/MetricCard";
+ import { Panel } from "../../ui/Panel";
+ 
+ interface PlanHubTabProps {
+   campaigns: Campaign[];
+   activeCampaign?: Campaign;
++  organization?: Organization;
++  publicSigningAvailable?: boolean;
+   signers: Signer[];
+   authorities: AuthorityRule[];
+   onOpenConfigurationWizard: () => void;
+@@ -16,12 +21,16 @@
+ export function PlanHubTab({
+   campaigns,
+   activeCampaign,
++  organization,
++  publicSigningAvailable = false,
+   signers,
+   authorities,
+   onOpenConfigurationWizard,
+   onOpenOrganise,
+   onOpenAct
+ }: PlanHubTabProps) {
++  const { t, language } = useTranslation();
++  const tr = (key: string) => t("operationalHub.plan." + key);
+   const campaignSigners = activeCampaign
+     ? signers.filter((signer) => signer.campaignId === activeCampaign.id)
+     : [];
+@@ -32,77 +41,78 @@
+   const completionPct = targetGoal > 0 ? Math.min(100, Math.round((verifiedCount / targetGoal) * 100)) : 0;
+ 
+   const matchingAuthorities = activeCampaign
+-    ? authorities.filter((rule) =>
+-        (!rule.state || rule.state === activeCampaign.state)
+-        && (!rule.district || rule.district === activeCampaign.district)
+-      )
++    ? getAuthorityOptionsForCampaign(activeCampaign, authorities)
+     : [];
++  const availability = activeCampaign ? campaignAvailability(activeCampaign, organization) : "draft";
++  const signingAvailable = publicSigningAvailable && availability === "active";
++  const scopeLabel = activeCampaign?.campaignScope && ["local", "city", "state_province", "national", "global"].includes(activeCampaign.campaignScope)
++    ? tr("scope_" + activeCampaign.campaignScope) : tr("regional");
+ 
+   return (
+-    <section className="page-stack" aria-label="Operational campaign planning">
++    <section className="page-stack" aria-label={tr("aria")}>
+       <div className="metrics-grid">
+         <MetricCard
+           icon={<Target size={18} />}
+-          label="Active campaign target"
++          label={tr("target")}
+           value={targetGoal}
+-          detail={activeCampaign ? activeCampaign.title : "Select or create a campaign"}
++          detail={activeCampaign ? activeCampaign.title : tr("selectCampaign")}
+         />
+         <MetricCard
+           icon={<CheckCircle2 size={18} />}
+-          label="Verified progress (%)"
++          label={tr("progress")}
+           value={completionPct}
+-          detail={`${verifiedCount.toLocaleString()} verified supporters`}
++          detail={`${verifiedCount.toLocaleString(language)} ${tr("verifiedSupporters")}`}
+         />
+         <MetricCard
+           icon={<Layers size={18} />}
+-          label="Campaigns planned"
++          label={tr("campaigns")}
+           value={campaigns.length}
+-          detail="Published, paused and draft initiatives"
++          detail={tr("allStatuses")}
+         />
+         <MetricCard
+           icon={<MapPinned size={18} />}
+-          label="Targeted authorities"
++          label={tr("authorities")}
+           value={matchingAuthorities.length}
+-          detail={activeCampaign?.district || activeCampaign?.state || "Jurisdiction scope"}
++          detail={activeCampaign?.district || activeCampaign?.state || tr("jurisdiction")}
+         />
+       </div>
+ 
+-      <Panel title="Goals, milestones & geography planning" icon={<Target />}>
++      <Panel title={tr("title")} icon={<Target />}>
+         <div className="page-stack">
+           <p>
+-            Coordinate operational targets, schedule milestones, canonical jurisdiction coverage, and execution readiness separately from the campaign configuration wizard.
++            {tr("description")}
+           </p>
+           {activeCampaign ? (
+             <div className="form-grid">
+               <div className="panel">
+-                <strong><Compass size={16} /> Scope & schedule</strong>
+-                <p>Status: {activeCampaign.status}</p>
+-                <p>Start: {activeCampaign.startDate || "Not scheduled"}</p>
+-                <p>Target window: {activeCampaign.endDate || "Ongoing"}</p>
++                <strong><Compass size={16} /> {tr("schedule")}</strong>
++                <p>{tr("status")}: {t("cp2Functional." + availability)}</p>
++                <p>{tr("start")}: {activeCampaign.startDate || tr("notScheduled")}</p>
++                <p>{tr("end")}: {activeCampaign.endDate || tr("ongoing")}</p>
+               </div>
+               <div className="panel">
+-                <strong><MapPinned size={16} /> Geography breakdown</strong>
+-                <p>Scope: {activeCampaign.campaignScope || "Regional"}</p>
+-                <p>State / District: {[activeCampaign.state, activeCampaign.district].filter(Boolean).join(" / ") || "All jurisdictions"}</p>
++                <strong><MapPinned size={16} /> {tr("geography")}</strong>
++                <p>{tr("scope")}: {scopeLabel}</p>
++                <p>{tr("stateDistrict")}: {[activeCampaign.state, activeCampaign.district].filter(Boolean).join(" / ") || tr("allJurisdictions")}</p>
+               </div>
+               <div className="panel">
+-                <strong><CalendarClock size={16} /> Readiness & channels</strong>
+-                <p>Digital signing: Enabled</p>
+-                <p>Field collection consent: {activeCampaign.fieldCollectionConsentConfig?.requireExplicitPaperConsent ? "Structured consent required" : "Configured"}</p>
++                <strong><CalendarClock size={16} /> {tr("readiness")}</strong>
++                <p>{tr("digitalSigning")}: {tr(signingAvailable ? "enabled" : "unavailable")}</p>
++                <p>{tr("consent")}: {tr(!activeCampaign.fieldCollectionConsentConfig ? "notConfigured" : activeCampaign.fieldCollectionConsentConfig.requireExplicitPaperConsent ? "consentRequired" : "consentConfigured")}</p>
+               </div>
+             </div>
+           ) : (
+-            <p>Select a campaign from the top selector or open the setup wizard to initialize your first campaign plan.</p>
++            <p>{tr("empty")}</p>
+           )}
+           <div className="action-row">
+             <button type="button" className="primary-button" onClick={onOpenConfigurationWizard}>
+-              <Settings size={16} /> Open 8-step campaign setup wizard
++              <Settings size={16} /> {tr("setup")}
+             </button>
+             <button type="button" className="secondary-button" onClick={onOpenOrganise}>
+-              Open Organise team & roles
++              {tr("organise")}
+             </button>
+             <button type="button" className="secondary-button" onClick={onOpenAct}>
+-              Open Act execution
++              {tr("act")}
+             </button>
+           </div>
+         </div>
+diff --git a/src/pages/app/ActHubTab.tsx b/src/pages/app/ActHubTab.tsx
+--- a/src/pages/app/ActHubTab.tsx
++++ b/src/pages/app/ActHubTab.tsx
+@@ -2,6 +2,7 @@
+ import type { Campaign, ScanReviewItem, Signer } from "../../types";
+ import { MetricCard } from "../../ui/MetricCard";
+ import { Panel } from "../../ui/Panel";
++import { useTranslation } from "../../i18n";
+ 
+ interface ActHubTabProps {
+   activeCampaign?: Campaign;
+@@ -30,98 +31,101 @@
+   onOpenEngagement,
+   onOpenGrowthActionCenter
+ }: ActHubTabProps) {
++  const { t } = useTranslation();
++  const tr = (key: string) => t("operationalHub.act." + key);
+   const campaignSigners = activeCampaign
+     ? signers.filter((signer) => signer.campaignId === activeCampaign.id)
+     : [];
+-  const digitalCount = campaignSigners.filter((signer) => signer.source === "online").length;
+-  const fieldCount = campaignSigners.filter((signer) => signer.source === "scan").length;
++  const verifiedSigners = campaignSigners.filter((signer) => signer.status === "verified");
++  const digitalCount = verifiedSigners.filter((signer) => signer.source === "online").length;
++  const fieldCount = verifiedSigners.filter((signer) => signer.source === "scan").length;
+   const pendingReviewCount = scanItems.filter(
+-    (item) => (!activeCampaign || item.campaignId === activeCampaign.id) && item.status !== "Approved"
++    (item) => activeCampaign && item.campaignId === activeCampaign.id && item.status === "Needs review"
+   ).length;
+ 
+   return (
+-    <section className="page-stack" aria-label="Operational campaign execution">
++    <section className="page-stack" aria-label={tr("aria")}>
+       <div className="metrics-grid">
+         <MetricCard
+           icon={<Globe2 size={18} />}
+-          label="Digital participation"
++          label={tr("digital")}
+           value={digitalCount}
+-          detail="Verified & recorded online signatures"
++          detail={tr("digitalDetail")}
+         />
+         <MetricCard
+           icon={<FileScan size={18} />}
+-          label="Field collection approved"
++          label={tr("field")}
+           value={fieldCount}
+-          detail="Paper signatures promoted into supporters"
++          detail={tr("fieldDetail")}
+         />
+         <MetricCard
+           icon={<Camera size={18} />}
+-          label="Pending paper review"
++          label={tr("pending")}
+           value={pendingReviewCount}
+-          detail="Captured scans awaiting verification"
++          detail={tr("pendingDetail")}
+         />
+         <MetricCard
+           icon={<CheckCircle2 size={18} />}
+-          label="Total verified actions"
+-          value={digitalCount + fieldCount}
+-          detail={activeCampaign ? `${activeCampaign.title} (${activeCampaign.status})` : "Select a campaign"}
++          label={tr("verified")}
++          value={verifiedSigners.length}
++          detail={activeCampaign ? activeCampaign.title : tr("selectCampaign")}
+         />
+       </div>
+ 
+-      <Panel title="Act execution channels" icon={<Rocket />}>
++      <Panel title={tr("title")} icon={<Rocket />}>
+         <p>
+-          Launch field collection capture, review paper evidence, coordinate supporter outreach, and preview the public campaign signing flow.
++          {tr("description")}
+         </p>
+         <div className="form-grid">
+           <div className="panel">
+-            <strong><Camera size={16} /> Field collection & OCR review</strong>
+-            <p>Capture paper forms, enhance scans, run multi-engine OCR, resolve duplicates, and approve verified batches.</p>
++            <strong><Camera size={16} /> {tr("fieldTitle")}</strong>
++            <p>{tr("fieldDescription")}</p>
+             <button
+               type="button"
+               className="primary-button"
+               disabled={!canUseFieldCollection}
+               onClick={onOpenFieldCollection}
+             >
+-              <FileScan size={16} /> Open Field Collection
++              <FileScan size={16} /> {tr("openField")}
+             </button>
+           </div>
+ 
+           <div className="panel">
+-            <strong><Globe2 size={16} /> Digital participation (Public Page)</strong>
+-            <p>Open the live 6-step supporter signing flow and test public participation verification.</p>
++            <strong><Globe2 size={16} /> {tr("publicTitle")}</strong>
++            <p>{tr("publicDescription")}</p>
+             <button
+               type="button"
+               className="secondary-button"
+               disabled={!canUsePublicSigning}
+               onClick={onOpenPublicSigning}
+             >
+-              Open Public Signing Preview
++              {tr("openPublic")}
+             </button>
+           </div>
+ 
+           <div className="panel">
+-            <strong><MessageCircle size={16} /> Supporter communication & outreach</strong>
+-            <p>Inspect approved delivery outbox queues, retry failures, and send campaign updates.</p>
++            <strong><MessageCircle size={16} /> {tr("outreachTitle")}</strong>
++            <p>{tr("outreachDescription")}</p>
+             <button
+               type="button"
+               className="secondary-button"
+               disabled={!canUseCommunicationHub}
+               onClick={onOpenEngagement}
+             >
+-              Open Outreach & Messaging
++              {tr("openOutreach")}
+             </button>
+           </div>
+ 
+           <div className="panel">
+-            <strong><UsersRound size={16} /> Campaign missions & challenges</strong>
+-            <p>Execute server-persisted campaign missions, leaderboards, and supporter recognition.</p>
++            <strong><UsersRound size={16} /> {tr("growthTitle")}</strong>
++            <p>{tr("growthDescription")}</p>
+             <button
+               type="button"
+               className="secondary-button"
+               disabled={!canUseGrowth}
+               onClick={onOpenGrowthActionCenter}
+             >
+-              Open Action Center
++              {tr("openGrowth")}
+             </button>
+           </div>
+         </div>
+diff --git a/src/layouts/AppShell.tsx b/src/layouts/AppShell.tsx
+--- a/src/layouts/AppShell.tsx
++++ b/src/layouts/AppShell.tsx
+@@ -1687,6 +1687,8 @@
+           {activeTab === "plan" && (
+             <Suspense fallback={<ModuleSkeleton label="Loading operational planning…" />}>
+               <PlanHubTab
++                organization={organization}
++                publicSigningAvailable={hasWorkspaceFeature("public_signing")}
+                 campaigns={campaigns}
+                 activeCampaign={activeCampaign}
+                 signers={signers}
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4482,6 +4482,30 @@
+     "createInvitation": "Create dependent registration link",
+     "privateLink": "Private registration link",
+     "invitationCreated": "Dependent registration link created. It expires in 30 minutes."
++  },
++  "operationalHub": {
++    "plan": {
++      "scope_local": "Local", "scope_city": "City", "scope_state_province": "State / Province", "scope_national": "National", "scope_global": "Global",
++      "aria": "Operational campaign planning", "target": "Active campaign target", "selectCampaign": "Select or create a campaign",
++      "progress": "Verified progress (%)", "verifiedSupporters": "verified participants", "campaigns": "Campaigns in workspace", "allStatuses": "Campaign records across all statuses",
++      "authorities": "Targeted authorities", "jurisdiction": "Jurisdiction scope", "title": "Goals, milestones and geography planning",
++      "description": "Review targets, schedule, jurisdiction coverage and readiness. Use campaign setup to change the configuration.",
++      "schedule": "Scope and schedule", "status": "Status", "start": "Start", "notScheduled": "Not scheduled", "end": "Target window", "ongoing": "Ongoing",
++      "geography": "Geography breakdown", "scope": "Scope", "regional": "Regional", "stateDistrict": "State / District", "allJurisdictions": "All jurisdictions",
++      "readiness": "Readiness and channels", "digitalSigning": "Online participation", "enabled": "Available", "unavailable": "Not currently available",
++      "consent": "Field collection consent", "notConfigured": "Not configured", "consentRequired": "Explicit paper consent required", "consentConfigured": "Campaign consent policy applies",
++      "empty": "Select a campaign or open campaign setup to begin planning.", "setup": "Open campaign setup", "organise": "Open Organise team and roles", "act": "Open Act execution"
++    },
++    "act": {
++      "aria": "Operational campaign execution", "digital": "Verified digital participation", "digitalDetail": "Confirmed online participation records",
++      "field": "Field participation approved", "fieldDetail": "Approved paper signatures recorded as participants", "pending": "Pending paper review", "pendingDetail": "Captured scans awaiting review",
++      "verified": "Total verified participation", "selectCampaign": "Select a campaign", "title": "Act execution channels",
++      "description": "Capture and review paper evidence, coordinate outreach and preview public participation.",
++      "fieldTitle": "Field collection and OCR review", "fieldDescription": "Capture forms, review extraction, resolve duplicates and approve participation.", "openField": "Open Field Collection",
++      "publicTitle": "Digital participation", "publicDescription": "Preview the six-step public participation journey and its configured verification methods.", "openPublic": "Open public signing preview",
++      "outreachTitle": "Supporter communication and outreach", "outreachDescription": "Inspect approved delivery queues, failures and campaign updates.", "openOutreach": "Open outreach and messaging",
++      "growthTitle": "Campaign missions and challenges", "growthDescription": "Open campaign missions, leaderboards and supporter recognition.", "openGrowth": "Open Action Center"
++    }
+   },
+   "organiseAccess": {
+     "qualificationExpired": "Qualification has expired. Check qualification again before applying."
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4483,6 +4483,30 @@
+     "privateLink": "निजी पंजीकरण लिंक",
+     "invitationCreated": "आश्रित पंजीकरण लिंक बन गया है। यह 30 मिनट में समाप्त होगा।"
+   },
++  "operationalHub": {
++    "plan": {
++      "scope_local": "स्थानीय", "scope_city": "शहर", "scope_state_province": "राज्य / प्रांत", "scope_national": "राष्ट्रीय", "scope_global": "वैश्विक",
++      "aria": "अभियान संचालन की योजना", "target": "सक्रिय अभियान का लक्ष्य", "selectCampaign": "अभियान चुनें या बनाएँ",
++      "progress": "सत्यापित प्रगति (%)", "verifiedSupporters": "सत्यापित प्रतिभागी", "campaigns": "कार्यक्षेत्र में अभियान", "allStatuses": "सभी स्थितियों के अभियान रिकॉर्ड",
++      "authorities": "लक्षित प्राधिकरण", "jurisdiction": "अधिकार क्षेत्र", "title": "लक्ष्य, चरण और भौगोलिक योजना",
++      "description": "लक्ष्य, समय, अधिकार क्षेत्र और तैयारी की समीक्षा करें। विन्यास बदलने के लिए अभियान सेटअप खोलें।",
++      "schedule": "दायरा और समय", "status": "स्थिति", "start": "आरंभ", "notScheduled": "समय तय नहीं", "end": "लक्ष्य अवधि", "ongoing": "जारी",
++      "geography": "भौगोलिक विवरण", "scope": "दायरा", "regional": "क्षेत्रीय", "stateDistrict": "राज्य / ज़िला", "allJurisdictions": "सभी अधिकार क्षेत्र",
++      "readiness": "तैयारी और माध्यम", "digitalSigning": "ऑनलाइन भागीदारी", "enabled": "उपलब्ध", "unavailable": "अभी उपलब्ध नहीं",
++      "consent": "फ़ील्ड संग्रह की सहमति", "notConfigured": "विन्यास नहीं हुआ", "consentRequired": "स्पष्ट कागज़ी सहमति आवश्यक", "consentConfigured": "अभियान की सहमति नीति लागू है",
++      "empty": "योजना शुरू करने के लिए अभियान चुनें या अभियान सेटअप खोलें।", "setup": "अभियान सेटअप खोलें", "organise": "Organise की टीम और भूमिकाएँ खोलें", "act": "Act संचालन खोलें"
++    },
++    "act": {
++      "aria": "अभियान का संचालन", "digital": "सत्यापित डिजिटल भागीदारी", "digitalDetail": "पुष्टि किए गए ऑनलाइन भागीदारी रिकॉर्ड",
++      "field": "अनुमोदित फ़ील्ड भागीदारी", "fieldDetail": "प्रतिभागियों के रूप में दर्ज अनुमोदित कागज़ी हस्ताक्षर", "pending": "कागज़ी समीक्षा लंबित", "pendingDetail": "समीक्षा की प्रतीक्षा में स्कैन",
++      "verified": "कुल सत्यापित भागीदारी", "selectCampaign": "अभियान चुनें", "title": "Act संचालन के माध्यम",
++      "description": "कागज़ी साक्ष्य लें और समीक्षा करें, संपर्क अभियान चलाएँ और सार्वजनिक भागीदारी का पूर्वावलोकन देखें।",
++      "fieldTitle": "फ़ील्ड संग्रह और OCR समीक्षा", "fieldDescription": "प्रपत्र लें, निकाले गए विवरण की समीक्षा करें, दोहराव सुलझाएँ और भागीदारी अनुमोदित करें।", "openField": "फ़ील्ड संग्रह खोलें",
++      "publicTitle": "डिजिटल भागीदारी", "publicDescription": "छह चरणों की सार्वजनिक भागीदारी और तय सत्यापन विधियों का पूर्वावलोकन देखें।", "openPublic": "सार्वजनिक हस्ताक्षर पूर्वावलोकन खोलें",
++      "outreachTitle": "समर्थक संचार और संपर्क", "outreachDescription": "अनुमोदित संदेश कतारों, विफलताओं और अभियान अपडेट की जाँच करें।", "openOutreach": "संपर्क और संदेश खोलें",
++      "growthTitle": "अभियान मिशन और चुनौतियाँ", "growthDescription": "अभियान मिशन, लीडरबोर्ड और समर्थक पहचान खोलें।", "openGrowth": "Action Center खोलें"
++    }
++  },
+   "organiseAccess": {
+     "qualificationExpired": "योग्यता की अवधि समाप्त हो गई है। आवेदन से पहले योग्यता फिर जाँचें।"
+   },
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4483,6 +4483,30 @@
+     "privateLink": "ବ୍ୟକ୍ତିଗତ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍",
+     "invitationCreated": "ନିର୍ଭରଶୀଳ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍ ସୃଷ୍ଟି ହୋଇଛି। 30 ମିନିଟ୍ ପରେ ଏହାର ମିଆଦ ସରିବ।"
+   },
++  "operationalHub": {
++    "plan": {
++      "scope_local": "ସ୍ଥାନୀୟ", "scope_city": "ସହର", "scope_state_province": "ରାଜ୍ୟ / ପ୍ରଦେଶ", "scope_national": "ଜାତୀୟ", "scope_global": "ବିଶ୍ୱବ୍ୟାପୀ",
++      "aria": "ଅଭିଯାନ ପରିଚାଳନା ଯୋଜନା", "target": "ସକ୍ରିୟ ଅଭିଯାନର ଲକ୍ଷ୍ୟ", "selectCampaign": "ଅଭିଯାନ ବାଛନ୍ତୁ କିମ୍ବା ଖୋଲନ୍ତୁ",
++      "progress": "ଯାଞ୍ଚିତ ପ୍ରଗତି (%)", "verifiedSupporters": "ଯାଞ୍ଚିତ ଅଂଶଗ୍ରହଣକାରୀ", "campaigns": "କାର୍ଯ୍ୟକ୍ଷେତ୍ରର ଅଭିଯାନ", "allStatuses": "ସମସ୍ତ ସ୍ଥିତିର ଅଭିଯାନ ରେକର୍ଡ",
++      "authorities": "ଲକ୍ଷ୍ୟ ପ୍ରାଧିକାରୀ", "jurisdiction": "ଅଧିକାର କ୍ଷେତ୍ର", "title": "ଲକ୍ଷ୍ୟ, ପର୍ଯ୍ୟାୟ ଓ ଭୌଗୋଳିକ ଯୋଜନା",
++      "description": "ଲକ୍ଷ୍ୟ, ସମୟ, ଅଧିକାର କ୍ଷେତ୍ର ଓ ପ୍ରସ୍ତୁତି ଦେଖନ୍ତୁ। ବିନ୍ୟାସ ବଦଳାଇବାକୁ ଅଭିଯାନ ସେଟଅପ୍ ଖୋଲନ୍ତୁ।",
++      "schedule": "ପରିସର ଓ ସମୟ", "status": "ସ୍ଥିତି", "start": "ଆରମ୍ଭ", "notScheduled": "ସମୟ ଧାର୍ଯ୍ୟ ହୋଇନାହିଁ", "end": "ଲକ୍ଷ୍ୟ ଅବଧି", "ongoing": "ଚାଲୁ ଅଛି",
++      "geography": "ଭୌଗୋଳିକ ବିବରଣୀ", "scope": "ପରିସର", "regional": "ଆଞ୍ଚଳିକ", "stateDistrict": "ରାଜ୍ୟ / ଜିଲ୍ଲା", "allJurisdictions": "ସମସ୍ତ ଅଧିକାର କ୍ଷେତ୍ର",
++      "readiness": "ପ୍ରସ୍ତୁତି ଓ ମାଧ୍ୟମ", "digitalSigning": "ଅନଲାଇନ୍ ଅଂଶଗ୍ରହଣ", "enabled": "ଉପଲବ୍ଧ", "unavailable": "ବର୍ତ୍ତମାନ ଉପଲବ୍ଧ ନାହିଁ",
++      "consent": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ସମ୍ମତି", "notConfigured": "ବିନ୍ୟାସ ହୋଇନାହିଁ", "consentRequired": "ସ୍ପଷ୍ଟ କାଗଜ ସମ୍ମତି ଆବଶ୍ୟକ", "consentConfigured": "ଅଭିଯାନର ସମ୍ମତି ନୀତି ଲାଗୁ ହୁଏ",
++      "empty": "ଯୋଜନା ଆରମ୍ଭ ପାଇଁ ଅଭିଯାନ ବାଛନ୍ତୁ କିମ୍ବା ଅଭିଯାନ ସେଟଅପ୍ ଖୋଲନ୍ତୁ।", "setup": "ଅଭିଯାନ ସେଟଅପ୍ ଖୋଲନ୍ତୁ", "organise": "Organise ଦଳ ଓ ଭୂମିକା ଖୋଲନ୍ତୁ", "act": "Act ପରିଚାଳନା ଖୋଲନ୍ତୁ"
++    },
++    "act": {
++      "aria": "ଅଭିଯାନ ପରିଚାଳନା", "digital": "ଯାଞ୍ଚିତ ଡିଜିଟାଲ୍ ଅଂଶଗ୍ରହଣ", "digitalDetail": "ପୁଷ୍ଟି ହୋଇଥିବା ଅନଲାଇନ୍ ଅଂଶଗ୍ରହଣ ରେକର୍ଡ",
++      "field": "ଅନୁମୋଦିତ କ୍ଷେତ୍ର ଅଂଶଗ୍ରହଣ", "fieldDetail": "ଅଂଶଗ୍ରହଣକାରୀ ଭାବେ ରେକର୍ଡ ହୋଇଥିବା ଅନୁମୋଦିତ କାଗଜ ଦସ୍ତଖତ", "pending": "କାଗଜ ସମୀକ୍ଷା ବାକି", "pendingDetail": "ସମୀକ୍ଷା ଅପେକ୍ଷାରେ ଥିବା ସ୍କାନ୍",
++      "verified": "ମୋଟ ଯାଞ୍ଚିତ ଅଂଶଗ୍ରହଣ", "selectCampaign": "ଅଭିଯାନ ବାଛନ୍ତୁ", "title": "Act ପରିଚାଳନା ମାଧ୍ୟମ",
++      "description": "କାଗଜ ପ୍ରମାଣ ସଂଗ୍ରହ ଓ ସମୀକ୍ଷା କରନ୍ତୁ, ଯୋଗାଯୋଗ କାର୍ଯ୍ୟ ସମନ୍ୱୟ କରନ୍ତୁ ଓ ସାର୍ବଜନିକ ଅଂଶଗ୍ରହଣର ପୂର୍ବଦୃଶ୍ୟ ଦେଖନ୍ତୁ।",
++      "fieldTitle": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ଓ OCR ସମୀକ୍ଷା", "fieldDescription": "ଫର୍ମ ନିଅନ୍ତୁ, ତଥ୍ୟ ନିଷ୍କାସନ ସମୀକ୍ଷା କରନ୍ତୁ, ନକଲ ସମାଧାନ ଓ ଅଂଶଗ୍ରହଣ ଅନୁମୋଦନ କରନ୍ତୁ।", "openField": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ଖୋଲନ୍ତୁ",
++      "publicTitle": "ଡିଜିଟାଲ୍ ଅଂଶଗ୍ରହଣ", "publicDescription": "ଛଅ ପର୍ଯ୍ୟାୟର ସାର୍ବଜନିକ ଅଂଶଗ୍ରହଣ ଓ ନିର୍ଦ୍ଧାରିତ ଯାଞ୍ଚ ପଦ୍ଧତିର ପୂର୍ବଦୃଶ୍ୟ ଦେଖନ୍ତୁ।", "openPublic": "ସାର୍ବଜନିକ ଦସ୍ତଖତ ପୂର୍ବଦୃଶ୍ୟ ଖୋଲନ୍ତୁ",
++      "outreachTitle": "ସମର୍ଥକ ସଂଯୋଗ ଓ ଯୋଗାଯୋଗ", "outreachDescription": "ଅନୁମୋଦିତ ସନ୍ଦେଶ ଧାଡ଼ି, ବିଫଳତା ଓ ଅଭିଯାନ ଅଦ୍ୟତନ ଦେଖନ୍ତୁ।", "openOutreach": "ଯୋଗାଯୋଗ ଓ ସନ୍ଦେଶ ଖୋଲନ୍ତୁ",
++      "growthTitle": "ଅଭିଯାନ ମିଶନ୍ ଓ ଚ୍ୟାଲେଞ୍ଜ", "growthDescription": "ଅଭିଯାନ ମିଶନ୍, ଲିଡରବୋର୍ଡ ଓ ସମର୍ଥକ ସ୍ୱୀକୃତି ଖୋଲନ୍ତୁ।", "openGrowth": "Action Center ଖୋଲନ୍ତୁ"
++    }
++  },
+   "organiseAccess": {
+     "qualificationExpired": "ଯୋଗ୍ୟତାର ମିଆଦ ସରିଛି। ଆବେଦନ ପୂର୍ବରୁ ପୁଣି ଯୋଗ୍ୟତା ଯାଞ୍ଚ କରନ୍ତୁ।"
+   },
+diff --git a/tests/operationalHubMetrics.test.mjs b/tests/operationalHubMetrics.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/operationalHubMetrics.test.mjs
+@@ -0,0 +1,74 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync,existsSync} from 'node:fs';
++import {registerHooks} from 'node:module';
++import ts from 'typescript';
++import {campaignAvailability} from '../src/campaignStudio/lifecycle.ts';
++import {campaignStudioFunctionalTranslations} from '../src/i18n/campaignStudioFunctionalTranslations.ts';
++
++// Match the application's TS extension resolution without replacing its helper.
++registerHooks({resolve(specifier,context,next){
++  try{return next(specifier,context);}catch(error){
++    if(error.code==='ERR_MODULE_NOT_FOUND'&&specifier.startsWith('.')&&context.parentURL?.startsWith('file:')){
++      for(const extension of ['.ts','.tsx']){const candidate=new URL(specifier+extension,context.parentURL);if(existsSync(candidate))return next(candidate.href,context);}
++    }
++    throw error;
++  }
++}});
++const {getAuthorityOptionsForCampaign}=await import('../src/utils/authority.ts');
++
++const locales=Object.fromEntries(['en','hi','or'].map(l=>[l,{...JSON.parse(readFileSync(new URL(`../src/i18n/locales/${l}.json`,import.meta.url),'utf8')),cp2Functional:campaignStudioFunctionalTranslations[l]}]));
++const code=Object.fromEntries(['PlanHubTab','ActHubTab'].map(name=>[name,ts.transpileModule(readFileSync(new URL(`../src/pages/app/${name}.tsx`,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText]));
++const campaign={id:'campaign',title:'Fixture',goal:10,maxSignersAllowed:0,status:'Published',startDate:'2000-01-01',endDate:'2099-01-01',campaignScope:'national',category:'Health',authorityTargetLevel:'district',state:'State',district:'District',block:'',panchayat:''};
++function view(name,props,language='en'){
++  const t=key=>{const value=key.split('.').reduce((value,k)=>value?.[k],locales[language]);assert.equal(typeof value,'string',`Missing ${language}:${key}`);return value;};
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},require(module){
++    if(module==='react/jsx-runtime')return{jsx,jsxs:jsx};if(module==='lucide-react')return new Proxy({},{get:(_,key)=>key});
++    if(module.endsWith('/i18n'))return{useTranslation:()=>({t,language})};
++    if(module.endsWith('/authority'))return{getAuthorityOptionsForCampaign};if(module.endsWith('/lifecycle'))return{campaignAvailability};
++    if(module.endsWith('/MetricCard'))return{MetricCard:'metric'};if(module.endsWith('/Panel'))return{Panel:'panel'};
++    throw Error(`Unexpected dependency ${module}`);
++  }});
++  vm.runInContext(code[name],ctx);const result=ctx.exports[name](props);const all=[];
++  function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;all.push(n);visit(n.props.children);}visit(result);
++  return{nodes:all,t,metrics:all.filter(n=>n.type==='metric').map(n=>n.props)};
++}
++const noop=()=>{};
++function act(extra={}){return{activeCampaign:campaign,signers:[],scanItems:[],canUseFieldCollection:true,canUsePublicSigning:true,canUseCommunicationHub:true,canUseGrowth:true,onOpenFieldCollection:noop,onOpenPublicSigning:noop,onOpenEngagement:noop,onOpenGrowthActionCenter:noop,...extra};}
++function plan(extra={}){return{campaigns:[campaign],activeCampaign:campaign,organization:{subscriptionStatus:'Active'},publicSigningAvailable:true,signers:[],authorities:[],onOpenConfigurationWizard:noop,onOpenOrganise:noop,onOpenAct:noop,...extra};}
++test('Act metrics exclude pending/duplicate/rejected participation and count only the selected campaign review queue',()=>{
++  const signers=[['online','verified'],['online','pending'],['online','duplicate'],['scan','verified'],['scan','pending'],['import','verified']].map(([source,status],i)=>({id:String(i),campaignId:campaign.id,source,status}));
++  signers.push({id:'foreign',campaignId:'other',source:'online',status:'verified'});
++  const scanItems=['Needs review','Approved','Rejected'].map((status,i)=>({id:String(i),campaignId:campaign.id,status}));scanItems.push({id:'foreign',campaignId:'other',status:'Needs review'});
++  assert.deepEqual(view('ActHubTab',act({signers,scanItems})).metrics.map(m=>m.value),[1,1,1,3]);
++  assert.deepEqual(view('ActHubTab',act({activeCampaign:undefined,signers,scanItems})).metrics.map(m=>m.value),[0,0,0,0]);
++});
++test('Plan authority count reuses category, target-level and geography matching',()=>{
++  const base={id:'one',category:'Health',level:'district',state:'State',district:'District',block:'',panchayat:''};
++  const authorities=[base,{...base,id:'wrong-category',category:'Education'},{...base,id:'wrong-level',level:'state'},{...base,id:'wrong-district',district:'Other'}];
++  const v=view('PlanHubTab',plan({authorities}));assert.equal(v.metrics[3].value,1);
++});
++test('Plan distinguishes canonical jurisdictions even when their human-readable names match',()=>{
++  const reference=id=>({schemaVersion:'voiceup.location-reference/v1',verificationState:'canonical_verified',canonicalNodeId:id,officialCode:null,labelSnapshot:'District',level:'district',entityKind:'district',authority:'LGD',sourceDataset:'india-lgd',datasetVersion:'fixture-v1',parents:[],lineageSnapshot:[{canonicalNodeId:id,officialCode:null,labelSnapshot:'District',level:'district',entityKind:'district'}],validation:{validatedAt:'2026-12-13T00:00:00Z',validatorVersion:'fixture'}});
++  const activeCampaign={...campaign,locationReference:reference('district-a')};
++  const rule={id:'one',category:'Health',level:'district',state:'State',district:'District',block:'',panchayat:''};
++  const authorities=[{...rule,jurisdictionLocationReference:reference('district-a')},{...rule,id:'foreign',jurisdictionLocationReference:reference('district-b')}];
++  assert.equal(view('PlanHubTab',plan({activeCampaign,authorities})).metrics[3].value,1);
++});
++test('Plan cannot advertise online participation when the campaign, subscription or feature blocks it',()=>{
++  for(const extra of [{publicSigningAvailable:false},{activeCampaign:{...campaign,status:'Paused'}},{activeCampaign:{...campaign,startDate:'2999-01-01'}},{organization:{subscriptionStatus:'Suspended'}},{organization:{subscriptionStatus:'Trial',trialEndsAt:'2000-01-01'}}]){
++    const v=view('PlanHubTab',plan(extra));assert.ok(v.nodes.some(n=>n.type==='p'&&n.props.children.includes?.(v.t('operationalHub.plan.unavailable'))));
++  }
++  const v=view('PlanHubTab',plan());assert.ok(v.nodes.some(n=>n.type==='p'&&n.props.children.includes?.(v.t('operationalHub.plan.enabled'))));
++});
++for(const language of ['en','hi','or'])test(`${language}: actual Plan/Act controls resolve localized copy and retain callbacks and capability gates`,()=>{
++  const calls=[];const a=view('ActHubTab',act({canUseFieldCollection:false,onOpenPublicSigning:()=>calls.push('public')}),language);
++  const buttons=a.nodes.filter(n=>n.type==='button');assert.equal(buttons[0].props.disabled,true);buttons[1].props.onClick();assert.deepEqual(calls,['public']);
++  const p=view('PlanHubTab',plan({onOpenOrganise:()=>calls.push('organise')}),language);p.nodes.filter(n=>n.type==='button')[1].props.onClick();assert.deepEqual(calls,['public','organise']);
++  assert.ok(p.nodes.some(n=>Array.isArray(n.props.children)&&n.props.children.includes(p.t('operationalHub.plan.scope_national'))));
++});
++test('operational hub translation trees have complete EN/HI/OR key parity',()=>{
++  for(const group of ['plan','act'])for(const language of ['hi','or'])assert.deepEqual(Object.keys(locales[language].operationalHub[group]).sort(),Object.keys(locales.en.operationalHub[group]).sort());
++});

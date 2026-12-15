@@ -1,0 +1,455 @@
+diff --git a/supabase/functions/voiceup-field-collection/index.ts b/supabase/functions/voiceup-field-collection/index.ts
+--- a/supabase/functions/voiceup-field-collection/index.ts
++++ b/supabase/functions/voiceup-field-collection/index.ts
+@@ -6,6 +6,7 @@
+   jsonResponse,
+   parseJson
+ } from "../_shared/voiceup.ts";
++import { verifyOperationalScopes } from "./operationalScopes.ts";
+ 
+ function sanitizePathSegment(value: string): string {
+   return value.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "file";
+@@ -61,10 +62,28 @@
+       await enforceRuntimeSecurityGovernance(req, admin);
+     }
+ 
++    // Create a user-scoped Supabase client forwarding caller JWT so auth.uid() RPCs remain caller-enforced
++    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.57.4");
++    const url = Deno.env.get("SUPABASE_URL") ?? "";
++    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
++    const callerClient = createClient(url, anonKey, {
++      global: { headers: { Authorization: getBearerToken(req) } },
++      auth: { persistSession: false, autoRefreshToken: false }
++    });
++
++    const authorizeScope = async ({ workspaceId, campaignId }: { workspaceId: string; campaignId: string }) => {
++      const { data, error } = await callerClient.rpc("voiceup_fc_actor_authorization", {
++        p_workspace_id: workspaceId,
++        p_campaign_id: campaignId
++      });
++      if (error) throw new Error("fc_scope_authorization_unavailable");
++      return data;
++    };
++
+     // Action 1: Discover all authorized campaigns for this Collector / Volunteer / Reviewer / Coordinator / Admin without Campaign Admin role
+     if (action === "list_operational_campaigns") {
+       if (!user?.id) return jsonResponse({ code: "authentication_required" }, 401);
+-      const [{ data: orgRows }, { data: coordRows }, { data: wrmRows }, { data: accounts }, { data: fcAssignRows }] = await Promise.all([
++      const discovery = await Promise.all([
+         admin.from("voiceup_accounts").select("account_id").eq("auth_user_id", user.id).eq("status", "active").limit(1),
+         admin
+           .from("voiceup_coordinators")
+@@ -88,115 +107,59 @@
+           .eq("status", "active")
+       ]);
+ 
+-      const accountId = Array.isArray(orgRows) && orgRows[0]?.account_id ? String(orgRows[0].account_id) : null;
+-      const roleAssignments = accountId
+-        ? (
+-            await admin
+-              .from("voiceup_role_assignments")
+-              .select("workspace_id, campaign_id, role_id, jurisdiction_id, jurisdiction_path, status")
+-              .eq("account_id", accountId)
+-              .eq("status", "active")
+-          ).data ?? []
+-        : [];
+-
+-      const scopes = new Map<string, { workspaceId: string; campaignId: string; operationalRole: string; jurisdictionId?: string }>();
+-      for (const a of roleAssignments) {
+-        const key = `${a.workspace_id}:${a.campaign_id}`;
+-        const mappedRole = a.role_id === "coordinator"
+-          ? "coordinator"
+-          : a.role_id === "reviewer"
+-            ? "reviewer"
+-            : a.role_id === "volunteer"
+-              ? "volunteer"
+-              : "collector";
+-        scopes.set(key, {
+-          workspaceId: String(a.workspace_id),
+-          campaignId: String(a.campaign_id),
+-          operationalRole: mappedRole,
+-          jurisdictionId: typeof a.jurisdiction_id === "string" ? a.jurisdiction_id : undefined
+-        });
+-      }
+-
+-      for (const fa of fcAssignRows ?? []) {
+-        const key = `${fa.workspace_id}:${fa.campaign_id}`;
+-        if (!scopes.has(key)) {
+-          scopes.set(key, {
+-            workspaceId: String(fa.workspace_id),
+-            campaignId: String(fa.campaign_id),
+-            operationalRole: String(fa.operational_role)
+-          });
+-        }
+-      }
+-
+-      for (const c of coordRows ?? []) {
+-        const links = Array.isArray(c.voiceup_coordinator_campaigns) ? c.voiceup_coordinator_campaigns : [];
++      if (discovery.some((query) => query.error)) throw new Error("fc_scope_discovery_unavailable");
++      const [{ data: accountRows }, { data: coordRows }, { data: wrmRows }, { data: membershipRows }, { data: fcAssignRows }] = discovery;
++      const accountId = accountRows?.[0]?.account_id ? String(accountRows[0].account_id) : null;
++      const roleResult = accountId ? await admin
++        .from("voiceup_role_assignments")
++        .select("workspace_id, campaign_id")
++        .eq("account_id", accountId)
++        .eq("status", "active") : null;
++      if (roleResult?.error) throw new Error("fc_scope_discovery_unavailable");
++      const roleAssignments = roleResult?.data ?? [];
++
++      const scopes: Array<{ workspaceId: string; campaignId: string }> = [];
++      for (const row of [...roleAssignments, ...(fcAssignRows ?? [])]) {
++        scopes.push({ workspaceId: String(row.workspace_id), campaignId: String(row.campaign_id) });
++      }
++      for (const coordinator of coordRows ?? []) {
++        const links = Array.isArray(coordinator.voiceup_coordinator_campaigns)
++          ? coordinator.voiceup_coordinator_campaigns : [];
+         for (const link of links) {
+-          if (!link?.active || !link?.campaign_id) continue;
+-          const key = `${c.workspace_id}:${link.campaign_id}`;
+-          if (!scopes.has(key)) {
+-            scopes.set(key, {
+-              workspaceId: String(c.workspace_id),
+-              campaignId: String(link.campaign_id),
+-              operationalRole: c.role === "volunteer" ? "volunteer" : c.role === "reviewer" ? "reviewer" : "coordinator"
+-            });
++          if (link?.active && link.campaign_id) {
++            scopes.push({ workspaceId: String(coordinator.workspace_id), campaignId: String(link.campaign_id) });
+           }
+         }
+       }
+-
+-      const nowMs = Date.now();
+-      for (const wrm of wrmRows ?? []) {
+-        if (wrm.revoked_at) continue;
+-        if (wrm.cp2_expires_at && Date.parse(String(wrm.cp2_expires_at)) <= nowMs) continue;
+-        const key = `${wrm.workspace_id}:${wrm.resource_id}`;
+-        scopes.set(key, {
+-          workspaceId: String(wrm.workspace_id),
+-          campaignId: String(wrm.resource_id),
+-          operationalRole: wrm.role === "campaign_admin" ? "campaign_admin" : String(wrm.role)
+-        });
+-      }
+-
+-      // Workspace/platform admins also see campaigns in workspaces they administer
+-      const adminWsIds = (accounts ?? [])
+-        .filter((m: { role?: string }) => m.role === "workspace_admin" || m.role === "platform_owner")
+-        .map((m: { workspace_id: string }) => String(m.workspace_id));
+-
+-      if (adminWsIds.length > 0) {
+-        const { data: regRows } = await admin
+-          .from("voiceup_campaign_identity_registry")
+-          .select("workspace_id, campaign_id, title")
+-          .in("workspace_id", adminWsIds)
+-          .limit(100);
+-        for (const reg of regRows ?? []) {
+-          const key = `${reg.workspace_id}:${reg.campaign_id}`;
+-          if (!scopes.has(key)) {
+-            scopes.set(key, {
+-              workspaceId: String(reg.workspace_id),
+-              campaignId: String(reg.campaign_id),
+-              operationalRole: "campaign_admin"
+-            });
+-          }
++      for (const assignment of wrmRows ?? []) {
++        if (assignment.cp2_expires_at && Date.parse(String(assignment.cp2_expires_at)) <= Date.now()) continue;
++        scopes.push({ workspaceId: String(assignment.workspace_id), campaignId: String(assignment.resource_id) });
++      }
++
++      const adminWorkspaceIds = (membershipRows ?? [])
++        .filter((membership) => membership.role === "workspace_admin" || membership.role === "platform_owner")
++        .map((membership) => String(membership.workspace_id));
++      if (adminWorkspaceIds.length) {
++        const { data: campaigns, error } = await admin.from("voiceup_campaign_identity_registry")
++          .select("workspace_id, campaign_id").in("workspace_id", adminWorkspaceIds).limit(100);
++        if (error) throw new Error("fc_scope_discovery_unavailable");
++        for (const row of campaigns ?? []) {
++          scopes.push({ workspaceId: String(row.workspace_id), campaignId: String(row.campaign_id) });
+         }
+       }
+ 
++      const campaigns = await verifyOperationalScopes(scopes, user.id, authorizeScope);
+       return jsonResponse({
+         actorUserId: user.id,
++        verifiedScopeContract: 1,
+         accountId,
+-        campaigns: Array.from(scopes.values())
++        campaigns
+       });
+     }
+ 
+     if (!workspaceId || !campaignId) {
+       return jsonResponse({ code: "invalid_campaign_scope", error: "workspaceId and campaignId are required." }, 400);
+     }
+-
+-    // Create a user-scoped Supabase client forwarding caller JWT so auth.uid() RPCs remain caller-enforced
+-    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2.57.4");
+-    const url = Deno.env.get("SUPABASE_URL") ?? "";
+-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+-    const callerClient = createClient(url, anonKey, {
+-      global: { headers: { Authorization: getBearerToken(req) } },
+-      auth: { persistSession: false, autoRefreshToken: false }
+-    });
+ 
+     const authContext = isConfiguredCronWorker
+       ? { authorized: true, canCapture: false, canReview: true, operationalRole: "service_worker", jurisdictionPath: [] }
+diff --git a/supabase/functions/voiceup-field-collection/operationalScopes.ts b/supabase/functions/voiceup-field-collection/operationalScopes.ts
+new file mode 100644
+--- /dev/null
++++ b/supabase/functions/voiceup-field-collection/operationalScopes.ts
+@@ -0,0 +1,38 @@
++interface Scope {
++  workspaceId: string;
++  campaignId: string;
++}
++
++interface Authorization {
++  authorized?: boolean;
++  actorUserId?: string;
++  workspaceId?: string;
++  campaignId?: string;
++  operationalRole?: string;
++}
++
++const operationalRoles = new Set(["campaign_admin", "coordinator", "reviewer", "collector", "volunteer"]);
++const maxParallelChecks = 8;
++
++export async function verifyOperationalScopes(
++  scopes: readonly Scope[],
++  actorUserId: string,
++  authorize: (scope: Scope) => Promise<Authorization | null>
++): Promise<Array<Scope & { operationalRole: string }>> {
++  const unique = [...new Map(scopes.map((scope) => [
++    JSON.stringify([scope.workspaceId, scope.campaignId]), scope
++  ])).values()];
++  const result: Array<Scope & { operationalRole: string }> = [];
++  for (let i = 0; i < unique.length; i += maxParallelChecks) {
++    const batch = await Promise.all(unique.slice(i, i + maxParallelChecks).map(async (scope) => {
++      const verdict = await authorize(scope);
++      const role = verdict?.operationalRole;
++      if (verdict?.authorized !== true || verdict.actorUserId !== actorUserId
++        || verdict.workspaceId !== scope.workspaceId || verdict.campaignId !== scope.campaignId
++        || !role || !operationalRoles.has(role)) return null;
++      return { ...scope, operationalRole: role };
++    }));
++    for (const scope of batch) if (scope) result.push(scope);
++  }
++  return result;
++}
+diff --git a/src/fieldCollection/unattendedOcrWorker.ts b/src/fieldCollection/unattendedOcrWorker.ts
+--- a/src/fieldCollection/unattendedOcrWorker.ts
++++ b/src/fieldCollection/unattendedOcrWorker.ts
+@@ -9,6 +9,10 @@
+ import { runHeadlessDurableQueueWorker } from "./headlessQueueRunner.ts";
+ import type { QueueWorkerProgress, QueueWorkerTransport } from "./queueWorker.ts";
+ import type { ClaimedProcessingJob, RowPersistenceSummary } from "./types.ts";
++
++// Tesseract returns confidence on a 0–100 scale. Retry only low-confidence
++// recognition, after the first pass has initialized its page layout.
++const deskewRetryBelow = 60;
+ 
+ export interface UnattendedEdgeWorkerConfig {
+   supabaseUrl: string;
+@@ -112,16 +116,23 @@
+     const workPromise = (async () => {
+       const worker = await createWorker(langExpr, 1, workerOptions);
+       try {
+-        const result = await worker.recognize(imageBuffer);
++        let result = await worker.recognize(imageBuffer);
+         if (workerError) {
+           throw workerError instanceof Error ? workerError : new Error(String(workerError));
++        }
++        if (!result.data.text.trim() || result.data.confidence < deskewRetryBelow) {
++          const deskewed = await worker.recognize(imageBuffer, { rotateAuto: true }).catch(() => null);
++          if (!workerError && deskewed?.data.rotateRadians && deskewed.data.text.trim()
++            && deskewed.data.confidence > result.data.confidence) {
++            result = deskewed;
++          }
+         }
+         const rawText = String(result?.data?.text ?? "").trim();
+         const rawConf = typeof result?.data?.confidence === "number" ? result.data.confidence / 100 : 0.6;
+         return rawText
+           ? {
+               providerId,
+-              variantId: "original",
++              variantId: result.data.rotateRadians ? "deskewed" : "original",
+               rawText,
+               engineConfidence: Math.max(0, Math.min(1, rawConf))
+             }
+diff --git a/src/fieldCollection/portalClient.ts b/src/fieldCollection/portalClient.ts
+--- a/src/fieldCollection/portalClient.ts
++++ b/src/fieldCollection/portalClient.ts
+@@ -88,7 +88,7 @@
+ 
+ export async function listOperationalFieldCampaigns(
+   fetcher?: typeof fetch
+-): Promise<{ actorUserId: string; accountId: string | null; campaigns: OperationalCampaignScope[] }> {
++): Promise<{ actorUserId: string; accountId: string | null; campaigns: OperationalCampaignScope[]; verifiedScopeContract?: 1 }> {
+   return invokeFieldCollectionFunction({ action: "list_operational_campaigns" }, fetcher);
+ }
+ 
+diff --git a/src/accountAccess.ts b/src/accountAccess.ts
+--- a/src/accountAccess.ts
++++ b/src/accountAccess.ts
+@@ -75,6 +75,7 @@
+   volunteerAssignments: VolunteerAssignmentAccess[];
+   coordinatorBindings: CoordinatorBindingAccess[];
+   workspaceMemberships: WorkspaceMembershipAccess[];
++  fieldCollectionScopes?: Array<{ workspaceId: string; campaignId: string }>;
+   hasAuthorizedAccess: boolean;
+ }
+ 
+@@ -332,6 +333,26 @@
+   return manifest;
+ }
+ 
++export async function loadAccountEntryAccessManifest(
++  client = rpcClient(),
++  discoverScopes = async () => {
++    const { listOperationalFieldCampaigns } = await import("./fieldCollection/portalClient.ts");
++    return listOperationalFieldCampaigns();
++  }
++): Promise<VoiceupAccessManifest> {
++  const manifest = await loadVoiceupAccessManifest(client);
++  // Keep account entry usable if the optional operational service is unavailable.
++  const result = await discoverScopes().catch(() => null);
++  if (result?.verifiedScopeContract !== 1 || result.actorUserId !== manifest.user.id) return manifest;
++  const scopes = records(result.campaigns).map((scope) => ({
++    workspaceId: stringValue(scope.workspaceId),
++    campaignId: stringValue(scope.campaignId)
++  })).filter((scope) => scope.workspaceId && scope.campaignId);
++  return scopes.length
++    ? { ...manifest, fieldCollectionScopes: scopes, hasAuthorizedAccess: true }
++    : manifest;
++}
++
+ export async function loadOwnedSupporterDashboard(
+   accountId: string,
+   client = rpcClient()
+@@ -521,6 +542,7 @@
+   for (const item of manifest.coordinatorBindings) {
+     if (item.status === "active") for (const campaignId of item.campaignIds) add(item.workspaceId, campaignId);
+   }
++  for (const item of manifest.fieldCollectionScopes ?? []) add(item.workspaceId, item.campaignId);
+   return [...scopes.values()].map(({ workspaceId, campaignId }) => ({
+     id: `field-collection:${JSON.stringify([workspaceId, campaignId])}`,
+     kind: "field_collection" as const,
+diff --git a/src/pages/VoiceupAccountPage.tsx b/src/pages/VoiceupAccountPage.tsx
+--- a/src/pages/VoiceupAccountPage.tsx
++++ b/src/pages/VoiceupAccountPage.tsx
+@@ -16,6 +16,7 @@
+   getDestinationWorkspaceSelection,
+   loadOwnedSupporterDashboard,
+   loadVoiceupAccessManifest,
++  loadAccountEntryAccessManifest,
+   resolveAutomaticDestination,
+   selectVoiceupWorkspace,
+   writeUnifiedLoginHandoff,
+@@ -85,7 +86,9 @@
+           setDependentManifest(dependent);
+           return;
+         }
+-        const nextManifest = await loadVoiceupAccessManifest();
++        const nextManifest = await (supporterAccountId || manageIdentifiers
++          ? loadVoiceupAccessManifest()
++          : loadAccountEntryAccessManifest());
+         if (!current()) return;
+         const nextDashboard = supporterAccountId ? await loadOwnedSupporterDashboard(supporterAccountId) : null;
+         const completionIdentity = await getCurrentSupporterIdentity();
+diff --git a/src/pages/VoiceupLoginPage.tsx b/src/pages/VoiceupLoginPage.tsx
+--- a/src/pages/VoiceupLoginPage.tsx
++++ b/src/pages/VoiceupLoginPage.tsx
+@@ -24,6 +24,7 @@
+   getAuthorizedDestinations,
+   getDestinationWorkspaceSelection,
+   loadVoiceupAccessManifest,
++  loadAccountEntryAccessManifest,
+   resolveCampaignSupporterDestination,
+   selectVoiceupWorkspace,
+   writeUnifiedLoginHandoff,
+@@ -176,7 +177,7 @@
+       return;
+     }
+     setMessage(t("account.login.checking"));
+-    const manifest = await loadVoiceupAccessManifest();
++    const manifest = await (campaignContext ? loadVoiceupAccessManifest() : loadAccountEntryAccessManifest());
+     const current = await getCurrentSupporterIdentity();
+     if (!isCurrent()) return;
+     if (manifest.user.id !== expected.id || current?.id !== expected.id) {
+@@ -215,7 +216,7 @@
+           if (active) { setResume(resumed); setMode("register"); }
+           return;
+         }
+-        const manifest = await loadVoiceupAccessManifest();
++        const manifest = await (campaignContext ? loadVoiceupAccessManifest() : loadAccountEntryAccessManifest());
+         const current = await getCurrentSupporterIdentity();
+         if (active && manifest.user.id === identity.id && current?.id === identity.id) routeAuthenticatedManifest(manifest);
+       } catch {
+diff --git a/tests/fcOperationalScopeAuthorization.test.mjs b/tests/fcOperationalScopeAuthorization.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/fcOperationalScopeAuthorization.test.mjs
+@@ -0,0 +1,64 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { verifyOperationalScopes } from "../supabase/functions/voiceup-field-collection/operationalScopes.ts";
++import { getAuthorizedDestinations, getDestinationWorkspaceSelection, loadAccountEntryAccessManifest } from "../src/accountAccess.ts";
++
++test("campaign discovery returns only canonical actor, scope and role verdicts", async () => {
++  const make = (campaignId) => ({ workspaceId: "workspace", campaignId });
++  const candidates = ["review", "expired", "foreignActor", "foreignWorkspace", "foreignCampaign", "unsupported", "missing"].map(make);
++  candidates.push(make("review"));
++  const seen = [];
++  const result = await verifyOperationalScopes(candidates, "actor", async (scope) => {
++    seen.push(scope.campaignId);
++    const base = { ...scope, authorized: true, actorUserId: "actor", operationalRole: "reviewer" };
++    switch (scope.campaignId) {
++      case "expired": return { ...base, authorized: false };
++      case "foreignActor": return { ...base, actorUserId: "other" };
++      case "foreignWorkspace": return { ...base, workspaceId: "other" };
++      case "foreignCampaign": return { ...base, campaignId: "other" };
++      case "unsupported": return { ...base, operationalRole: "viewer" };
++      case "missing": return null;
++      default: return base;
++    }
++  });
++  assert.deepEqual(result, [{ ...make("review"), operationalRole: "reviewer" }]);
++  assert.equal(seen.filter((campaignId) => campaignId === "review").length, 1);
++});
++
++test("authorization failure rejects discovery and campaign scope discovery bounds parallel reads", async () => {
++  const scopes = Array.from({ length: 25 }, (_, i) => ({ workspaceId: "workspace", campaignId: String(i) }));
++  let running = 0;
++  let maxRunning = 0;
++  const authorized = await verifyOperationalScopes(scopes, "actor", async (scope) => {
++    maxRunning = Math.max(maxRunning, ++running);
++    await new Promise((resolve) => setImmediate(resolve));
++    running--;
++    return { ...scope, authorized: true, actorUserId: "actor", operationalRole: "collector" };
++  });
++  assert.equal(authorized.length, scopes.length);
++  assert.ok(maxRunning <= 8);
++  await assert.rejects(
++    verifyOperationalScopes(scopes, "actor", async () => { throw new Error("authorization unavailable"); }),
++    /authorization unavailable/
++  );
++});
++
++test("server-verified reviewer scopes provide a portal launcher without workspace admin selection", async () => {
++  const access = { schemaVersion: 1, user: { id: "reviewer", email: "reviewer@example.test" } };
++  const client = { rpc: async () => ({ data: access, error: null }) };
++  const scope = { workspaceId: "tenant-a", campaignId: "review-this", operationalRole: "reviewer" };
++  const result = { actorUserId: "reviewer", verifiedScopeContract: 1, campaigns: [scope, scope] };
++  const verified = await loadAccountEntryAccessManifest(client, async () => result);
++  const [destination] = getAuthorizedDestinations(verified);
++  assert.equal(getAuthorizedDestinations(verified).length, 1);
++  assert.equal(verified.hasAuthorizedAccess, true);
++  assert.equal(destination.path, "/field-collection?workspaceId=tenant-a&campaignId=review-this");
++  assert.equal(getDestinationWorkspaceSelection(destination), undefined);
++  for (const response of [{ ...result, actorUserId: "other" }, { ...result, verifiedScopeContract: undefined }]) {
++    const manifest = await loadAccountEntryAccessManifest(client, async () => response);
++    assert.deepEqual(getAuthorizedDestinations(manifest), []);
++  }
++  const unavailable = await loadAccountEntryAccessManifest(client, async () => { throw new Error("unavailable"); });
++  assert.deepEqual(getAuthorizedDestinations(unavailable), []);
++});
++

@@ -1,0 +1,475 @@
+diff --git a/tests/scopedWorkspaceSecurity.test.mjs b/tests/scopedWorkspaceSecurity.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/scopedWorkspaceSecurity.test.mjs
+@@ -0,0 +1,62 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import {
++  projectWorkspaceStateForAssignedCampaigns as project,
++  reconstructFullWorkspaceStateFromScopedProjection as reconstruct
++} from "../supabase/functions/_shared/workspaceOwnership.ts";
++import { evaluateGovernanceSecurityPolicy as evaluate } from "../supabase/functions/_shared/securityGovernancePolicy.ts";
++
++const organization = {
++  id: "org", name: "Example", plan: "Trial", ownerEmail: "private-owner", billingEmail: "private-billing",
++  signatureWalletBalanceInr: 4728, signaturePriceInr: 52, lastSignaturePin: "private-pin",
++  signaturePinPrefix: "private-prefix", entitlementAuditLog: [{ operator: "private-actor" }],
++  subscriptionId: "private-subscription", paymentReference: "private-reference",
++  addedLater: "private-future-field", locationGovernance: { state: "Odisha", lockLevel: "state" }
++};
++const authoritativeState = { organization, campaigns: [{ id: "a" }, { id: "b" }] };
++
++test("R01 scoped organization withholds wallet and PIN fields from assigned and unassigned readers", () => {
++  for (const ids of [[], ["a"]]) {
++    const scoped = project(authoritativeState, new Set(ids));
++    assert.equal(scoped.organization.id, "org");
++    assert.equal(scoped.organization.name, "Example");
++    assert.deepEqual(scoped.organization.locationGovernance, organization.locationGovernance);
++    assert.deepEqual(scoped.campaigns.map(({ id }) => id), ids);
++    assert.doesNotMatch(JSON.stringify(scoped), /private-/);
++    for (const name of ["signatureWalletBalanceInr", "signaturePriceInr", "lastSignaturePin", "signaturePinPrefix"]) {
++      assert.equal(Object.hasOwn(scoped.organization, name), false);
++    }
++  }
++});
++
++test("R01 legitimate edits retain server-only fields and reject a reintroduced wallet", () => {
++  const assignedCampaignIds = new Set(["a"]);
++  const scopedRequestedState = structuredClone(project(authoritativeState, assignedCampaignIds));
++  scopedRequestedState.campaigns[0].title = "updated";
++  const save = () => reconstruct({ authoritativeState, scopedRequestedState, assignedCampaignIds });
++  const result = save();
++  assert.deepEqual(result.organization, organization);
++  assert.deepEqual(result.campaigns.find(c => c.id === "b"), { id: "b" });
++  assert.equal(result.campaigns.find(c => c.id === "a").title, "updated");
++  scopedRequestedState.organization.signatureWalletBalanceInr = 0;
++  assert.throws(save, /campaign_admin_scope_forbidden/);
++});
++
++const nowMs = 1_800_000_000_000;
++function policy(settings, options = {}) {
++  return evaluate({ effectiveSettings: settings, jwtClaims: {}, nowMs, ...options });
++}
++test("R04 customer sessions cannot borrow unrelated bearer assurance or issuance time", () => {
++  const input = { hasCustomerSession: true, jwtClaims: { aal: "aal2", iat: nowMs / 1000 } };
++  assert.equal(policy({ "security.mfa_required": true }, input).allowed, false);
++  assert.equal(policy({ "security.session_timeout_minutes": 5 }, input).allowed, false);
++  assert.equal(policy({ "security.mfa_required": false, "security.session_timeout_minutes": 5 },
++    { ...input, customerSessionCreatedAt: new Date(nowMs - 3000).toISOString() }).allowed, true);
++});
++test("R04 missing, invalid, future and expired issuance time cannot satisfy a timeout", () => {
++  for (const iat of [undefined, NaN, (nowMs + 1000) / 1000, (nowMs - 301000) / 1000]) {
++    assert.equal(policy({ "security.session_timeout_minutes": 5 }, { jwtClaims: { iat } }).allowed, false);
++  }
++  assert.equal(policy({ "security.mfa_required": true, "security.session_timeout_minutes": 5 },
++    { jwtClaims: { aal: "aal2", iat: nowMs / 1000 } }).allowed, true);
++});
+diff --git a/supabase/functions/_shared/workspaceOwnership.ts b/supabase/functions/_shared/workspaceOwnership.ts
+--- a/supabase/functions/_shared/workspaceOwnership.ts
++++ b/supabase/functions/_shared/workspaceOwnership.ts
+@@ -209,13 +209,20 @@
+ ] as const;
+ 
+ function sanitizeOrganizationForCampaignScope(organization: unknown): unknown {
+-  if (!isRecord(organization)) return organization;
+-  return {
+-    ...organization,
+-    ownerEmail: "",
+-    billingEmail: "",
+-    paymentReference: ""
+-  };
++  if (!isRecord(organization)) return null;
++  // Delegates need feature limits, branding and geography. New organization
++  // fields must remain server-only until specifically reviewed for this scope.
++  const visible: JsonRecord = { ownerEmail: "", billingEmail: "", paymentReference: "" };
++  for (const key of [
++    "id", "name", "plan", "subscriptionStatus", "trialEndsAt", "monthlySignatureLimit",
++    "monthlyScanLimit", "monthlyMessageLimit", "bonusSignatureCredits", "bonusScanCredits",
++    "bonusMessageCredits", "customBranding", "customDomain", "seats", "campaignDurationDays",
++    "supporterCountEstimate", "enabledFeatureKeys", "locationGovernance", "bonusStorageMb",
++    "bonusOperatorSeats", "bonusSmsCredits", "bonusWhatsappCredits", "bonusOcrPages", "bonusAiCredits"
++  ]) {
++    if (Object.prototype.hasOwnProperty.call(organization, key)) visible[key] = organization[key];
++  }
++  return visible;
+ }
+ 
+ /**
+diff --git a/supabase/functions/_shared/securityGovernancePolicy.ts b/supabase/functions/_shared/securityGovernancePolicy.ts
+--- a/supabase/functions/_shared/securityGovernancePolicy.ts
++++ b/supabase/functions/_shared/securityGovernancePolicy.ts
+@@ -31,8 +31,10 @@
+ }): { allowed: true } | { allowed: false; status: 401 | 403; code: string; error: string } {
+   const settings = input.effectiveSettings ?? {};
+   const nowMs = input.nowMs ?? Date.now();
+-  if (settings["security.mfa_required"] === true && !input.hasCustomerSession) {
+-    if (input.jwtClaims.aal !== "aal2") {
++  if (settings["security.mfa_required"] === true) {
++    // A customer session is a separate authorization route. An accompanying
++    // bearer token cannot establish MFA for that session.
++    if (input.hasCustomerSession || input.jwtClaims.aal !== "aal2") {
+       return {
+         allowed: false,
+         status: 403,
+@@ -44,12 +46,12 @@
+   const timeoutMinutes = settings["security.session_timeout_minutes"];
+   if (typeof timeoutMinutes === "number" && Number.isFinite(timeoutMinutes) && timeoutMinutes > 0) {
+     const maxAgeMs = timeoutMinutes * 60_000;
+-    const issuedMs = input.hasCustomerSession && input.customerSessionCreatedAt
+-      ? Date.parse(input.customerSessionCreatedAt)
++    const issuedMs = input.hasCustomerSession
++      ? Date.parse(input.customerSessionCreatedAt ?? "")
+       : typeof input.jwtClaims.iat === "number"
+         ? input.jwtClaims.iat * 1000
+         : NaN;
+-    if (Number.isFinite(issuedMs) && nowMs - issuedMs > maxAgeMs) {
++    if (!Number.isFinite(issuedMs) || issuedMs > nowMs || nowMs - issuedMs > maxAgeMs) {
+       return {
+         allowed: false,
+         status: 401,
+diff --git a/supabase/functions/_shared/voiceup.ts b/supabase/functions/_shared/voiceup.ts
+--- a/supabase/functions/_shared/voiceup.ts
++++ b/supabase/functions/_shared/voiceup.ts
+@@ -170,11 +170,29 @@
+   admin: ReturnType<typeof createAdminClient>,
+   customerSession?: { created_at?: string | null } | null
+ ): Promise<void> {
+-  const { data, error } = await admin.rpc("voiceup_governance_runtime_policy", {
+-    p_application: "campaignos"
+-  });
+-  if (error || !data || typeof data !== "object") return;
+-  const effective = (data as { effective?: Record<string, unknown> }).effective ?? {};
++  const unavailable = () => jsonResponse({
++    code: "governance_policy_unavailable",
++    error: "Unable to verify the current security policy."
++  }, 503);
++  let response;
++  try {
++    response = await admin.rpc("voiceup_governance_runtime_policy", { p_application: "campaignos" });
++  } catch {
++    throw unavailable();
++  }
++  const data = response?.data;
++  if (response?.error || !data || typeof data !== "object" || Array.isArray(data)
++      || (data.applicationId !== undefined && data.applicationId !== "campaignos")) throw unavailable();
++  const effective = data.effective;
++  if (!effective || typeof effective !== "object" || Array.isArray(effective)) throw unavailable();
++  const mfa = effective["security.mfa_required"];
++  const timeout = effective["security.session_timeout_minutes"];
++  // The RPC emits JSON null for an unconfigured key. A missing key indicates
++  // a partial/older policy and cannot establish a successful authorization.
++  if ((mfa != null && typeof mfa !== "boolean")
++      || (timeout != null && (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout < 0))) {
++    throw unavailable();
++  }
+   const verdict = evaluateGovernanceSecurityPolicy({
+     effectiveSettings: effective,
+     jwtClaims: decodeJwtSecurityClaims(req.headers.get("Authorization")),
+@@ -184,6 +202,7 @@
+   if (!verdict.allowed) {
+     throw jsonResponse({ error: verdict.error, code: verdict.code }, verdict.status);
+   }
++  if (mfa === undefined || timeout === undefined) throw unavailable();
+ }
+ 
+ export async function validateCustomerSession(
+diff --git a/src/App.tsx b/src/App.tsx
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1084,6 +1084,7 @@
+   useEffect(() => subscribeWorkspaceEditingContextInvalidation((reason) => {
+     setWorkspaceEditingContext(null);
+     if (reason === "authentication_changed" || reason === "logout") {
++      purgeGrowthExecutionStorage();
+       setIsPlatformAdminAuthenticated(false);
+       setAdministrativeAdmissionEpoch((current) => current + 1);
+     }
+@@ -5026,6 +5027,14 @@
+         platformCatalogRefreshRevision={platformCatalogRefreshRevision}
+         onManagePlatformCampaign={managePlatformCampaign}
+         signers={signers}
++        growthExecutionScope={!isCampaignAdminRoute && workspaceEditingContext
++          && isWorkspaceEditingContextCurrent(workspaceEditingContext)
++          ? {
++              workspaceId: workspaceEditingContext.workspaceId,
++              principalId: workspaceEditingContext.principalId,
++              contextId: workspaceEditingContext.contextId
++            }
++          : undefined}
+         growthRuntime={growthRuntime}
+         setGrowthRuntime={setGrowthRuntime}
+         authorities={authorities}
+diff --git a/src/layouts/AppShell.tsx b/src/layouts/AppShell.tsx
+--- a/src/layouts/AppShell.tsx
++++ b/src/layouts/AppShell.tsx
+@@ -206,6 +206,7 @@
+ 
+   // Core state
+   signers: Signer[];
++  growthExecutionScope?: { workspaceId: string; principalId: string; contextId: string };
+   growthRuntime: GrowthRuntimeState;
+   setGrowthRuntime: React.Dispatch<React.SetStateAction<GrowthRuntimeState>>;
+   authorities: AuthorityRule[];
+@@ -363,6 +364,7 @@
+   platformCatalogRefreshRevision,
+   onManagePlatformCampaign,
+   signers,
++  growthExecutionScope,
+   growthRuntime,
+   setGrowthRuntime,
+   authorities,
+@@ -1910,6 +1912,8 @@
+           {activeTab === "growth" && canOpenGrowthModule && (
+             <Suspense fallback={<ModuleSkeleton label="Loading Growth Engine" />}>
+               <GrowthDashboardTab
++                key={JSON.stringify([growthExecutionScope?.contextId, growthExecutionScope?.principalId, activeCampaign?.id])}
++                executionScope={growthExecutionScope}
+                 campaigns={campaigns}
+                 activeCampaign={activeCampaign}
+                 organization={organization}
+diff --git a/src/pages/app/GrowthDashboardTab.tsx b/src/pages/app/GrowthDashboardTab.tsx
+--- a/src/pages/app/GrowthDashboardTab.tsx
++++ b/src/pages/app/GrowthDashboardTab.tsx
+@@ -32,6 +32,7 @@
+ const MerchantDashboard = lazy(() => import("../../growth/merchant/components/MerchantDashboard"));
+ 
+ interface GrowthDashboardTabProps {
++  executionScope?: { workspaceId: string; principalId: string };
+   campaigns: Campaign[];
+   activeCampaign: Campaign | undefined;
+   organization: Organization;
+@@ -82,6 +83,7 @@
+ }
+ 
+ export function GrowthDashboardTab({
++  executionScope,
+   campaigns,
+   activeCampaign,
+   organization,
+@@ -91,7 +93,7 @@
+   onGrowthRuntimeChange
+ }: GrowthDashboardTabProps) {
+   return (
+-    <GrowthProvider input={{ campaigns, activeCampaign, organization, signers, campaignSigners }}>
++    <GrowthProvider input={{ executionScope, campaigns, activeCampaign, organization, signers, campaignSigners }}>
+       <GrowthDashboardContent
+         growthRuntime={growthRuntime}
+         activeCampaign={activeCampaign}
+diff --git a/src/growth/types/index.ts b/src/growth/types/index.ts
+--- a/src/growth/types/index.ts
++++ b/src/growth/types/index.ts
+@@ -13,6 +13,8 @@
+ export type RewardStatus = "available" | "earned" | "locked";
+ 
+ export interface GrowthEngineInput {
++  /** Supplied only by the hydrated workspace. Never derive an actor from campaign metadata. */
++  executionScope?: { workspaceId: string; principalId: string };
+   campaigns: Campaign[];
+   activeCampaign?: Campaign;
+   organization: Organization;
+diff --git a/src/growth/providers/GrowthProvider.tsx b/src/growth/providers/GrowthProvider.tsx
+--- a/src/growth/providers/GrowthProvider.tsx
++++ b/src/growth/providers/GrowthProvider.tsx
+@@ -199,9 +199,9 @@
+ 
+ function createBaseEventContext(input: GrowthEngineInput): GrowthEventContext {
+   return {
+-    workspaceId: input.organization.id || "workspace-local",
++    workspaceId: input.executionScope?.workspaceId || input.organization.id || "workspace-local",
+     campaignId: input.activeCampaign?.id,
+-    actorId: input.organization.ownerEmail || input.organization.billingEmail || "workspace-user",
++    actorId: input.executionScope?.workspaceId ? input.executionScope.principalId || undefined : undefined,
+     country: input.activeCampaign?.country,
+     state: input.activeCampaign?.state,
+     city: input.activeCampaign?.district || input.activeCampaign?.location,
+diff --git a/src/hooks/usePersistentState.ts b/src/hooks/usePersistentState.ts
+--- a/src/hooks/usePersistentState.ts
++++ b/src/hooks/usePersistentState.ts
+@@ -1,6 +1,6 @@
+ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+ 
+-type BrowserStorageKind = "local" | "session";
++type BrowserStorageKind = "local" | "session" | "memory";
+ 
+ interface PersistentEntry<T> {
+   identity: string;
+@@ -8,7 +8,7 @@
+ }
+ 
+ function getStorage(kind: BrowserStorageKind): Storage | null {
+-  if (typeof window === "undefined") return null;
++  if (kind === "memory" || typeof window === "undefined") return null;
+   return kind === "session" ? window.sessionStorage : window.localStorage;
+ }
+ 
+diff --git a/src/growth/commands/useGrowthActionCenter.ts b/src/growth/commands/useGrowthActionCenter.ts
+--- a/src/growth/commands/useGrowthActionCenter.ts
++++ b/src/growth/commands/useGrowthActionCenter.ts
+@@ -84,12 +84,17 @@
+ } {
+   const { events, growthContext } = useGrowth();
+   const campaignId = options.activeCampaignId ?? options.model.scope.campaign?.id ?? "campaign";
+-  const workspaceId = String((options.model.scope.campaign as { workspaceId?: string } | undefined)?.workspaceId ?? "default");
+-  const accountKey = growthContext.actorId ?? "guest";
+-  const persistence = useMemo(() => createSupabaseActCommandPersistence(), []);
++  const workspaceId = growthContext.workspaceId;
++  const accountKey = growthContext.actorId;
++  const hasScope = Boolean(accountKey && workspaceId && growthContext.campaignId
++    && growthContext.campaignId === campaignId && options.model.scope.campaign?.id === campaignId);
++  const persistence = useMemo(() => hasScope ? createSupabaseActCommandPersistence() : undefined, [hasScope]);
++  // Without a verified principal the store exists only for this mounted view.
++  const transientKey = useMemo(() => hasScope ? undefined : crypto.randomUUID(), [hasScope]);
+   const [store, setStore] = usePersistentState<GrowthExecutionStore>(
+-    createExecutionStoreKey(campaignId, accountKey, workspaceId),
+-    createEmptyExecutionStore()
++    createExecutionStoreKey(campaignId, hasScope ? accountKey : transientKey, workspaceId),
++    createEmptyExecutionStore(),
++    hasScope ? "local" : "memory"
+   );
+ 
+   const normalizedStore = useMemo(() => normalizeExecutionStore(store), [store]);
+diff --git a/src/growth/commands/storage.ts b/src/growth/commands/storage.ts
+--- a/src/growth/commands/storage.ts
++++ b/src/growth/commands/storage.ts
+@@ -18,8 +18,8 @@
+ };
+ 
+ export function normalizeExecutionScopeSegment(value: string | undefined, fallback: string): string {
+-  const cleaned = String(value ?? "").trim().replace(/[^a-zA-Z0-9._:-]/g, "_");
+-  return cleaned || fallback;
++  // Encode delimiters and Unicode without folding distinct scopes into the same key.
++  return encodeURIComponent(String(value ?? "").trim() || fallback);
+ }
+ 
+ /**
+@@ -34,15 +34,16 @@
+   const safeWorkspace = normalizeExecutionScopeSegment(workspaceId, "default");
+   const safeAccount = normalizeExecutionScopeSegment(accountKey, "guest");
+   const safeCampaign = normalizeExecutionScopeSegment(campaignId, "campaign");
+-  return `growth-execution-store:${safeWorkspace}:${safeAccount}:${safeCampaign}`;
++  return `growth-execution-store:v2:${safeWorkspace}:${safeAccount}:${safeCampaign}`;
+ }
+ 
+ export function purgeGrowthExecutionStorage(storage?: Storage | null): number {
+-  const targets: Storage[] = storage
+-    ? [storage]
+-    : typeof window !== "undefined"
+-      ? [window.localStorage, window.sessionStorage]
+-      : [];
++  const targets: Storage[] = storage ? [storage] : [];
++  if (!storage && typeof window !== "undefined") {
++    for (const kind of ["localStorage", "sessionStorage"] as const) {
++      try { targets.push(window[kind]); } catch { /* This storage may be blocked. */ }
++    }
++  }
+   let removed = 0;
+   for (const target of targets) {
+     try {
+diff --git a/tests/governanceAndExecutionIsolation.test.mjs b/tests/governanceAndExecutionIsolation.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/governanceAndExecutionIsolation.test.mjs
+@@ -0,0 +1,102 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import { readFileSync } from "node:fs";
++import { registerHooks, stripTypeScriptTypes } from "node:module";
++import ts from "typescript";
++import * as commands from "../src/growth/commands/commandService.ts";
++import * as storage from "../src/growth/commands/storage.ts";
++
++// Exercise the real Edge policy entry point without a remote client or network.
++const hooks = registerHooks({
++  resolve(name, context, next) {
++    if (name === "https://esm.sh/@supabase/supabase-js@2") {
++      return { shortCircuit: true, url: "data:text/javascript,export function createClient(){throw Error('offline test')}" };
++    }
++    return next(name, context);
++  }
++});
++const { enforceRuntimeSecurityGovernance: enforce } = await import("../supabase/functions/_shared/voiceup.ts");
++hooks.deregister();
++const req = new Request("https://example.invalid/");
++const explicitDefaults = { "security.mfa_required": null, "security.session_timeout_minutes": null };
++const mockPolicy = effective => ({ data: { applicationId: "campaignos", effective }, error: null });
++const policyRpc = response => ({ rpc: async (name, args) => {
++  assert.equal(name, "voiceup_governance_runtime_policy");
++  assert.deepEqual(args, { p_application: "campaignos" });
++  return response;
++} });
++
++test("R04 only a complete, well-formed security policy can authorize access", async () => {
++  await enforce(req, policyRpc(mockPolicy(explicitDefaults)));
++  for (const invalid of [
++    { error: { message: "fixture-internal" } }, null, {}, mockPolicy(null), mockPolicy([]), mockPolicy({}),
++    mockPolicy({ "security.mfa_required": false }), mockPolicy({ ...explicitDefaults, "security.mfa_required": "false" }),
++    mockPolicy({ ...explicitDefaults, "security.session_timeout_minutes": -1 }),
++    { data: { applicationId: "other", effective: explicitDefaults } }
++  ]) {
++    await assert.rejects(enforce(req, policyRpc(invalid)), error => error instanceof Response && error.status === 503);
++  }
++  let failure;
++  try { await enforce(req, { rpc: async () => { throw Error("fixture-internal"); } }); }
++  catch (error) { failure = error; }
++  assert.equal(failure?.status, 503);
++  assert.doesNotMatch(await failure.text(), /fixture-internal/);
++});
++
++test("R04 MFA-required customer access fails even with an accompanying aal2 header", async () => {
++  const policy = policyRpc(mockPolicy({ ...explicitDefaults, "security.mfa_required": true }));
++  const payload = Buffer.from(JSON.stringify({ aal: "aal2" })).toString("base64url");
++  const request = new Request(req, { headers: { Authorization: "Bearer synthetic." + payload + ".fixture" } });
++  await assert.rejects(enforce(request, policy, { created_at: new Date().toISOString() }),
++    e => e instanceof Response && e.status === 403);
++});
++
++function functions(path, names, dependencies = {}) {
++  const file = ts.createSourceFile(path, readFileSync(new URL("../src/" + path, import.meta.url), "utf8"),
++    ts.ScriptTarget.Latest, true);
++  const selected = file.statements.filter(n => ts.isFunctionDeclaration(n) && names.includes(n.name?.text));
++  assert.equal(selected.length, names.length);
++  const body = selected.map(n => n.getText(file).replace(/^export /, "")).join("\n");
++  return new Function(...Object.keys(dependencies), stripTypeScriptTypes(body) + "\nreturn " + names.at(-1))(
++    ...Object.values(dependencies));
++}
++const context = functions("growth/providers/GrowthProvider.tsx", ["getRuntimeContext", "createBaseEventContext"]);
++function openStore(principalId, workspaceId, campaignId = "same") {
++  const campaign = { id: campaignId, workspaceId: "untrusted" };
++  const growthContext = context({
++    executionScope: { principalId, workspaceId },
++    organization: { id: "shared", ownerEmail: "same-owner@example.invalid" }, activeCampaign: campaign
++  });
++  let binding, adapters = 0;
++  const hook = functions("growth/commands/useGrowthActionCenter.ts", ["useGrowthActionCenter"], {
++    ...commands, ...storage, useMemo: f => f(), useCallback: f => f, useEffect: () => {},
++    useGrowth: () => ({ growthContext, events: { publishIntent() {} } }),
++    normalizeCampaignGrowthConfiguration: () => commands.createCommandEnvironment({}).configuration,
++    createSupabaseActCommandPersistence: () => { adapters++; return {}; },
++    usePersistentState(key, initial, kind) { binding = { key, kind }; return [initial, () => {}]; }
++  });
++  const model = commands.createCommandEnvironment({}).model;
++  model.scope.campaign = campaign;
++  hook({ model, activeCampaignId: campaign.id });
++  return { ...binding, adapters, actor: growthContext.actorId };
++}
++test("R10 verified principals isolate storage and the same identity restores the same binding", () => {
++  const a = openStore("account-a", "workspace-1");
++  assert.equal(a.kind, "local");
++  assert.equal(a.actor, "account-a");
++  assert.equal(a.adapters, 1);
++  assert.equal(a.key, storage.createExecutionStoreKey("same", "account-a", "workspace-1"));
++  assert.deepEqual(a, openStore("account-a", "workspace-1"));
++  assert.notEqual(a.key, openStore("account-b", "workspace-1").key);
++  assert.notEqual(a.key, openStore("account-a", "workspace-2").key);
++  assert.notEqual(a.key, openStore("account-a", "workspace-1", "other").key);
++  assert.notEqual(openStore("a:b", "c").key, openStore("b", "c:a").key);
++  assert.notEqual(openStore("a/b", "w").key, openStore("a_b", "w").key);
++});
++test("R10 unbound execution never uses an organization contact, browser storage or persistence adapter", () => {
++  for (const binding of [openStore("", "workspace-1"), openStore("account-a", "")]) {
++    assert.equal(binding.actor, undefined);
++    assert.equal(binding.kind, "memory");
++    assert.equal(binding.adapters, 0);
++  }
++});

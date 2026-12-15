@@ -1,0 +1,811 @@
+diff --git a/README.md b/README.md
+new file mode 100644
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,90 @@
++# F01 native certification — executable approval checkpoint
++
++Target: **DEV `ravweavcfrpiykfgtmbf` only**. No production access. Application source was not modified in this task.
++
++## Actual evidence
++
++Authenticated CLI access works without Docker. Three catalog queries ran inside explicit `BEGIN READ ONLY` / `ROLLBACK` transactions. Raw responses are retained. These are live PostgreSQL schema observations, **not native workflow certification**. The CLI printed `Initialising login role...`; its internal authentication housekeeping was not independently audited. No application SQL writes, migrations, Auth fixtures, deployments or custom RPC executions were issued.
++
++Live PostgreSQL is 17.6. The migration ledger still contains the same ten versions, ending `20261202030000`. Ledger absence alone does not establish object absence: the missing contracts below were independently checked in live catalogs. Earlier foundational objects exist despite not appearing in that ledger. Do not replay historical migrations to manufacture ledger alignment.
++
++Core workspaces, memberships, customer sessions, campaign identity registry, configuration history, public index, OTP tables and the service-only canonical atomic writer exist. Deployed Edge metadata: workspace-state v42, trial-onboarding v13, OTP v40. All three downloaded entrypoints differ from current source. The deployed workspace loader has no F01 authorization scope/expiry response fields; the current client requires those fields and fails closed. This is a proven environment compatibility gap, not evidence of successful native hydration.
++
++## Exact compatibility gaps and correction boundaries
++
++| Contract | Live observation | Required correction / source |
++|---|---|---|
++| F03 policy default and email proof | `voiceup_otp_policies.default_channel`, `voiceup_issue_onboarding_email_proof`, `voiceup_consume_onboarding_email_proof` absent | Existing prepared `20261211140000_f03_onboarding_proof_governance.sql`; unchanged review copy under `proposed/`. Adds default/backfill/check, auth-event uniqueness index and two service-only proof RPCs. Review native existing challenge columns and duplicate events before execution. |
++| Current workspace load/save and delegated authority | `cp2_expires_at`, `cp2_jurisdiction`, `voiceup_cp2_jurisdiction_covers`, `voiceup_cp2_commit_authorized_workspace` absent | Existing `20261210100300_campaignos_cp2_delegated_access.sql` and `20261210101200_campaignos_delegated_service_boundary.sql`, with their CP2 prerequisites. **Do not apply these two alone**: CP4 dependency/object-equivalence reconciliation remains required. |
++| Runtime security policy | `voiceup_governance_config_keys` and `voiceup_governance_runtime_policy` absent | ADM04 base `20261212010000`, governance extensions `20261212020000`, security remediation `20261212030000`, residual closure `20261212040000`; use reconciled dependency chain, not extracted dummy RPCs. Current shared caller returns on policy RPC error; that fallback is not evidence that policy is enforced and is not accepted by this certification plan. |
++| Edge contract | Three current bundles and several dependency modules differ from deployed versions | Deploy reviewed current closures for workspace-state, trial-onboarding and OTP after schema prerequisites. Preserve existing JWT verification and server secrets; no secrets were read by this review. Per-function bundle downloads avoid mixing different versions of shared helpers. |
++| Universal identity integration context | `voiceup_accounts`, `voiceup_account_identifiers` absent | CP1 integration evidence only. These are **not** independent prerequisites for F01 tests binding workspaces to native GoTrue user UUIDs. Their absence must not be called full CP1 certification. |
++
++`PLAN.json` contains exact per-function dependency differences and source/evidence/executor hashes. `MIGRATION-INVENTORY.json` pins relevant existing files and CP4 comparison hashes. Those migration references are a correction map, **not an approved or fully reconciled execution sequence**. Only the unchanged F03 payload is independently bounded here. The CP4 archive already classified 57 earlier files as requiring equivalence checks and 39 candidate files as held; this checkpoint does not override those holds or presume all are needed for F01.
++
++Smallest safe path: reconcile only the missing F01-consumed contracts against the existing writer/governance objects, authorize their concrete forward payloads, deploy the three reviewed Edge closures, then refresh the executable plan. No placeholder governance function, relaxed grant, historical migration edit or replacement normalizer is proposed. Do not attempt a frontend fallback to accept old unverified load responses.
++
++## Executable commands
++
++Run from this artifact directory. Read-only refresh uses the existing authenticated Supabase CLI and external download destinations, not Docker. Its local telemetry may require the same OS permission as the successful read-only queries.
++
++```powershell
++.\refresh-readonly.ps1
++node --max-old-space-size=256 --test --test-concurrency=1 .\f01-native.test.mjs
++```
++
++Refresh creates a unique `PLAN-<run-id>.json`, `PLAN.json`, and a deliberately **unapproved** `APPROVAL-TEMPLATE-<run-id>.json`. All old plans are retained. `plan` is local/read-only against saved evidence and never declares native PASS. It does not refresh stale evidence by itself.
++
++After all compatibility gaps are resolved and the owner separately approves the exact plan, its action list and permanent synthetic fixture retention, supply credentials through process environment **without printing them or putting them in files/arguments**:
++
++```powershell
++# F01_CERT_ANON_KEY and F01_CERT_SERVICE_ROLE_KEY must already be in this process environment.
++node --max-old-space-size=256 .\f01-native.mjs run .\OWNER-APPROVED.json
++```
++
++The owner-approved JSON must match the exact plan SHA, run/project, action list, explicit no-delivery control and retirement mode, expire within four hours, and contain `ownerApproved: true` and `retentionAccepted: true`. Initial evidence must be under 15 minutes old. Executor/source/evidence drift rejects execution. No operator should edit `ready`, remove a gap, weaken a native assertion or change the project to bypass these checks.
++
++The command is **not authorized yet** and has not been run. The template is not approval. Native execution also requires at least 512 MiB available physical memory. Latest sampled availability was only 97 MiB; no build, browser, Docker stack or expensive regression was started.
++
++## Native cases implemented, all NOT RUN
++
++The harness uses real GoTrue Admin fixture creation, generated one-time links and native `/verify`, real Edge requests, native PostgREST/RLS, and PostgreSQL persistence observations through the authenticated linked CLI. It does not fabricate JWTs, use custom passwords/sessions, impersonate another real account, send an OTP email, supply a referrer's phone or label screen/direct participation as verified phone ownership. Generated-link redemption certifies native synthetic token/session handling; it does **not** certify real email delivery or real-person contact ownership.
++
++1. Two reserved `@example.invalid` synthetic accounts tagged in server-controlled app metadata; no mobile numbers, only two deterministic user-derived workspace IDs.
++2. Exclusive native OTP AMR and native principal binding. Fresh sessions issue server-side onboarding proofs.
++3. Two concurrent same-proof onboarding requests: exactly one 200 and one 403; persisted workspace/campaign count one.
++4. Two independent native-session proofs for one creator race: two HTTP requests launched together; only 200/409 allowed, no silent 500 acceptance. Retry/restoration must retain one workspace, campaign, registry link and owner membership. HTTP overlap is recorded; exact PostgreSQL scheduling is not presumed.
++5. Fresh-OTP restoration: exact complete workspace state, campaign/organization identities, registry mappings and unchanged history count.
++6. Account A/B authorized loads; cross-account Edge load/save denial, empty RLS workspace read, unauthorized admin membership insert denial and direct verification-proof mint denial using correctly shaped RPC arguments.
++7. Mismatched authenticated email denial; consumed proof replay denial.
++8. Fixture-only interrupted membership write and provenance-backed restoration; no real membership deletion or promotion.
++9. Revoked membership cannot load or reactivate through onboarding. Customer-session expiry and revocation separately deny access. No assumption that revoking a membership automatically revokes an independently issued customer session.
++10. Reuse a real token after native global logout: require denial. If GoTrue still accepts it, this is a failing stale-session boundary requiring correction; the assertion is not relaxed.
++11. Final retirement verifies preserved identities/state except campaign status, closed campaigns, no active membership, no unrevoked customer sessions, no public campaign projection, banned synthetic Auth principals and zero notification outbox rows. No provider policy is created or enabled.
++
++`run-<id>.json` records actual case results and checkpoints without passwords, access/refresh tokens, proof tokens or service keys. A failed native test or blocked retirement prevents overall PASS. Unexpected 401/403, concurrency 500, notification work, ownership drift, or guard failure is a genuine blocker, not a skip.
++
++## Cleanup, interruption and history preservation
++
++Live `voiceup_p0_universal_identity_guard_v1` unconditionally rejects workspace DELETE/TRUNCATE (`p0_workspace_removal_forbidden`) and protects campaign/supporter identity. Native fixture deletion is therefore **not safe/available** on this shared DEV project. This package does not disable triggers, change replication role, cascade-delete history or introduce a testing bypass.
++
++Proposed cleanup is **retirement, not physical erasure**, requiring owner acceptance before fixture creation. It locks only the exact fixture workspace, validates Auth metadata/email/run namespace, deterministic workspace ID, server-written creation provenance, no foreign members and no supporters. It closes only synthetic campaigns through the canonical writer, deactivates their memberships, revokes their customer sessions and bans their Auth principals. Permanent IDs, OTP/security audit evidence, ownership links and history remain. If complete erasure is mandatory, do not create shared-DEV fixtures; use an existing disposable full-schema native environment instead. No new stack or paid Supabase branch is proposed.
++
++Before an Auth creation request, the run records intended synthetic emails. After each returned user ID, it checkpoints immediately. For interruption between provider creation and checkpoint persistence, recover **only** run-tagged synthetic IDs with a read-only query, then invoke separately approved cleanup:
++
++```powershell
++node .\f01-native.mjs recover <existing-run-id>
++node .\f01-native.mjs cleanup .\OWNER-APPROVED-CLEANUP.json
++```
++
++Recovery preserves a before-copy of the checkpoint. Cleanup uses the retained original plan, not the latest unrelated plan. Expired approval requires renewed approval bound to the same run/plan. A scope or guard failure stops retirement without broad cleanup. Investigate any orphan or unexpected notification before proceeding. Native outcome/cleanup are unexecuted and cannot yet be certified.
++
++## Exact approval gates and next action
++
++1. **Schema writes:** approve individually reconciled, hash-pinned DEV-only forward payloads. F03 review copy is ready; the complete CP2/governance prerequisite payload has not been independently reconciled here and is a specific CP4 prerequisite. No bulk migration approval is requested.
++2. **Edge deployment:** separately approve deploying the three pinned function closures, preserving existing JWT verification/provider configuration. No other Edge function is included.
++3. **Synthetic fixture mutations:** separately approve the generated run plan, two accounts/two workspace cap, native Auth token creation/logout, authorization-negative write probes, fixture membership interruption/revocation, campaign retirement, principal bans and permanent fixture/audit retention. No provider activation, external mail or existing customer edits.
++
++Native browser acceptance remains pending after the API/database gate. Earlier synthetic-browser F01 evidence is retained and is not relabeled native. Browser automation packages are not installed in this checkout; do not install/start a browser while memory is critical. Use existing authenticated browser tooling once native fixtures and memory permit.
++
++No source correction was made because this checkpoint establishes deployment/schema incompatibility; it does not demonstrate an additional F01 source failure beyond the previously recorded governance fallback risk. Native assertions are designed to expose remaining defects before certification. No production changes, commits, pushes, migrations, fixture creation or Edge deployment occurred.
+diff --git a/f01-native.mjs b/f01-native.mjs
+new file mode 100644
+--- /dev/null
++++ b/f01-native.mjs
+@@ -0,0 +1,386 @@
++import fs from 'node:fs';
++import path from 'node:path';
++import crypto from 'node:crypto';
++import { spawnSync } from 'node:child_process';
++import { fileURLToPath } from 'node:url';
++import assert from 'node:assert/strict';
++
++export const PROJECT = 'ravweavcfrpiykfgtmbf';
++export const ROOT = 'D:/VoiceupOnline-ReleaseCandidates/VOICEUP-CONSOLIDATION-20261122';
++const HERE = path.dirname(fileURLToPath(import.meta.url));
++export const EDGE = ['voiceup-workspace-state', 'voiceup-trial-onboarding', 'voiceup-otp'];
++export const sha = text => crypto.createHash('sha256').update(text).digest('hex');
++const readJSON = p => JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
++const save = (name, value) => fs.writeFileSync(path.join(HERE, name), JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
++const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
++export function workspaceId(userId) {
++  assert.match(userId, uuidPattern);
++  return `workspace-onboarding-${sha(`voiceup-onboarding:${userId}`).slice(0, 32)}`;
++}
++export function fixtureEmail(run, index) {
++  assert.match(run, uuidPattern); assert.ok(index === 0 || index === 1);
++  return `f01-${run}-${index}@example.invalid`;
++}
++export function unwrap(raw, key) {
++  assert.equal(raw.rows?.length, 1, 'Expected exactly one catalog result');
++  const data = raw.rows[0][key];
++  assert.equal(data?.readOnly, 'on', 'Catalog transaction was not read-only');
++  return data;
++}
++export function closure(root, entryFiles) {
++  const result = new Map();
++  function visit(relative) {
++    relative = relative.replaceAll('\\', '/');
++    assert.ok(!relative.startsWith('../') && !path.isAbsolute(relative), 'Import escaped source root');
++    if (result.has(relative)) return;
++    const filename = path.join(root, relative);
++    if (!fs.existsSync(filename)) { result.set(relative, null); return; }
++    const content = fs.readFileSync(filename, 'utf8');
++    result.set(relative, sha(content.replace(/\r\n/g, '\n')));
++    for (const match of content.matchAll(/(?:from\s*|import\s*)['"]([^'"]+)['"]/g)) {
++      if (match[1].startsWith('.')) visit(path.posix.normalize(path.posix.join(path.posix.dirname(relative), match[1])));
++    }
++  }
++  entryFiles.forEach(visit);
++  return Object.fromEntries([...result].sort(([a], [b]) => a.localeCompare(b)));
++}
++export function compatibility(preflight, safety, deployed, local) {
++  const gaps = [];
++  const objects = new Map([...preflight.objects, ...safety.objects].map(x => [x.name, x.exists]));
++  for (const name of ['voiceup_workspaces','voiceup_workspace_members','voiceup_customer_sessions',
++    'voiceup_campaign_identity_registry','voiceup_campaign_configuration_history','voiceup_otp_policies',
++    'voiceup_otp_challenges','voiceup_governance_config_keys']) {
++    if (!objects.get(`public.${name}`)) gaps.push(`missing table public.${name}`);
++  }
++  const functions = new Map(preflight.functions.map(x => [x.name, x]));
++  for (const name of ['voiceup_commit_workspace_state_v2','voiceup_issue_onboarding_email_proof',
++    'voiceup_consume_onboarding_email_proof','voiceup_governance_runtime_policy',
++    'voiceup_cp2_jurisdiction_covers','voiceup_cp2_commit_authorized_workspace']) {
++    if (!functions.has(name)) gaps.push(`missing RPC ${name}`);
++  }
++  for (const name of ['voiceup_commit_workspace_state_v2','voiceup_issue_onboarding_email_proof',
++    'voiceup_consume_onboarding_email_proof','voiceup_cp2_commit_authorized_workspace']) {
++    const f = functions.get(name);
++    if (f && (f.authenticatedExecute || f.anonExecute || !f.serviceExecute)) gaps.push(`unsafe RPC grants ${name}`);
++  }
++  if (!preflight.columns.some(x => x.table === 'voiceup_otp_policies' && x.column === 'default_channel')) gaps.push('missing voiceup_otp_policies.default_channel');
++  for (const c of ['cp2_expires_at','cp2_jurisdiction']) {
++    if (!safety.assignmentColumns.includes(c)) gaps.push(`missing workspace_resource_members.${c}`);
++  }
++  for (const name of ['voiceup_workspaces','voiceup_workspace_members']) {
++    if (!preflight.rls.some(x => x.table === name && x.enabled)) gaps.push(`RLS disabled ${name}`);
++  }
++  for (const [name, hash] of Object.entries(local)) if (!hash || deployed[name] !== hash) gaps.push(`deployed dependency differs or missing: ${name}`);
++  return gaps;
++}
++function linkedProject() {
++  assert.equal(fs.readFileSync(path.join(ROOT, 'supabase/.temp/project-ref'), 'utf8').trim(), PROJECT, 'Wrong linked project');
++}
++export function makePlan() {
++  linkedProject();
++  const p = unwrap(readJSON(path.join(HERE,'LIVE-PREFLIGHT-RAW.json')), 'f01_preflight');
++  const s = unwrap(readJSON(path.join(HERE,'LIVE-SAFETY-RAW.json')), 'f01_safety');
++  const entries = EDGE.map(n => `supabase/functions/${n}/index.ts`);
++  const local = closure(ROOT, entries);
++  const runId = crypto.randomUUID();
++  const gaps = compatibility(p, s, {}, {});
++  const deployedByFunction={};
++  for(const name of EDGE){
++    const entry=[`supabase/functions/${name}/index.ts`];
++    const wanted=closure(ROOT,entry);
++    const observed=closure(path.join(HERE,'deployed-by-function',name),entry);
++    deployedByFunction[name]=observed;
++    for(const [file,hash] of Object.entries(wanted)) if(!hash||hash!==observed[file]) gaps.push(`${name}: deployed dependency differs or missing: ${file}`);
++  }
++  const evidenceFiles=['LIVE-PREFLIGHT-RAW.json','LIVE-SAFETY-RAW.json','LIVE-CONTRACTS-RAW.json','LIVE-EDGE-METADATA.json'];
++  return { schema: 1, project: PROJECT, createdAt: new Date().toISOString(), runId,
++    observedAt: new Date(Math.min(...evidenceFiles.map(n=>fs.statSync(path.join(HERE,n)).mtimeMs))).toISOString(),
++    root: ROOT, source: local, deployedByFunction, gaps, ready: gaps.length === 0,
++    executor: Object.fromEntries(['f01-native.mjs','resource-status.py'].map(n=>[n,sha(fs.readFileSync(path.join(HERE,n)))])),
++    integrationContext: { permanentAccountTables: s.objects.filter(x=>['public.voiceup_accounts','public.voiceup_account_identifiers'].includes(x.name)), note:'These CP1 tables are not prerequisites for F01 GoTrue-UUID ownership tests and do not independently block this plan.' },
++    evidence: Object.fromEntries(evidenceFiles.map(n => [n, sha(fs.readFileSync(path.join(HERE,n)))])),
++    actions: ['create-fixtures','native-auth','onboarding','authorization-negative-probes','revoke-fixtures','retire-fixtures'],
++    cleanupMode: 'retire-preserving-identity',
++    syntheticEmails: [fixtureEmail(runId,0),fixtureEmail(runId,1)],
++    limits: { users: 2, workspaces: 2, externalEmails: 0, migrations: 0, deployments: 0 },
++    note: 'READY only means inspected contract compatibility; native results remain NOT RUN. Permanent fixture identity/history retention requires explicit approval.' };
++}
++export function authorize(plan, approval, now = Date.now(), mode = 'run') {
++  assert.equal(plan.project, PROJECT); assert.equal(plan.root, ROOT);
++  assert.equal(approval.project, PROJECT); assert.equal(approval.runId, plan.runId);
++  assert.equal(approval.planSHA256, sha(JSON.stringify(plan)));
++  assert.equal(approval.ownerApproved, true);
++  assert.equal(approval.retentionAccepted, true);
++  assert.equal(approval.externalDeliveryForbidden, true);
++  assert.equal(approval.cleanupMode, 'retire-preserving-identity');
++  assert.ok(Date.parse(approval.expiresAt) > now, 'Approval expired');
++  assert.ok(Date.parse(approval.expiresAt) - now <= 4*3600_000, 'Approval window exceeds four hours');
++  assert.deepEqual(approval.actions, plan.actions);
++  if (mode === 'run') {
++    assert.equal(plan.ready, true, 'Live environment incompatible; do not provision fixtures');
++    assert.deepEqual(plan.gaps, []);
++    assert.ok(now - Date.parse(plan.createdAt) < 15*60_000 && now >= Date.parse(plan.createdAt), 'Refresh evidence/approval within fifteen minutes');
++    assert.ok(now - Date.parse(plan.observedAt) < 15*60_000 && now >= Date.parse(plan.observedAt), 'Catalog evidence is stale; re-running plan is insufficient');
++  }
++}
++export function fixtureSQL(f) {
++  assert.match(f.userId, uuidPattern); assert.match(f.runId, uuidPattern);
++  assert.equal(f.workspaceId, workspaceId(f.userId));
++  return `if not exists(select 1 from auth.users where id='${f.userId}'::uuid and raw_app_meta_data->>'f01_cert_run'='${f.runId}' and email='${fixtureEmail(f.runId,f.index)}') then raise exception 'fixture_principal_mismatch'; end if;
++    if exists(select 1 from public.voiceup_workspaces where id='${f.workspaceId}') and not exists(select 1 from public.voiceup_campaign_configuration_history where workspace_id='${f.workspaceId}' and version=1 and change_source='campaign_created' and actor_user_id='${f.userId}'::uuid) then raise exception 'fixture_creation_provenance_missing'; end if;
++    if exists(select 1 from public.voiceup_workspace_members where workspace_id='${f.workspaceId}' and user_id<>'${f.userId}'::uuid) then raise exception 'foreign_membership_cleanup_blocked'; end if;
++    if exists(select 1 from public.voiceup_workspaces where id='${f.workspaceId}' and jsonb_array_length(data->'signers')<>0) then raise exception 'fixture_has_supporters_cleanup_blocked'; end if;`;
++}
++function sqlFile(sql, readonly = false) {
++  linkedProject();
++  const filename = path.join(HERE, `runtime-${crypto.randomUUID()}.sql`);
++  fs.writeFileSync(filename, sql, {mode:0o600});
++  const quote = s => `'${s.replaceAll("'", "''")}'`;
++  const command = `$ErrorActionPreference='Stop';Set-Location -LiteralPath ${quote(ROOT)};supabase db query --linked --file ${quote(filename)} --output json;if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}`;
++  const result = spawnSync('C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe', ['-NoProfile','-NonInteractive','-EncodedCommand', Buffer.from(command,'utf16le').toString('base64')], {encoding:'utf8',timeout:45_000,maxBuffer:2*1024*1024});
++  // Never print stderr (CLI may include connection information). SQL contains synthetic IDs only.
++  if (result.status !== 0) throw new Error(`Native ${readonly?'read':'approved mutation'} failed; scoped SQL retained: ${path.basename(filename)}`);
++  try { return JSON.parse(result.stdout); } catch { throw new Error('Native SQL result unavailable; do not infer PASS'); }
++}
++function mutateFixture(f, statement) {
++  return sqlFile(`begin;set local lock_timeout='3s';set local statement_timeout='15s';set local request.jwt.claims='{"role":"service_role"}';set local request.jwt.claim.role='service_role';do $scope$ begin perform 1 from public.voiceup_workspaces where id='${f.workspaceId}' for update; ${fixtureSQL(f)} end $scope$;${statement};commit;`);
++}
++function snapshot(f) {
++  fixtureSQL(f); // Validate checkpoint-controlled IDs before constructing even read-only SQL.
++  const raw = sqlFile(`begin read only;set local statement_timeout='15s';select jsonb_build_object(
++    'state',(select data from public.voiceup_workspaces where id='${f.workspaceId}'),
++    'workspaceCount',(select count(*) from public.voiceup_workspaces where id='${f.workspaceId}'),
++    'members',(select jsonb_agg(jsonb_build_object('userId',user_id,'role',role,'active',active)) from public.voiceup_workspace_members where workspace_id='${f.workspaceId}'),
++    'registry',(select jsonb_agg(jsonb_build_object('campaignId',campaign_id,'slug',normalized_slug,'organizationId',organization_id) order by campaign_id) from public.voiceup_campaign_identity_registry where workspace_id='${f.workspaceId}'),
++    'historyCount',(select count(*) from public.voiceup_campaign_configuration_history where workspace_id='${f.workspaceId}'),
++    'notificationCount',(select count(*) from public.voiceup_notification_outbox where workspace_id='${f.workspaceId}')
++  ) as observation;rollback;`, true);
++  return raw.rows[0].observation;
++}
++export class Native {
++  constructor(anon, service, transport = fetch) {
++    assert.ok(anon && service, 'Keys must be supplied in process environment, never files/arguments');
++    this.anon=anon; this.service=service; this.transport=transport;
++  }
++  async request(route, {admin=false, token, body, method='POST'}={}) {
++    assert.ok(/^\/(auth\/v1|functions\/v1|rest\/v1)\//.test(route), 'Unapproved endpoint family');
++    const response = await this.transport(`https://${PROJECT}.supabase.co${route}`, {
++      method, redirect:'error', signal:AbortSignal.timeout(25_000),
++      headers:{apikey:admin?this.service:this.anon,Authorization:`Bearer ${admin?this.service:token??this.anon}`,'Content-Type':'application/json'},
++      ...(body===undefined?{}:{body:JSON.stringify(body)})
++    });
++    let data; try { data=await response.json(); } catch { data=null; }
++    return { status:response.status, data };
++  }
++  async otpSession(email) {
++    const link=await this.request('/auth/v1/admin/generate_link',{admin:true,body:{type:'magiclink',email}});
++    assert.equal(link.status,200,'Native generated link failed (no delivery requested)');
++    assert.ok(link.data.hashed_token,'Native one-time token missing');
++    const verified=await this.request('/auth/v1/verify',{body:{type:'magiclink',token_hash:link.data.hashed_token}});
++    assert.equal(verified.status,200,'Native token verification failed');
++    const token=verified.data.access_token;
++    assert.equal(typeof token,'string');
++    const claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString());
++    assert.equal(claims.amr?.length,1,'Native AMR is not an exclusive OTP event');
++    assert.equal(claims.amr[0].method,'otp');
++    assert.ok(claims.session_id && claims.sub);
++    return token;
++  }
++  async proof(token) {
++    const r=await this.request('/functions/v1/voiceup-otp',{token,body:{purpose:'onboarding',action:'issue_onboarding_email_proof',channel:'email'}});
++    assert.equal(r.status,200,'Fresh native OTP evidence rejected');
++    assert.ok(r.data.verificationToken);
++    return r.data.verificationToken;
++  }
++  onboarding(f, token, proof) {
++    return this.request('/functions/v1/voiceup-trial-onboarding',{token,body:{payload:{
++      fullName:`F01 certification ${f.runId}`,email:f.email,mobileNumber:'',country:'India',
++      campaignName:`F01 isolated ${f.runId}-${f.index}`,campaignGoal:'25 synthetic acceptance checks',
++      otpChannel:'email',otpVerificationToken:proof}}});
++  }
++  load(f, token, customerSessionToken) {
++    return this.request('/functions/v1/voiceup-workspace-state',{token,body:{action:'load',workspaceId:f.workspaceId,...(customerSessionToken?{customerSessionToken}:{})}});
++  }
++}
++async function retire(native, fixtures, results) {
++  for (const f of fixtures) {
++    try {
++      // Scope must be checked in the same DB transaction as revocation/closing.
++      const before=snapshot(f);
++      mutateFixture(f, `
++        update public.voiceup_customer_sessions set revoked_at=clock_timestamp() where workspace_id='${f.workspaceId}' and revoked_at is null;
++        update public.voiceup_workspace_members set active=false where workspace_id='${f.workspaceId}' and user_id='${f.userId}'::uuid;
++        do $retire$ declare w public.voiceup_workspaces; n jsonb; begin
++          select * into w from public.voiceup_workspaces where id='${f.workspaceId}' for update;
++          if found then
++            select jsonb_set(w.data,'{campaigns}',coalesce(jsonb_agg(jsonb_set(c,'{status}','"Closed"')), '[]'::jsonb)) into n from jsonb_array_elements(w.data->'campaigns') c;
++            perform public.voiceup_commit_workspace_state_v2(w.id,w.updated_at,w.data,n,'[]'::jsonb,false,'${f.userId}'::uuid,'f01_fixture_retirement');
++          end if;
++        end $retire$`);
++      const ban=await native.request(`/auth/v1/admin/users/${f.userId}`,{admin:true,method:'PUT',body:{ban_duration:'876000h'}});
++      assert.equal(ban.status,200,'Fixture Auth ban failed');
++      const authAfter=await native.request(`/auth/v1/admin/users/${f.userId}`,{admin:true,method:'GET'});
++      assert.equal(authAfter.status,200);assert.ok(Date.parse(authAfter.data.banned_until)>Date.now());
++      const after=snapshot(f);
++      if(after.workspaceCount) {
++        assert.deepEqual(after.registry,before.registry,'Retirement must preserve exact permanent campaign ownership');
++        const expected=structuredClone(before.state);for(const c of expected.campaigns)c.status='Closed';
++        assert.deepEqual(after.state,expected,'Retirement must preserve all fields except campaign status');
++        assert.ok(after.state.campaigns.every(c=>c.status==='Closed'));
++        assert.ok(after.members.every(m=>m.active===false));
++        assert.equal(after.notificationCount,0,'Unexpected provider work: investigate before any other write');
++        const verify=sqlFile(`begin read only;select jsonb_build_object('sessions',(select count(*) from public.voiceup_customer_sessions where workspace_id='${f.workspaceId}' and revoked_at is null),'public',(select count(*) from public.voiceup_public_campaign_index where workspace_id='${f.workspaceId}')) as cleanup;rollback;`,true).rows[0].cleanup;
++        assert.equal(verify.sessions,0); assert.equal(verify.public,0);
++      }
++      results.push({case:`retirement-${f.index}`,status:'PASS',retainedIdentity:true,after});
++    } catch(error) { results.push({case:`retirement-${f.index}`,status:'BLOCKED',message:error.name==='AssertionError'?String(error.message).split('\n')[0]:'Scope or native cleanup failed. Scoped SQL retained; keep records and do not disable guards or cascade delete.'}); }
++  }
++}
++async function run(plan, approval, cleanupOnly=false) {
++  authorize(plan,approval,Date.now(),cleanupOnly?'cleanup':'run'); linkedProject();
++  for(const [file,hash] of Object.entries(plan.executor)) assert.equal(sha(fs.readFileSync(path.join(HERE,file))),hash,'Executor changed; review and renew approval');
++  if(!cleanupOnly){
++    const memory=spawnSync('python',[path.join(HERE,'resource-status.py')],{encoding:'utf8',timeout:10_000});
++    assert.equal(memory.status,0,'Memory status unavailable');
++    assert.ok(JSON.parse(memory.stdout).availablePhysicalMiB>=512,'Native run requires at least 512 MiB available physical RAM; do not start another stack');
++  }
++  if(!cleanupOnly) assert.deepEqual(closure(ROOT,EDGE.map(n=>`supabase/functions/${n}/index.ts`)),plan.source,'Source changed; renew evidence/approval');
++  if(!cleanupOnly) for(const [file,hash] of Object.entries(plan.evidence)) assert.equal(sha(fs.readFileSync(path.join(HERE,file))),hash,'Catalog evidence changed; renew approval');
++  const native=new Native(process.env.F01_CERT_ANON_KEY,process.env.F01_CERT_SERVICE_ROLE_KEY);
++  const checkpointName=`run-${plan.runId}.json`;
++  const checkpoint=cleanupOnly?readJSON(path.join(HERE,checkpointName)):{runId:plan.runId,project:PROJECT,fixtures:[],results:[],nativeStatus:'NOT RUN'};
++  if(!cleanupOnly) assert.ok(!fs.existsSync(path.join(HERE,checkpointName)),'Run already exists; use its checkpoint and scoped cleanup, never overwrite it');
++  const {fixtures,results}=checkpoint;
++  assert.equal(checkpoint.runId,plan.runId);assert.equal(checkpoint.project,PROJECT);
++  assert.ok(fixtures.length<=2);
++  for(const f of fixtures){assert.equal(f.runId,plan.runId);assert.equal(f.email,fixtureEmail(plan.runId,f.index));fixtureSQL(f);}
++  assert.equal(new Set(fixtures.map(f=>f.userId)).size,fixtures.length);
++  assert.equal(new Set(fixtures.map(f=>f.index)).size,fixtures.length);
++  const record=(name,evidence={})=>{results.push({case:name,status:'PASS',...evidence});save(checkpointName,checkpoint);};
++  const finalize=()=>{
++    checkpoint.cleanupStatus=fixtures.every(f=>results.findLast(r=>r.case===`retirement-${f.index}`)?.status==='PASS')?'PASS':'BLOCKED';
++    checkpoint.certificationStatus=checkpoint.nativeStatus==='PASS'&&checkpoint.cleanupStatus==='PASS'?'PASS':'INCOMPLETE';
++    save(checkpointName,checkpoint);
++    if(checkpoint.certificationStatus!=='PASS')process.exitCode=1;
++  };
++  if(cleanupOnly){await retire(native,fixtures,results);finalize();return;}
++  try {
++    const policy=await native.request('/functions/v1/voiceup-otp',{body:{purpose:'onboarding',action:'get_policy'}});
++    assert.equal(policy.status,200); assert.equal(policy.data.verificationRequired,true,'Do not alter shared policy for this test');
++    assert.ok(policy.data.operationalChannels.includes('email'),'Do not enable a provider for certification');
++    checkpoint.creationIntents=plan.syntheticEmails.map((email,index)=>({email,index}));save(checkpointName,checkpoint);
++    for(let index=0;index<2;index++){
++      const email=fixtureEmail(plan.runId,index);
++      const created=await native.request('/auth/v1/admin/users',{admin:true,body:{email,email_confirm:false,password:crypto.randomBytes(32).toString('base64url'),app_metadata:{f01_cert_run:plan.runId}}});
++      assert.ok([200,201].includes(created.status),'Native fixture creation failed');
++      const userId=created.data.id; const f={runId:plan.runId,index,email,userId,workspaceId:workspaceId(userId)};
++      fixtures.push(f);save(checkpointName,checkpoint); // Recovery checkpoint before any next operation. No tokens/passwords persisted.
++      const token=await native.otpSession(email);
++      assert.equal(JSON.parse(Buffer.from(token.split('.')[1],'base64url')).sub,userId);
++      record(`native-otp-${index}`,{userId});
++    }
++    const [a,b]=fixtures;
++    const bToken=await native.otpSession(b.email),bProof=await native.proof(bToken);
++    const consumeRace=await Promise.all([native.onboarding(b,bToken,bProof),native.onboarding(b,bToken,bProof)]);
++    assert.deepEqual(consumeRace.map(r=>r.status).sort(),[200,403],'One-time proof must have exactly one concurrent winner');
++    const originalB=snapshot(b);assert.equal(originalB.workspaceCount,1);assert.equal(originalB.state.campaigns.length,1);
++    record('concurrent-single-proof-consumption',{statuses:consumeRace.map(r=>r.status),observation:originalB});
++    const first=await native.otpSession(a.email),second=await native.otpSession(a.email);
++    const p1=await native.proof(first),p2=await native.proof(second);
++    assert.notEqual(p1,p2,'Need independent native session-bound proofs for creation race');
++    const race=await Promise.all([native.onboarding(a,first,p1),native.onboarding(a,second,p2)]);
++    assert.ok(race.some(r=>r.status===200));
++    assert.ok(race.every(r=>[200,409].includes(r.status)),'Concurrent creation must not report an internal error or false success');
++    const original=snapshot(a);
++    assert.equal(original.workspaceCount,1);assert.equal(original.state.campaigns.length,1);assert.equal(original.registry.length,1);
++    assert.equal(original.members.length,1);assert.equal(original.members[0].userId,a.userId);assert.equal(original.notificationCount,0);
++    record('concurrent-creation',{statuses:race.map(r=>r.status),observation:original});
++    const replay=await native.onboarding(a,first,p1);assert.equal(replay.status,403);record('consumed-proof-replay-denied');
++    const restoreToken=await native.otpSession(a.email);
++    const restored=await native.onboarding(a,restoreToken,await native.proof(restoreToken));
++    assert.equal(restored.status,200);assert.equal(restored.data.result.restored,true);
++    assert.equal(restored.data.result.workspaceId,a.workspaceId);
++    const customerToken=restored.data.customerSessionToken;
++    const after=snapshot(a);assert.deepEqual(after.state,original.state);assert.deepEqual(after.registry,original.registry);assert.equal(after.historyCount,original.historyCount);
++    record('restoration-preserves-exact-state-and-ownership');
++    const authorized=await native.load(a,restoreToken);assert.equal(authorized.status,200);assert.ok(authorized.data.authorizationScope);
++    record('verified-native-workspace-load');
++    const foreign=await native.otpSession(b.email);
++    const bLoad=await native.load(b,foreign);assert.equal(bLoad.status,200);assert.deepEqual(snapshot(b).state,originalB.state);
++    const denied=await native.load(a,foreign);assert.equal(denied.status,403);assert.ok(!denied.data?.state);
++    const rls=await native.request(`/rest/v1/voiceup_workspaces?id=eq.${a.workspaceId}&select=id`,{token:foreign,method:'GET'});
++    assert.equal(rls.status,200);assert.deepEqual(rls.data,[]);
++    record('cross-account-edge-and-rls-isolation');
++    const foreignWrite=await native.request('/functions/v1/voiceup-workspace-state',{token:foreign,body:{action:'save',workspaceId:a.workspaceId,state:original.state,expectedUpdatedAt:authorized.data.updatedAt}});
++    assert.equal(foreignWrite.status,403);assert.deepEqual(snapshot(a).state,original.state);
++    const escalation=await native.request('/rest/v1/voiceup_workspace_members',{token:foreign,body:{workspace_id:a.workspaceId,user_id:b.userId,role:'workspace_admin',active:true}});
++    assert.ok([401,403].includes(escalation.status));assert.equal(snapshot(a).members.length,1);
++    const directProof=await native.request('/rest/v1/rpc/voiceup_issue_onboarding_email_proof',{token:foreign,body:{
++      p_workspace_id:`onboarding:${a.userId}`,p_identifier_hash:sha(`email:${a.email}`),
++      p_verification_token_hash:sha('unauthorized-fixture-token'),p_auth_event_key:sha(`unauthorized:${plan.runId}`),
++      p_auth_user_id:a.userId,p_auth_email_hash:sha(a.email),p_expires_at:new Date(Date.now()+60000).toISOString()}});
++    assert.ok([401,403,404].includes(directProof.status),'Authenticated caller must not mint verification evidence');
++    record('unauthorized-write-role-escalation-and-proof-mint-denied');
++    const forged=await native.onboarding({...a,email:b.email},restoreToken,await native.proof(restoreToken));
++    assert.ok([401,403].includes(forged.status));record('foreign-identifier-rejected');
++    // Simulate interrupted membership write only for exact synthetic creator; no role promotion.
++    mutateFixture(a,`delete from public.voiceup_workspace_members where workspace_id='${a.workspaceId}' and user_id='${a.userId}'::uuid`);
++    const repairToken=await native.otpSession(a.email);
++    const repaired=await native.onboarding(a,repairToken,await native.proof(repairToken));
++    assert.equal(repaired.status,200);assert.equal(repaired.data.result.restored,true);
++    assert.deepEqual(snapshot(a).state,original.state);record('interrupted-creation-provenance-recovery');
++    mutateFixture(a,`update public.voiceup_workspace_members set active=false where workspace_id='${a.workspaceId}' and user_id='${a.userId}'::uuid`);
++    assert.equal((await native.load(a,repairToken)).status,403);
++    const revokedToken=await native.otpSession(a.email);
++    assert.equal((await native.onboarding(a,revokedToken,await native.proof(revokedToken))).status,403);
++    record('revoked-membership-cannot-load-or-reactivate');
++    mutateFixture(a,`update public.voiceup_customer_sessions set expires_at=clock_timestamp()-interval '1 second' where workspace_id='${a.workspaceId}'`);
++    assert.ok([401,403].includes((await native.load(a,undefined,customerToken)).status));record('expired-customer-session-denied');
++    mutateFixture(a,`update public.voiceup_customer_sessions set revoked_at=clock_timestamp() where workspace_id='${a.workspaceId}' and revoked_at is null`);
++    assert.equal((await native.load(a,undefined,customerToken)).status,403);record('revoked-customer-session-denied');
++    mutateFixture(a,`update public.voiceup_workspace_members set active=true where workspace_id='${a.workspaceId}' and user_id='${a.userId}'::uuid`);
++    assert.equal((await native.load(a,revokedToken)).status,200);
++    const loggedOut=await native.request('/auth/v1/logout?scope=global',{token:revokedToken});assert.equal(loggedOut.status,204);
++    assert.ok([401,403].includes((await native.load(a,revokedToken)).status),'Native logged-out session still authorizes access');
++    record('stale-native-session-denied');
++    checkpoint.nativeStatus='PASS';
++  } catch(error) {
++    checkpoint.nativeStatus='FAIL';
++    // Assertion descriptions only; never serialize API payloads, keys or tokens on failure.
++    results.push({case:'native-run',status:'FAIL',message:error.name==='AssertionError'?String(error.message).split('\n')[0]:'Native operation failed; inspect scoped evidence without exposing credentials'});
++  } finally {
++    await retire(native,fixtures,results);finalize();
++  }
++  if(checkpoint.nativeStatus!=='PASS'||results.some(r=>r.status!=='PASS')) process.exitCode=1;
++}
++function recover(runId) {
++  assert.match(runId,uuidPattern);linkedProject();
++  const plan=readJSON(path.join(HERE,`PLAN-${runId}.json`));assert.equal(plan.project,PROJECT);
++  const raw=sqlFile(`begin read only;set local statement_timeout='15s';select id,email from auth.users where raw_app_meta_data->>'f01_cert_run'='${runId}' and email in ('${fixtureEmail(runId,0)}','${fixtureEmail(runId,1)}');rollback;`,true);
++  assert.ok(raw.rows.length<=2,'Unexpected fixture principal count; stop');
++  const name=`run-${runId}.json`;
++  const prior=fs.existsSync(path.join(HERE,name))?readJSON(path.join(HERE,name)):{runId,project:PROJECT,fixtures:[],results:[],nativeStatus:'INTERRUPTED'};
++  assert.equal(prior.runId,runId);assert.equal(prior.project,PROJECT);
++  save(`recovery-before-${runId}-${Date.now()}.json`,prior);
++  prior.fixtures=raw.rows.map(row=>{
++    const index=[0,1].find(i=>fixtureEmail(runId,i)===row.email);assert.ok(index!==undefined);
++    return {runId,index,email:row.email,userId:row.id,workspaceId:workspaceId(row.id)};
++  });
++  save(name,prior);console.log(JSON.stringify({runId,recovered:prior.fixtures.length,writesToDatabase:0}));
++}
++if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
++  try {
++    const command=process.argv[2];
++    if(command==='plan') {
++      const plan=makePlan();save(`PLAN-${plan.runId}.json`,plan);save('PLAN.json',plan);
++      save(`APPROVAL-TEMPLATE-${plan.runId}.json`,{project:PROJECT,runId:plan.runId,planSHA256:sha(JSON.stringify(plan)),ownerApproved:false,retentionAccepted:false,externalDeliveryForbidden:true,cleanupMode:plan.cleanupMode,actions:plan.actions,expiresAt:null});
++      console.log(JSON.stringify({ready:plan.ready,runId:plan.runId,planSHA256:sha(JSON.stringify(plan)),gaps:plan.gaps},null,2));
++    }
++    else if(command==='recover') recover(process.argv[3]);
++    else if(command==='run'||command==='cleanup') {
++      assert.ok(process.argv[3],'An explicit, owner-approved JSON authorization file is required');
++      const approval=readJSON(process.argv[3]);assert.match(approval.runId,uuidPattern);
++      await run(readJSON(path.join(HERE,`PLAN-${approval.runId}.json`)),approval,command==='cleanup');
++    } else throw new Error('Use: node f01-native.mjs plan | run <approval.json> | recover <run-id> | cleanup <approval.json>');
++  } catch(error) {console.error(error.name==='AssertionError'?String(error.message).split('\n')[0]:error.message);process.exitCode=1;}
++}
+diff --git a/f01-native.test.mjs b/f01-native.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/f01-native.test.mjs
+@@ -0,0 +1,96 @@
++// These certify harness safety and transport contracts, NOT native Supabase behavior.
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { PROJECT, ROOT, sha, workspaceId, fixtureEmail, authorize, fixtureSQL, compatibility, unwrap, Native, makePlan } from './f01-native.mjs';
++const id='11111111-1111-4111-8111-111111111111';
++function approvalFixture(){
++  const now=Date.now();
++  const plan={project:PROJECT,root:ROOT,runId:id,ready:true,gaps:[],createdAt:new Date(now).toISOString(),observedAt:new Date(now).toISOString(),actions:['create-fixtures','native-auth','onboarding','revoke-fixtures','retire-fixtures']};
++  const approval={project:PROJECT,runId:id,planSHA256:sha(JSON.stringify(plan)),ownerApproved:true,retentionAccepted:true,externalDeliveryForbidden:true,cleanupMode:'retire-preserving-identity',expiresAt:new Date(now+600_000).toISOString(),actions:plan.actions};
++  return {plan,approval,now};
++}
++test('approval allows only exact project, run and reviewed plan',()=>{
++  const {plan,approval,now}=approvalFixture();authorize(plan,approval,now);
++  for(const field of ['project','runId','planSHA256']) assert.throws(()=>authorize(plan,{...approval,[field]:'wrong'},now));
++  assert.throws(()=>authorize(plan,{...approval,ownerApproved:false},now));
++});
++test('fixture writes fail closed on incompatible native contracts',()=>{
++  const {plan,approval,now}=approvalFixture();plan.ready=false;plan.gaps=['missing RPC'];approval.planSHA256=sha(JSON.stringify(plan));
++  assert.throws(()=>authorize(plan,approval,now),/incompatible/);
++  // Recovery remains available after a partially completed run even when deployment drifts.
++  authorize(plan,approval,now,'cleanup');
++});
++test('old catalog evidence cannot be made fresh merely by regenerating plan',()=>{
++  const {plan,approval,now}=approvalFixture();plan.observedAt=new Date(now-16*60_000).toISOString();approval.planSHA256=sha(JSON.stringify(plan));
++  assert.throws(()=>authorize(plan,approval,now),/Catalog evidence is stale/);
++});
++test('retention and no external delivery require explicit approval',()=>{
++  const {plan,approval,now}=approvalFixture();
++  for(const field of ['retentionAccepted','externalDeliveryForbidden']) assert.throws(()=>authorize(plan,{...approval,[field]:false},now));
++  assert.throws(()=>authorize(plan,{...approval,cleanupMode:'delete'},now));
++  assert.throws(()=>authorize(plan,{...approval,actions:['deploy']},now));
++});
++test('approval expires and cannot authorize an unlimited window',()=>{
++  const {plan,approval,now}=approvalFixture();
++  assert.throws(()=>authorize(plan,{...approval,expiresAt:new Date(now-1).toISOString()},now));
++  assert.throws(()=>authorize(plan,{...approval,expiresAt:new Date(now+5*3600_000).toISOString()},now));
++});
++test('workspace allocation is principal bound and rejects SQL injection',()=>{
++  assert.equal(workspaceId(id),workspaceId(id));
++  assert.notEqual(workspaceId(id),workspaceId('22222222-2222-4222-8222-222222222222'));
++  assert.throws(()=>workspaceId("x';delete from auth.users;--"));
++});
++test('fixture scope rejects arbitrary workspace and run identities before SQL',()=>{
++  const f={runId:id,userId:id,index:0,workspaceId:workspaceId(id)};
++  assert.ok(fixtureSQL(f));
++  assert.throws(()=>fixtureSQL({...f,workspaceId:'existing-customer'}));
++  assert.throws(()=>fixtureSQL({...f,runId:"x';--"}));
++  assert.throws(()=>fixtureEmail(id,2));
++});
++test('catalog wrappers must prove explicit read-only transaction',()=>{
++  assert.deepEqual(unwrap({rows:[{x:{readOnly:'on'}}]},'x'),{readOnly:'on'});
++  assert.throws(()=>unwrap({rows:[{x:{readOnly:'off'}}]},'x'));
++  assert.throws(()=>unwrap({rows:[]},'x'));
++});
++test('real observed missing objects block readiness, not native PASS',()=>{
++  const gaps=compatibility({objects:[],functions:[],columns:[],rls:[]},{objects:[],assignmentColumns:[]},{},{'src/evidence.ts':'abc'});
++  assert.ok(gaps.includes('missing RPC voiceup_issue_onboarding_email_proof'));
++  assert.ok(gaps.includes('missing voiceup_otp_policies.default_channel'));
++  assert.ok(gaps.includes('missing table public.voiceup_workspaces'));
++  assert.ok(!gaps.includes('missing table public.voiceup_accounts'),'Do not turn CP1 closure into a prerequisite for UUID-based F01 ownership tests');
++  assert.ok(gaps.includes('deployed dependency differs or missing: src/evidence.ts'));
++});
++test('transport is pinned to DEV, refuses redirects and never sends email requests',async()=>{
++  const calls=[];
++  const native=new Native('anon-fixture','service-fixture',async(url,options)=>{
++    calls.push({url,options});return {status:200,json:async()=>({})};
++  });
++  await native.request('/auth/v1/admin/generate_link',{admin:true,body:{type:'magiclink',email:fixtureEmail(id,0)}});
++  assert.equal(calls[0].url,`https://${PROJECT}.supabase.co/auth/v1/admin/generate_link`);
++  assert.equal(calls[0].options.redirect,'error');
++  assert.equal(calls[0].options.headers.Authorization,'Bearer service-fixture');
++  await assert.rejects(()=>native.request('https://production.invalid/auth/v1/signup'));
++  assert.equal(calls.length,1);
++});
++test('native OTP session requires provider token and exclusive OTP AMR',async()=>{
++  let count=0;
++  const jwt=`header.${Buffer.from(JSON.stringify({sub:id,session_id:id,amr:[{method:'password'}]})).toString('base64url')}.fixture`;
++  const native=new Native('a','s',async()=>({status:200,json:async()=>++count===1?{hashed_token:'one-time-fixture'}:{access_token:jwt}}));
++  await assert.rejects(()=>native.otpSession(fixtureEmail(id,0)));
++});
++test('load sends customer token only explicitly and retains native principal token',async()=>{
++  let sent;
++  const native=new Native('a','s',async(_url,options)=>{sent=options;return{status:403,json:async()=>({})};});
++  const response=await native.load({workspaceId:workspaceId(id)},'principal-fixture');
++  assert.equal(response.status,403);
++  assert.equal(sent.headers.Authorization,'Bearer principal-fixture');
++  assert.equal(JSON.parse(sent.body).customerSessionToken,undefined);
++});
++test('actual saved live evidence generates a blocked executable plan without requiring credentials',()=>{
++  const plan=makePlan();
++  assert.equal(plan.project,PROJECT);assert.equal(plan.ready,false);
++  assert.ok(plan.gaps.includes('missing RPC voiceup_issue_onboarding_email_proof'));
++  assert.equal(plan.executor['f01-native.mjs'].length,64);
++  assert.equal(plan.limits.users,2);assert.equal(plan.limits.migrations,0);assert.equal(plan.limits.deployments,0);
++  assert.equal(plan.cleanupMode,'retire-preserving-identity');
++});
+diff --git a/preflight-readonly.sql b/preflight-readonly.sql
+new file mode 100644
+--- /dev/null
++++ b/preflight-readonly.sql
+@@ -0,0 +1,23 @@
++begin read only;
++set local statement_timeout = '15s';
++select jsonb_build_object(
++ 'database', current_database(), 'role', current_user, 'readOnly', current_setting('transaction_read_only'),
++ 'serverVersion', current_setting('server_version'),
++ 'objects', (select jsonb_agg(jsonb_build_object('name', name, 'exists', to_regclass(name) is not null)) from unnest(array[
++  'public.voiceup_workspaces','public.voiceup_workspace_members','public.organization_members','public.workspace_resource_members',
++  'public.voiceup_customer_sessions','public.voiceup_campaign_identity_registry','public.voiceup_campaign_configuration_history',
++  'public.voiceup_public_campaign_index','public.voiceup_otp_policies','public.voiceup_otp_challenges','public.voiceup_otp_identity_bindings',
++  'public.voiceup_supporter_accounts','public.voiceup_accounts','public.voiceup_account_identifiers','supabase_migrations.schema_migrations'
++ ]) as names(name)),
++ 'columns', (select jsonb_agg(jsonb_build_object('table',table_name,'column',column_name,'type',data_type,'nullable',is_nullable)) from information_schema.columns where table_schema='public' and table_name in (
++  'voiceup_workspaces','voiceup_workspace_members','organization_members','workspace_resource_members','voiceup_customer_sessions',
++  'voiceup_campaign_identity_registry','voiceup_campaign_configuration_history','voiceup_otp_policies','voiceup_otp_challenges','voiceup_otp_identity_bindings')),
++ 'functions', (select jsonb_agg(jsonb_build_object('name',p.proname,'args',pg_get_function_identity_arguments(p.oid),'definitionMD5',md5(pg_get_functiondef(p.oid)),'securityDefiner',p.prosecdef,'searchPath',p.proconfig,'authenticatedExecute',has_function_privilege('authenticated',p.oid,'EXECUTE'),'anonExecute',has_function_privilege('anon',p.oid,'EXECUTE'),'serviceExecute',has_function_privilege('service_role',p.oid,'EXECUTE'))) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in (
++  'voiceup_commit_workspace_state_v2','voiceup_issue_onboarding_email_proof','voiceup_consume_onboarding_email_proof',
++  'voiceup_consume_onboarding_otp_v2','voiceup_governance_runtime_policy','voiceup_cp2_jurisdiction_covers','voiceup_is_platform_admin',
++  'voiceup_cp2_commit_authorized_workspace','voiceup_cp2_commit_workspace_core','voiceup_reserve_otp_challenge','voiceup_record_otp_attempt')),
++ 'rls', (select jsonb_agg(jsonb_build_object('table',c.relname,'enabled',c.relrowsecurity,'forced',c.relforcerowsecurity)) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relname in ('voiceup_workspaces','voiceup_workspace_members','workspace_resource_members','voiceup_customer_sessions','voiceup_campaign_identity_registry','voiceup_otp_identity_bindings')),
++ 'policies', (select jsonb_agg(jsonb_build_object('table',tablename,'name',policyname,'command',cmd,'roles',roles,'permissive',permissive,'using',qual,'check',with_check)) from pg_policies where schemaname='public' and tablename in ('voiceup_workspaces','voiceup_workspace_members','workspace_resource_members','voiceup_customer_sessions','voiceup_campaign_identity_registry','voiceup_otp_identity_bindings')),
++ 'indexes', (select jsonb_agg(jsonb_build_object('table',tablename,'name',indexname,'definition',indexdef)) from pg_indexes where schemaname='public' and tablename in ('voiceup_workspaces','voiceup_workspace_members','voiceup_campaign_identity_registry','voiceup_customer_sessions','voiceup_otp_identity_bindings'))
++) as f01_preflight;
++rollback;
+diff --git a/contracts-readonly.sql b/contracts-readonly.sql
+new file mode 100644
+--- /dev/null
++++ b/contracts-readonly.sql
+@@ -0,0 +1,11 @@
++begin read only;
++set local statement_timeout = '15s';
++select jsonb_build_object(
++ 'readOnly', current_setting('transaction_read_only'),
++ 'ledger', (select jsonb_agg(jsonb_build_object('version',version,'name',name) order by version) from supabase_migrations.schema_migrations),
++ 'functions', (select jsonb_agg(jsonb_build_object('name',p.proname,'definition',pg_get_functiondef(p.oid))) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('voiceup_commit_workspace_state_v2','voiceup_is_platform_admin')),
++ 'foreignKeys', (select jsonb_agg(jsonb_build_object('table',conrelid::regclass::text,'references',confrelid::regclass::text,'definition',pg_get_constraintdef(oid))) from pg_constraint where contype='f' and (confrelid in (to_regclass('public.voiceup_workspaces'),to_regclass('auth.users')) or conrelid in (to_regclass('public.voiceup_campaign_identity_registry'),to_regclass('public.voiceup_campaign_configuration_history'),to_regclass('public.voiceup_public_campaign_index')))),
++ 'columns', (select jsonb_agg(jsonb_build_object('table',table_name,'column',column_name,'type',data_type)) from information_schema.columns where table_schema='public' and table_name in ('voiceup_accounts','voiceup_account_identifiers','voiceup_account_supporter_links','voiceup_workspace_signup_attributions','voiceup_workspace_members','voiceup_campaign_identity_registry','voiceup_campaign_configuration_history','voiceup_public_campaign_index')),
++ 'triggers', (select jsonb_agg(jsonb_build_object('table',t.tgrelid::regclass::text,'definition',pg_get_triggerdef(t.oid))) from pg_trigger t where not t.tgisinternal and t.tgrelid in (to_regclass('auth.users'),to_regclass('public.voiceup_workspaces'),to_regclass('public.voiceup_workspace_members')))
++) as f01_contracts;
++rollback;
+diff --git a/safety-readonly.sql b/safety-readonly.sql
+new file mode 100644
+--- /dev/null
++++ b/safety-readonly.sql
+@@ -0,0 +1,10 @@
++begin read only;
++set local statement_timeout = '15s';
++select jsonb_build_object(
++ 'readOnly',current_setting('transaction_read_only'),
++ 'functions',(select jsonb_agg(jsonb_build_object('name',p.proname,'definition',pg_get_functiondef(p.oid))) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('voiceup_p0_universal_identity_guard_v1','voiceup_enqueue_campaign_lifecycle_v1','voiceup_governance_effective_value')),
++ 'objects',(select jsonb_agg(jsonb_build_object('name',name,'exists',to_regclass(name) is not null)) from unnest(array['public.voiceup_accounts','public.voiceup_account_identifiers','public.voiceup_governance_config_keys','public.voiceup_governance_config_values','public.voiceup_notification_outbox','public.voiceup_notification_baselines']) x(name)),
++ 'assignmentColumns',(select jsonb_agg(column_name) from information_schema.columns where table_schema='public' and table_name='workspace_resource_members'),
++ 'deletionTriggers',(select jsonb_agg(jsonb_build_object('table',tgrelid::regclass::text,'definition',pg_get_triggerdef(oid))) from pg_trigger where not tgisinternal and tgrelid in (to_regclass('public.voiceup_campaign_identity_registry'),to_regclass('public.voiceup_campaign_configuration_history')))
++) as f01_safety;
++rollback;
+diff --git a/refresh-readonly.ps1 b/refresh-readonly.ps1
+new file mode 100644
+--- /dev/null
++++ b/refresh-readonly.ps1
+@@ -0,0 +1,25 @@
++$ErrorActionPreference = 'Stop'
++$repo = 'D:\VoiceupOnline-ReleaseCandidates\VOICEUP-CONSOLIDATION-20261122'
++$expected = 'ravweavcfrpiykfgtmbf'
++if ((Get-Content -LiteralPath (Join-Path $repo 'supabase\.temp\project-ref') -Raw).Trim() -ne $expected) { throw 'Wrong linked project' }
++Push-Location -LiteralPath $repo
++try {
++  # Only catalog SELECTs inside explicit READ ONLY transactions. No custom RPC execution.
++  foreach ($pair in @(@('preflight-readonly.sql','LIVE-PREFLIGHT-RAW.json'), @('contracts-readonly.sql','LIVE-CONTRACTS-RAW.json'), @('safety-readonly.sql','LIVE-SAFETY-RAW.json'))) {
++    $lines = & supabase db query --linked --file (Join-Path $PSScriptRoot $pair[0]) --output json
++    if ($LASTEXITCODE -ne 0) { throw ('Read-only query failed: ' + $pair[0]) }
++    $lines | Set-Content -LiteralPath (Join-Path $PSScriptRoot $pair[1]) -Encoding UTF8
++  }
++  $metadata = & supabase functions list --project-ref $expected --output json
++  if ($LASTEXITCODE -ne 0) { throw 'Function metadata read failed' }
++  $metadata | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'LIVE-EDGE-METADATA.json') -Encoding UTF8
++  # External forensic destination; never download into the authoritative workspace.
++  foreach ($name in @('voiceup-workspace-state','voiceup-trial-onboarding','voiceup-otp')) {
++    # Separate roots: different deployed versions may bundle different shared modules.
++    $destination = Join-Path $PSScriptRoot ('deployed-by-function\' + $name)
++    & supabase functions download $name --project-ref $expected --use-api --workdir $destination
++    if ($LASTEXITCODE -ne 0) { throw ('Source download failed: ' + $name) }
++  }
++} finally { Pop-Location }
++& node (Join-Path $PSScriptRoot 'f01-native.mjs') plan
++if ($LASTEXITCODE -ne 0) { throw 'Plan generation failed' }
+diff --git a/resource-status.py b/resource-status.py
+new file mode 100644
+--- /dev/null
++++ b/resource-status.py
+@@ -0,0 +1,7 @@
++import ctypes, json
++class MemoryStatus(ctypes.Structure):
++    _fields_ = [('length', ctypes.c_ulong), ('load', ctypes.c_ulong), ('totalPhys', ctypes.c_ulonglong), ('availPhys', ctypes.c_ulonglong), ('totalPage', ctypes.c_ulonglong), ('availPage', ctypes.c_ulonglong), ('totalVirtual', ctypes.c_ulonglong), ('availVirtual', ctypes.c_ulonglong), ('extended', ctypes.c_ulonglong)]
++m = MemoryStatus(); m.length = ctypes.sizeof(MemoryStatus)
++if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
++    raise RuntimeError('Memory status unavailable')
++print(json.dumps({'availablePhysicalMiB': m.availPhys // 1048576, 'availableCommitMiB': m.availPage // 1048576, 'totalCommitMiB': m.totalPage // 1048576, 'memoryLoadPercent': m.load}))
+diff --git a/prepare-evidence.mjs b/prepare-evidence.mjs
+new file mode 100644
+--- /dev/null
++++ b/prepare-evidence.mjs
+@@ -0,0 +1,63 @@
++import fs from 'node:fs';
++import path from 'node:path';
++import crypto from 'node:crypto';
++import { spawnSync } from 'node:child_process';
++import { fileURLToPath } from 'node:url';
++import { ROOT, PROJECT, closure, EDGE } from './f01-native.mjs';
++const here=path.dirname(fileURLToPath(import.meta.url));
++const read=p=>JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,''));
++const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
++const save=(n,x)=>fs.writeFileSync(path.join(here,n),JSON.stringify(x,null,2)+'\n');
++for(const [tag,key] of [['PREFLIGHT','f01_preflight'],['CONTRACTS','f01_contracts'],['SAFETY','f01_safety']]){
++  save(`LIVE-${tag}.json`,read(path.join(here,`LIVE-${tag}-RAW.json`)).rows[0][key]);
++}
++// Explicit trusted workspace, per-command only; no global Git configuration write.
++const git=args=>{const x=spawnSync('git',['-c',`safe.directory=${ROOT}`,...args],{cwd:ROOT,encoding:'utf8',maxBuffer:4*1024*1024});if(x.status!==0)throw Error('Read-only Git check failed');return x.stdout.trim();};
++const files=closure(ROOT,EDGE.map(n=>`supabase/functions/${n}/index.ts`));
++const copies=[];
++for(const file of Object.keys(files)){
++  if(!files[file])throw Error(`Missing source dependency: ${file}`);
++  const dest=path.join(here,'reviewed-current-source',file);fs.mkdirSync(path.dirname(dest),{recursive:true});
++  fs.copyFileSync(path.join(ROOT,file),dest);copies.push({file,sha256:hash(dest)});
++}
++save('SOURCE-MANIFEST.json',{capturedAt:new Date().toISOString(),head:git(['rev-parse','HEAD']),branch:git(['branch','--show-current']),files:copies});
++const prior=read('C:/Users/debas/Documents/Codex/F01-RESUME-20261213/FINAL-SOURCE-MANIFEST.json');
++const changed=prior.files.filter(f=>hash(path.join(ROOT,f.file))!==f.sha256);
++save('F01-PRESERVATION.json',{checkedAt:new Date().toISOString(),comparedTo:'F01-RESUME-20261213/FINAL-SOURCE-MANIFEST.json',filesChecked:prior.files.length,changed:changed.map(x=>x.file),unchanged:changed.length===0,sourceWritesByThisTask:0});
++const old=read(path.join(here,'reused-migration-reconciliation-manifest.json'));
++const wanted=[
++  '20261211140000_f03_onboarding_proof_governance.sql',
++  '20261210100300_campaignos_cp2_delegated_access.sql',
++  '20261210101200_campaignos_delegated_service_boundary.sql',
++  '20261212010000_adm04_configuration_governance.sql',
++  '20261212020000_adm04_adm07_governance_extensions.sql',
++  '20261212030000_security_and_governance_remediation.sql',
++  '20261212040000_r14_r17_and_residual_security_closure.sql'
++];
++const inventory=wanted.map(file=>{
++  const original=path.join(ROOT,'supabase/migrations',file);
++  const entry=old.migrations.find(x=>x.file===file);
++  const sha256=hash(original);
++  if(file.includes('_f03_')){
++    const dest=path.join(here,'proposed',file);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(original,dest);
++  }
++  return {file,sha256,previousCP4SHA256:entry?.sha256??null,unchangedSinceCP4:entry?sha256===entry.sha256.toLowerCase():null,
++    nativeExecution:'NOT EXECUTED',executionApproved:false,classification:file.includes('_f03_')?'bounded existing F03 candidate; review copy, not a new migration':'dependency reference; complete forward payload not independently reconciled here'};
++});
++save('MIGRATION-INVENTORY.json',{project:PROJECT,createdAt:new Date().toISOString(),files:inventory,noHistoricalMigrationEdits:true,bulkExecutionPermitted:false});
++const scenarios=[
++  ['N01','Schema and Edge compatibility','makePlan / compatibility','live read-only catalogs and per-function source bundles inspected; NOT READY'],
++  ['N02','Synthetic isolation','fixtureEmail / workspaceId / fixtureSQL','native provisioning NOT RUN; safety guards unit-tested'],
++  ['N03','Restoration and exact ownership preservation','restoration-preserves-exact-state-and-ownership','NOT RUN'],
++  ['N04','Cross-account authorization and role assignment','cross-account-edge-and-rls-isolation / unauthorized-write-role-escalation-and-proof-mint-denied','NOT RUN'],
++  ['N05','Concurrent proof redemption','concurrent-single-proof-consumption','NOT RUN'],
++  ['N06','Concurrent workspace creation and duplicate prevention','concurrent-creation','NOT RUN'],
++  ['N07','Interrupted creation/provenance','interrupted-creation-provenance-recovery / recover','NOT RUN'],
++  ['N08','Revoked access and reactivation denial','revoked-membership-cannot-load-or-reactivate','NOT RUN'],
++  ['N09','Expiry, customer session revocation and stale native Auth token','expired-customer-session-denied / revoked-customer-session-denied / stale-native-session-denied','NOT RUN'],
++  ['N10','Scoped cleanup preserving permanent identity','retire / fixtureSQL','NOT RUN; physical removal prohibited by live guard; retention approval required']
++];
++save('TRACEABILITY.json',{nativeCertification:'BLOCKED / NOT RUN',harnessSafetyCertification:'See harness-tests.log; not native workflow certification',scenarios:scenarios.map(([id,requirement,executable,status])=>({id,requirement,executable,status})),pending:['CP4 object-equivalent forward dependency payloads','Separate DEV schema and Edge deployment approval','Separate synthetic fixture mutation and permanent retention approval','Adequate available physical memory','Native browser acceptance after API/database gate']});
++const status=git(['status','--porcelain=v1','--untracked-files=all']);
++save('CHECKPOINT.json',{capturedAt:new Date().toISOString(),project:PROJECT,head:git(['rev-parse','HEAD']),branch:git(['branch','--show-current']),gitDetailedEntries:status?status.split('\n').length:0,taskSourceWrites:0,remoteApplicationWrites:0,remoteMigrations:0,fixturesCreated:0,deployments:0,productionAccess:false,planFile:'PLAN.json',nativeCertification:'NOT RUN',nextExactTask:'Obtain independently reconciled CP4 forward payloads for the listed missing contracts. Review/authorize schema and three Edge updates separately. Refresh read-only plan; then seek exact fixture/retention approval. Do not start native run while memory is critical.'});
++console.log(JSON.stringify({sourceFiles:copies.length,priorF01FilesUnchanged:changed.length===0,migrationReferences:inventory.length}));
+diff --git a/package-review.py b/package-review.py
+new file mode 100644
+--- /dev/null
++++ b/package-review.py
+@@ -0,0 +1,50 @@
++"""Package external certification artifacts; never write application source or .git."""
++import hashlib, json, pathlib, subprocess, zipfile
++
++root = pathlib.Path(__file__).resolve().parent
++archive = root.parent / 'F01-NATIVE-CERTIFICATION-20261213-CHECKPOINT.zip'
++sha = lambda data: hashlib.sha256(data).hexdigest()
++tools = ['README.md', 'f01-native.mjs', 'f01-native.test.mjs', 'preflight-readonly.sql',
++         'contracts-readonly.sql', 'safety-readonly.sql', 'refresh-readonly.ps1',
++         'resource-status.py', 'prepare-evidence.mjs', 'package-review.py']
++patch = root / 'certification-tools.patch'
++chunks = []
++for name in tools:
++    text = (root / name).read_text(encoding='utf-8-sig').replace('\r\n', '\n')
++    assert text.endswith('\n'), name
++    lines = text.splitlines(keepends=True)
++    chunks.append(f'diff --git a/{name} b/{name}\nnew file mode 100644\n--- /dev/null\n+++ b/{name}\n@@ -0,0 +1,{len(lines)} @@\n')
++    chunks.extend('+' + line for line in lines)
++patch.write_text(''.join(chunks), encoding='utf-8', newline='\n')
++
++# Throwaway artifact-only patch scratch. No checkout, branch, repository or source workspace.
++scratch = root / '.patch-verification'
++scratch.mkdir(exist_ok=True)
++assert not list(scratch.iterdir()), 'Patch scratch is not empty; preserve and investigate'
++def apply(*flags):
++    result = subprocess.run(['git','apply','--unsafe-paths',*flags,str(patch)], cwd=scratch, capture_output=True, text=True)
++    if result.returncode:
++        raise RuntimeError('Artifact-only patch verification failed: ' + result.stderr)
++apply('--check')
++apply()
++for name in tools:
++    assert (scratch/name).read_text(encoding='utf-8') == (root/name).read_text(encoding='utf-8-sig').replace('\r\n','\n')
++apply('--reverse','--check')
++apply('--reverse')
++assert not list(scratch.iterdir()), 'Reverse patch left files'
++(root/'PATCH-VERIFICATION.json').write_text(json.dumps({'scope':'external certification tools only; no application patch applied', 'forwardCheck':'PASS','forwardContent':'PASS','reverseCheck':'PASS','reverseReturnedScratchToEmpty':'PASS'},indent=2)+'\n',encoding='utf-8')
++
++files = sorted(p for p in root.rglob('*') if p.is_file() and '.patch-verification' not in p.parts and p.name != 'SHA256-MANIFEST.json')
++manifest = {p.relative_to(root).as_posix():sha(p.read_bytes()) for p in files}
++(root/'SHA256-MANIFEST.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
++files.append(root/'SHA256-MANIFEST.json')
++with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
++    for p in files:
++        z.write(p,p.relative_to(root).as_posix())
++with zipfile.ZipFile(archive) as z:
++    assert z.testzip() is None
++    for name,digest in manifest.items():
++        assert sha(z.read(name)) == digest, name
++receipt={'archive':str(archive),'sha256':sha(archive.read_bytes()),'manifestFilesVerified':len(manifest),'zipEntries':len(files),'patchForwardReverse':'PASS','nativeCertification':'NOT RUN'}
++(root.parent/'F01-NATIVE-CERTIFICATION-20261213-DELIVERY.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8')
++print(json.dumps(receipt))

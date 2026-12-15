@@ -1,0 +1,192 @@
+diff --git a/src/App.tsx b/src/App.tsx
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1084,6 +1084,7 @@
+   useEffect(() => subscribeWorkspaceEditingContextInvalidation((reason) => {
+     setWorkspaceEditingContext(null);
+     if (reason === "authentication_changed" || reason === "logout") {
++      purgeGrowthExecutionStorage();
+       setIsPlatformAdminAuthenticated(false);
+       setAdministrativeAdmissionEpoch((current) => current + 1);
+     }
+@@ -5026,6 +5027,14 @@
+         platformCatalogRefreshRevision={platformCatalogRefreshRevision}
+         onManagePlatformCampaign={managePlatformCampaign}
+         signers={signers}
++        growthExecutionScope={!isCampaignAdminRoute && workspaceEditingContext
++          && isWorkspaceEditingContextCurrent(workspaceEditingContext)
++          ? {
++              workspaceId: workspaceEditingContext.workspaceId,
++              principalId: workspaceEditingContext.principalId,
++              contextId: workspaceEditingContext.contextId
++            }
++          : undefined}
+         growthRuntime={growthRuntime}
+         setGrowthRuntime={setGrowthRuntime}
+         authorities={authorities}
+diff --git a/src/layouts/AppShell.tsx b/src/layouts/AppShell.tsx
+--- a/src/layouts/AppShell.tsx
++++ b/src/layouts/AppShell.tsx
+@@ -206,6 +206,7 @@
+ 
+   // Core state
+   signers: Signer[];
++  growthExecutionScope?: { workspaceId: string; principalId: string; contextId: string };
+   growthRuntime: GrowthRuntimeState;
+   setGrowthRuntime: React.Dispatch<React.SetStateAction<GrowthRuntimeState>>;
+   authorities: AuthorityRule[];
+@@ -363,6 +364,7 @@
+   platformCatalogRefreshRevision,
+   onManagePlatformCampaign,
+   signers,
++  growthExecutionScope,
+   growthRuntime,
+   setGrowthRuntime,
+   authorities,
+@@ -1910,6 +1912,8 @@
+           {activeTab === "growth" && canOpenGrowthModule && (
+             <Suspense fallback={<ModuleSkeleton label="Loading Growth Engine" />}>
+               <GrowthDashboardTab
++                key={JSON.stringify([growthExecutionScope?.contextId, growthExecutionScope?.principalId, activeCampaign?.id])}
++                executionScope={growthExecutionScope}
+                 campaigns={campaigns}
+                 activeCampaign={activeCampaign}
+                 organization={organization}
+diff --git a/src/pages/app/GrowthDashboardTab.tsx b/src/pages/app/GrowthDashboardTab.tsx
+--- a/src/pages/app/GrowthDashboardTab.tsx
++++ b/src/pages/app/GrowthDashboardTab.tsx
+@@ -32,6 +32,7 @@
+ const MerchantDashboard = lazy(() => import("../../growth/merchant/components/MerchantDashboard"));
+ 
+ interface GrowthDashboardTabProps {
++  executionScope?: { workspaceId: string; principalId: string };
+   campaigns: Campaign[];
+   activeCampaign: Campaign | undefined;
+   organization: Organization;
+@@ -82,6 +83,7 @@
+ }
+ 
+ export function GrowthDashboardTab({
++  executionScope,
+   campaigns,
+   activeCampaign,
+   organization,
+@@ -91,7 +93,7 @@
+   onGrowthRuntimeChange
+ }: GrowthDashboardTabProps) {
+   return (
+-    <GrowthProvider input={{ campaigns, activeCampaign, organization, signers, campaignSigners }}>
++    <GrowthProvider input={{ executionScope, campaigns, activeCampaign, organization, signers, campaignSigners }}>
+       <GrowthDashboardContent
+         growthRuntime={growthRuntime}
+         activeCampaign={activeCampaign}
+diff --git a/src/growth/types/index.ts b/src/growth/types/index.ts
+--- a/src/growth/types/index.ts
++++ b/src/growth/types/index.ts
+@@ -13,6 +13,8 @@
+ export type RewardStatus = "available" | "earned" | "locked";
+ 
+ export interface GrowthEngineInput {
++  /** Supplied only by the hydrated workspace. Never derive an actor from campaign metadata. */
++  executionScope?: { workspaceId: string; principalId: string };
+   campaigns: Campaign[];
+   activeCampaign?: Campaign;
+   organization: Organization;
+diff --git a/src/growth/providers/GrowthProvider.tsx b/src/growth/providers/GrowthProvider.tsx
+--- a/src/growth/providers/GrowthProvider.tsx
++++ b/src/growth/providers/GrowthProvider.tsx
+@@ -199,9 +199,9 @@
+ 
+ function createBaseEventContext(input: GrowthEngineInput): GrowthEventContext {
+   return {
+-    workspaceId: input.organization.id || "workspace-local",
++    workspaceId: input.executionScope?.workspaceId || input.organization.id || "workspace-local",
+     campaignId: input.activeCampaign?.id,
+-    actorId: input.organization.ownerEmail || input.organization.billingEmail || "workspace-user",
++    actorId: input.executionScope?.workspaceId ? input.executionScope.principalId || undefined : undefined,
+     country: input.activeCampaign?.country,
+     state: input.activeCampaign?.state,
+     city: input.activeCampaign?.district || input.activeCampaign?.location,
+diff --git a/src/hooks/usePersistentState.ts b/src/hooks/usePersistentState.ts
+--- a/src/hooks/usePersistentState.ts
++++ b/src/hooks/usePersistentState.ts
+@@ -1,6 +1,6 @@
+ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+ 
+-type BrowserStorageKind = "local" | "session";
++type BrowserStorageKind = "local" | "session" | "memory";
+ 
+ interface PersistentEntry<T> {
+   identity: string;
+@@ -8,7 +8,7 @@
+ }
+ 
+ function getStorage(kind: BrowserStorageKind): Storage | null {
+-  if (typeof window === "undefined") return null;
++  if (kind === "memory" || typeof window === "undefined") return null;
+   return kind === "session" ? window.sessionStorage : window.localStorage;
+ }
+ 
+diff --git a/src/growth/commands/useGrowthActionCenter.ts b/src/growth/commands/useGrowthActionCenter.ts
+--- a/src/growth/commands/useGrowthActionCenter.ts
++++ b/src/growth/commands/useGrowthActionCenter.ts
+@@ -84,12 +84,17 @@
+ } {
+   const { events, growthContext } = useGrowth();
+   const campaignId = options.activeCampaignId ?? options.model.scope.campaign?.id ?? "campaign";
+-  const workspaceId = String((options.model.scope.campaign as { workspaceId?: string } | undefined)?.workspaceId ?? "default");
+-  const accountKey = growthContext.actorId ?? "guest";
+-  const persistence = useMemo(() => createSupabaseActCommandPersistence(), []);
++  const workspaceId = growthContext.workspaceId;
++  const accountKey = growthContext.actorId;
++  const hasScope = Boolean(accountKey && workspaceId && growthContext.campaignId
++    && growthContext.campaignId === campaignId && options.model.scope.campaign?.id === campaignId);
++  const persistence = useMemo(() => hasScope ? createSupabaseActCommandPersistence() : undefined, [hasScope]);
++  // Without a verified principal the store exists only for this mounted view.
++  const transientKey = useMemo(() => hasScope ? undefined : crypto.randomUUID(), [hasScope]);
+   const [store, setStore] = usePersistentState<GrowthExecutionStore>(
+-    createExecutionStoreKey(campaignId, accountKey, workspaceId),
+-    createEmptyExecutionStore()
++    createExecutionStoreKey(campaignId, hasScope ? accountKey : transientKey, workspaceId),
++    createEmptyExecutionStore(),
++    hasScope ? "local" : "memory"
+   );
+ 
+   const normalizedStore = useMemo(() => normalizeExecutionStore(store), [store]);
+diff --git a/src/growth/commands/storage.ts b/src/growth/commands/storage.ts
+--- a/src/growth/commands/storage.ts
++++ b/src/growth/commands/storage.ts
+@@ -18,8 +18,8 @@
+ };
+ 
+ export function normalizeExecutionScopeSegment(value: string | undefined, fallback: string): string {
+-  const cleaned = String(value ?? "").trim().replace(/[^a-zA-Z0-9._:-]/g, "_");
+-  return cleaned || fallback;
++  // Encode delimiters and Unicode without folding distinct scopes into the same key.
++  return encodeURIComponent(String(value ?? "").trim() || fallback);
+ }
+ 
+ /**
+@@ -34,15 +34,16 @@
+   const safeWorkspace = normalizeExecutionScopeSegment(workspaceId, "default");
+   const safeAccount = normalizeExecutionScopeSegment(accountKey, "guest");
+   const safeCampaign = normalizeExecutionScopeSegment(campaignId, "campaign");
+-  return `growth-execution-store:${safeWorkspace}:${safeAccount}:${safeCampaign}`;
++  return `growth-execution-store:v2:${safeWorkspace}:${safeAccount}:${safeCampaign}`;
+ }
+ 
+ export function purgeGrowthExecutionStorage(storage?: Storage | null): number {
+-  const targets: Storage[] = storage
+-    ? [storage]
+-    : typeof window !== "undefined"
+-      ? [window.localStorage, window.sessionStorage]
+-      : [];
++  const targets: Storage[] = storage ? [storage] : [];
++  if (!storage && typeof window !== "undefined") {
++    for (const kind of ["localStorage", "sessionStorage"] as const) {
++      try { targets.push(window[kind]); } catch { /* This storage may be blocked. */ }
++    }
++  }
+   let removed = 0;
+   for (const target of targets) {
+     try {

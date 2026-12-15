@@ -1,0 +1,989 @@
+diff --git a/src/businessOs/authorityIntelligence.ts b/src/businessOs/authorityIntelligence.ts
+--- a/src/businessOs/authorityIntelligence.ts
++++ b/src/businessOs/authorityIntelligence.ts
+@@ -34,7 +34,7 @@
+   "photograph", "facebook", "x", "instagram", "linkedin", "youtube", "website", "grievancePortal", "contactForm"
+ ]);
+ 
+-function publicHttps(value: string): boolean {
++export function isPublicAuthoritySourceUrl(value: string): boolean {
+   try {
+     const url = new URL(value);
+     const hostname = url.hostname.replace(/\.$/, "");
+@@ -79,10 +79,10 @@
+     const retrievedOn = change.evidence?.retrievedOn ?? "";
+     if (value === previous.value && sourceUrl === (previous.evidence?.sourceUrl ?? "")
+       && retrievedOn === (previous.evidence?.retrievedOn ?? "")) continue;
+-    if (value.length > 2048 || (value && urlFields.has(field) && !publicHttps(value))) throw new Error(field);
++    if (value.length > 2048 || (value && urlFields.has(field) && !isPublicAuthoritySourceUrl(value))) throw new Error(field);
+     if (value && field === "email" && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value)) throw new Error(field);
+     if (value && (field === "phone" || field === "whatsapp") && !/^\+?[0-9][0-9 ().-]{5,31}$/.test(value)) throw new Error(field);
+-    if ((sourceUrl || retrievedOn) && (!value || sourceUrl.length > 2048 || !publicHttps(sourceUrl) || !dateKey(retrievedOn) || retrievedOn > today)) {
++    if ((sourceUrl || retrievedOn) && (!value || sourceUrl.length > 2048 || !isPublicAuthoritySourceUrl(sourceUrl) || !dateKey(retrievedOn) || retrievedOn > today)) {
+       throw new Error(field);
+     }
+     details[field] = { value, ...(sourceUrl ? { evidence: { sourceUrl, retrievedOn } } : {}) };
+diff --git a/src/components/AuthorityIntelligenceEditor.tsx b/src/components/AuthorityIntelligenceEditor.tsx
+--- a/src/components/AuthorityIntelligenceEditor.tsx
++++ b/src/components/AuthorityIntelligenceEditor.tsx
+@@ -2,6 +2,7 @@
+ import { useTranslation } from "../i18n/useTranslation";
+ import { authorityResearchWritesSupported } from "../backend";
+ import type { AuthorityRule } from "../types.ts";
++import { readOfficialAuthorityMetadata } from "../businessOs/officialAuthorityMetadata.ts";
+ import {
+   authorityEvidenceStatus, authorityIntelligenceFields, readAuthorityDetail, updateAuthorityIntelligence,
+   type AuthorityIntelligenceField, type AuthorityPublicDetail
+@@ -16,7 +17,34 @@
+   const [invalidField, setInvalidField] = useState<AuthorityIntelligenceField | null>(null);
+   const [unavailable, setUnavailable] = useState(false);
+   const [checking, setChecking] = useState(false);
++  const [researchFeedback, setResearchFeedback] = useState("");
++  const formRef = useRef<HTMLFormElement | null>(null);
+   const inFlight = useRef(false);
++
++  function fillFromSource(mode: "missing" | "refresh" | AuthorityIntelligenceField) {
++    const form = formRef.current;
++    if (!form || inFlight.current) return;
++    const read = (name: string) => {
++      const input = form.elements.namedItem(name);
++      return input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement ? input.value : "";
++    };
++    const details = readOfficialAuthorityMetadata(authority, read("metadata-source").trim(), read("metadata-date"), read("metadata-json"), new Date());
++    let count = 0;
++    for (const field of authorityIntelligenceFields) {
++      const proposed = details[field];
++      if (!proposed?.evidence || (mode === "missing" ? Boolean(read(field).trim()) : mode !== "refresh" && mode !== field)) continue;
++      const input = form.elements.namedItem(field);
++      const source = form.elements.namedItem(field + "-source");
++      const date = form.elements.namedItem(field + "-date");
++      if (input instanceof HTMLInputElement && source instanceof HTMLInputElement && date instanceof HTMLInputElement) {
++        input.value = proposed.value;
++        source.value = proposed.evidence.sourceUrl;
++        date.value = proposed.evidence.retrievedOn;
++        count += 1;
++      }
++    }
++    setResearchFeedback(count ? "reviewCopiedDetails" : "noSourceMatch");
++  }
+ 
+   async function apply(event: FormEvent<HTMLFormElement>) {
+     event.preventDefault();
+@@ -56,7 +84,19 @@
+   return <details className="wide">
+     <summary>{tr("title")}</summary>
+     <p>{tr("publicOnly")}</p>
+-    <form className="form-stack" onSubmit={apply} aria-busy={checking}>
++    <form ref={formRef} className="form-stack" onSubmit={apply} aria-busy={checking}>
++      <details>
++        <summary>{tr("sourceResearch")}</summary>
++        <p>{tr("sourceResearchHelp")}</p>
++        <label className="field"><span>{tr("source")}</span><input name="metadata-source" type="url" maxLength={2048} /></label>
++        <label className="field"><span>{tr("retrievedOn")}</span><input name="metadata-date" type="date" /></label>
++        <label className="field"><span>{tr("metadataInput")}</span><textarea name="metadata-json" rows={4} maxLength={65536} /></label>
++        <div className="button-row">
++          <button type="button" className="secondary-button" disabled={checking} onClick={() => fillFromSource("missing")}>{tr("findMissing")}</button>
++          <button type="button" className="secondary-button" disabled={checking} onClick={() => fillFromSource("refresh")}>{tr("refreshFromSource")}</button>
++        </div>
++        {researchFeedback && <p role="status">{tr(researchFeedback)}</p>}
++      </details>
+       {authorityIntelligenceFields.map(field => {
+         const detail = readAuthorityDetail(authority, field);
+         return <fieldset key={field} className="form-stack" disabled={checking}>
+@@ -80,6 +120,9 @@
+             <input type="date" name={field + "-date"} defaultValue={detail.evidence?.retrievedOn} />
+           </label>
+           <small>{tr(authorityEvidenceStatus(detail))}</small>
++          {["email", "phone", "website", "officeAddress"].includes(field) && (
++            <button type="button" className="secondary-button" onClick={() => fillFromSource(field)}>{tr("findFromSource")}</button>
++          )}
+           {invalidField === field && <p role="alert">{tr("invalid")}</p>}
+         </fieldset>;
+       })}
+diff --git a/src/components/IndividualAppealLetter.tsx b/src/components/IndividualAppealLetter.tsx
+--- a/src/components/IndividualAppealLetter.tsx
++++ b/src/components/IndividualAppealLetter.tsx
+@@ -2,14 +2,17 @@
+ import { useTranslation } from "../i18n/useTranslation";
+ import { buildIndividualAppealLetter } from "../businessOs/individualAppeal.ts";
+ import type { AuthorityRule } from "../types.ts";
++import { IndividualAppealConsent } from "./IndividualAppealConsent";
++import { individualLetterConsentVersion, type IndividualAppealScope } from "../businessOs/individualAppealConsent.ts";
+ 
+-export function IndividualAppealLetter({ recipient, campaignTitle, appeal, supporterName }: {
++export function IndividualAppealLetter({ recipient, campaignTitle, appeal, supporterName, ownership }: {
+   recipient: Pick<AuthorityRule, "name" | "department" | "position">;
+   campaignTitle: string;
+   appeal: string;
+   supporterName: string;
++  ownership?: IndividualAppealScope & { recipientId: string };
+ }) {
+-  const { t } = useTranslation();
++  const { t, language } = useTranslation();
+   const tr = (key: string) => t("individualAppeal." + key);
+   const [text, setText] = useState(appeal);
+   const [includeName, setIncludeName] = useState(false);
+@@ -48,6 +51,11 @@
+         <textarea readOnly value={letter} rows={6} />
+       </label>
+       <button type="button" className="secondary-button" disabled={!text.trim()} onClick={download}>{tr("download")}</button>
++      {ownership && <IndividualAppealConsent scope={ownership} review={{
++        recipientId: ownership.recipientId, recipient, campaignTitle: campaignTitle.trim(), appeal: text.trim(),
++        includedName: includeName ? supporterName.trim() : undefined, locale: language,
++        consentVersion: individualLetterConsentVersion
++      }} />}
+     </div>
+   </details>;
+ }
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4713,6 +4713,14 @@
+     "loadUnavailable": "Account access could not be verified. Retry to check your current authorization."
+   },
+   "authorityIntelligence": {
++    "sourceResearch": "Research from an official source",
++    "sourceResearchHelp": "Paste published GovernmentOrganization JSON-LD from the official page for this office. The source stays in your browser until you apply the reviewed fields.",
++    "metadataInput": "Published JSON-LD",
++    "findMissing": "Find all missing fields in source",
++    "refreshFromSource": "Refresh from source",
++    "findFromSource": "Find in source",
++    "reviewCopiedDetails": "Fields copied for review. Apply the details to save them.",
++    "noSourceMatch": "No matching institutional details were found. You can enter them manually.",
+     "saveUnavailable": "Authority research could not be saved. Retry when private storage is available.",
+     "title": "Authority public details",
+     "publicOnly": "Use published official information. Recording a source does not verify the information or authorize sending.",
+@@ -4744,6 +4752,16 @@
+     "officeAddress": "Official office address"
+   },
+   "individualAppeal": {
++    "olderHistory": "Load older records",
++    "loadHistory": "Load my letter consent history",
++    "historyUnavailable": "Letter history is unavailable. Sign in with the account that owns this participation and try again.",
++    "consentV1": "I consent to saving this reviewed letter, its recipient and any name I included. I will submit it myself and can withdraw consent for future use.",
++    "saveConsent": "Record my consent",
++    "consented": "Consent recorded",
++    "withdrawn": "Consent withdrawn",
++    "submittedBySupporter": "Submission reported by you · delivery unconfirmed",
++    "reportSubmission": "I submitted this letter myself",
++    "withdraw": "Withdraw consent",
+     "title": "Prepare an individual appeal letter",
+     "help": "Review the letter before downloading. No message is sent, and your signature has already been recorded.",
+     "content": "Your appeal",
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4712,6 +4712,14 @@
+     "loadUnavailable": "खाते की पहुँच सत्यापित नहीं हो सकी। अपनी वर्तमान अनुमति जाँचने के लिए फिर प्रयास करें।"
+   },
+   "authorityIntelligence": {
++    "sourceResearch": "आधिकारिक स्रोत से शोध",
++    "sourceResearchHelp": "इस कार्यालय के आधिकारिक पृष्ठ से प्रकाशित GovernmentOrganization JSON-LD पेस्ट करें। समीक्षित फ़ील्ड लागू करने तक स्रोत आपके ब्राउज़र में रहता है।",
++    "metadataInput": "प्रकाशित JSON-LD",
++    "findMissing": "स्रोत में सभी खाली फ़ील्ड खोजें",
++    "refreshFromSource": "स्रोत से ताज़ा करें",
++    "findFromSource": "स्रोत में खोजें",
++    "reviewCopiedDetails": "समीक्षा के लिए फ़ील्ड भर दिए गए हैं। सहेजने के लिए विवरण लागू करें।",
++    "noSourceMatch": "कार्यालय की मेल खाती जानकारी नहीं मिली। इसे स्वयं दर्ज कर सकते हैं।",
+     "saveUnavailable": "प्राधिकरण का शोध सहेजा नहीं जा सका। निजी भंडारण उपलब्ध होने पर फिर प्रयास करें।",
+     "title": "प्राधिकरण की सार्वजनिक जानकारी",
+     "publicOnly": "प्रकाशित आधिकारिक जानकारी का उपयोग करें। स्रोत दर्ज करने से जानकारी सत्यापित नहीं होती और संदेश भेजने की अनुमति नहीं मिलती।",
+@@ -4743,6 +4751,16 @@
+     "officeAddress": "कार्यालय का पता"
+   },
+   "individualAppeal": {
++    "olderHistory": "पुराने रिकॉर्ड खोलें",
++    "loadHistory": "मेरे पत्र की सहमति का इतिहास खोलें",
++    "historyUnavailable": "पत्र का इतिहास उपलब्ध नहीं है। इस भागीदारी के स्वामी खाते से लॉगिन करके फिर प्रयास करें।",
++    "consentV1": "मैं इस समीक्षित पत्र, इसके प्राप्तकर्ता और मेरे जोड़े गए नाम को सहेजने की सहमति देता हूँ। मैं इसे स्वयं जमा करूँगा और भविष्य के लिए सहमति वापस ले सकता हूँ।",
++    "saveConsent": "मेरी सहमति दर्ज करें",
++    "consented": "सहमति दर्ज है",
++    "withdrawn": "सहमति वापस ली गई",
++    "submittedBySupporter": "आपने जमा करने की सूचना दी · डिलीवरी की पुष्टि नहीं है",
++    "reportSubmission": "मैंने यह पत्र स्वयं जमा किया",
++    "withdraw": "सहमति वापस लें",
+     "title": "व्यक्तिगत अपील पत्र तैयार करें",
+     "help": "डाउनलोड से पहले पत्र की समीक्षा करें। कोई संदेश नहीं भेजा जाता और आपका हस्ताक्षर पहले ही दर्ज हो चुका है।",
+     "content": "आपकी अपील",
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4712,6 +4712,14 @@
+     "loadUnavailable": "ଖାତା ପ୍ରବେଶ ଯାଞ୍ଚ ହୋଇପାରିଲା ନାହିଁ। ବର୍ତ୍ତମାନର ଅନୁମତି ଯାଞ୍ଚ ପାଇଁ ପୁନଃ ଚେଷ୍ଟା କରନ୍ତୁ।"
+   },
+   "authorityIntelligence": {
++    "sourceResearch": "ଆଧିକାରିକ ଉତ୍ସରୁ ଗବେଷଣା",
++    "sourceResearchHelp": "ଏହି କାର୍ଯ୍ୟାଳୟର ଆଧିକାରିକ ପୃଷ୍ଠାରୁ ପ୍ରକାଶିତ GovernmentOrganization JSON-LD ପେଷ୍ଟ କରନ୍ତୁ। ସମୀକ୍ଷିତ ତଥ୍ୟ ଲାଗୁ କରିବା ପର୍ଯ୍ୟନ୍ତ ଉତ୍ସ ଆପଣଙ୍କ ବ୍ରାଉଜରରେ ରହେ।",
++    "metadataInput": "ପ୍ରକାଶିତ JSON-LD",
++    "findMissing": "ଉତ୍ସରେ ସମସ୍ତ ଖାଲି ତଥ୍ୟ ଖୋଜନ୍ତୁ",
++    "refreshFromSource": "ଉତ୍ସରୁ ସତେଜ କରନ୍ତୁ",
++    "findFromSource": "ଉତ୍ସରେ ଖୋଜନ୍ତୁ",
++    "reviewCopiedDetails": "ସମୀକ୍ଷା ପାଇଁ ତଥ୍ୟ ଭରାଗଲା। ସଞ୍ଚୟ ପାଇଁ ତଥ୍ୟ ଲାଗୁ କରନ୍ତୁ।",
++    "noSourceMatch": "ମେଳ ଖାଉଥିବା ସଂସ୍ଥାଗତ ତଥ୍ୟ ମିଳିଲା ନାହିଁ। ନିଜେ ତଥ୍ୟ ଭରିପାରିବେ।",
+     "saveUnavailable": "କର୍ତ୍ତୃପକ୍ଷଙ୍କ ଗବେଷଣା ସଞ୍ଚୟ ହୋଇପାରିଲା ନାହିଁ। ବ୍ୟକ୍ତିଗତ ସଞ୍ଚୟ ଉପଲବ୍ଧ ହେଲେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
+     "title": "କର୍ତ୍ତୃପକ୍ଷଙ୍କ ସାର୍ବଜନୀନ ତଥ୍ୟ",
+     "publicOnly": "ପ୍ରକାଶିତ ଆଧିକାରିକ ତଥ୍ୟ ବ୍ୟବହାର କରନ୍ତୁ। ଉତ୍ସ ଲିପିବଦ୍ଧ କଲେ ତଥ୍ୟ ଯାଞ୍ଚ ହୁଏ ନାହିଁ କିମ୍ବା ବାର୍ତ୍ତା ପଠାଇବାକୁ ଅନୁମତି ମିଳେ ନାହିଁ।",
+@@ -4743,6 +4751,16 @@
+     "officeAddress": "କାର୍ଯ୍ୟାଳୟ ଠିକଣା"
+   },
+   "individualAppeal": {
++    "olderHistory": "ପୁରୁଣା ରେକର୍ଡ ଖୋଲନ୍ତୁ",
++    "loadHistory": "ମୋ ପତ୍ର ସମ୍ମତି ଇତିହାସ ଖୋଲନ୍ତୁ",
++    "historyUnavailable": "ପତ୍ର ଇତିହାସ ଉପଲବ୍ଧ ନାହିଁ। ଏହି ଅଂଶଗ୍ରହଣର ମାଲିକ ଖାତାରେ ଲଗଇନ କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
++    "consentV1": "ଏହି ସମୀକ୍ଷିତ ପତ୍ର, ଏହାର ପ୍ରାପକ ଓ ମୁଁ ଯୋଡ଼ିଥିବା ନାମ ସଞ୍ଚୟ ପାଇଁ ମୁଁ ସମ୍ମତ। ମୁଁ ନିଜେ ଦାଖଲ କରିବି ଏବଂ ଭବିଷ୍ୟତ ବ୍ୟବହାର ପାଇଁ ସମ୍ମତି ପ୍ରତ୍ୟାହାର କରିପାରିବି।",
++    "saveConsent": "ମୋ ସମ୍ମତି ଲିପିବଦ୍ଧ କରନ୍ତୁ",
++    "consented": "ସମ୍ମତି ଲିପିବଦ୍ଧ",
++    "withdrawn": "ସମ୍ମତି ପ୍ରତ୍ୟାହୃତ",
++    "submittedBySupporter": "ଆପଣ ଦାଖଲ ଜଣାଇଛନ୍ତି · ପହଞ୍ଚିବା ଯାଞ୍ଚ ହୋଇନି",
++    "reportSubmission": "ମୁଁ ନିଜେ ଏହି ପତ୍ର ଦାଖଲ କରିଛି",
++    "withdraw": "ସମ୍ମତି ପ୍ରତ୍ୟାହାର କରନ୍ତୁ",
+     "title": "ବ୍ୟକ୍ତିଗତ ଆବେଦନ ପତ୍ର ପ୍ରସ୍ତୁତ କରନ୍ତୁ",
+     "help": "ଡାଉନଲୋଡ୍ ପୂର୍ବରୁ ପତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ। କୌଣସି ବାର୍ତ୍ତା ପଠାଯାଏ ନାହିଁ ଏବଂ ଆପଣଙ୍କ ସ୍ୱାକ୍ଷର ପୂର୍ବରୁ ଲିପିବଦ୍ଧ ହୋଇଛି।",
+     "content": "ଆପଣଙ୍କ ଆବେଦନ",
+diff --git a/src/pages/PublicCampaignPage.tsx b/src/pages/PublicCampaignPage.tsx
+--- a/src/pages/PublicCampaignPage.tsx
++++ b/src/pages/PublicCampaignPage.tsx
+@@ -1358,6 +1358,16 @@
+   const individualAppealRecipient = isBackendConfigured && lastSignedSigner
+     ? getIndividualAppealRecipient(authorities, lastSignedSigner, campaign.id)
+     : null;
++  const individualAppeal = individualAppealRecipient && lastSignedSigner && (
++    <IndividualAppealLetter
++      key={JSON.stringify([campaign.id, lastSignedSigner.id, individualAppealRecipient])}
++      recipient={individualAppealRecipient}
++      campaignTitle={displayCampaign.title}
++      appeal={displayCampaign.appealContent || displayCampaign.description}
++      supporterName={lastSignedSigner.name}
++      ownership={{ campaignId: campaign.id, supporterId: lastSignedSigner.id, recipientId: lastSignedSigner.selectedAuthorityId }}
++    />
++  );
+   const neutralSubmissionReceived = publicMessage === "screen_submission_received";
+   const publicVerificationComplete = Boolean(
+     publicForm.otpVerificationToken &&
+@@ -3900,6 +3910,7 @@
+                   {t("public.returning.privacy")}
+                 </p>
+               </section>
++              {individualAppeal}
+             </div>
+           )}
+ 
+@@ -3993,15 +4004,7 @@
+                 </>
+               )}
+ 
+-              {individualAppealRecipient && lastSignedSigner && (
+-                <IndividualAppealLetter
+-                  key={JSON.stringify([campaign.id, lastSignedSigner.id, individualAppealRecipient])}
+-                  recipient={individualAppealRecipient}
+-                  campaignTitle={displayCampaign.title}
+-                  appeal={displayCampaign.appealContent || displayCampaign.description}
+-                  supporterName={lastSignedSigner.name}
+-                />
+-              )}
++              {individualAppeal}
+               <section className="public-post-sign-next" aria-labelledby="public-campaign-journey-heading">
+                 <div className="public-section-heading">
+                   <span className="eyebrow">{t("public.success.journeyReadyTitle")}</span>
+diff --git a/tests/authorityIntelligenceWorkflow.test.mjs b/tests/authorityIntelligenceWorkflow.test.mjs
+--- a/tests/authorityIntelligenceWorkflow.test.mjs
++++ b/tests/authorityIntelligenceWorkflow.test.mjs
+@@ -5,6 +5,7 @@
+ import ts from "typescript";
+ import * as research from "../src/businessOs/authorityIntelligence.ts";
+ import * as appeal from "../src/businessOs/individualAppeal.ts";
++import { readOfficialAuthorityMetadata } from "../src/businessOs/officialAuthorityMetadata.ts";
+ import {
+   authorityEvidenceStatus, authorityIntelligenceFields, readAuthorityDetail, updateAuthorityIntelligence
+ } from "../src/businessOs/authorityIntelligence.ts";
+@@ -56,6 +57,23 @@
+   assert.throws(() => updateAuthorityIntelligence(authority, { email: { value: "bad email" } }, today), /^Error: email$/);
+ });
+ 
++test("operator-supplied official metadata proposes only matching institutional fields with source evidence", () => {
++  const office = { "@type": "GovernmentOrganization", name: authority.name,
++    url: "https://agency.example.org/", email: "office@example.org", telephone: "+91 12345 67890",
++    address: { addressRegion: authority.state, addressLocality: authority.district },
++    employee: { "@type": "Person", name: "Unrelated personal contact", email: "private@example.org" } };
++  const discover = value => readOfficialAuthorityMetadata(authority, evidence.sourceUrl, evidence.retrievedOn, JSON.stringify(value), today);
++  assert.deepEqual(discover(office).email, { value: office.email, evidence });
++  assert.equal(discover(office).phone.value, office.telephone);
++  assert.equal(discover(office).officeholder, undefined);
++  assert.ok(!JSON.stringify(discover(office)).includes("private@example.org"));
++  assert.equal(authority.email, "routing@example.org");
++  assert.deepEqual(discover({ ...office, address: { ...office.address, addressRegion: "Other state" } }), {});
++  assert.deepEqual(discover({ ...office, "@type": "Person" }), {});
++  assert.deepEqual(discover({ ...office, url: "https://different.example.org/" }), {});
++  assert.deepEqual(discover({ "@graph": [office, office] }), {});
++});
++
+ test("individual letters require an exact locally available recipient and a verified participation in the same campaign", () => {
+   const signer = { campaignId: "campaign", status: "verified", selectedAuthorityId: "office" };
+   assert.equal(getIndividualAppealRecipient([authority], signer, "other-campaign"), null);
+@@ -102,6 +120,9 @@
+       };
+       if (name.includes("useTranslation")) return { useTranslation: () => ({ t: key => key }) };
+       if (name.includes("authorityIntelligence")) return research;
++      if (name.includes("officialAuthorityMetadata")) return { readOfficialAuthorityMetadata };
++      if (name.includes("IndividualAppealConsent")) return { IndividualAppealConsent: "consent-panel" };
++      if (name.includes("individualAppealConsent")) return { individualLetterConsentVersion: "individual-letter-v1" };
+       if (name.includes("individualAppeal")) return appeal;
+       if (name.includes("backend")) return environment.backend;
+       throw new Error(name);
+diff --git a/src/components/IndividualAppealConsent.tsx b/src/components/IndividualAppealConsent.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/IndividualAppealConsent.tsx
+@@ -0,0 +1,120 @@
++import { useEffect, useRef, useState } from "react";
++import { subscribeWorkspaceEditingContextInvalidation } from "../backend";
++import { useTranslation } from "../i18n/useTranslation";
++import { buildIndividualAppealLetter } from "../businessOs/individualAppeal.ts";
++import {
++  manageIndividualAppeal, type IndividualAppealRecord, type IndividualAppealReview, type IndividualAppealScope
++} from "../businessOs/individualAppealConsent.ts";
++
++export function IndividualAppealConsent({ scope, review }: { scope: IndividualAppealScope; review: IndividualAppealReview }) {
++  const { t } = useTranslation();
++  const tr = (key: string) => t("individualAppeal." + key);
++  const [records, setRecords] = useState<IndividualAppealRecord[]>([]);
++  const [loaded, setLoaded] = useState(false);
++  const [hasMore, setHasMore] = useState(false);
++  const [accepted, setAccepted] = useState("");
++  const [message, setMessage] = useState("");
++  const [busy, setBusy] = useState(false);
++  const currentWork = useRef<object | null>(null);
++  const pending = useRef<{ fingerprint: string; id: string } | null>(null);
++  const fingerprint = JSON.stringify(review);
++  const active = records.find(record => !record.withdrawnAt);
++
++  useEffect(() => {
++    const unsubscribe = subscribeWorkspaceEditingContextInvalidation(reason => {
++      if (reason !== "authentication_changed" && reason !== "logout") return;
++      currentWork.current = null;
++      pending.current = null;
++      setRecords([]);
++      setLoaded(false);
++      setHasMore(false);
++      setAccepted("");
++      setMessage("");
++      setBusy(false);
++    });
++    return () => { currentWork.current = null; unsubscribe(); };
++  }, []);
++
++  async function run(operation: (isCurrent: () => boolean) => Promise<void>) {
++    if (currentWork.current) return;
++    const work = {};
++    currentWork.current = work;
++    const isCurrent = () => currentWork.current === work;
++    setBusy(true);
++    setMessage("");
++    try {
++      await operation(isCurrent);
++    } catch {
++      if (isCurrent()) {
++        setRecords([]);
++        setLoaded(false);
++        setHasMore(false);
++        setAccepted("");
++        setMessage("historyUnavailable");
++      }
++    } finally {
++      if (isCurrent()) {
++        currentWork.current = null;
++        setBusy(false);
++      }
++    }
++  }
++
++  function loadHistory(recordId?: string) {
++    void run(async current => {
++      const history = await manageIndividualAppeal(scope, { action: "list", recordId });
++      if (!current()) return;
++      setRecords(previous => recordId ? [...previous, ...history.filter(item => !previous.some(old => old.id === item.id))] : history);
++      setHasMore(history.length === 20);
++      setLoaded(true);
++    });
++  }
++
++  function consent() {
++    if (!loaded || active || accepted !== fingerprint || !review.appeal.trim()) return;
++    void run(async current => {
++      if (pending.current?.fingerprint !== fingerprint) pending.current = { fingerprint, id: crypto.randomUUID() };
++      const record = await manageIndividualAppeal(scope, { action: "consent", review, requestId: pending.current.id });
++      if (!current()) return;
++      pending.current = null;
++      setAccepted("");
++      setRecords(previous => [record, ...previous.filter(item => item.id !== record.id)]);
++    });
++  }
++
++  function change(recordId: string, action: "withdraw" | "report_submission") {
++    void run(async current => {
++      const record = await manageIndividualAppeal(scope, { action, recordId });
++      if (!current()) return;
++      setRecords(previous => previous.map(item => item.id === record.id ? record : item));
++    });
++  }
++
++  return <div className="form-stack" aria-busy={busy}>
++    <button type="button" className="secondary-button" onClick={() => loadHistory()} disabled={busy}>{tr("loadHistory")}</button>
++    {message && <p role="alert">{tr(message)}</p>}
++    {loaded && !active && <>
++      <label className="check-row">
++        <input type="checkbox" checked={accepted === fingerprint} disabled={busy} onChange={event => setAccepted(event.target.checked ? fingerprint : "")} />
++        {tr("consentV1")}
++      </label>
++      <button type="button" className="secondary-button" disabled={busy || accepted !== fingerprint || !review.appeal.trim()} onClick={consent}>{tr("saveConsent")}</button>
++    </>}
++    {records.map(record => <details key={record.id}>
++      <summary>
++        <bdi>{record.recipient.name}</bdi> · {tr(record.withdrawnAt ? "withdrawn" : "consented")} ·{" "}
++        <time dateTime={record.consentedAt}>{record.consentedAt.slice(0, 10)}</time>
++      </summary>
++      <label className="field"><span>{tr("preview")}</span>
++        <textarea readOnly value={buildIndividualAppealLetter({ ...record, includedName: record.includedName ?? undefined })} rows={6} />
++      </label>
++      {record.selfReportedSubmittedAt && <p>{tr("submittedBySupporter")} · <time dateTime={record.selfReportedSubmittedAt}>{record.selfReportedSubmittedAt.slice(0, 10)}</time></p>}
++      {!record.withdrawnAt && <div className="button-row">
++        {!record.selfReportedSubmittedAt && <button className="secondary-button" type="button" disabled={busy} onClick={() => change(record.id, "report_submission")}>{tr("reportSubmission")}</button>}
++        <button className="secondary-button" type="button" disabled={busy} onClick={() => change(record.id, "withdraw")}>{tr("withdraw")}</button>
++      </div>}
++    </details>)}
++    {hasMore && records.length > 0 && <button type="button" className="secondary-button" disabled={busy}
++      onClick={() => loadHistory(records[records.length - 1].id)}>{tr("olderHistory")}</button>}
++  </div>;
++}
+diff --git a/src/businessOs/individualAppealConsent.ts b/src/businessOs/individualAppealConsent.ts
+new file mode 100644
+--- /dev/null
++++ b/src/businessOs/individualAppealConsent.ts
+@@ -0,0 +1,54 @@
++import { getCurrentSupporterIdentity, getSupporterAuthClient } from "../supporterAuth.ts";
++
++export const individualLetterConsentVersion = "individual-letter-v1";
++
++export interface IndividualAppealScope {
++  campaignId: string;
++  supporterId: string;
++}
++
++export interface IndividualAppealReview {
++  recipientId: string;
++  recipient: { name: string; position: string; department: string };
++  campaignTitle: string;
++  appeal: string;
++  includedName?: string;
++  locale: "en" | "hi" | "or";
++  consentVersion: typeof individualLetterConsentVersion;
++}
++
++export interface IndividualAppealRecord extends Omit<IndividualAppealReview, "includedName"> {
++  id: string;
++  includedName: string | null;
++  consentedAt: string;
++  selfReportedSubmittedAt: string | null;
++  withdrawnAt: string | null;
++}
++
++export type IndividualAppealAction =
++  | { action: "list"; recordId?: string }
++  | { action: "consent"; requestId: string; review: IndividualAppealReview }
++  | { action: "withdraw" | "report_submission"; recordId: string };
++
++export async function manageIndividualAppeal<T extends IndividualAppealAction>(
++  scope: IndividualAppealScope,
++  operation: T
++): Promise<T extends { action: "list" } ? IndividualAppealRecord[] : IndividualAppealRecord> {
++  const actor = await getCurrentSupporterIdentity();
++  if (!actor) throw new Error("individual_appeal_denied");
++  const { data, error } = await getSupporterAuthClient().rpc("voiceup_manage_individual_appeal", {
++    p_expected_user_id: actor.id,
++    p_campaign_id: scope.campaignId,
++    p_supporter_id: scope.supporterId,
++    p_action: operation.action,
++    ...("recordId" in operation && operation.recordId ? { p_record_id: operation.recordId } : {}),
++    ...("review" in operation ? { p_review: operation.review, p_request_id: operation.requestId } : {})
++  });
++  if (error || !data || (await getCurrentSupporterIdentity())?.id !== actor.id) {
++    throw new Error("individual_appeal_denied");
++  }
++  if (operation.action === "list" ? !Array.isArray(data) : typeof data !== "object" || Array.isArray(data) || !("id" in data)) {
++    throw new Error("individual_appeal_unavailable");
++  }
++  return data as T extends { action: "list" } ? IndividualAppealRecord[] : IndividualAppealRecord;
++}
+diff --git a/src/businessOs/officialAuthorityMetadata.ts b/src/businessOs/officialAuthorityMetadata.ts
+new file mode 100644
+--- /dev/null
++++ b/src/businessOs/officialAuthorityMetadata.ts
+@@ -0,0 +1,69 @@
++import type { AuthorityRule } from "../types.ts";
++import {
++  isPublicAuthoritySourceUrl, updateAuthorityIntelligence,
++  type AuthorityIntelligenceField, type AuthorityPublicDetail
++} from "./authorityIntelligence.ts";
++
++type Metadata = Record<string, unknown>;
++const object = (value: unknown): Metadata | null =>
++  value !== null && typeof value === "object" && !Array.isArray(value) ? value as Metadata : null;
++const text = (value: unknown): string => typeof value === "string" ? value.trim() : "";
++const label = (value: unknown): string => text(value).normalize("NFKC").replace(/\s+/gu, " ").toLowerCase();
++
++export function readOfficialAuthorityMetadata(
++  authority: AuthorityRule, sourceUrl: string, retrievedOn: string, metadata: string, now: Date
++): Partial<Record<AuthorityIntelligenceField, AuthorityPublicDetail>> {
++  if (!isPublicAuthoritySourceUrl(sourceUrl) || metadata.length > 65536) return {};
++  let root: unknown;
++  try { root = JSON.parse(metadata); } catch { return {}; }
++  const origin = new URL(sourceUrl).origin;
++  const rootNodes = Array.isArray(root) ? root : [root];
++  const nodes = rootNodes.flatMap(item => {
++    const node = object(item);
++    return node ? [node, ...(Array.isArray(node["@graph"]) ? node["@graph"] : [])] : [];
++  });
++  const matches = nodes.map(object).filter(node => {
++    if (!node) return false;
++    const types = Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]];
++    if (!types.some(type => type === "GovernmentOrganization" || type === "https://schema.org/GovernmentOrganization")) return false;
++    if (!label(authority.name) || label(node.name) !== label(authority.name)) return false;
++    const url = text(node.url);
++    if (!isPublicAuthoritySourceUrl(url) || new URL(url).origin !== origin) return false;
++    const address = object(node.address);
++    if (authority.state && label(address?.addressRegion) !== label(authority.state)) return false;
++    if (authority.district && label(address?.addressLocality) !== label(authority.district)) return false;
++    const reference = authority.jurisdictionLocationReference;
++    if (reference?.verificationState === "canonical_verified") {
++      const country = [...reference.lineageSnapshot, reference].find(item => item.level === "country");
++      if (country) {
++        const addressCountry = label(object(address?.addressCountry)?.name ?? address?.addressCountry);
++        if (!addressCountry || ![label(country.labelSnapshot), label(country.officialCode)].includes(addressCountry)) return false;
++      }
++    }
++    // Generic address metadata cannot distinguish two offices below the district.
++    return !authority.block && !authority.panchayat;
++  });
++  if (matches.length !== 1 || !matches[0]) return {};
++  const office = matches[0];
++  const address = object(office.address);
++  const fields: Partial<Record<AuthorityIntelligenceField, string>> = {
++    email: text(office.email),
++    phone: text(office.telephone),
++    website: text(office.url),
++    officeAddress: [address?.streetAddress, address?.addressLocality, address?.addressRegion, address?.postalCode,
++      object(address?.addressCountry)?.name ?? address?.addressCountry].map(text).filter(Boolean).join(", ")
++  };
++  const suggestions: Partial<Record<AuthorityIntelligenceField, AuthorityPublicDetail>> = {};
++  for (const [key, value] of Object.entries(fields)) {
++    if (!value) continue;
++    const field = key as AuthorityIntelligenceField;
++    const detail = { value, evidence: { sourceUrl, retrievedOn } };
++    try {
++      updateAuthorityIntelligence(authority, { [field]: detail }, now);
++      suggestions[field] = detail;
++    } catch {
++      // An invalid field does not stop other published institutional details.
++    }
++  }
++  return suggestions;
++}
+diff --git a/supabase/migrations/20261213051000_individual_appeal_manual_consent.sql b/supabase/migrations/20261213051000_individual_appeal_manual_consent.sql
+new file mode 100644
+--- /dev/null
++++ b/supabase/migrations/20261213051000_individual_appeal_manual_consent.sql
+@@ -0,0 +1,160 @@
++-- Durable authorization for supporter-managed letters. This is an evidence
++-- record, not an outbox, and never admits a provider delivery job.
++begin;
++
++create table public.voiceup_individual_appeals (
++  id uuid primary key default gen_random_uuid(),
++  ownership_link_id uuid not null references public.voiceup_account_supporter_links(link_id) on delete restrict,
++  request_id uuid not null,
++  recipient_id text not null,
++  recipient_snapshot jsonb not null,
++  reviewed_title text not null check (char_length(reviewed_title) between 1 and 500),
++  reviewed_appeal text not null check (char_length(reviewed_appeal) between 1 and 12000),
++  shared_name text,
++  locale text not null check (locale in ('en','hi','or')),
++  consent_version text not null check (consent_version = 'individual-letter-v1'),
++  consented_at timestamptz not null default clock_timestamp(),
++  self_reported_submitted_at timestamptz,
++  withdrawn_at timestamptz,
++  unique (ownership_link_id, request_id)
++);
++create unique index voiceup_individual_appeals_one_active
++  on public.voiceup_individual_appeals (ownership_link_id) where withdrawn_at is null;
++alter table public.voiceup_individual_appeals enable row level security;
++revoke all on public.voiceup_individual_appeals from public,anon,authenticated;
++
++create function public.voiceup_individual_appeal_json(p_row public.voiceup_individual_appeals)
++returns jsonb language sql immutable set search_path=pg_catalog as $$
++  select jsonb_build_object(
++    'id',p_row.id,'recipientId',p_row.recipient_id,'recipient',p_row.recipient_snapshot,
++    'campaignTitle',p_row.reviewed_title,'appeal',p_row.reviewed_appeal,'includedName',p_row.shared_name,
++    'locale',p_row.locale,'consentVersion',p_row.consent_version,'consentedAt',p_row.consented_at,
++    'selfReportedSubmittedAt',p_row.self_reported_submitted_at,'withdrawnAt',p_row.withdrawn_at
++  )
++$$;
++revoke all on function public.voiceup_individual_appeal_json(public.voiceup_individual_appeals) from public,anon,authenticated;
++
++create function public.voiceup_manage_individual_appeal(
++  p_expected_user_id uuid, p_campaign_id text, p_supporter_id text, p_action text,
++  p_record_id uuid default null, p_request_id uuid default null, p_review jsonb default null
++)
++returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
++declare
++  v_link public.voiceup_account_supporter_links%rowtype;
++  v_row public.voiceup_individual_appeals%rowtype;
++  v_workspace jsonb;
++  v_signer jsonb;
++  v_authority jsonb;
++  v_recipient jsonb;
++  v_recipient_id text;
++  v_name text;
++  v_title text;
++  v_appeal text;
++  v_locale text;
++  v_history jsonb;
++begin
++  if auth.uid() is null or auth.uid() is distinct from p_expected_user_id
++     or p_action is null or p_action not in ('list','consent','withdraw','report_submission') then
++    raise exception using errcode='42501',message='individual_appeal_denied';
++  end if;
++
++  -- Ownership is resolved from the caller's permanent link, not identifier matches
++  -- or a workspace id in the request. Lock the link to serialize all its changes.
++  select l.* into strict v_link
++    from public.voiceup_account_supporter_links l
++    join public.voiceup_accounts a on a.account_id=l.account_id
++    join auth.users u on u.id=a.auth_user_id
++    where a.auth_user_id=auth.uid() and u.deleted_at is null
++      and (p_action in ('list','withdraw')
++           or (a.status='active' and a.referrer_approval_status in ('approved','not_required')))
++      and l.campaign_id=p_campaign_id and l.supporter_id=p_supporter_id
++    for update of l for share of a,u;
++
++  if p_action='list' then
++    if p_record_id is not null then
++      select * into strict v_row from public.voiceup_individual_appeals
++        where id=p_record_id and ownership_link_id=v_link.link_id;
++    end if;
++    select coalesce(jsonb_agg(public.voiceup_individual_appeal_json(h.stored) order by h.consented_at desc,h.id desc),'[]'::jsonb)
++      into v_history
++      from (select a as stored,a.consented_at,a.id
++            from public.voiceup_individual_appeals a where a.ownership_link_id=v_link.link_id
++            and (p_record_id is null or (a.consented_at,a.id)<(v_row.consented_at,v_row.id))
++            order by a.consented_at desc,a.id desc limit 20) h;
++    return v_history;
++  end if;
++
++  if p_action in ('withdraw','report_submission') then
++    select * into strict v_row from public.voiceup_individual_appeals
++      where id=p_record_id and ownership_link_id=v_link.link_id;
++    if p_action='withdraw' and v_row.withdrawn_at is null then
++      update public.voiceup_individual_appeals set withdrawn_at=clock_timestamp()
++        where id=v_row.id returning * into v_row;
++    elsif p_action='report_submission' and v_row.self_reported_submitted_at is null then
++      if v_row.withdrawn_at is not null then
++        raise exception using errcode='42501',message='individual_appeal_withdrawn';
++      end if;
++      update public.voiceup_individual_appeals set self_reported_submitted_at=clock_timestamp()
++        where id=v_row.id returning * into v_row;
++    end if;
++    return public.voiceup_individual_appeal_json(v_row);
++  end if;
++
++  v_title := btrim(p_review->>'campaignTitle');
++  v_appeal := btrim(p_review->>'appeal');
++  v_locale := p_review->>'locale';
++  v_name := nullif(btrim(p_review->>'includedName'),'');
++  if p_request_id is null or p_review->>'consentVersion' is distinct from 'individual-letter-v1'
++     or coalesce(char_length(v_title),0) not between 1 and 500
++     or coalesce(char_length(v_appeal),0) not between 1 and 12000
++     or coalesce(char_length(v_name),0)>500 or coalesce(v_locale,'') not in ('en','hi','or') then
++    raise exception using errcode='22023',message='individual_appeal_invalid';
++  end if;
++
++  select * into v_row from public.voiceup_individual_appeals
++    where ownership_link_id=v_link.link_id and request_id=p_request_id;
++  if found then
++    if v_row.reviewed_title is distinct from v_title or v_row.reviewed_appeal is distinct from v_appeal
++       or v_row.shared_name is distinct from v_name or v_row.locale is distinct from v_locale
++       or v_row.recipient_id is distinct from p_review->>'recipientId'
++       or v_row.recipient_snapshot is distinct from p_review->'recipient' then
++      raise exception using errcode='22023',message='individual_appeal_replay_mismatch';
++    end if;
++    return public.voiceup_individual_appeal_json(v_row);
++  end if;
++
++  select data into strict v_workspace from public.voiceup_workspaces
++    where id=v_link.workspace_id;
++  select value into strict v_signer from jsonb_array_elements(v_workspace->'signers')
++    where value->>'campaignId'=v_link.campaign_id and value->>'id'=v_link.supporter_id
++      and value->>'status'='verified';
++  v_recipient_id := nullif(v_signer->>'selectedAuthorityId','');
++  select a.value into strict v_authority from public.voiceup_public_campaign_index c
++    cross join lateral jsonb_array_elements(c.authorities) a
++    where c.workspace_id=v_link.workspace_id and c.campaign_id=v_link.campaign_id
++      and c.status='Published' and a.value->>'id'=v_recipient_id;
++  v_recipient := jsonb_build_object(
++    'name',v_authority->>'name',
++    'department',coalesce(v_authority->>'department',''),
++    'position',coalesce(v_authority->>'position','')
++  );
++  if nullif(btrim(v_authority->>'name'),'') is null or v_authority->>'name'='New Authority'
++     or v_recipient_id is distinct from p_review->>'recipientId'
++     or v_recipient is distinct from p_review->'recipient'
++     or (v_name is not null and v_name is distinct from btrim(v_signer->>'name')) then
++    raise exception using errcode='42501',message='individual_appeal_review_changed';
++  end if;
++
++  insert into public.voiceup_individual_appeals
++    (ownership_link_id,request_id,recipient_id,recipient_snapshot,reviewed_title,reviewed_appeal,shared_name,locale,consent_version)
++    values (v_link.link_id,p_request_id,v_recipient_id,v_recipient,v_title,v_appeal,v_name,v_locale,'individual-letter-v1')
++    returning * into v_row;
++  return public.voiceup_individual_appeal_json(v_row);
++exception when no_data_found or too_many_rows then
++  raise exception using errcode='42501',message='individual_appeal_denied';
++end;
++$$;
++revoke all on function public.voiceup_manage_individual_appeal(uuid,text,text,text,uuid,uuid,jsonb) from public,anon,authenticated;
++grant execute on function public.voiceup_manage_individual_appeal(uuid,text,text,text,uuid,uuid,jsonb) to authenticated;
++
++commit;
+diff --git a/tests/individualAppealConsentWorkflow.test.mjs b/tests/individualAppealConsentWorkflow.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/individualAppealConsentWorkflow.test.mjs
+@@ -0,0 +1,150 @@
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import test from "node:test";
++import vm from "node:vm";
++import ts from "typescript";
++import { buildIndividualAppealLetter } from "../src/businessOs/individualAppeal.ts";
++
++const review = {
++  recipientId: "office", recipient: { name: "District office", department: "Public Works", position: "Officer" },
++  campaignTitle: "Safer roads", appeal: "Repair the footpath", locale: "en", consentVersion: "individual-letter-v1"
++};
++const scope = { campaignId: "campaign", supporterId: "supporter" };
++const flush = () => new Promise(setImmediate);
++const transpile = path => ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
++  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX }
++}).outputText;
++const componentSource = transpile("../src/components/IndividualAppealConsent.tsx");
++const serviceSource = transpile("../src/businessOs/individualAppealConsent.ts");
++
++function view(manage) {
++  let cursor = 0;
++  let invalidate;
++  let input = review;
++  let sequence = 0;
++  const cells = [];
++  const jsx = (type, props) => ({ type, props: props ?? {} });
++  const react = {
++    useState(initial) {
++      const index = cursor++;
++      if (!(index in cells)) cells[index] = initial;
++      return [cells[index], value => { cells[index] = typeof value === "function" ? value(cells[index]) : value; }];
++    },
++    useRef(initial) { const index = cursor++; return cells[index] ??= { current: initial }; },
++    useEffect(effect) { const index = cursor++; if (!(index in cells)) cells[index] = effect(); }
++  };
++  const context = vm.createContext({
++    exports: {}, crypto: { randomUUID: () => "request-" + ++sequence },
++    require(name) {
++      if (name === "react") return react;
++      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
++      if (name.includes("useTranslation")) return { useTranslation: () => ({ t: key => key }) };
++      if (name.includes("individualAppealConsent")) return { manageIndividualAppeal: manage };
++      if (name.includes("individualAppeal")) return { buildIndividualAppealLetter };
++      if (name.includes("backend")) return { subscribeWorkspaceEditingContextInvalidation: fn => { invalidate = fn; return () => {}; } };
++      throw new Error(name);
++    }
++  });
++  vm.runInContext(componentSource, context);
++  function nodes() {
++    cursor = 0;
++    const all = [];
++    const visit = node => {
++      if (Array.isArray(node)) return node.forEach(visit);
++      if (!node || typeof node !== "object") return;
++      all.push(node);
++      visit(node.props.children);
++    };
++    visit(context.exports.IndividualAppealConsent({ scope, review: input }));
++    return all;
++  }
++  return {
++    nodes,
++    button: key => nodes().find(node => node.type === "button" && node.props.children === "individualAppeal." + key),
++    accept: () => nodes().find(node => node.props.type === "checkbox").props.onChange({ target: { checked: true } }),
++    setReview: value => { input = value; },
++    invalidate: reason => invalidate(reason)
++  };
++}
++
++test("owner must load history and explicitly consent to the exact reviewed wording before saving", async () => {
++  const calls = [];
++  const ui = view(async (_scope, action) => {
++    calls.push(action);
++    if (action.action === "list") return [];
++    return { ...action.review, id: "saved", consentedAt: "2026-12-13", withdrawnAt: null };
++  });
++  assert.equal(ui.button("saveConsent"), undefined);
++  ui.button("loadHistory").props.onClick();
++  await flush();
++  assert.equal(ui.button("saveConsent").props.disabled, true);
++  ui.accept();
++  ui.setReview({ ...review, appeal: "Changed wording" });
++  assert.equal(ui.button("saveConsent").props.disabled, true);
++  ui.accept();
++  ui.button("saveConsent").props.onClick();
++  await flush();
++  assert.equal(calls[1].review.appeal, "Changed wording");
++  assert.equal(calls[1].action, "consent");
++  assert.equal(ui.button("saveConsent"), undefined);
++  assert.ok(ui.button("withdraw"));
++});
++
++test("submission is explicitly self-reported and withdrawal retains the stored submission date", async () => {
++  const initial = { ...review, id: "stored", consentedAt: "2026-12-13", withdrawnAt: null };
++  const calls = [];
++  const ui = view(async (_scope, action) => {
++    calls.push(action.action);
++    if (action.action === "list") return [initial];
++    return { ...initial, selfReportedSubmittedAt: "2026-12-14", withdrawnAt: action.action === "withdraw" ? "2026-12-15" : null };
++  });
++  ui.button("loadHistory").props.onClick();
++  await flush();
++  assert.ok(ui.button("reportSubmission"));
++  ui.button("reportSubmission").props.onClick();
++  await flush();
++  assert.ok(ui.nodes().some(node => Array.isArray(node.props.children) && node.props.children.includes("individualAppeal.submittedBySupporter")));
++  ui.button("withdraw").props.onClick();
++  await flush();
++  assert.equal(ui.button("withdraw"), undefined);
++  assert.deepEqual(calls, ["list", "report_submission", "withdraw"]);
++  assert.ok(ui.nodes().some(node => node.type === "time" && node.props.dateTime === "2026-12-14"));
++});
++
++test("auth changes clear history and ignore an in-flight previous-account response", async () => {
++  let complete;
++  const ui = view(() => new Promise(resolve => { complete = resolve; }));
++  ui.button("loadHistory").props.onClick();
++  ui.invalidate("authentication_changed");
++  complete([{ ...review, id: "private-record", consentedAt: "2026-12-13", withdrawnAt: null }]);
++  await flush();
++  assert.equal(ui.button("withdraw"), undefined);
++  assert.equal(ui.button("saveConsent"), undefined);
++});
++
++test("the actual consent service binds every RPC to the principal and withholds switched-account results", async () => {
++  let actor = "A";
++  let rpcArgs;
++  const context = vm.createContext({
++    exports: {},
++    require() {
++      return {
++        getCurrentSupporterIdentity: async () => ({ id: actor }),
++        getSupporterAuthClient: () => ({
++          rpc: async (name, args) => {
++            assert.equal(name, "voiceup_manage_individual_appeal");
++            rpcArgs = args;
++            actor = "B";
++            return { data: [] };
++          }
++        })
++      };
++    }
++  });
++  vm.runInContext(serviceSource, context);
++  await assert.rejects(context.exports.manageIndividualAppeal(scope, { action: "list" }), /individual_appeal_denied/);
++  assert.equal(rpcArgs.p_expected_user_id, "A");
++  assert.equal(rpcArgs.p_campaign_id, scope.campaignId);
++  assert.equal(rpcArgs.p_supporter_id, scope.supporterId);
++  assert.ok(!("p_workspace_id" in rpcArgs));
++});
+diff --git a/tests/individualAppealManualConsentCertification.sql b/tests/individualAppealManualConsentCertification.sql
+new file mode 100644
+--- /dev/null
++++ b/tests/individualAppealManualConsentCertification.sql
+@@ -0,0 +1,74 @@
++-- Isolated native acceptance after applying the prepared migration.
++-- Supply synthetic psql variables: owner, stranger, campaign, supporter,
++-- authority and recipient (JSON with name, position and department).
++-- The fixture must have no active appeal and must have a verified signature,
++-- a permanent link to owner, and the chosen authority in the published index.
++\set ON_ERROR_STOP on
++begin;
++select set_config('voiceup.test_owner', :'owner', true),
++       set_config('voiceup.test_stranger', :'stranger', true),
++       set_config('voiceup.test_campaign', :'campaign', true),
++       set_config('voiceup.test_supporter', :'supporter', true),
++       set_config('voiceup.test_authority', :'authority', true),
++       set_config('voiceup.test_recipient', :'recipient', true);
++set local role authenticated;
++do $$
++declare
++  owner_id uuid := current_setting('voiceup.test_owner')::uuid;
++  stranger_id uuid := current_setting('voiceup.test_stranger')::uuid;
++  campaign_id text := current_setting('voiceup.test_campaign');
++  supporter_id text := current_setting('voiceup.test_supporter');
++  request_id uuid := gen_random_uuid();
++  review jsonb := jsonb_build_object(
++    'recipientId', current_setting('voiceup.test_authority'),
++    'recipient', current_setting('voiceup.test_recipient')::jsonb,
++    'campaignTitle', 'Synthetic campaign', 'appeal', 'Synthetic reviewed letter',
++    'locale', 'or', 'consentVersion', 'individual-letter-v1'
++  );
++  recorded jsonb;
++  submitted jsonb;
++  withdrawn jsonb;
++begin
++  if has_table_privilege('authenticated','public.voiceup_individual_appeals','SELECT,INSERT,UPDATE,DELETE')
++     or has_function_privilege('anon','public.voiceup_manage_individual_appeal(uuid,text,text,text,uuid,uuid,jsonb)','EXECUTE') then
++    raise exception 'Consent storage has direct client grants';
++  end if;
++  perform set_config('request.jwt.claim.sub',stranger_id::text,true);
++  perform set_config('request.jwt.claims',jsonb_build_object('sub',stranger_id,'role','authenticated')::text,true);
++  begin
++    perform public.voiceup_manage_individual_appeal(stranger_id,campaign_id,supporter_id,'list');
++    raise exception 'Another principal read participation consent';
++  exception when insufficient_privilege then null;
++  end;
++
++  perform set_config('request.jwt.claim.sub',owner_id::text,true);
++  perform set_config('request.jwt.claims',jsonb_build_object('sub',owner_id,'role','authenticated')::text,true);
++  begin
++    perform public.voiceup_manage_individual_appeal(owner_id,campaign_id,supporter_id,'consent',null,
++      gen_random_uuid(),jsonb_set(review,'{recipientId}','"unbound-authority"'::jsonb));
++    raise exception 'Unbound recipient was accepted';
++  exception when insufficient_privilege then null;
++  end;
++  recorded := public.voiceup_manage_individual_appeal(owner_id,campaign_id,supporter_id,'consent',null,request_id,review);
++  if recorded is distinct from public.voiceup_manage_individual_appeal(owner_id,campaign_id,supporter_id,'consent',null,request_id,review)
++     or recorded->>'consentedAt' is null or recorded->>'selfReportedSubmittedAt' is not null then
++    raise exception 'Exact consent retry did not preserve original evidence';
++  end if;
++  if public.voiceup_manage_individual_appeal(owner_id,campaign_id,supporter_id,'list')->0 is distinct from recorded then
++    raise exception 'Consent evidence could not be read back by its owner';
++  end if;
++  begin
++    perform public.voiceup_manage_individual_appeal(owner_id,campaign_id,supporter_id,'consent',null,request_id,
++      jsonb_set(review,'{appeal}','"Changed text"'::jsonb));
++    raise exception 'Modified text reused an existing authorization';
++  exception when invalid_parameter_value then null;
++  end;
++  submitted := public.voiceup_manage_individual_appeal(owner_id,campaign_id,supporter_id,'report_submission',(recorded->>'id')::uuid);
++  withdrawn := public.voiceup_manage_individual_appeal(owner_id,campaign_id,supporter_id,'withdraw',(recorded->>'id')::uuid);
++  if submitted->>'selfReportedSubmittedAt' is null or withdrawn->>'withdrawnAt' is null
++     or withdrawn->>'selfReportedSubmittedAt' is distinct from submitted->>'selfReportedSubmittedAt' then
++    raise exception 'Withdrawal did not preserve truthful submission history';
++  end if;
++end
++$$;
++rollback;

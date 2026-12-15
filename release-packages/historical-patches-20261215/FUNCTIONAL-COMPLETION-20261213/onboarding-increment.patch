@@ -1,0 +1,726 @@
+diff --git a/src/pages/OnboardingWizard.tsx b/src/pages/OnboardingWizard.tsx
+--- a/src/pages/OnboardingWizard.tsx
++++ b/src/pages/OnboardingWizard.tsx
+@@ -27,10 +27,12 @@
+ import { QrCodeGraphic } from "../components/QrCodeGraphic";
+ import { getCampaignAdminUrl, getCampaignPublicUrl } from "../utils/campaign";
+ import { normalizeOnboardingCompletionUrls } from "../onboardingF03";
++import { createOnboardingOperationScope } from "../onboardingOperationScope";
+ import {
+   getOnboardingOtpPolicy,
+   issueOnboardingEmailProof,
+   requestCommunicationOtp,
++  subscribeWorkspaceEditingContextInvalidation,
+   verifyCommunicationOtp
+ } from "../backend";
+ import {
+@@ -254,10 +256,12 @@
+ 
+ function getOrCreateDeviceId(): string {
+   const key = "voiceup-device-id";
+-  const existing = window.localStorage.getItem(key);
+-  if (existing) return existing;
+   const next = `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+-  window.localStorage.setItem(key, next);
++  try {
++    const existing = window.localStorage.getItem(key);
++    if (existing) return existing;
++    window.localStorage.setItem(key, next);
++  } catch { /* Optional local tracking must not block account creation. */ }
+   return next;
+ }
+ 
+@@ -322,10 +326,6 @@
+   return errors;
+ }
+ 
+-function wait(ms: number) {
+-  return new Promise((resolve) => window.setTimeout(resolve, ms));
+-}
+-
+ function loadSessions(): OnboardingSession[] {
+   if (typeof window === "undefined") return [];
+   try {
+@@ -338,10 +338,12 @@
+ 
+ function saveSession(session: OnboardingSession) {
+   if (typeof window === "undefined") return;
+-  const sessions = loadSessions().filter(
+-    (item) => item.userId !== session.userId || item.workspaceId !== session.workspaceId
+-  );
+-  window.localStorage.setItem(SESSION_KEY, JSON.stringify([session, ...sessions].slice(0, 10)));
++  try {
++    const sessions = loadSessions().filter(
++      (item) => item.userId !== session.userId || item.workspaceId !== session.workspaceId
++    );
++    window.localStorage.setItem(SESSION_KEY, JSON.stringify([session, ...sessions].slice(0, 10)));
++  } catch { /* Server ownership is authoritative, not this optional recovery hint. */ }
+ }
+ 
+ function findSessionForMobile(mobileNumber: string): OnboardingSession | undefined {
+@@ -356,7 +358,7 @@
+     const current = stored ? (JSON.parse(stored) as OnboardingAnalyticsEvent[]) : [];
+     window.localStorage.setItem(EVENTS_KEY, JSON.stringify([...events, ...current].slice(0, 250)));
+   } catch {
+-    window.localStorage.setItem(EVENTS_KEY, JSON.stringify(events.slice(0, 250)));
++    // Analytics is best effort, including when browser storage is denied/full.
+   }
+ }
+ 
+@@ -422,6 +424,7 @@
+   const [otpMessageStatus, setOtpMessageStatus] = useState<"info" | "success" | "error">("info");
+   const [resendSeconds, setResendSeconds] = useState(0);
+   const [isSendingOtp, setIsSendingOtp] = useState(false);
++  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+   const [isProvisioning, setIsProvisioning] = useState(false);
+   const [creationLog, setCreationLog] = useState<string[]>([]);
+   const [result, setResult] = useState<OnboardingCompletionResult | null>(null);
+@@ -429,6 +432,7 @@
+   const tracking = useMemo(() => captureTracking(), []);
+   const analyticsRef = useRef<OnboardingAnalyticsEvent[]>([]);
+   const provisionStartedRef = useRef(false);
++  const operationsRef = useRef(createOnboardingOperationScope());
+   const userSelectedOtpChannelRef = useRef(false);
+   const otpInputPolicy = getOnboardingOtpInputPolicy(selectedOtpChannel);
+   const availableOtpChannels = otpPolicy.enabledChannels.filter((channel) =>
+@@ -436,6 +440,22 @@
+   );
+ 
+   useEffect(() => {
++    operationsRef.current.invalidate();
++    provisionStartedRef.current = false;
++    setIsSendingOtp(false);
++    setIsVerifyingOtp(false);
++    setIsProvisioning(false);
++    setResult(null);
++    setStep(0);
++    setOtpChallengeId("");
++    setOtpInput("");
++    setEmailOtpRequested(false);
++    setOtpAttempts(0);
++    setResendSeconds(0);
++    setOtpMessage("");
++    setCreationLog([]);
++    setErrors({});
++    userSelectedOtpChannelRef.current = false;
+     if (!open) return;
+     setDraft(loadDraft());
+     trackEvent("onboarding_opened", { path: tracking.landingPath });
+@@ -455,22 +475,36 @@
+         setOtpMessageStatus("error");
+         setOtpMessage(error instanceof Error ? error.message : "Verification policy is unavailable.");
+       });
+-    return () => { active = false; };
++    return () => { active = false; operationsRef.current.invalidate(); };
+   }, [open]);
+ 
+   useEffect(() => {
+     if (!open || step >= 5) return;
+-    window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
++    try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* Optional draft cache. */ }
+   }, [draft, open, step]);
++
++  useEffect(() => {
++    if (!open || !result) return;
++    return subscribeWorkspaceEditingContextInvalidation((reason) => {
++      if (reason !== "authentication_changed" && reason !== "workspace_selection_changed") return;
++      operationsRef.current.invalidate();
++      provisionStartedRef.current = false;
++      setResult(null);
++      setStep(0);
++      setEmailOtpRequested(false);
++      setOtpChallengeId("");
++      setOtpInput("");
++    });
++  }, [open, result]);
+ 
+   useEffect(() => {
+     if (!open) return;
+     const onKeyDown = (event: KeyboardEvent) => {
+-      if (event.key === "Escape" && !isProvisioning) onClose();
++      if (event.key === "Escape" && !isProvisioning && !isVerifyingOtp) onClose();
+     };
+     window.addEventListener("keydown", onKeyDown);
+     return () => window.removeEventListener("keydown", onKeyDown);
+-  }, [isProvisioning, onClose, open]);
++  }, [isProvisioning, isVerifyingOtp, onClose, open]);
+ 
+   useEffect(() => {
+     if (resendSeconds <= 0) return;
+@@ -492,12 +526,15 @@
+   }
+ 
+   function updateDraft(values: Partial<OnboardingDraft>) {
++    operationsRef.current.invalidate();
++    setIsVerifyingOtp(false);
++    setIsSendingOtp(false);
+     setDraft((current) => ({ ...current, ...values }));
+     if (values.email !== undefined) {
+       setEmailOtpRequested(false);
+       setOtpChallengeId("");
+       setOtpInput("");
+-    } else if (values.mobileNumber !== undefined) {
++    } else if (values.mobileNumber !== undefined || values.country !== undefined) {
+       setOtpChallengeId("");
+       setOtpInput("");
+     }
+@@ -518,22 +555,28 @@
+       return;
+     }
+     if (!otpPolicy.verificationRequired) {
++      const operation = operationsRef.current.begin();
++      if (!operation) return;
++      setIsVerifyingOtp(true);
+       try {
++        const identity = await getCurrentSupporterIdentity();
++        if (!operationsRef.current.isCurrent(operation)) return;
+         if (selectedOtpChannel === "email") {
+-          const identity = await getCurrentSupporterIdentity();
+           if (!identity || identity.email !== draft.email.trim().toLowerCase()) {
+             throw new Error("Sign in with the matching verified email before continuing.");
+           }
+         } else {
+-          const identity = await getCurrentSupporterIdentity();
+           if (!identity) {
+             throw new Error("Sign in with a verified account before continuing.");
+           }
+         }
+-        await beginProvisioning("", selectedOtpChannel);
++        await beginProvisioning("", selectedOtpChannel, operation, identity!.id);
+       } catch (error) {
++        if (!operationsRef.current.isCurrent(operation)) return;
+         setOtpMessageStatus("error");
+         setOtpMessage(error instanceof Error ? error.message : "Secure account verification is required.");
++      } finally {
++        if (operationsRef.current.finish(operation)) setIsVerifyingOtp(false);
+       }
+       return;
+     }
+@@ -542,17 +585,19 @@
+     setStep(1);
+   }
+ 
+-  async function sendProviderOtp(channel: Exclude<OnboardingOtpChannel, "email">) {
++  async function sendProviderOtp(channel: Exclude<OnboardingOtpChannel, "email">, operation: object) {
+     if (normalizePhone(draft.mobileNumber).replace(/\D/g, "").length < 7) {
+       throw new Error("A valid mobile number is required for this verification channel. Go back and enter your number.");
+     }
+     await ensureSupporterOtpSession();
++    if (!operationsRef.current.isCurrent(operation)) return;
+     const result = await requestCommunicationOtp({
+       identifier: draft.mobileNumber,
+       channel,
+       purpose: "onboarding",
+       metadata: { country: draft.country }
+     });
++    if (!operationsRef.current.isCurrent(operation)) return;
+     setOtpChallengeId(result.challengeId);
+     setOtpInput("");
+     setOtpAttempts(0);
+@@ -582,12 +627,14 @@
+       setOtpMessage("The selected verification channel is not operational.");
+       return;
+     }
++    const operation = operationsRef.current.begin();
++    if (!operation) return;
+     setIsSendingOtp(true);
+     try {
+       if (selectedOtpChannel !== "email") {
+         setOtpMessageStatus("info");
+         setOtpMessage(`Requesting ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"} verification code...`);
+-        await sendProviderOtp(selectedOtpChannel);
++        await sendProviderOtp(selectedOtpChannel, operation);
+         return;
+       }
+ 
+@@ -597,6 +644,7 @@
+       // Supabase Auth remains the authority that creates/authenticates the
+       // administrator. An MSG91 email proof can never replace this session.
+       await requestSupporterEmailOtp(draft.email, window.location.pathname, window.location.origin, undefined, true);
++      if (!operationsRef.current.isCurrent(operation)) return;
+       setEmailOtpRequested(true);
+       setOtpInput("");
+       setOtpAttempts(0);
+@@ -605,10 +653,11 @@
+       setOtpMessage("Verification code requested successfully. Check your email, including spam, and enter the 8-digit code.");
+       trackEvent("otp_requested", { secureOtp: true, channel: "email" });
+     } catch (error) {
++      if (!operationsRef.current.isCurrent(operation)) return;
+       setOtpMessageStatus("error");
+       setOtpMessage(error instanceof Error ? error.message : "Unable to send verification code.");
+     } finally {
+-      setIsSendingOtp(false);
++      if (operationsRef.current.finish(operation)) setIsSendingOtp(false);
+     }
+   }
+ 
+@@ -634,13 +683,18 @@
+       setOtpMessage(otpInputPolicy.incompleteMessage);
+       return;
+     }
++    const operation = operationsRef.current.begin();
++    if (!operation) return;
++    setIsVerifyingOtp(true);
+     try {
+       if (selectedOtpChannel === "email") {
+         const identity = await verifySupporterEmailOtp(draft.email, otpInput);
++        if (!operationsRef.current.isCurrent(operation)) return;
+         if (identity.email !== draft.email.trim().toLowerCase()) {
+           throw new Error("Verified email does not match creator email.");
+         }
+         const verificationToken = await issueOnboardingEmailProof();
++        if (!operationsRef.current.isCurrent(operation)) return;
+         setEmailOtpRequested(false);
+         setOtpInput("");
+         setOtpAttempts(0);
+@@ -648,7 +702,7 @@
+         setOtpMessageStatus("success");
+         setOtpMessage("Email verified. Creating your workspace...");
+         trackEvent("otp_verified", { channel: "email" });
+-        await beginProvisioning(verificationToken, "email");
++        await beginProvisioning(verificationToken, "email", operation, identity.id);
+         return;
+       }
+ 
+@@ -660,6 +714,7 @@
+         purpose: "onboarding",
+         metadata: { country: draft.country }
+       });
++      if (!operationsRef.current.isCurrent(operation)) return;
+       const ownershipVerified = selectedOtpChannel === "sms"
+         ? verification.verificationMethod === "phone_otp" && verification.phoneOwnershipVerified
+         : verification.verificationMethod === "whatsapp_otp" && verification.whatsappOwnershipVerified;
+@@ -669,16 +724,19 @@
+       setOtpMessageStatus("success");
+       setOtpMessage(`${selectedOtpChannel === "sms" ? "Mobile" : "WhatsApp number"} verified. Creating your workspace...`);
+       trackEvent("otp_verified", { channel: selectedOtpChannel });
+-      await beginProvisioning(verification.verificationToken, selectedOtpChannel);
++      await beginProvisioning(verification.verificationToken, selectedOtpChannel, operation);
+     } catch (error) {
++      if (!operationsRef.current.isCurrent(operation)) return;
+       setOtpAttempts((current) => current + 1);
+       setOtpMessageStatus("error");
+       setOtpMessage(error instanceof Error ? error.message : "Verification failed.");
+-    }
+-  }
+-
+-  async function beginProvisioning(verificationToken: string, otpChannel: OnboardingOtpChannel) {
+-    if (provisionStartedRef.current) return;
++    } finally {
++      if (operationsRef.current.finish(operation)) setIsVerifyingOtp(false);
++    }
++  }
++
++  async function beginProvisioning(verificationToken: string, otpChannel: OnboardingOtpChannel, operation: object, expectedPrincipalId?: string) {
++    if (provisionStartedRef.current || !operationsRef.current.isCurrent(operation)) return;
+     provisionStartedRef.current = true;
+     setIsProvisioning(true);
+     setStep(2);
+@@ -686,27 +744,27 @@
+     const returningSession = undefined;
+ 
+     try {
+-      setCreationLog(["Verifying authenticated account"]);
+-      await wait(420);
+-      setCreationLog((current) => [
+-        ...current,
+-        returningSession ? "Restoring existing trial workspace" : "Creating tenant and workspace"
+-      ]);
+-      await wait(520);
+-      setCreationLog((current) => [...current, "Assigning 1-day Free Trial plan"]);
+-      await wait(420);
+-      setStep(3);
+-      setCreationLog((current) => [...current, "AI is drafting title, description, slug, link, and QR"]);
+-      await wait(680);
++      const principal = await getCurrentSupporterIdentity();
++      if (!operationsRef.current.isCurrent(operation)) return;
++      if (!principal || (expectedPrincipalId && principal.id !== expectedPrincipalId)) {
++        throw new Error(t("phase3.lifecycleIdentityChanged"));
++      }
++      setCreationLog(["phase3.lifecyclePending"]);
+       const completion = await onComplete({
+         ...draft,
+-        otpVerifiedAt: new Date().toISOString(),
++        otpVerifiedAt: verificationToken ? new Date().toISOString() : "",
+         otpVerificationToken: verificationToken,
+         otpChannel,
+         tracking,
+         analyticsEvents: analyticsRef.current,
+         returningSession
+       });
++      if (!operationsRef.current.isCurrent(operation)) return;
++      const completionPrincipal = await getCurrentSupporterIdentity();
++      if (!operationsRef.current.isCurrent(operation)) return;
++      if (completion.userId !== principal.id || completionPrincipal?.id !== principal.id) {
++        throw new Error(t("phase3.lifecycleIdentityChanged"));
++      }
+       const canonicalShareUrl = getCampaignPublicUrl(completion.organization, completion.campaign);
+       const canonicalAdminUrl = getCampaignAdminUrl(completion.organization, completion.campaign);
+       const normalizedCompletion = normalizeOnboardingCompletionUrls(
+@@ -728,16 +786,11 @@
+         campaignId: normalizedCompletion.campaign.id,
+         slug: normalizedCompletion.campaign.slug
+       });
+-      setStep(4);
+-      setCreationLog((current) => [...current, "Preparing share cards, QR code, short URL, and preview"]);
+-      await wait(520);
++      setCreationLog([normalizedCompletion.restored ? "phase3.lifecycleRestored" : "phase3.lifecycleCreated"]);
+       setStep(5);
+-      setCreationLog((current) => [
+-        ...current,
+-        "Welcome messages and next steps are prepared"
+-      ]);
+-      window.localStorage.removeItem(DRAFT_KEY);
++      try { window.localStorage.removeItem(DRAFT_KEY); } catch { /* Optional draft cache. */ }
+     } catch (error) {
++      if (!operationsRef.current.isCurrent(operation)) return;
+       provisionStartedRef.current = false;
+       setStep(1);
+       setOtpMessageStatus("error");
+@@ -746,7 +799,7 @@
+         message: error instanceof Error ? error.message : "unknown"
+       });
+     } finally {
+-      setIsProvisioning(false);
++      if (operationsRef.current.isCurrent(operation)) setIsProvisioning(false);
+     }
+   }
+ 
+@@ -780,7 +833,7 @@
+   }
+ 
+   function goBack() {
+-    if (step <= 0 || isProvisioning) return;
++    if (step <= 0 || isProvisioning || isVerifyingOtp || isSendingOtp) return;
+     setStep((current) => Math.max(0, current - 1));
+   }
+ 
+@@ -813,7 +866,7 @@
+               className="secondary-button icon-button"
+               type="button"
+               onClick={goBack}
+-              disabled={step === 0 || isProvisioning}
++              disabled={step === 0 || isProvisioning || isVerifyingOtp || isSendingOtp}
+               aria-label={t("phase3.goBack")}
+               title={t("phase3.goBack")}
+             >
+@@ -827,7 +880,7 @@
+               className="secondary-button icon-button"
+               type="button"
+               onClick={onClose}
+-              disabled={isProvisioning}
++              disabled={isProvisioning || isVerifyingOtp}
+               aria-label={t("phase3.close")}
+               title="Close onboarding"
+             >
+@@ -843,7 +896,7 @@
+                 aria-current={index === step ? "step" : undefined}
+               >
+                 <strong>{index + 1}</strong>
+-                {t(`phase3.step${index}`)}
++                {index === 3 ? t("phase3.lifecycleCampaign") : t(`phase3.step${index}`)}
+               </span>
+             ))}
+           </nav>
+@@ -863,6 +916,9 @@
+                     <select
+                       value={selectedOtpChannel}
+                       onChange={(event) => {
++                        operationsRef.current.invalidate();
++                        setIsVerifyingOtp(false);
++                        setIsSendingOtp(false);
+                         userSelectedOtpChannelRef.current = true;
+                         setSelectedOtpChannel(event.target.value as OnboardingOtpChannel);
+                         setEmailOtpRequested(false);
+@@ -980,7 +1036,7 @@
+ 
+                 <div className="onboarding-actions">
+                   <span><ShieldCheck size={16} /> {t("phase3.autoSave")}</span>
+-                  <button className="primary-button" type="submit" disabled={!otpPolicyReady || (otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
++                  <button className="primary-button" type="submit" disabled={isVerifyingOtp || isProvisioning || !otpPolicyReady || (otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
+                     {t("phase3.continueOtp")} <Smartphone size={18} />
+                   </button>
+                 </div>
+@@ -1041,7 +1097,7 @@
+                     className="secondary-button"
+                     type="button"
+                     onClick={sendOtp}
+-                    disabled={!otpPolicyReady || !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel) || isSendingOtp || resendSeconds > 0}
++                    disabled={!otpPolicyReady || !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel) || isSendingOtp || isVerifyingOtp || isProvisioning || resendSeconds > 0}
+                   >
+                     {isSendingOtp ? <Loader2 className="spin" size={16} /> : <RefreshCw size={16} />}
+                     {resendSeconds > 0
+@@ -1062,6 +1118,7 @@
+                     autoComplete="one-time-code"
+                     pattern="[0-9]*"
+                     maxLength={otpInputPolicy.length}
++                    disabled={isVerifyingOtp || isSendingOtp || isProvisioning}
+                   />
+                 </label>
+ 
+@@ -1075,14 +1132,14 @@
+                 )}
+ 
+                 <div className="onboarding-actions">
+-                  <button className="secondary-button" type="button" onClick={() => setStep(0)}>
++                  <button className="secondary-button" type="button" onClick={goBack} disabled={isVerifyingOtp || isSendingOtp || isProvisioning}>
+                     <ArrowLeft size={16} /> {t("phase3.back")}
+                   </button>
+                   <button
+                     className="primary-button"
+                     type="button"
+                     onClick={verifyOtp}
+-                    disabled={!(selectedOtpChannel === "email" ? emailOtpRequested : otpChallengeId) || !isOnboardingOtpInputComplete(otpInput, otpInputPolicy)}
++                    disabled={isVerifyingOtp || isSendingOtp || isProvisioning || !(selectedOtpChannel === "email" ? emailOtpRequested : otpChallengeId) || !isOnboardingOtpInputComplete(otpInput, otpInputPolicy)}
+                   >
+                     {selectedOtpChannel === "email" ? "Verify email & continue" : t("phase3.verifyPublish")} <Sparkles size={18} />
+                   </button>
+@@ -1096,14 +1153,14 @@
+                   <Loader2 className="spin" size={32} />
+                   <div>
+                     <span className="eyebrow">{t("phase3.background")}</span>
+-                    <h3>{step === 2 ? t("phase3.createWorkspace") : t("phase3.generateAssets")}</h3>
+-                    <p>{t("phase3.provisionHint")}</p>
++                    <h3>{t("phase3.lifecyclePending")}</h3>
++                    <p>{t("phase3.lifecyclePendingHint")}</p>
+                   </div>
+                 </div>
+                 <ProvisioningSkeleton />
+                 <ul className="creation-log">
+                   {creationLog.map((item) => (
+-                    <li key={item}><CheckCircle2 size={16} /> {item}</li>
++                    <li key={item}><Loader2 className="spin" size={16} /> {t(item)}</li>
+                   ))}
+                 </ul>
+               </section>
+diff --git a/src/onboardingOperationScope.ts b/src/onboardingOperationScope.ts
+new file mode 100644
+--- /dev/null
++++ b/src/onboardingOperationScope.ts
+@@ -0,0 +1,19 @@
++// A UI-operation lease, never an authentication token or authorization proof.
++export function createOnboardingOperationScope() {
++  let generation = 0;
++  let current: object | null = null;
++  return {
++    begin(): object | null {
++      if (current) return null;
++      current = { generation };
++      return current;
++    },
++    isCurrent(operation: object): boolean { return operation === current; },
++    finish(operation: object): boolean {
++      if (operation !== current) return false;
++      current = null;
++      return true;
++    },
++    invalidate(): void { generation += 1; current = null; }
++  };
++}
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4463,6 +4463,12 @@
+     }
+   },
+   "phase3": {
++    "lifecycleCampaign": "Campaign",
++    "lifecyclePending": "Confirming your secure workspace",
++    "lifecyclePendingHint": "Please wait for the server to confirm campaign creation or restoration. You can retry if it fails.",
++    "lifecycleCreated": "Your campaign and workspace are confirmed.",
++    "lifecycleRestored": "Your existing campaign and workspace are restored.",
++    "lifecycleIdentityChanged": "Your signed-in account changed. Verify the correct account and try again.",
+     "goBack": "Go back",
+     "close": "Close onboarding",
+     "progress": "Onboarding progress",
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4463,6 +4463,12 @@
+     }
+   },
+   "phase3": {
++    "lifecycleCampaign": "अभियान",
++    "lifecyclePending": "आपके सुरक्षित कार्यक्षेत्र की पुष्टि हो रही है",
++    "lifecyclePendingHint": "सर्वर से अभियान बनाने या बहाल करने की पुष्टि की प्रतीक्षा करें। विफल होने पर आप फिर प्रयास कर सकते हैं।",
++    "lifecycleCreated": "आपके अभियान और कार्यक्षेत्र की पुष्टि हो गई है।",
++    "lifecycleRestored": "आपका मौजूदा अभियान और कार्यक्षेत्र बहाल हो गया है।",
++    "lifecycleIdentityChanged": "आपका साइन इन किया हुआ खाता बदल गया है। सही खाते को सत्यापित करके फिर प्रयास करें।",
+     "goBack": "वापस जाएँ",
+     "close": "ऑनबोर्डिंग बंद करें",
+     "progress": "शुरुआती प्रक्रिया की प्रगति",
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4463,6 +4463,12 @@
+     }
+   },
+   "phase3": {
++    "lifecycleCampaign": "ଅଭିଯାନ",
++    "lifecyclePending": "ଆପଣଙ୍କ ସୁରକ୍ଷିତ କାର୍ଯ୍ୟକ୍ଷେତ୍ରର ପୁଷ୍ଟି କରାଯାଉଛି",
++    "lifecyclePendingHint": "ଅଭିଯାନ ସୃଷ୍ଟି କିମ୍ବା ପୁନଃସ୍ଥାପନର ସର୍ଭର ପୁଷ୍ଟି ପାଇଁ ଅପେକ୍ଷା କରନ୍ତୁ। ବିଫଳ ହେଲେ ପୁଣି ଚେଷ୍ଟା କରିପାରିବେ।",
++    "lifecycleCreated": "ଆପଣଙ୍କ ଅଭିଯାନ ଓ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ପୁଷ୍ଟି ହୋଇଛି।",
++    "lifecycleRestored": "ଆପଣଙ୍କ ପୂର୍ବ ଅଭିଯାନ ଓ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ପୁନଃସ୍ଥାପିତ ହୋଇଛି।",
++    "lifecycleIdentityChanged": "ଆପଣଙ୍କ ସାଇନ୍ ଇନ୍ ଖାତା ବଦଳିଛି। ସଠିକ୍ ଖାତା ଯାଞ୍ଚ କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
+     "goBack": "ପଛକୁ ଯାଆନ୍ତୁ",
+     "close": "ଆରମ୍ଭ ପ୍ରକ୍ରିୟା ବନ୍ଦ କରନ୍ତୁ",
+     "progress": "ଆରମ୍ଭ ପ୍ରକ୍ରିୟାର ଅଗ୍ରଗତି",
+diff --git a/tests/onboardingLifecycle.test.mjs b/tests/onboardingLifecycle.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/onboardingLifecycle.test.mjs
+@@ -0,0 +1,142 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import ts from 'typescript';
++import * as otpPolicy from '../src/onboardingOtpPolicy.ts';
++import * as foundation from '../src/onboardingF03.ts';
++import {createOnboardingOperationScope} from '../src/onboardingOperationScope.ts';
++
++// Actual component/event handlers; deterministic React/provider boundaries.
++// This is functional component evidence, not native Auth or browser certification.
++const code=ts.transpileModule(readFileSync(new URL('../src/pages/OnboardingWizard.tsx',import.meta.url),'utf8'),{
++  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}
++}).outputText;
++const draft={campaignName:'Safe fixture',campaignGoal:'Protect our community',businessName:'Fixture owner',email:'owner@example.test',mobileNumber:'',country:'India',language:'English'};
++const person={id:'owner-1',email:draft.email};
++const completion={userId:person.id,workspaceId:'fixture-w',tenantId:'fixture-t',restored:false,trialEndsAt:'2026-12-14',
++  organization:{id:'fixture-org'},campaign:{id:'fixture-c',title:'Fixture campaign',description:'Fixture description',slug:'fixture-c'},shareUrl:'',shortUrl:'',qrValue:''};
++const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
++async function settle(){for(let i=0;i<12;i++)await Promise.resolve();}
++function wizard({auth:authOverrides={},backend:backendOverrides={},onComplete=async()=>structuredClone(completion),storageDenied=false,policy={...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['email'],operationalChannels:['email'],verificationRequired:true}}={}){
++  const cells=[],effects=[],listeners=new Set(),timers=new Map(),calls=[];
++  let cursor=0,open=true,timerId=0;
++  const storage=new Map([['voiceup-onboarding-draft-v1',JSON.stringify(draft)]]);
++  const browser={localStorage:{getItem:k=>storage.get(k)??null,setItem(k,v){if(storageDenied)throw Error('storage denied');storage.set(k,v);},removeItem(k){if(storageDenied)throw Error('storage denied');storage.delete(k);}},
++    location:{pathname:'/start',search:'',origin:'http://localhost:5173'},screen:{width:390,height:844},
++    addEventListener(){},removeEventListener(){},setInterval(fn){timers.set(++timerId,fn);return timerId;},clearInterval(id){timers.delete(id);}};
++  const auth={getCurrentSupporterIdentity:async()=>person,verifySupporterEmailOtp:async()=>{calls.push('verify');return person;},
++    requestSupporterEmailOtp:async()=>{calls.push('send');},ensureSupporterOtpSession:async()=>{},...authOverrides};
++  const backend={getOnboardingOtpPolicy:async()=>policy,issueOnboardingEmailProof:async()=>{calls.push('proof');return'proof';},
++    requestCommunicationOtp:async()=>({challengeId:'challenge',resendAfterSeconds:30}),verifyCommunicationOtp:async()=>({verificationMethod:'phone_otp',phoneOwnershipVerified:true,verificationToken:'phone-proof'}),
++    subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);},...backendOverrides};
++  const jsx=(type,props)=>({type,props:props??{}});
++  const react={
++    useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],v=>{cells[i]=typeof v==='function'?v(cells[i]):v;}];},
++    useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
++    useMemo(fn,deps){const i=cursor++;if(!cells[i])cells[i]=fn();return cells[i];},
++    useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}
++  };
++  const context=vm.createContext({exports:{},window:browser,document:{referrer:''},navigator:{language:'en-IN',maxTouchPoints:0,userAgent:'fixture'},URLSearchParams,
++    require(name){
++      if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
++      if(name==='framer-motion')return{AnimatePresence:'animate',motion:new Proxy({},{get:(_,k)=>`motion.${k}`})};
++      if(name==='lucide-react')return new Proxy({},{get:(_,k)=>k});
++      if(name.includes('useTranslation'))return{useTranslation:()=>({t:k=>k})};
++      if(name.includes('onboardingOperationScope'))return{createOnboardingOperationScope};
++      if(name.includes('onboardingF03'))return foundation;if(name.includes('onboardingOtpPolicy'))return otpPolicy;
++      if(name.endsWith('/backend'))return backend;if(name.includes('supporterAuth'))return auth;
++      if(name.includes('utils/campaign'))return{getCampaignPublicUrl:(_o,c)=>`http://localhost:5173/c/${c.slug}`,getCampaignAdminUrl:(_o,c)=>`http://localhost:5173/admin/${c.slug}`};
++      if(name.includes('utils/referrals'))return{downloadQrPosterSvg(){}};if(name.includes('utils/qr'))return{downloadQrPng(){}};
++      if(name.includes('QrCodeGraphic'))return{QrCodeGraphic:'qr'};
++      throw Error(`Unexpected dependency ${name}`);
++    }});
++  vm.runInContext(code,context);
++  const close=()=>{open=false;};
++  const complete=async p=>{calls.push('complete');return onComplete(p);};
++  function render(){let tree;for(let i=0;i<6;i++){cursor=0;tree=context.exports.OnboardingWizard({open,onClose:close,onComplete:complete});if(!effects.length)return tree;for(const fn of effects.splice(0))fn();}throw Error('Unstable effects');}
++  function nodes(){const result=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;result.push(n);visit(n.props?.children);}visit(render());return result;}
++  function action(name){const n=nodes().find(n=>n.props?.onClick?.name===name);assert.ok(n,`Missing ${name}`);return n;}
++  const api={calls,storage,nodes,render,action,
++    async ready(){render();await settle();render();},
++    async brief(){const form=nodes().find(n=>n.type==='form');await form.props.onSubmit({preventDefault(){}});render();},
++    async send(){await action('sendOtp').props.onClick();render();},
++    code(value='12345678'){nodes().find(n=>n.type==='input'&&n.props.autoComplete==='one-time-code').props.onChange({target:{value}});render();},
++    verify(){return action('verifyOtp').props.onClick();},
++    setOpen(value){open=value;render();},
++    invalidate(reason){for(const listener of [...listeners])listener(reason);render();},
++    ticks(n){for(let i=0;i<n;i++){for(const fn of [...timers.values()])fn();render();}},
++    success(){return nodes().some(n=>n.props?.className==='onboarding-success');}
++  };
++  return api;
++}
++
++test('lease invalidation cannot let an old finalizer release a new request',()=>{
++  const s=createOnboardingOperationScope(),old=s.begin();assert.equal(s.begin(),null);s.invalidate();const current=s.begin();
++  assert.equal(s.isCurrent(old),false);assert.equal(s.finish(old),false);assert.equal(s.begin(),null);assert.equal(s.finish(current),true);
++});
++test('double verification executes Auth and provisioning once',async()=>{
++  const pending=deferred();const w=wizard({auth:{verifySupporterEmailOtp:async()=>{w.calls.push('verify');return pending.promise;}}});
++  await w.ready();await w.brief();await w.send();w.code();
++  const first=w.verify(),second=w.verify();await second;
++  assert.equal(w.action('verifyOtp').props.disabled,true);assert.equal(w.calls.filter(x=>x==='verify').length,1);
++  pending.resolve(person);await first;assert.equal(w.calls.filter(x=>x==='complete').length,1);assert.equal(w.success(),true);
++});
++test('closing and reopening discards a delayed send and cannot unlock a newer send',async()=>{
++  const old=deferred(),current=deferred();let calls=0;
++  const w=wizard({auth:{requestSupporterEmailOtp:async()=>++calls===1?old.promise:current.promise}});
++  await w.ready();await w.brief();const first=w.action('sendOtp').props.onClick();
++  w.setOpen(false);w.setOpen(true);await w.ready();await w.brief();const second=w.action('sendOtp').props.onClick();
++  old.resolve();await first;assert.equal(w.action('sendOtp').props.disabled,true);
++  current.resolve();await second;w.code();assert.equal(w.action('verifyOtp').props.disabled,false);
++});
++test('a delayed verification from a closed journey cannot issue proof or provision',async()=>{
++  const pending=deferred();const w=wizard({auth:{verifySupporterEmailOtp:async()=>pending.promise}});
++  await w.ready();await w.brief();await w.send();w.code();const verifying=w.verify();
++  w.setOpen(false);w.setOpen(true);await w.ready();pending.resolve(person);await verifying;
++  assert.equal(w.calls.includes('proof'),false);assert.equal(w.calls.includes('complete'),false);assert.equal(w.success(),false);
++});
++test('storage write denial does not turn a confirmed server result into failure',async()=>{
++  const w=wizard({storageDenied:true});await w.ready();await w.brief();await w.send();w.code();await w.verify();
++  assert.equal(w.success(),true);assert.equal(w.calls.filter(x=>x==='complete').length,1);
++});
++test('failed server callback remains recoverable through a fresh verification',async()=>{
++  let attempts=0;const w=wizard({onComplete:async()=>{if(++attempts===1)throw Error('temporary server failure');return structuredClone(completion);}});
++  await w.ready();await w.brief();await w.send();w.code();await w.verify();assert.equal(w.success(),false);
++  await w.send();w.code();await w.verify();assert.equal(w.success(),true);assert.equal(attempts,2);
++});
++test('account switching during completion withholds success and recovery hints',async()=>{
++  let identity=person;const w=wizard({auth:{getCurrentSupporterIdentity:async()=>identity},onComplete:async()=>{identity={...person,id:'other-account'};return structuredClone(completion);}});
++  await w.ready();await w.brief();await w.send();w.code();await w.verify();
++  assert.equal(w.success(),false);assert.equal(w.storage.has('voiceup-onboarding-session-v1'),false);
++});
++test('success is cleared when closed or when account/workspace authorization changes',async()=>{
++  for(const reason of ['authentication_changed','workspace_selection_changed','close']){
++    const w=wizard();await w.ready();await w.brief();await w.send();w.code();await w.verify();assert.equal(w.success(),true);
++    if(reason==='close'){w.setOpen(false);w.setOpen(true);await w.ready();}else w.invalidate(reason);
++    assert.equal(w.success(),false);assert.ok(w.nodes().some(n=>n.type==='form'));
++  }
++});
++test('optional OTP retains authenticated identity and records no fabricated OTP timestamp',async()=>{
++  let payload;const w=wizard({policy:{...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['email'],operationalChannels:['email'],verificationRequired:false},onComplete:async p=>{payload=p;return structuredClone(completion);}});
++  await w.ready();await w.brief();assert.equal(w.success(),true);assert.equal(payload.otpVerifiedAt,'');assert.equal(payload.otpVerificationToken,'');
++  assert.equal(w.calls.includes('verify'),false);
++});
++test('SMS verification remains a single selected channel and requires ownership evidence',async()=>{
++  for(const ownership of [true,false]){
++    let verificationCalls=0;
++    const w=wizard({policy:{...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['sms'],operationalChannels:['sms'],defaultChannel:'sms',verificationRequired:true},
++      backend:{verifyCommunicationOtp:async()=>{verificationCalls++;return{verificationMethod:ownership?'phone_otp':'screen',phoneOwnershipVerified:ownership,verificationToken:'phone-proof'};}}});
++    await w.ready();w.nodes().find(n=>n.type==='input'&&n.props.inputMode==='tel').props.onChange({target:{value:'+919876543210'}});
++    await w.brief();await w.send();w.code('123456');await w.verify();
++    assert.equal(verificationCalls,1);assert.equal(w.success(),ownership);assert.equal(w.calls.includes('proof'),false);
++    assert.equal(w.calls.includes('complete'),ownership);
++  }
++});
++test('changing the draft invalidates an optional-verification operation before provisioning',async()=>{
++  const pending=deferred();
++  const w=wizard({policy:{...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['email'],operationalChannels:['email'],verificationRequired:false},auth:{getCurrentSupporterIdentity:async()=>pending.promise}});
++  await w.ready();const first=w.nodes().find(n=>n.type==='form').props.onSubmit({preventDefault(){}});
++  w.nodes().find(n=>n.type==='input'&&n.props.type==='email').props.onChange({target:{value:'different@example.test'}});
++  pending.resolve(person);await first;assert.equal(w.calls.includes('complete'),false);assert.equal(w.success(),false);
++});
+diff --git a/tests/onboardingOtpLengths.test.mjs b/tests/onboardingOtpLengths.test.mjs
+--- a/tests/onboardingOtpLengths.test.mjs
++++ b/tests/onboardingOtpLengths.test.mjs
+@@ -68,7 +68,7 @@
+ 
+ test("one successful selected channel completes verification without a sequential challenge", () => {
+   assert.match(wizard, /const verificationToken = await issueOnboardingEmailProof\(\)/);
+-  assert.match(wizard, /await beginProvisioning\(verificationToken, "email"\)/);
++  assert.match(wizard, /await beginProvisioning\(verificationToken, "email", operation, identity\.id\)/);
+   assert.doesNotMatch(wizard, /verifySupporterEmailOtp\([\s\S]{0,1200}sendProviderOtp/);
+   assert.match(wizard, /setOtpChallengeId\(result\.challengeId\);[\s\S]*setOtpInput\(""\);/);
+   assert.match(wizard, /getOnboardingOtpInputPolicy\(selectedOtpChannel\)/);

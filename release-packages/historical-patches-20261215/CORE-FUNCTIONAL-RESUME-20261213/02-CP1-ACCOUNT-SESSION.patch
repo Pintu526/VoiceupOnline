@@ -1,0 +1,394 @@
+diff --git a/src/accountAccess.ts b/src/accountAccess.ts
+--- a/src/accountAccess.ts
++++ b/src/accountAccess.ts
+@@ -1,5 +1,6 @@
+ import { selectVerifiedVoiceupWorkspace } from "./workspaceSelectionLifecycle.ts";
+ import { getSupporterAuthClient } from "./supporterAuth.ts";
++import { normalizeAccountId } from "./universalIdentity.ts";
+ import {
+   getCampaignWorkspacePath,
+   type CampaignAuthContext
+@@ -186,8 +187,8 @@
+   const userId = stringValue(value.user.id);
+   const email = stringValue(value.user.email);
+   const phone = stringValue(value.user.phone);
+-  const permanentAccountId = stringValue(value.user.permanentAccountId);
+-  if (!userId || (!email && !phone)) return null;
++  const permanentAccountId = normalizeAccountId(stringValue(value.user.permanentAccountId));
++  if (!userId || (!email && !phone && !permanentAccountId)) return null;
+ 
+   const supporterOwnerships = records(value.supporterOwnerships).map((row) => ({
+     accountId: stringValue(row.accountId),
+diff --git a/src/pages/VoiceupAccountPage.tsx b/src/pages/VoiceupAccountPage.tsx
+--- a/src/pages/VoiceupAccountPage.tsx
++++ b/src/pages/VoiceupAccountPage.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useMemo, useState } from "react";
++import { useEffect, useMemo, useRef, useState } from "react";
+ import {
+   ArrowRight,
+   BriefcaseBusiness,
+@@ -24,6 +24,8 @@
+   type VoiceupAccessManifest
+ } from "../accountAccess.ts";
+ import { getCurrentSupporterIdentity, logoutSupporter } from "../supporterAuth.ts";
++import { subscribeWorkspaceEditingContextInvalidation } from "../backend";
++import { clearAccountFieldCollectionRecovery } from "../fieldCollectionRecovery";
+ import { SupporterDashboardV2 } from "./SupporterDashboardV2";
+ import { AccountLoginIdentifiers } from "../components/AccountLoginIdentifiers";
+ import { AccountDependentReviews } from "../components/AccountDependentReviews";
+@@ -49,36 +51,60 @@
+   const [loading, setLoading] = useState(true);
+   const [message, setMessage] = useState("");
+   const [dependentManifest, setDependentManifest] = useState<DependentAccountManifest | null>(null);
++  const signingOut = useRef(false);
++  const accountGeneration = useRef(0);
++  const [reload, setReload] = useState(0);
+ 
+   useEffect(() => {
+     let active = true;
+-    void (async () => {
++    async function load() {
++      const request = ++accountGeneration.current;
++      const current = () => active && request === accountGeneration.current && !signingOut.current;
++      setLoading(true);
++      setManifest(null);
++      setDashboard(null);
++      setDependentManifest(null);
++      setMessage("");
++      if (signingOut.current) return;
+       try {
+         const identity = await getCurrentSupporterIdentity();
++        if (!current()) return;
+         if (!identity) throw new AccountAccessError("authentication_required");
+         if (identity.dependentAccount) {
+           const dependent = await loadDependentAccountManifest(identity.id);
+-          if (active) setDependentManifest(dependent);
++          const completionIdentity = await getCurrentSupporterIdentity();
++          if (!current()) return;
++          if (completionIdentity?.id !== identity.id) throw new AccountAccessError("authentication_required");
++          setDependentManifest(dependent);
+           return;
+         }
+         const nextManifest = await loadVoiceupAccessManifest();
+-        if (!active) return;
++        if (!current()) return;
++        const nextDashboard = supporterAccountId ? await loadOwnedSupporterDashboard(supporterAccountId) : null;
++        const completionIdentity = await getCurrentSupporterIdentity();
++        if (!current()) return;
++        if (nextManifest.user.id !== identity.id || completionIdentity?.id !== identity.id) {
++          throw new AccountAccessError("authentication_required");
++        }
+         setManifest(nextManifest);
++        setDashboard(nextDashboard);
+         if (supporterAccountId) {
+-          const nextDashboard = await loadOwnedSupporterDashboard(supporterAccountId);
+-          if (!active) return;
+-          setDashboard(nextDashboard);
++          if (!nextDashboard) throw new AccountAccessError("supporter_dashboard_not_authorized");
+         } else {
+           const destination = resolveAutomaticDestination(nextManifest);
+           if (destination && destination.path !== "/account") {
+-            if (destination.workspaceId) selectVoiceupWorkspace(destination.workspaceId);
++            const workspaceSelection = getDestinationWorkspaceSelection(destination);
++            if (workspaceSelection) selectVoiceupWorkspace(workspaceSelection);
+             writeUnifiedLoginHandoff(nextManifest, destination);
+             window.location.replace(destination.path);
+             return;
+           }
+         }
+       } catch (error) {
+-        if (!active) return;
++        if (!current()) return;
++        setManifest(null);
++        setDashboard(null);
++        setDependentManifest(null);
+         if (error instanceof AccountAccessError) {
+           if (error.code === "authentication_required" || error.code === "email_confirmation_required") {
+             setMessage(t("account.dashboard.sessionExpired"));
+@@ -91,11 +117,16 @@
+           setMessage(t("account.dashboard.unavailable"));
+         }
+       } finally {
+-        if (active) setLoading(false);
++        if (current()) setLoading(false);
+       }
+-    })();
+-    return () => { active = false; };
+-  }, [supporterAccountId, t]);
++    }
++    void load();
++    const unsubscribe = subscribeWorkspaceEditingContextInvalidation(reason => {
++      if (reason === "authentication_changed" || reason === "logout") void load();
++    });
++    window.addEventListener("focus", load);
++    return () => { active = false; accountGeneration.current += 1; unsubscribe(); window.removeEventListener("focus", load); };
++  }, [supporterAccountId, t, reload]);
+ 
+   const destinations = useMemo(() => manifest ? getAuthorizedDestinations(manifest) : [], [manifest]);
+   const supporterLocation = dashboard ? compactLocation(dashboard.supporter.location) : "";
+@@ -109,8 +140,27 @@
+   }
+ 
+   async function signOut() {
+-    await logoutSupporter();
+-    window.location.assign("/login");
++    if (signingOut.current) return;
++    signingOut.current = true;
++    accountGeneration.current += 1;
++    const expectedPrincipal = manifest?.user.id ?? dependentManifest?.authUserId;
++    setLoading(true);
++    setManifest(null);
++    setDashboard(null);
++    setDependentManifest(null);
++    try {
++      if (!expectedPrincipal || (await getCurrentSupporterIdentity())?.id !== expectedPrincipal) throw new Error("account_changed");
++      await clearAccountFieldCollectionRecovery();
++      if ((await getCurrentSupporterIdentity())?.id !== expectedPrincipal) throw new Error("account_changed");
++      await logoutSupporter();
++      if (await getCurrentSupporterIdentity()) throw new Error("sign_out_not_confirmed");
++      window.location.assign("/login");
++    } catch {
++      setMessage(t("accountSession.signOutFailed"));
++      setLoading(false);
++    } finally {
++      signingOut.current = false;
++    }
+   }
+ 
+   if (loading) {
+@@ -122,7 +172,7 @@
+     );
+   }
+   if (dependentManifest) {
+-    return <DependentAccountDashboard manifest={dependentManifest} onSignOut={() => void signOut()} />;
++    return <DependentAccountDashboard manifest={dependentManifest} onSignOut={signOut} />;
+   }
+   if (message || !manifest) {
+     return (
+@@ -130,6 +180,7 @@
+         <ShieldCheck size={34} aria-hidden="true" />
+         <h1>{t("account.dashboard.accessTitle")}</h1>
+         <p>{message || t("account.dashboard.unavailable")}</p>
++        <button className="secondary-button" type="button" onClick={() => setReload(value => value + 1)}>{t("accountSession.retry")}</button>
+         <a className="primary-link-button" href="/login">{t("account.dashboard.signIn")}</a>
+       </section></main>
+     );
+@@ -144,8 +195,8 @@
+         </a>
+         <div className="account-header-actions">
+           <LanguageSwitcher />
+-          <span className="account-identity">{manifest.user.email || manifest.user.phone}</span>
+-          <button className="secondary-button" type="button" onClick={() => void signOut()}>
++          <span className="account-identity">{manifest.user.email || manifest.user.phone || manifest.user.permanentAccountId}</span>
++          <button className="secondary-button" type="button" onClick={signOut}>
+             <LogOut size={16} /> {t("account.dashboard.signOut")}
+           </button>
+         </div>
+diff --git a/src/pages/VoiceupLoginPage.tsx b/src/pages/VoiceupLoginPage.tsx
+--- a/src/pages/VoiceupLoginPage.tsx
++++ b/src/pages/VoiceupLoginPage.tsx
+@@ -160,8 +160,14 @@
+     setMessage(t(manifest.hasAuthorizedAccess ? "account.login.chooseDestination" : "account.login.noAccess"));
+   }
+ 
+-  async function finishAuthentication(expected: SupporterIdentity) {
++  async function finishAuthentication(expected: SupporterIdentity, isCurrent = () => true) {
++    if (!isCurrent()) return;
+     if (expected.dependentAccount) {
++      const current = await getCurrentSupporterIdentity();
++      if (!isCurrent()) return;
++      if (current?.id !== expected.id) {
++        throw new AccountAccessError("authentication_required");
++      }
+       if (campaignContext && paperActivationToken) {
+         await claimAndRoutePaperActivation(expected.email || expected.phone || "");
+         return;
+@@ -172,6 +178,7 @@
+     setMessage(t("account.login.checking"));
+     const manifest = await loadVoiceupAccessManifest();
+     const current = await getCurrentSupporterIdentity();
++    if (!isCurrent()) return;
+     if (manifest.user.id !== expected.id || current?.id !== expected.id) {
+       throw new AccountAccessError("authentication_required");
+     }
+@@ -196,6 +203,10 @@
+         if (!active || !identity) return;
+         setEmail(identity.primaryIdentifier ?? identity.email ?? identity.phone ?? "");
+         setBusy(true);
++        if (identity.dependentAccount) {
++          await finishAuthentication(identity, () => active);
++          return;
++        }
+         if (identity.passwordEnrollmentPending || readSupporterEnrollmentContinuation(identity.id)?.authUserId === identity.id) {
+           const resumed = await resumeEnrollment(identity);
+           if (active) { setResume(resumed); setMode("register"); }
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4461,6 +4461,10 @@
+       "noAccessTitle": "No authorized workspace",
+       "noAccess": "This account is authenticated but no approved role or claimed supporter profile is linked yet."
+     }
++  },
++  "accountSession": {
++    "signOutFailed": "Sign out could not be confirmed. Your private view is hidden; retry from sign in.",
++    "retry": "Retry account verification"
+   },
+   "fieldCollectionAccess": {
+     "title": "Field Collection Portal",
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4461,6 +4461,10 @@
+         "accountHelp": "आपका डैशबोर्ड मालिक-सीमित है। यह अन्य समर्थकों या पूरे कार्यक्षेत्र का डेटा नहीं दिखाता।"
+       }
+     }
++  },
++  "accountSession": {
++    "signOutFailed": "साइन आउट की पुष्टि नहीं हो सकी। आपका निजी दृश्य छिपा दिया गया है; साइन इन पृष्ठ से फिर प्रयास करें।",
++    "retry": "खाते का सत्यापन फिर करें"
+   },
+   "fieldCollectionAccess": {
+     "title": "फ़ील्ड संग्रह पोर्टल",
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4461,6 +4461,10 @@
+         "accountHelp": "ଆପଣଙ୍କ ଡ୍ୟାସବୋର୍ଡ ମାଲିକ-ସୀମିତ। ଏହା ଅନ୍ୟ ସମର୍ଥକ କିମ୍ବା ସମ୍ପୂର୍ଣ୍ଣ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ତଥ୍ୟ ଦେଖାଏ ନାହିଁ।"
+       }
+     }
++  },
++  "accountSession": {
++    "signOutFailed": "ସାଇନ୍ ଆଉଟ୍ ପୁଷ୍ଟି ହୋଇପାରିଲା ନାହିଁ। ଆପଣଙ୍କ ବ୍ୟକ୍ତିଗତ ଦୃଶ୍ୟ ଲୁଚାଯାଇଛି; ସାଇନ୍ ଇନ୍ ପୃଷ୍ଠାରୁ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
++    "retry": "ଖାତା ଯାଞ୍ଚ ପୁଣି କରନ୍ତୁ"
+   },
+   "fieldCollectionAccess": {
+     "title": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ପୋର୍ଟାଲ୍",
+diff --git a/tests/accountSessionLifecycle.test.mjs b/tests/accountSessionLifecycle.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/accountSessionLifecycle.test.mjs
+@@ -0,0 +1,122 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import ts from 'typescript';
++import * as access from '../src/accountAccess.ts';
++
++const accountId='11111111-1111-4111-8111-111111111111';
++const model=(id='native-a',extra={})=>({schemaVersion:1,user:{id,email:`${id}@example.test`},platformAdmin:false,supporterOwnerships:[],volunteerAssignments:[],coordinatorBindings:[],workspaceMemberships:[],hasAuthorizedAccess:true,...extra});
++test('contact-free manifest accepts only a valid permanent Account ID and native principal',async()=>{
++  const input=model('native-a',{user:{id:'native-a',email:'',phone:'',permanentAccountId:accountId.toUpperCase()}});
++  const result=await access.loadVoiceupAccessManifest({rpc:async()=>({data:input,error:null})});
++  assert.equal(result.user.permanentAccountId,accountId);assert.equal(result.user.email,'');assert.equal(result.user.phone,undefined);
++  for(const user of [{id:'native-a',email:'',permanentAccountId:'not-an-account-id'},{id:'',email:'',permanentAccountId:accountId}]){
++    await assert.rejects(()=>access.loadVoiceupAccessManifest({rpc:async()=>({data:model('native-a',{user}),error:null})}),/access_manifest_unavailable/);
++  }
++});
++test('email-only and mobile-only manifest behavior is preserved',async()=>{
++  for(const user of [{id:'native-a',email:'owner@example.test'},{id:'native-a',email:'',phone:'+919876543210'}]){
++    const result=await access.loadVoiceupAccessManifest({rpc:async()=>({data:model('native-a',{user}),error:null})});assert.equal(result.user.id,'native-a');
++  }
++});
++
++// Execute the actual page and its effects with controlled React/provider facts.
++// Native Auth, PostgreSQL and browser behavior are not certified by these fixtures.
++const code=ts.transpileModule(readFileSync(new URL('../src/pages/VoiceupAccountPage.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
++const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};};
++const flush=()=>new Promise(setImmediate);
++function page({identity:identityRead,loadManifest=async()=>model(),loadDependent=async id=>({authUserId:id,accountId}),loadDashboard=async()=>({account:{accountId:'owned'},supporter:{location:{}}}),logout:logoutHandler,purge=async()=>{},supporterAccountId}={}){
++  const cells=[],effects=[],listeners=new Set(),focus=new Set(),navigation=[],selections=[],events=[];
++  let cursor=0,identity={id:'native-a',email:'native-a@example.test'};
++  const t=k=>k;
++  const react={useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],v=>{cells[i]=typeof v==='function'?v(cells[i]):v;}];},
++    useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
++    useMemo(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n])))cells[i]={deps,value:fn()};return cells[i].value;},
++    useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}
++  };
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},window:{location:{replace:p=>navigation.push(p),assign:p=>navigation.push(p)},addEventListener:(name,fn)=>{if(name==='focus')focus.add(fn);},removeEventListener:(name,fn)=>focus.delete(fn)},require(name){
++    if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};if(name==='lucide-react')return new Proxy({},{get:(_,key)=>key});
++    if(name.endsWith('/i18n'))return{LanguageSwitcher:'languages'};if(name.includes('useTranslation'))return{useTranslation:()=>({t})};
++    if(name.includes('accountAccess'))return{...access,loadVoiceupAccessManifest:loadManifest,loadOwnedSupporterDashboard:loadDashboard,selectVoiceupWorkspace:id=>selections.push(id),writeUnifiedLoginHandoff(){}};
++    if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:identityRead??(async()=>identity),logoutSupporter:async()=>{events.push('logout');if(logoutHandler)await logoutHandler();else identity=null;}};
++    if(name.includes('dependentAccounts'))return{loadDependentAccountManifest:loadDependent};
++    if(name.endsWith('/backend'))return{subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);}};
++    if(name.includes('fieldCollectionRecovery'))return{clearAccountFieldCollectionRecovery:async()=>{events.push('purge');await purge();}};
++    for(const component of ['AccountLoginIdentifiers','SupporterDashboardV2','DependentAccountDashboard','AccountDependentReviews'])if(name.includes(component))return{[component]:component};
++    throw Error(`Unexpected dependency ${name}`);
++  }});
++  vm.runInContext(code,ctx);
++  function nodes(){let tree;for(let i=0;i<5;i++){cursor=0;tree=ctx.exports.VoiceupAccountPage({supporterAccountId});if(!effects.length)break;for(const fn of effects.splice(0))fn();}
++    const all=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;all.push(n);visit(n.props.children);}visit(tree);return all;
++  }
++  return{nodes,navigation,selections,events,async ready(){nodes();await flush();nodes();},identity(value){identity=value;},invalidate(){for(const fn of [...listeners])fn('authentication_changed');},focus(){for(const fn of focus)fn();},ids(){return nodes().find(n=>n.type==='AccountLoginIdentifiers');},dependent(){return nodes().find(n=>n.type==='DependentAccountDashboard');},signOut(){return nodes().find(n=>n.type==='button'&&n.props.onClick?.name==='signOut').props.onClick();}};
++}
++test('delayed account A manifest cannot overwrite the verified account B view',async()=>{
++  let id='native-a';const pending=deferred();const p=page({identity:async()=>({id}),loadManifest:async()=>id==='native-a'?pending.promise:model('native-b')});
++  await p.ready();id='native-b';p.invalidate();assert.equal(p.ids(),undefined);await p.ready();assert.equal(p.ids().props.authUserId,'native-b');
++  pending.resolve(model('native-a'));await flush();assert.equal(p.ids().props.authUserId,'native-b');
++});
++test('ordinary account switch clears private identifiers immediately before reloading',async()=>{
++  let id='native-a';const p=page({identity:async()=>({id}),loadManifest:async()=>model(id)});await p.ready();assert.equal(p.ids().props.authUserId,'native-a');
++  id='native-b';p.invalidate();assert.equal(p.ids(),undefined);await p.ready();assert.equal(p.ids().props.authUserId,'native-b');
++});
++test('native principal change without a matching manifest withholds the private view',async()=>{
++  let calls=0;const p=page({identity:async()=>({id:++calls===1?'native-a':'native-b'})});await p.ready();assert.equal(p.ids(),undefined);assert.deepEqual(p.navigation,[]);
++});
++test('dependent manifest completion is also principal- and generation-bound',async()=>{
++  const pending=deferred();let id='dependent-a';const p=page({identity:async()=>({id,dependentAccount:true}),loadDependent:async owner=>owner==='dependent-a'?pending.promise:{authUserId:owner,accountId}});
++  await p.ready();id='dependent-b';p.invalidate();await p.ready();assert.equal(p.dependent().props.manifest.authUserId,'dependent-b');
++  pending.resolve({authUserId:'dependent-a',accountId});await flush();assert.equal(p.dependent().props.manifest.authUserId,'dependent-b');
++});
++test('focus revalidation revokes the retained private view when authority is denied',async()=>{
++  let denied=false;const p=page({loadManifest:async()=>{if(denied)throw new access.AccountAccessError('authentication_required');return model();}});
++  await p.ready();assert.ok(p.ids());denied=true;p.focus();assert.equal(p.ids(),undefined);await p.ready();assert.equal(p.ids(),undefined);
++});
++test('private dashboard failure is explicit and cannot fall back to a partially loaded account view',async()=>{
++  const p=page({supporterAccountId:'owned',loadDashboard:async()=>{throw new access.AccountAccessError('supporter_dashboard_not_authorized');}});await p.ready();assert.equal(p.ids(),undefined);assert.equal(p.nodes().some(n=>n.type==='SupporterDashboardV2'),false);
++});
++test('automatic operational destination never selects an administrative workspace',async()=>{
++  const value=model('native-a',{volunteerAssignments:[{requestId:'v',accountId:'a',workspaceId:'collector-w',campaignId:'campaign',supporterId:'s',status:'approved'}]});
++  const p=page({loadManifest:async()=>value});await p.ready();assert.deepEqual(p.selections,[]);assert.equal(p.navigation.length,1);assert.match(p.navigation[0],/^\/field-collection\?workspaceId=collector-w/);
++});
++test('privacy cleanup failure does not claim successful logout or leave private data visible',async()=>{
++  const p=page({purge:async()=>{throw Error('cleanup failed');}});await p.ready();await p.signOut();assert.equal(p.ids(),undefined);assert.deepEqual(p.navigation,[]);assert.deepEqual(p.events,['purge']);
++});
++test('confirmed account logout clears recovery data before native logout and redirect',async()=>{
++  const p=page();await p.ready();await p.signOut();assert.deepEqual(p.events,['purge','logout']);assert.deepEqual(p.navigation,['/login']);assert.equal(p.ids(),undefined);
++});
++
++const loginSource=readFileSync(new URL('../src/pages/VoiceupLoginPage.tsx',import.meta.url),'utf8');
++const loginTree=ts.createSourceFile('login.tsx',loginSource,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
++let finishNode,mountNode;
++function visitLogin(node){
++  if(ts.isFunctionDeclaration(node)&&node.name?.text==='finishAuthentication')finishNode=node;
++  if(ts.isCallExpression(node)&&ts.isIdentifier(node.expression)&&node.expression.text==='useEffect'&&!mountNode)mountNode=node.arguments[0];
++  ts.forEachChild(node,visitLogin);
++}
++visitLogin(loginTree);assert.ok(finishNode);assert.ok(mountNode);
++function dependentLogin(identity){
++  const navigation=[];let ordinaryManifestReads=0;
++  const noop=()=>{};
++  const ctx=vm.createContext({AccountAccessError:access.AccountAccessError,campaignContext:null,paperActivationToken:'',campaignPath:'/',window:{location:{assign:p=>navigation.push(p)}},
++    getCurrentSupporterIdentity:identity,setMessage:noop,setEmail:noop,setBusy:noop,setResume:noop,setMode:noop,t:k=>k,
++    loadVoiceupAccessManifest:async()=>{ordinaryManifestReads++;throw Error('contact-free resume must not require an ordinary contact manifest');},
++    readSupporterEnrollmentContinuation:()=>null,routeAuthenticatedManifest:noop});
++  const source=finishNode.getText(loginTree)+`\nconst mount = ${mountNode.getText(loginTree)};`;
++  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,ctx);
++  return{navigation,reads:()=>ordinaryManifestReads,mount:()=>vm.runInContext('mount()',ctx),finish:expected=>ctx.finishAuthentication(expected)};
++}
++test('actual login mount resumes a native dependent session without requiring personal contact',async()=>{
++  const fixture=dependentLogin(async()=>({id:'dependent',dependentAccount:true,permanentAccountId:accountId}));fixture.mount();await flush();
++  assert.equal(fixture.reads(),0);assert.deepEqual(fixture.navigation,['/account']);
++});
++test('dependent login handoff denies a different current principal',async()=>{
++  const fixture=dependentLogin(async()=>({id:'different-account'}));
++  await assert.rejects(()=>fixture.finish({id:'dependent',dependentAccount:true}),/authentication_required/);assert.deepEqual(fixture.navigation,[]);
++});
++test('unmounted login cannot redirect after a delayed dependent-principal check',async()=>{
++  let calls=0;const pending=deferred();const fixture=dependentLogin(async()=>++calls===1?{id:'dependent',dependentAccount:true}:pending.promise);
++  const cleanup=fixture.mount();await flush();assert.equal(calls,2);cleanup();pending.resolve({id:'dependent',dependentAccount:true});await flush();assert.deepEqual(fixture.navigation,[]);
++});

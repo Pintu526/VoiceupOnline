@@ -1,0 +1,257 @@
+diff --git a/.github/workflows/deploy-supabase-production.yml b/.github/workflows/deploy-supabase-production.yml
+--- a/.github/workflows/deploy-supabase-production.yml
++++ b/.github/workflows/deploy-supabase-production.yml
+@@ -95,6 +95,15 @@
+           test "$CONFIRMED_PROJECT_ID" = "seseeabxmnsrhghthemd"
+           test "$PRODUCTION_DEPLOYMENT_AUTHORIZED" = "true"
+ 
++      - name: Verify protected Production recovery receipt
++        env:
++          VOICEUP_RECOVERY_RECEIPT: ${{ secrets.VOICEUP_PRODUCTION_RECOVERY_RECEIPT }}
++          VOICEUP_RECOVERY_SHA256: ${{ vars.VOICEUP_PRODUCTION_RECOVERY_SHA256 }}
++          VOICEUP_RECOVERY_TARGET: ${{ inputs.confirm_project_id }}
++          VOICEUP_RECOVERY_COMMIT: ${{ inputs.release_commit }}
++          VOICEUP_CHANGE_SCOPE: edge:voiceup-otp,voiceup-public-signing
++        run: node scripts/release-guard/verify-production-recovery.mjs
++
+       - name: Deploy voiceup-otp
+         env:
+           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+diff --git a/Deployment.md b/Deployment.md
+--- a/Deployment.md
++++ b/Deployment.md
+@@ -1,4 +1,6 @@
+ # Deployment
++
++> **Owner amendment effective 15 December 2026.** Verify the applicable recovery receipt before any release. A build or a preview does not authorize a deployment. [Master recovery and release rules](release-governance/MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
+ 
+ ## Target
+ 
+diff --git a/docs/campaignos/MASTER_COMPLETION_TRACKER.md b/docs/campaignos/MASTER_COMPLETION_TRACKER.md
+--- a/docs/campaignos/MASTER_COMPLETION_TRACKER.md
++++ b/docs/campaignos/MASTER_COMPLETION_TRACKER.md
+@@ -1,4 +1,6 @@
+ # CampaignOS master completion tracker
++
++> **Owner amendment effective 15 December 2026.** Apply independent recovery acceptance to every module. Existing entries retain their historical scope, dates and evidence. [Master recovery and release rules](../../release-governance/MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
+ 
+ ## CP1-B/C/D functional integration — 9 December 2026
+ 
+diff --git a/docs/campaignos/PERMANENT_REQUIREMENTS_AND_COMPLETION_REGISTER.md b/docs/campaignos/PERMANENT_REQUIREMENTS_AND_COMPLETION_REGISTER.md
+--- a/docs/campaignos/PERMANENT_REQUIREMENTS_AND_COMPLETION_REGISTER.md
++++ b/docs/campaignos/PERMANENT_REQUIREMENTS_AND_COMPLETION_REGISTER.md
+@@ -1,4 +1,6 @@
+ # VoiceUp CampaignOS — Permanent Requirements & Completion Register
++
++> **Owner amendment effective 15 December 2026.** Apply independent recovery acceptance to every module. Existing entries retain their historical scope, dates and evidence. [Master recovery and release rules](../../release-governance/MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
+ 
+ **Governing Directive:** VoiceUp CampaignOS Permanent Master Implementation, Integration, Quality and Release Completion Directive (`MASTER FINAL 1.0`)  
+ **Authoritative Workspace:** `D:\VoiceupOnline-ReleaseCandidates\VOICEUP-CONSOLIDATION-20261122`  
+diff --git a/PRODUCTION_GO_LIVE_RUNBOOK.md b/PRODUCTION_GO_LIVE_RUNBOOK.md
+--- a/PRODUCTION_GO_LIVE_RUNBOOK.md
++++ b/PRODUCTION_GO_LIVE_RUNBOOK.md
+@@ -1,4 +1,6 @@
+ # Voiceup Bharat Production Go-Live Runbook
++
++> **Owner amendment effective 15 December 2026.** Historical runbook. The daily JSON export and rollback advice in steps 5 and Phase 3 are superseded. A workspace export alone cannot restore a system. Use the Production controls and separate approval in the linked policy. [Master recovery and release rules](release-governance/MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
+ 
+ This runbook is written for a non-technical founder/operator. Follow it in order. Do not skip the verification steps.
+ 
+diff --git a/release-governance/MASTER-DEVELOPMENT-RULES.md b/release-governance/MASTER-DEVELOPMENT-RULES.md
+new file mode 100644
+--- /dev/null
++++ b/release-governance/MASTER-DEVELOPMENT-RULES.md
+@@ -0,0 +1,30 @@
++# VoiceUp master development rules for recovery and release
++
++Owner amendment in force from 15 December 2026. Applies to VoiceUp Business OS, CampaignOS, Engine and every current or future application. This policy controls new work and releases. Earlier execution evidence stays intact. Any condition requiring a paid backup plan, managed restore point, PITR or second hosted project is superseded. Optional provider features may strengthen recovery. Neither a subscription nor an administrator role proves recoverability.
++
++## Common acceptance criteria
++
++Use the same controls on Supabase Cloud, desktop/local installations, Docker, self-hosted Supabase and compatible infrastructure. Implement platform-specific exports and imports behind this evidence contract. Identify the exact environment, operator, source revision, scope, payload hashes and rollback order. Preserve prior review results when their inputs match. Repeat a test only for changed scope, new data, drift or an expired control.
++
++1. Maintain an independently controlled encrypted logical backup, or equivalent independently recoverable copy. For incremental capture bind the immutable base, every delta and restore order. Use a consistent snapshot and reconcile nontransactional sequences and external stores. Record ciphertext SHA-256, demonstrate key access, restrict readers and document retention. Keep credentials, private object names, payloads and private evidence outside Git and review packages.
++2. Recover the actual point in isolation. Disable networking, external delivery, jobs and live authorizations. Verify relations, per-table content, identity links, sequence values, ledger, routines, triggers, policies, grants, roles and extension dependencies. Map managed differences explicitly. Never grant broader access to obtain parity. Restore object bytes, metadata and references separately. Preserve previous handler source, configuration dependencies, gateway modes and hashes. Test denied access. Document any unaffected service with evidence that it is outside scope.
++3. Classify and record residual risks. A destructive change without recovery, an unexplained data difference, an effective authorization regression, missing keys, or unexplained active drift blocks the affected release. Never promote test-only roles, replay outbound requests, overwrite new user activity or delete ledger history.
++4. Preserve both states on failure. Keep writers and external delivery closed. Verify the immediate post-change fingerprint before recovery. Quarantine later activity and reconcile it before switching targets. Use reviewed forward repair or restore to a compatible isolated target and verify cutover. Retain the original until the decision is signed. Recover application, database, Storage and runtime in the approved dependency order. Reopen reads, writers, jobs and delivery in stages with duplicate protection.
++
++## Development G2
++
++Accept a verified independent encrypted point and isolated restore for the named Development release, including a reviewed base plus verified delta. A local restore may satisfy this gate. Document any limitations of platform-owned roles, identity providers, runtime credentials and return to the original cloud instance. Keep recovery access offline until the chosen target's private data boundaries and application security are validated. Local recovery does not certify hosted execution, hosted rollback or user acceptance.
++
++## Production
++
++Require Development acceptance and separate Production authorization, an independently accessible recovery copy in a separate failure domain, tested key continuity and an authorized alternate operator. Set service-specific approved recovery time and data loss objectives and demonstrate them in a timed representative drill. Require effective access parity, identity and object continuity, a demonstrated supported cutover and failback route, and independent review. Preserve legitimate activity through the cutover. No paid facility or second hosted project is prescribed. A Development receipt cannot satisfy this gate.
++
++## Execution window
++
++Rehearsal and execution are separate decisions. Before any stateful change verify explicit approval, exact target, reviewed change set, operator privileges, runtime readiness and rollback authority. Pause writers, scheduled jobs, retries and delivery. After the fence, seal a fresh verified point or revalidate and timestamp the entire unchanged point against the fenced target. Reconcile any changed data and repeat affected checks. Confirm a single intended migration where applicable. Stop on drift, evidence mismatch, expiry or incomplete approval. Keep the fence until persistence, denial paths and recovery are checked. A code-only release that cannot touch persistent state may scope its evidence to verified unchanged state and reversible artifacts with documented justification. Never skip authorization.
++
++## Machine checks
++
++Use `scripts/release-guard/recovery.mjs` for the recovery decision. The version 1 JSON receipt identifies environment, target, exact commit, scope, method, operator, capturedAt, verifiedAt, residualRisks, unresolvedCriticalRisks and SHA-256 evidence references. An operator must inspect each referenced report, its digest, underlying results and scope. A report can cover several controls. The guard checks binding and completeness. It cannot authenticate the truth of an attestation. Pin the SHA-256 of the UTF-8 compact JSON serialization in the same key order independently of the receipt. A self-computed digest alone gives no approval.
++
++The release validator takes `--recovery-file`, `VOICEUP_RECOVERY_SHA256` and `VOICEUP_CHANGE_SCOPE`. Production workflows use a protected receipt and independently pinned digest with the approved target, commit and scope. Supply UTC or offset dates for frozenAt, reviewedAt and expiresAt and attest writersPaused, deliveryPaused and driftDetected. Receipts without the fence support rehearsal only. Pull requests grant no deployment rights. Release, Production and dedicated execution packages must enforce the applicable window check and preserve all existing authorization and rollback controls. Legacy labels such as g2HostedRecovery refer to the approved recovery control for the named target. Never attest provider features that were not exercised.
+diff --git a/release-governance/README.md b/release-governance/README.md
+--- a/release-governance/README.md
++++ b/release-governance/README.md
+@@ -1,4 +1,6 @@
+ # Development release guard
++
++> **Owner amendment effective 15 December 2026.** G2 recognizes verified, independently controlled encrypted logical recovery. A hosted restore, PITR and another hosted project are optional. [Master recovery and release rules](MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
+ 
+ Run from the repository root with explicit Development environment variables:
+ 
+diff --git a/scripts/release-guard/core.mjs b/scripts/release-guard/core.mjs
+--- a/scripts/release-guard/core.mjs
++++ b/scripts/release-guard/core.mjs
+@@ -27,6 +27,8 @@
+   }
+   return check(id, CHECK_STATUS.VERIFIED, label + " passed.", commandResult);
+ }
++
++import { recoveryCheck } from "./recovery.mjs";
+ 
+ export function evaluateReleaseState(input) {
+   const checks = [];
+@@ -282,6 +284,18 @@
+         missing: input.rollback?.missing ?? ["rollback-evidence"]
+       }));
+ 
++  if (input.mode !== "pr") {
++    const production = input.mode === "production";
++    const result = recoveryCheck(input.recovery, {
++      environment: production ? "production" : "development",
++      target: production ? (policy.production?.recoveryTarget ?? (policy.production?.forbiddenSupabaseRefs?.length === 1 ? policy.production.forbiddenSupabaseRefs[0] : undefined)) : development.supabaseProjectRef,
++      commit: input.git?.commit, expectedSha256: input.recoverySha256,
++      scope: input.recoveryScope, phase: "window"
++    });
++    checks.push(check("recovery", result.ok && ["release", "production"].includes(input.mode)
++      ? CHECK_STATUS.VERIFIED : CHECK_STATUS.BLOCKED, "Recovery receipt and change window", result));
++  }
++
+   const deploymentAuthorizationRequired = ["release", "production"].includes(input.mode);
+   if (!deploymentAuthorizationRequired) {
+     checks.push(check("deployment_authorization", CHECK_STATUS.NOT_YET_ENFORCED,
+diff --git a/scripts/release-guard/recovery.mjs b/scripts/release-guard/recovery.mjs
+new file mode 100644
+--- /dev/null
++++ b/scripts/release-guard/recovery.mjs
+@@ -0,0 +1,40 @@
++import { createHash } from "node:crypto";
++
++const sha = /^[a-f0-9]{64}$/;
++const validHash = v => typeof v === "string" && sha.test(v) && !/^0+$/.test(v);
++const text = v => typeof v === "string" && !!v.trim();
++const iso = v => text(v) && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(v) ? Date.parse(v) : NaN;
++export const receiptHash = receipt => createHash("sha256").update(JSON.stringify(receipt)).digest("hex");
++
++// An independent reviewer pins the receipt digest outside the supplied document.
++// No provider plan, location or platform identity grants deployment authority.
++export function recoveryCheck(receipt, expected, now = Date.now()) {
++  const issues = [];
++  const need = (ok, code) => { if (!ok) issues.push(code); };
++  const r = receipt ?? {};
++  const prod = expected.environment === "production";
++  const window = expected.phase === "window";
++  need(["development", "production"].includes(expected.environment) &&
++    (window || expected.phase === "rehearsal"), "context");
++  need(validHash(expected.expectedSha256) && receiptHash(r) === expected.expectedSha256, "digest");
++  need(r.version === 1 && r.environment === expected.environment && text(expected.target) &&
++    r.target === expected.target && text(expected.scope) && r.scope === expected.scope &&
++    typeof expected.commit === "string" && /^[a-f0-9]{40}$/.test(expected.commit) &&
++    r.commit === expected.commit, "binding");
++  need(text(r.operator) && text(r.method) && Array.isArray(r.residualRisks) &&
++    r.residualRisks.every(text) && r.unresolvedCriticalRisks === 0, "review");
++  const point = iso(r.capturedAt), verified = iso(r.verifiedAt);
++  need(point <= verified && verified <= now, "chronology");
++  const proofs = ["encryptedManifest", "keyRecovery", "isolatedRestore", "dataAndLedger",
++    "permissionsAndIsolation", "objectRecovery", "runtimeRollback", "postCaptureActivityGuard"];
++  if (prod) proofs.push("independentCopy", "keyContinuity", "rpoRtoDrill",
++    "effectiveAccessParity", "cutoverAndFailback", "independentReview");
++  if (window) {
++    proofs.push("writeFence", "liveContinuity", "operatorAuthority", "rollbackDecision");
++    need(iso(r.frozenAt) <= point && verified <= iso(r.reviewedAt) &&
++      iso(r.reviewedAt) <= now && now < iso(r.expiresAt), "change-window");
++    need(r.writersPaused === true && r.deliveryPaused === true && r.driftDetected === false, "write-fence");
++  }
++  for (const key of proofs) need(validHash(r.evidence?.[key]), "proof:" + key);
++  return { ok: issues.length === 0, phase: expected.phase, issues };
++}
+diff --git a/scripts/release-guard/validate-development.mjs b/scripts/release-guard/validate-development.mjs
+--- a/scripts/release-guard/validate-development.mjs
++++ b/scripts/release-guard/validate-development.mjs
+@@ -271,6 +271,9 @@
+   buildArtifacts,
+   commands,
+   rollback,
++  recovery: args["recovery-file"] ? readJson(resolve(args["recovery-file"])) : null,
++  recoverySha256: process.env.VOICEUP_RECOVERY_SHA256,
++  recoveryScope: process.env.VOICEUP_CHANGE_SCOPE,
+   deploymentAuthorization: process.env.VOICEUP_DEPLOYMENT_AUTHORIZED === "true"
+ };
+ 
+diff --git a/scripts/release-guard/verify-production-recovery.mjs b/scripts/release-guard/verify-production-recovery.mjs
+new file mode 100644
+--- /dev/null
++++ b/scripts/release-guard/verify-production-recovery.mjs
+@@ -0,0 +1,12 @@
++import { recoveryCheck } from "./recovery.mjs";
++const env = process.env;
++let receipt;
++try { receipt = JSON.parse(env.VOICEUP_RECOVERY_RECEIPT ?? "null"); }
++catch { console.error("Malformed recovery receipt"); process.exit(2); }
++const result = recoveryCheck(receipt, {
++  phase: "window", environment: "production", target: env.VOICEUP_RECOVERY_TARGET,
++  commit: env.VOICEUP_RECOVERY_COMMIT, scope: env.VOICEUP_CHANGE_SCOPE,
++  expectedSha256: env.VOICEUP_RECOVERY_SHA256
++});
++console.log(JSON.stringify(result));
++if (!result.ok) process.exitCode = 1;
+diff --git a/tests/recoveryPolicy.test.mjs b/tests/recoveryPolicy.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/recoveryPolicy.test.mjs
+@@ -0,0 +1,42 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import { recoveryCheck, receiptHash } from "../scripts/release-guard/recovery.mjs";
++
++const at = n => new Date(1700000000000 + n*1000).toISOString();
++const keys = ["encryptedManifest","keyRecovery","isolatedRestore","dataAndLedger",
++  "permissionsAndIsolation","objectRecovery","runtimeRollback","postCaptureActivityGuard",
++  "writeFence","liveContinuity","operatorAuthority","rollbackDecision"];
++const extra = ["independentCopy","keyContinuity","rpoRtoDrill","effectiveAccessParity","cutoverAndFailback","independentReview"];
++const context = {environment:"development",target:"local-project",scope:"database+edge",commit:"a".repeat(40)};
++function make() {
++  return {...context,version:1,operator:"backup custodian",method:"encrypted logical",
++    capturedAt:at(1),verifiedAt:at(2),frozenAt:at(0),reviewedAt:at(3),expiresAt:at(5),
++    writersPaused:true,deliveryPaused:true,driftDetected:false,residualRisks:[],unresolvedCriticalRisks:0,
++    evidence:Object.fromEntries(keys.map(k=>[k,receiptHash(k)]))};
++}
++const run = (r,overrides={}) => recoveryCheck(r,{...context,phase:"window",expectedSha256:receiptHash(r),...overrides},Date.parse(at(4))).ok;
++test("Independent Development recovery needs no provider, plan or hosted backup",()=>{
++  const r=make();
++  assert.ok(run(r));
++  for(const k of keys){const x=make();delete x.evidence[k];assert.equal(run(x),false,k);}
++});
++test("A fresh rehearsal gives no authority to write",()=>{
++  const r=make();r.writersPaused=false;delete r.frozenAt;
++  assert.ok(run(r,{phase:"rehearsal"}));assert.equal(run(r),false);
++});
++test("Fail closed on substitution, drift, invalid time, active writers or unreviewed risks",()=>{
++  for(const delta of [{capturedAt:at(-1)},{driftDetected:true},{deliveryPaused:false},{verifiedAt:at(7)},
++    {reviewedAt:"bad"},{expiresAt:at(4)},{operator:" "},{unresolvedCriticalRisks:1},{scope:"other"},
++    {commit:"b".repeat(40)},{environment:"production"},{target:"other"}]){
++    assert.equal(run({...make(),...delta}),false,JSON.stringify(delta));
++  }
++  assert.equal(run(make(),{expectedSha256:"b".repeat(64)}),false);
++  assert.equal(run(make(),{phase:"unknown"}),false);
++});
++test("Production enforces continuity and independent evidence",()=>{
++  const r=make(),prod={environment:"production",target:"different-project"};
++  Object.assign(r,prod);assert.equal(run(r,prod),false);
++  for(const k of extra)r.evidence[k]=receiptHash(k);
++  assert.ok(run(r,prod));
++  for(const k of extra){const x=structuredClone(r);delete x.evidence[k];assert.equal(run(x,prod),false,k);}
++});

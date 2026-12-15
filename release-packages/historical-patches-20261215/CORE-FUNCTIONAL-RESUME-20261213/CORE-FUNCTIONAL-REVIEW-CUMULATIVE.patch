@@ -1,0 +1,2769 @@
+diff --git a/src/App.tsx b/src/App.tsx
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -3,6 +3,7 @@
+ import { sameStudioConfiguration, studioConfigurationFromCampaign } from "./campaignStudio/editor";
+ import { useTranslation } from "./i18n";
+ import SharedMediaPage from "./pages/SharedMediaPage.tsx";
++import { FieldCollectionRoute } from "./components/FieldCollectionRoute";
+ import type { Tab } from "./components/NavButton";
+ import { purgeGrowthExecutionStorage } from "./growth/commands/storage";
+ import { canRenderWorkspaceHydration } from "./workspaceHydration";
+@@ -218,6 +219,7 @@
+   getSupporterAccountDashboardId,
+   getSupporterPortalCode
+ } from "./utils/routing";
++import { resolveFieldCollectionRoute } from "./utils/routing";
+ import { updateSeoMetadata } from "./utils/seo";
+ import {
+   clearCampaignAdminSupabaseSession,
+@@ -5231,6 +5233,8 @@
+ 
+ function VoiceUpRoot() {
+   if (window.location.pathname.startsWith("/m/")) return <SharedMediaPage />;
++  const fieldRoute = resolveFieldCollectionRoute(window.location.pathname, window.location.search);
++  if (fieldRoute) return <FieldCollectionRoute route={fieldRoute} />;
+   return <App />;
+ }
+ 
+diff --git a/src/accountAccess.ts b/src/accountAccess.ts
+--- a/src/accountAccess.ts
++++ b/src/accountAccess.ts
+@@ -1,5 +1,6 @@
+ import { selectVerifiedVoiceupWorkspace } from "./workspaceSelectionLifecycle.ts";
+ import { getSupporterAuthClient } from "./supporterAuth.ts";
++import { normalizeAccountId } from "./universalIdentity.ts";
+ import {
+   getCampaignWorkspacePath,
+   type CampaignAuthContext
+@@ -186,8 +187,8 @@
+   const userId = stringValue(value.user.id);
+   const email = stringValue(value.user.email);
+   const phone = stringValue(value.user.phone);
+-  const permanentAccountId = stringValue(value.user.permanentAccountId);
+-  if (!userId || (!email && !phone)) return null;
++  const permanentAccountId = normalizeAccountId(stringValue(value.user.permanentAccountId));
++  if (!userId || (!email && !phone && !permanentAccountId)) return null;
+ 
+   const supporterOwnerships = records(value.supporterOwnerships).map((row) => ({
+     accountId: stringValue(row.accountId),
+@@ -202,7 +203,8 @@
+     claimedAt: stringValue(row.claimedAt)
+   })).filter((row) => row.accountId && row.workspaceId && row.campaignId && row.supporterId);
+ 
+-  const volunteerAssignments = records(value.volunteerAssignments).map((row) => ({
++  const volunteerAssignments = records(value.volunteerAssignments)
++    .filter((row) => row.status === "approved" || row.status === "assigned").map((row) => ({
+     requestId: stringValue(row.requestId),
+     accountId: stringValue(row.accountId),
+     workspaceId: stringValue(row.workspaceId),
+@@ -214,7 +216,7 @@
+     approvedAt: stringValue(row.approvedAt)
+   })).filter((row) => row.requestId && row.accountId && row.workspaceId && row.supporterId);
+ 
+-  const coordinatorBindings = records(value.coordinatorBindings).map((row) => {
++  const coordinatorBindings = records(value.coordinatorBindings).filter((row) => row.status === "active").map((row) => {
+     const geography = isRecord(row.geography) ? {
+       id: stringValue(row.geography.id),
+       level: stringValue(row.geography.level),
+@@ -416,9 +418,10 @@
+ 
+ export interface AccessDestination {
+   id: string;
+-  kind: "platform" | "workspace" | "campaign_admin" | "supporter" | "coordinator";
++  kind: "platform" | "workspace" | "campaign_admin" | "supporter" | "coordinator" | "field_collection";
+   path: string;
+   workspaceId?: string;
++  campaignId?: string;
+   title: string;
+   detail: string;
+ }
+@@ -469,7 +472,9 @@
+   }
+ 
+   for (const supporter of manifest.supporterOwnerships) {
+-    const isVolunteer = manifest.volunteerAssignments.some((assignment) => assignment.accountId === supporter.accountId);
++    const isVolunteer = manifest.volunteerAssignments.some((assignment) => assignment.accountId === supporter.accountId
++      && assignment.workspaceId === supporter.workspaceId && assignment.campaignId === supporter.campaignId
++      && (assignment.status === "approved" || assignment.status === "assigned"));
+     destinations.push({
+       id: `supporter:${supporter.accountId}`,
+       kind: "supporter",
+@@ -497,9 +502,37 @@
+     });
+   }
+ 
++  destinations.push(...getOperationalFieldDestinations(manifest));
+   return destinations.filter((destination, index, all) =>
+     all.findIndex((candidate) => candidate.id === destination.id) === index
+   );
++}
++
++// Operational access is independent of workspace-administrator access. The
++// portal rechecks the native principal and assignment on the server.
++function getOperationalFieldDestinations(manifest: VoiceupAccessManifest): AccessDestination[] {
++  const scopes = new Map<string, { workspaceId: string; campaignId: string }>();
++  const add = (workspaceId: string, campaignId: string) => {
++    if (workspaceId && campaignId) scopes.set(JSON.stringify([workspaceId, campaignId]), { workspaceId, campaignId });
++  };
++  for (const item of manifest.volunteerAssignments) {
++    if (item.status === "approved" || item.status === "assigned") add(item.workspaceId, item.campaignId);
++  }
++  for (const item of manifest.coordinatorBindings) {
++    if (item.status === "active") for (const campaignId of item.campaignIds) add(item.workspaceId, campaignId);
++  }
++  return [...scopes.values()].map(({ workspaceId, campaignId }) => ({
++    id: `field-collection:${JSON.stringify([workspaceId, campaignId])}`,
++    kind: "field_collection" as const,
++    path: `/field-collection?workspaceId=${encodeURIComponent(workspaceId)}&campaignId=${encodeURIComponent(campaignId)}`,
++    workspaceId, campaignId,
++    title: "Field Collection Portal", detail: `${workspaceId} · ${campaignId}`
++  }));
++}
++
++export function getDestinationWorkspaceSelection(destination: AccessDestination): string | undefined {
++  // A Collector/Coordinator destination must never select an administrative workspace.
++  return destination.kind === "field_collection" ? undefined : destination.workspaceId;
+ }
+ 
+ export function resolveAutomaticDestination(manifest: VoiceupAccessManifest): AccessDestination | null {
+@@ -531,6 +564,7 @@
+     ) continue;
+     const approvedVolunteer = manifest.volunteerAssignments.some((assignment) =>
+       assignment.accountId === supporter.accountId
++      && assignment.workspaceId === supporter.workspaceId
+       && assignment.campaignId === context.campaignId
+       && (assignment.status === "approved" || assignment.status === "assigned")
+     );
+@@ -587,6 +621,15 @@
+     }
+   }
+ 
++  for (const destination of getOperationalFieldDestinations(manifest)) {
++    if (destination.campaignId !== context.campaignId) continue;
++    const roles: CampaignAccessRole[] = [];
++    if (manifest.volunteerAssignments.some((a) => a.workspaceId === destination.workspaceId
++      && a.campaignId === context.campaignId && (a.status === "approved" || a.status === "assigned"))) roles.push("approved_volunteer");
++    if (manifest.coordinatorBindings.some((c) => c.workspaceId === destination.workspaceId
++      && c.status === "active" && c.campaignIds.includes(context.campaignId))) roles.push("coordinator");
++    destinations.push({ ...destination, campaignRoles: roles, priority: 1 });
++  }
+   return destinations.sort((left, right) => left.priority - right.priority || left.id.localeCompare(right.id));
+ }
+ 
+diff --git a/src/components/AccountDependentReviews.tsx b/src/components/AccountDependentReviews.tsx
+--- a/src/components/AccountDependentReviews.tsx
++++ b/src/components/AccountDependentReviews.tsx
+@@ -68,7 +68,7 @@
+       const url = new URL("/login", window.location.origin);
+       url.searchParams.set("dependent_invitation", invitation.invitationToken);
+       setInvitationUrl(url.href);
+-    }, "Dependent registration link created. It expires in 30 minutes.");
++    }, "dependentRegistration.invitationCreated");
+   }
+ 
+   function actions(item: ActivationReview | ParticipationReview) {
+@@ -81,9 +81,9 @@
+   return <details className="account-state-card" onToggle={onToggle}>
+     <summary>{t("account.dependentReviews.title")}</summary>
+     <div className="form-stack" aria-busy={busy}>
+-      <p>Create a short-lived registration link. The dependent sets their password privately; it is never shown to the referrer.</p>
+-      <button type="button" className="secondary-button" disabled={busy} onClick={() => void createInvitation()}>Create dependent registration link</button>
+-      {invitationUrl && <label className="field"><span className="label">Private registration link</span><input readOnly value={invitationUrl} onFocus={event => event.currentTarget.select()} /></label>}
++      <p>{t("dependentRegistration.invitationPrivacy")}</p>
++      <button type="button" className="secondary-button" disabled={busy} onClick={() => void createInvitation()}>{t("dependentRegistration.createInvitation")}</button>
++      {invitationUrl && <label className="field"><span className="label">{t("dependentRegistration.privateLink")}</span><input readOnly value={invitationUrl} onFocus={event => event.currentTarget.select()} /></label>}
+       {busy && <p role="status">{t("account.login.working")}</p>}
+       {message && <p role="status">{t(message)}</p>}
+       {queue && <div>
+diff --git a/src/components/DependentAccountDashboard.tsx b/src/components/DependentAccountDashboard.tsx
+--- a/src/components/DependentAccountDashboard.tsx
++++ b/src/components/DependentAccountDashboard.tsx
+@@ -1,30 +1,36 @@
+ import { LogOut, Megaphone, ShieldCheck } from "lucide-react";
+-import { LanguageSwitcher } from "../i18n";
++import { LanguageSwitcher, useTranslation } from "../i18n";
+ import type { DependentAccountManifest } from "../dependentAccounts.ts";
+ 
+-export function DependentAccountDashboard({ manifest, onSignOut }: {
++export function DependentAccountDashboard({ manifest, onSignOut, onRefresh }: {
+   manifest: DependentAccountManifest;
+   onSignOut(): void;
++  onRefresh?(): void;
+ }) {
++  const { t } = useTranslation();
++  const tr = (key: string) => t("dependentDashboard." + key);
++  const statusLabel = (status: string) => tr(["pending", "approved", "rejected"].includes(status) ? status : "unknown");
+   return <main className="account-shell account-supporter-v2-shell">
+     <header className="account-header account-supporter-v2-header">
+-      <a className="brand" href="/account" aria-label="VoiceUp account"><span className="brand-mark"><Megaphone size={22} /></span><span><strong>VoiceUp</strong><small>Dependent account</small></span></a>
++      <a className="brand" href="/account" aria-label={t("account.dashboard.portal.productName")}><span className="brand-mark"><Megaphone size={22} /></span><span><strong>VoiceUp</strong><small>{tr("title")}</small></span></a>
+       <div className="account-header-actions"><LanguageSwitcher /><span className="account-identity"><bdi>{manifest.chosenId}</bdi></span>
+-        <button className="secondary-button" type="button" onClick={onSignOut}><LogOut size={16} /> Sign out</button></div>
++        <button className="secondary-button" type="button" onClick={onSignOut}><LogOut size={16} /> {t("account.dashboard.signOut")}</button></div>
+     </header>
+     <section className="account-switcher">
+-      <span className="eyebrow">Contact-free dependent account</span>
+-      <h1>Your permanent Account ID</h1>
++      <span className="eyebrow">{tr("contactFree")}</span>
++      <h1>{tr("permanentId")}</h1>
+       <p><bdi>{manifest.accountId}</bdi></p>
+-      <div className="account-state-card"><ShieldCheck size={30} /><h2>Security and authorization</h2>
+-        <p>Activation: <strong>{manifest.approvalStatus}</strong>. Your referrer cannot access your password, session, or private account data.</p>
+-        <p>Password recovery and contact linking are disabled for this account.</p></div>
+-      <section className="account-state-card"><h2>Campaign participation</h2>
+-        {manifest.participations.length === 0 ? <p>No campaign participation requests yet.</p> : <ul>
+-          {manifest.participations.map(item => <li key={item.id}><bdi>{item.campaignId}</bdi>: <strong>{item.decision}</strong>
+-            {item.decision !== "approved" && " — not counted as a signature and not eligible for benefits"}</li>)}
++      <div className="account-state-card"><ShieldCheck size={30} /><h2>{tr("security")}</h2>
++        <p>{tr("activation")}: <strong>{statusLabel(manifest.approvalStatus)}</strong></p>
++        <p>{tr("privacy")}</p>
++        <p>{tr("restrictedRecovery")}</p></div>
++      <section className="account-state-card"><h2>{tr("participation")}</h2>
++        {manifest.participations.length === 0 ? <p>{tr("empty")}</p> : <ul>
++          {manifest.participations.map(item => <li key={item.id}><bdi>{item.campaignId}</bdi>: <strong>{statusLabel(item.decision)}</strong>
++            {item.decision !== "approved" && <p>{tr("notCounted")}</p>}</li>)}
+         </ul>}
+-        <p>Open an eligible published campaign while signed in to request participation.</p>
++        <p>{tr("requestHelp")}</p>
++        {onRefresh && <button className="secondary-button" type="button" onClick={onRefresh}>{t("account.dependentReviews.refresh")}</button>}
+       </section>
+     </section>
+   </main>;
+diff --git a/src/components/DependentAccountRegistration.tsx b/src/components/DependentAccountRegistration.tsx
+--- a/src/components/DependentAccountRegistration.tsx
++++ b/src/components/DependentAccountRegistration.tsx
+@@ -1,8 +1,12 @@
+-import { useState, type FormEvent } from "react";
++import { useRef, useState, type FormEvent } from "react";
++import { useTranslation } from "../i18n/useTranslation";
+ import { PasswordField } from "../ui/PasswordField";
+ import { provisionDependentAccount, type DependentProvisioningResult } from "../dependentAccounts.ts";
+ 
+ export function DependentAccountRegistration({ invitationToken }: { invitationToken: string }) {
++  const { t } = useTranslation();
++  const inFlight = useRef(false);
++  const completed = useRef(false);
+   const [chosenId, setChosenId] = useState("");
+   const [password, setPassword] = useState("");
+   const [confirm, setConfirm] = useState("");
+@@ -12,43 +16,47 @@
+ 
+   async function submit(event: FormEvent) {
+     event.preventDefault();
++    if (inFlight.current || completed.current) return;
+     setError("");
+-    if (password !== confirm) { setError("Passwords do not match."); return; }
++    if (password !== confirm) { setError("dependentRegistration.passwordMismatch"); return; }
++    inFlight.current = true;
+     setBusy(true);
+     try {
+-      setResult(await provisionDependentAccount(invitationToken, chosenId, password));
++      const provisioned = await provisionDependentAccount(invitationToken, chosenId, password);
++      completed.current = true;
++      setResult(provisioned);
+       setPassword(""); setConfirm("");
+-    } catch { setError("This invitation is invalid, expired, or the Account ID is unavailable."); }
+-    finally { setBusy(false); }
++    } catch { setError("dependentRegistration.unavailable"); }
++    finally { inFlight.current = false; setBusy(false); }
+   }
+ 
+   if (result) return <section className="account-state-card" aria-live="polite">
+-    <h2>Account awaiting approval</h2>
+-    <p>Keep this permanent Account ID. Your referrer must approve activation before you can sign in.</p>
+-    <p><strong>Account ID:</strong> <bdi>{result.accountId}</bdi></p>
+-    <p><strong>Chosen ID:</strong> <bdi>{result.chosenId}</bdi></p>
+-    <p>Password recovery is not available for this contact-free account.</p>
+-    <a className="primary-link-button" href="/login">Return to sign in</a>
++    <h2>{t("dependentRegistration.pending")}</h2>
++    <p>{t("dependentRegistration.keepAccountId")}</p>
++    <p><strong>{t("dependentRegistration.accountId")}:</strong> <bdi>{result.accountId}</bdi></p>
++    <p><strong>{t("dependentRegistration.chosenId")}:</strong> <bdi>{result.chosenId}</bdi></p>
++    <p>{t("dependentRegistration.recoveryUnavailable")}</p>
++    <a className="primary-link-button" href="/login">{t("dependentRegistration.returnToLogin")}</a>
+   </section>;
+ 
+   return <form className="form-stack login-form" onSubmit={submit} aria-busy={busy}>
+-    <h2>Create a contact-free dependent account</h2>
+-    <p>Your email and mobile number are not required. Your referrer cannot see your password or private account session.</p>
+-    <label className="field" htmlFor="dependent-chosen-id"><span className="label">Chosen ID</span>
++    <h2>{t("dependentRegistration.title")}</h2>
++    <p>{t("dependentRegistration.privacy")}</p>
++    <label className="field" htmlFor="dependent-chosen-id"><span className="label">{t("dependentRegistration.chosenId")}</span>
+       <input id="dependent-chosen-id" type="text" autoComplete="username" required minLength={4} maxLength={32}
+         pattern="[A-Za-z][A-Za-z0-9._-]{3,31}" disabled={busy} value={chosenId}
+         onChange={event => setChosenId(event.target.value)} />
+     </label>
+-    <label className="field" htmlFor="dependent-password"><span className="label">Password</span>
++    <label className="field" htmlFor="dependent-password"><span className="label">{t("dependentRegistration.password")}</span>
+       <PasswordField id="dependent-password" name="password" autoComplete="new-password" required minLength={12} maxLength={128}
+-        disabled={busy} value={password} onChange={event => setPassword(event.target.value)} showLabel="Show password" hideLabel="Hide password" />
++        disabled={busy} value={password} onChange={event => setPassword(event.target.value)} showLabel={t("account.login.showPassword")} hideLabel={t("account.login.hidePassword")} />
+     </label>
+-    <label className="field" htmlFor="dependent-password-confirm"><span className="label">Confirm password</span>
++    <label className="field" htmlFor="dependent-password-confirm"><span className="label">{t("dependentRegistration.confirmPassword")}</span>
+       <PasswordField id="dependent-password-confirm" name="password-confirm" autoComplete="new-password" required minLength={12} maxLength={128}
+-        disabled={busy} value={confirm} onChange={event => setConfirm(event.target.value)} showLabel="Show password" hideLabel="Hide password" />
++        disabled={busy} value={confirm} onChange={event => setConfirm(event.target.value)} showLabel={t("account.login.showPassword")} hideLabel={t("account.login.hidePassword")} />
+     </label>
+-    <p>No email, OTP, magic link, or recovery message will be sent for this account.</p>
+-    {error && <p className="error-message" role="alert">{error}</p>}
+-    <button className="primary-button" type="submit" disabled={busy}>{busy ? "Creating securely…" : "Create dependent account"}</button>
++    <p>{t("dependentRegistration.noMessages")}</p>
++    {error && <p className="error-message" role="alert">{t(error)}</p>}
++    <button className="primary-button" type="submit" disabled={busy}>{t(busy ? "dependentRegistration.creating" : "dependentRegistration.create")}</button>
+   </form>;
+ }
+diff --git a/src/components/DependentCampaignParticipation.tsx b/src/components/DependentCampaignParticipation.tsx
+--- a/src/components/DependentCampaignParticipation.tsx
++++ b/src/components/DependentCampaignParticipation.tsx
+@@ -1,4 +1,5 @@
+-import { useEffect, useMemo, useState } from "react";
++import { useEffect, useMemo, useRef, useState } from "react";
++import { useTranslation } from "../i18n/useTranslation";
+ import { invokePublicCampaignLocationCatalog } from "../backend.ts";
+ import type { PersistedCanonicalLocationReference } from "../businessOs/location/persistence/PersistedLocationReference.ts";
+ import { PublicCampaignCanonicalLocationPicker } from "../businessOs/location/ui";
+@@ -26,6 +27,13 @@
+ ];
+ 
+ export function DependentCampaignParticipation({ campaign }: { campaign: Campaign }) {
++  // A changed campaign contract must not retain consent, profile or geography from a previous view.
++  return <DependentParticipationForm key={JSON.stringify(campaign)} campaign={campaign} />;
++}
++
++function DependentParticipationForm({ campaign }: { campaign: Campaign }) {
++  const { t } = useTranslation();
++  const tr = (key: string) => t("dependentParticipation." + key);
+   const [manifest, setManifest] = useState<DependentAccountManifest>();
+   const [profile, setProfile] = useState<Record<string, string>>({});
+   const [locationReference, setLocationReference] = useState<PersistedCanonicalLocationReference | null>(null);
+@@ -33,6 +41,11 @@
+   const [consentAccepted, setConsentAccepted] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const [message, setMessage] = useState("");
++  const [accessFailed, setAccessFailed] = useState(false);
++  const [reload, setReload] = useState(0);
++  const generation = useRef(0);
++  const mounted = useRef(false);
++  const submission = useRef<object | null>(null);
+   const required = useMemo(() => campaign.requiredFields ?? [], [campaign.requiredFields]);
+   const profileFields = useMemo(() => required.filter(field => !isDependentGeographyField(field)), [required]);
+   const canonicalLocationRequired = useMemo(
+@@ -52,33 +65,73 @@
+ 
+   useEffect(() => {
+     let active = true;
++    mounted.current = true;
+     const refresh = async () => {
++      const request = ++generation.current;
++      const current = () => active && request === generation.current;
++      setManifest(undefined);
++      setProfile({});
++      setLocationReference(null);
++      setLocationLabel("");
++      setConsentAccepted(false);
++      setMessage("");
++      setAccessFailed(false);
++      setBusy(false);
++      submission.current = null;
++      let recognizedDependent = false;
+       try {
+         const identity = await getCurrentSupporterIdentity();
+         if (!identity?.dependentAccount) {
+-          if (active) setManifest(undefined);
+           return;
+         }
++        if (!current()) return;
++        recognizedDependent = true;
+         const next = await loadDependentAccountManifest(identity.id);
+-        if (active) setManifest(next);
++        const completionIdentity = await getCurrentSupporterIdentity();
++        if (!current()) return;
++        if (!completionIdentity || completionIdentity.id !== identity.id || !completionIdentity.dependentAccount) return;
++        setManifest(next);
+       } catch {
+-        if (active) setManifest(undefined);
++        if (current()) {
++          setManifest(undefined);
++          setAccessFailed(recognizedDependent);
++        }
+       }
+     };
+     void refresh();
+-    const subscription = getSupporterAuthClient().auth.onAuthStateChange(() => void refresh());
++    const subscription = getSupporterAuthClient().auth.onAuthStateChange(() => {
++      // Invalidate synchronously; do not call provider methods inside its auth callback.
++      generation.current += 1;
++      setManifest(undefined);
++      setAccessFailed(false);
++      queueMicrotask(() => { if (active) void refresh(); });
++    });
+     return () => {
+       active = false;
++      mounted.current = false;
++      generation.current += 1;
+       subscription.data.subscription.unsubscribe();
+     };
+-  }, []);
++  }, [reload]);
+ 
+   async function submit() {
+-    if (!manifest || !eligibleCampaign || !profileComplete || !consentAccepted || busy) return;
++    if (!manifest || manifest.status !== "active" || manifest.approvalStatus !== "approved"
++      || !eligibleCampaign || !profileComplete || !consentAccepted || busy || submission.current
++      || manifest.participations.some(item => item.campaignId === campaign.id)) return;
++    const operation = {};
++    submission.current = operation;
++    const request = generation.current;
++    const current = () => mounted.current && request === generation.current;
+     setBusy(true);
+     setMessage("");
+     try {
+       if (canonicalLocationRequired && !locationReference) throw new Error("canonical_location_required");
++      const principal = await getCurrentSupporterIdentity();
++      if (!current()) return;
++      if (!principal?.dependentAccount || principal.id !== manifest.authUserId) {
++        setManifest(undefined);
++        throw new Error("account_changed");
++      }
+       await submitDependentParticipation({
+         campaignId: campaign.id,
+         campaignSlug: campaign.slug,
+@@ -88,28 +141,45 @@
+         locationReference
+       });
+       const identity = await getCurrentSupporterIdentity();
+-      if (!identity?.dependentAccount || identity.id !== manifest.authUserId) throw new Error("account_changed");
+-      setManifest(await loadDependentAccountManifest(identity.id));
+-      setMessage("Participation sent to your referrer for this campaign. It is not counted until approved.");
++      if (!current()) return;
++      if (!identity?.dependentAccount || identity.id !== manifest.authUserId) {
++        setManifest(undefined);
++        throw new Error("account_changed");
++      }
++      const next = await loadDependentAccountManifest(identity.id);
++      const completionIdentity = await getCurrentSupporterIdentity();
++      if (!current()) return;
++      if (!completionIdentity || completionIdentity.id !== identity.id || !completionIdentity.dependentAccount) {
++        setManifest(undefined);
++        throw new Error("account_changed");
++      }
++      setManifest(next);
++      setMessage("sent");
+     } catch {
+-      setMessage("Dependent participation could not be submitted. Refresh the campaign and canonical location, then retry.");
++      if (current()) setMessage("unavailable");
+     } finally {
+-      setBusy(false);
++      if (submission.current === operation) submission.current = null;
++      if (current()) setBusy(false);
+     }
+   }
+ 
+-  if (!manifest) return null;
++  if (!manifest) return accessFailed ? <section className="account-state-card" role="status">
++    <p>{tr("loadUnavailable")}</p>
++    <button className="secondary-button" type="button" onClick={() => setReload(value => value + 1)}>{t("accountSession.retry")}</button>
++  </section> : null;
+   const existing = manifest.participations.find(item => item.campaignId === campaign.id);
+   return <section className="account-state-card" aria-labelledby="dependent-participation-title">
+-    <h2 id="dependent-participation-title">Dependent account participation</h2>
+-    <p>Signed in as <bdi>{manifest.chosenId}</bdi> · Account ID <bdi>{manifest.accountId}</bdi></p>
++    <h2 id="dependent-participation-title">{tr("title")}</h2>
++    <p>{tr("signedInAs")} <bdi>{manifest.chosenId}</bdi> · {t("account.enrollment.permanentAccount")} <bdi>{manifest.accountId}</bdi></p>
+     {!eligibleCampaign
+-      ? <p>This campaign requires a verification or contact path that contact-free dependent accounts cannot bypass.</p>
++      ? <p>{tr("ineligible")}</p>
++      : manifest.status !== "active" || manifest.approvalStatus !== "approved"
++        ? <p role="status">{tr("activationRequired")}</p>
+       : existing
+-        ? <p role="status">Campaign authorization: <strong>{existing.decision}</strong>. {existing.decision !== "approved" && "This does not count as a signature or qualify for benefits."}</p>
++        ? <p role="status">{tr("authorization")}: <strong>{t("dependentDashboard." + (["pending", "approved", "rejected"].includes(existing.decision) ? existing.decision : "unknown"))}</strong>. {existing.decision !== "approved" && t("dependentDashboard.notCounted")}</p>
+         : <div className="form-stack" aria-busy={busy}>
+           {profileFields.map(field => <label className="field" key={field} htmlFor={`dependent-${field}`}>
+-            <span className="label">{field.replace(/([A-Z])/g, " $1")} *</span>
++            <span className="label">{tr("field_" + field)} *</span>
+             <input
+               id={`dependent-${field}`}
+               required
+@@ -122,7 +192,7 @@
+             campaignSlug={campaign.slug}
+             transport={invokePublicCampaignLocationCatalog}
+             id="dependent-canonical-location"
+-            label={canonicalLocationRequired ? "Official campaign geography *" : "Official geography (optional)"}
++            label={tr(canonicalLocationRequired ? "geographyRequired" : "geographyOptional")}
+             required={canonicalLocationRequired}
+             disabled={busy}
+             onChange={(labels, reference) => {
+@@ -135,7 +205,7 @@
+             }}
+           />
+           {locationReference && <p role="status">
+-            Selected canonical geography: {locationLabel || locationReference.labelSnapshot}
++            {tr("selectedGeography")}: {locationLabel || locationReference.labelSnapshot}
+           </p>}
+           <label>
+             <input
+@@ -145,16 +215,17 @@
+               onChange={event => setConsentAccepted(event.target.checked)}
+             /> {campaign.consentText}
+           </label>
+-          <p>Your referrer approves participation only. They cannot access your password, session, or private account information.</p>
++          <p>{tr("privacy")}</p>
+           <button
+             className="primary-button"
+             type="button"
+             onClick={() => void submit()}
+             disabled={busy || !profileComplete || !consentAccepted || (canonicalLocationRequired && !locationReference)}
+           >
+-            {busy ? "Submitting…" : "Request campaign participation"}
++            {tr(busy ? "submitting" : "request")}
+           </button>
+         </div>}
+-    {message && <p role="status">{message}</p>}
++    <button className="secondary-button" type="button" disabled={busy} onClick={() => setReload(value => value + 1)}>{t("account.dependentReviews.refresh")}</button>
++    {message && <p role="status">{tr(message)}</p>}
+   </section>;
+ }
+diff --git a/src/components/FieldCollectionRoute.tsx b/src/components/FieldCollectionRoute.tsx
+new file mode 100644
+--- /dev/null
++++ b/src/components/FieldCollectionRoute.tsx
+@@ -0,0 +1,88 @@
++import { lazy, Suspense, useEffect, useRef, useState } from "react";
++import { useTranslation } from "../i18n/useTranslation";
++import { getCurrentSupporterIdentity, logoutSupporter } from "../supporterAuth.ts";
++import { subscribeWorkspaceEditingContextInvalidation } from "../backend";
++import { clearAccountFieldCollectionRecovery } from "../fieldCollectionRecovery";
++import type { FieldCollectionRoute as RequestedRoute } from "../utils/routing";
++
++const Portal = lazy(() => import("../fieldCollection/FieldCollectionPortal.tsx")
++  .then(module => ({ default: module.FieldCollectionPortal })));
++
++// Core-owned route boundary. URL scope is a request; the FC server remains the
++// authority for assignments, geography, capture, review and approval permissions.
++export function FieldCollectionRoute({ route }: { route: RequestedRoute }) {
++  const { t } = useTranslation();
++  const [principal, setPrincipal] = useState<string | null>();
++  const [generation, setGeneration] = useState(0);
++  const [error, setError] = useState(false);
++  const [retry, setRetry] = useState(0);
++  const requestRef = useRef(0);
++  const signingOut = useRef(false);
++
++  useEffect(() => {
++    let mounted = true;
++    async function check() {
++      const request = ++requestRef.current;
++      setPrincipal(undefined);
++      setGeneration(current => current + 1);
++      setError(false);
++      if (signingOut.current) return;
++      try {
++        const identity = await getCurrentSupporterIdentity();
++        if (mounted && request === requestRef.current) setPrincipal(identity?.id ?? null);
++      } catch {
++        if (mounted && request === requestRef.current) setError(true);
++      }
++    }
++    void check();
++    const unsubscribe = subscribeWorkspaceEditingContextInvalidation(reason => {
++      if (reason === "logout") {
++        requestRef.current += 1;
++        setPrincipal(null);
++        setGeneration(current => current + 1);
++        setError(false);
++      } else if (reason === "authentication_changed") void check();
++    });
++    return () => { mounted = false; requestRef.current += 1; unsubscribe(); };
++  }, [retry]);
++
++  async function signOut() {
++    if (signingOut.current) return;
++    signingOut.current = true;
++    const request = ++requestRef.current;
++    setPrincipal(undefined);
++    setError(false);
++    try {
++      const identity = await getCurrentSupporterIdentity();
++      if (!identity || identity.id !== principal || request !== requestRef.current) throw new Error("account_changed");
++      await clearAccountFieldCollectionRecovery(identity.permanentAccountId ? { accountKey: identity.permanentAccountId } : undefined);
++      if (request !== requestRef.current) throw new Error("account_changed");
++      await logoutSupporter();
++      if (await getCurrentSupporterIdentity()) throw new Error("sign_out_not_confirmed");
++      window.location.assign("/login");
++    } catch {
++      setError(true);
++    } finally {
++      signingOut.current = false;
++    }
++  }
++
++  return <main>
++    <nav className="account-card-actions" aria-label={t("fieldCollectionAccess.navigation")}>
++      <a className="secondary-link-button" href="/account">{t("fieldCollectionAccess.account")}</a>
++      <a className="secondary-link-button" href="/login">{t("fieldCollectionAccess.signIn")}</a>
++    </nav>
++    {route.invalid
++      ? <section role="alert"><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.invalidScope")}</p><a href="/field-collection">{t("fieldCollectionAccess.chooseCampaign")}</a></section>
++      : error
++        ? <section role="alert"><p>{t("fieldCollectionAccess.checkFailed")}</p><button type="button" onClick={() => setRetry(value => value + 1)}>{t("fieldCollectionAccess.retry")}</button></section>
++        : principal === undefined
++          ? <p role="status">{t("fieldCollectionAccess.checking")}</p>
++          : !principal
++            ? <section><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.signInRequired")}</p></section>
++            : <Suspense fallback={<p role="status">{t("fieldCollectionAccess.checking")}</p>}>
++              <Portal key={JSON.stringify([principal, generation, route.initialWorkspaceId ?? null, route.initialCampaignId ?? null])} initialWorkspaceId={route.initialWorkspaceId}
++                initialCampaignId={route.initialCampaignId} onSignOut={signOut} />
++            </Suspense>}
++  </main>;
++}
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4461,6 +4461,70 @@
+       "noAccessTitle": "No authorized workspace",
+       "noAccess": "This account is authenticated but no approved role or claimed supporter profile is linked yet."
+     }
++  },
++  "dependentRegistration": {
++    "title": "Create a contact-free dependent account",
++    "privacy": "Email and mobile are not required. Your referrer cannot see your password or private account session.",
++    "chosenId": "Chosen login ID",
++    "accountId": "Permanent Account ID",
++    "password": "Password",
++    "confirmPassword": "Confirm password",
++    "passwordMismatch": "Passwords do not match.",
++    "unavailable": "This invitation is invalid, expired, or the Account ID is unavailable.",
++    "pending": "Account awaiting approval",
++    "keepAccountId": "Keep this permanent Account ID. Your referrer must approve activation before you can sign in.",
++    "recoveryUnavailable": "Password recovery is not available for this contact-free account.",
++    "returnToLogin": "Return to sign in",
++    "noMessages": "No email, OTP, magic link, or recovery message will be sent for this account.",
++    "creating": "Creating securely…",
++    "create": "Create dependent account",
++    "invitationPrivacy": "Create a short-lived registration link. The dependent sets their password privately; it is never shown to the referrer.",
++    "createInvitation": "Create dependent registration link",
++    "privateLink": "Private registration link",
++    "invitationCreated": "Dependent registration link created. It expires in 30 minutes."
++  },
++  "operationalHub": {
++    "plan": {
++      "scope_local": "Local", "scope_city": "City", "scope_state_province": "State / Province", "scope_national": "National", "scope_global": "Global",
++      "aria": "Operational campaign planning", "target": "Active campaign target", "selectCampaign": "Select or create a campaign",
++      "progress": "Verified progress (%)", "verifiedSupporters": "verified participants", "campaigns": "Campaigns in workspace", "allStatuses": "Campaign records across all statuses",
++      "authorities": "Targeted authorities", "jurisdiction": "Jurisdiction scope", "title": "Goals, milestones and geography planning",
++      "description": "Review targets, schedule, jurisdiction coverage and readiness. Use campaign setup to change the configuration.",
++      "schedule": "Scope and schedule", "status": "Status", "start": "Start", "notScheduled": "Not scheduled", "end": "Target window", "ongoing": "Ongoing",
++      "geography": "Geography breakdown", "scope": "Scope", "regional": "Regional", "stateDistrict": "State / District", "allJurisdictions": "All jurisdictions",
++      "readiness": "Readiness and channels", "digitalSigning": "Online participation", "enabled": "Available", "unavailable": "Not currently available",
++      "consent": "Field collection consent", "notConfigured": "Not configured", "consentRequired": "Explicit paper consent required", "consentConfigured": "Campaign consent policy applies",
++      "empty": "Select a campaign or open campaign setup to begin planning.", "setup": "Open campaign setup", "organise": "Open Organise team and roles", "act": "Open Act execution"
++    },
++    "act": {
++      "aria": "Operational campaign execution", "digital": "Verified digital participation", "digitalDetail": "Confirmed online participation records",
++      "field": "Field participation approved", "fieldDetail": "Approved paper signatures recorded as participants", "pending": "Pending paper review", "pendingDetail": "Captured scans awaiting review",
++      "verified": "Total verified participation", "selectCampaign": "Select a campaign", "title": "Act execution channels",
++      "description": "Capture and review paper evidence, coordinate outreach and preview public participation.",
++      "fieldTitle": "Field collection and OCR review", "fieldDescription": "Capture forms, review extraction, resolve duplicates and approve participation.", "openField": "Open Field Collection",
++      "publicTitle": "Digital participation", "publicDescription": "Preview the six-step public participation journey and its configured verification methods.", "openPublic": "Open public signing preview",
++      "outreachTitle": "Supporter communication and outreach", "outreachDescription": "Inspect approved delivery queues, failures and campaign updates.", "openOutreach": "Open outreach and messaging",
++      "growthTitle": "Campaign missions and challenges", "growthDescription": "Open campaign missions, leaderboards and supporter recognition.", "openGrowth": "Open Action Center"
++    }
++  },
++  "organiseAccess": {
++    "qualificationExpired": "Qualification has expired. Check qualification again before applying."
++  },
++  "accountSession": {
++    "signOutFailed": "Sign out could not be confirmed. Your private view is hidden; retry from sign in.",
++    "retry": "Retry account verification"
++  },
++  "fieldCollectionAccess": {
++    "title": "Field Collection Portal",
++    "navigation": "Field Collection account navigation",
++    "account": "My account",
++    "signIn": "Sign in or switch account",
++    "invalidScope": "This campaign link is incomplete or invalid. Choose an authorized campaign to continue.",
++    "chooseCampaign": "Choose a campaign",
++    "checkFailed": "Your account could not be securely checked. Retry before opening Field Collection.",
++    "retry": "Retry",
++    "checking": "Checking your authenticated account…",
++    "signInRequired": "Sign in with your own account. Active campaign assignments are checked before capture, upload or review."
+   },
+   "phase3": {
+     "lifecycleCampaign": "Campaign",
+@@ -4606,5 +4670,41 @@
+         "documents": "Document operations", "documentsHelp": "Document workflows remain in their authoritative operational modules."
+       }
+     }
++  },
++  "dependentDashboard": {
++    "title": "Dependent account",
++    "contactFree": "Contact-free dependent account",
++    "permanentId": "Your permanent Account ID",
++    "security": "Security and authorization",
++    "activation": "Account activation",
++    "privacy": "Your referrer cannot access your password, session, or private account data.",
++    "restrictedRecovery": "Password recovery and contact linking are disabled for this account.",
++    "participation": "Campaign participation",
++    "empty": "No campaign participation requests yet.",
++    "notCounted": "Not counted as a signature and not eligible for benefits.",
++    "requestHelp": "Open an eligible published campaign while signed in to request participation.",
++    "pending": "Awaiting referrer approval",
++    "approved": "Approved",
++    "rejected": "Rejected",
++    "unknown": "Status unavailable"
++  },
++  "dependentParticipation": {
++    "title": "Dependent account participation",
++    "signedInAs": "Signed in as",
++    "ineligible": "This campaign requires a verification or contact path that contact-free dependent accounts cannot bypass.",
++    "activationRequired": "Your referrer must approve account activation before you can request campaign participation.",
++    "authorization": "Campaign authorization",
++    "geographyRequired": "Official campaign geography *",
++    "geographyOptional": "Official geography (optional)",
++    "selectedGeography": "Selected canonical geography",
++    "privacy": "Your referrer approves participation only. They cannot access your password, session, or private account information.",
++    "submitting": "Submitting…",
++    "request": "Request campaign participation",
++    "sent": "Participation sent to your referrer for this campaign. It is not counted until approved.",
++    "unavailable": "Participation could not be submitted. Refresh the requests and canonical location, then retry.",
++    "field_name": "Full name",
++    "field_address": "Address",
++    "field_postalCode": "Postal code",
++    "loadUnavailable": "Account access could not be verified. Retry to check your current authorization."
+   }
+ }
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4462,6 +4462,70 @@
+       }
+     }
+   },
++  "dependentRegistration": {
++    "title": "बिना संपर्क जानकारी का आश्रित खाता बनाएँ",
++    "privacy": "ईमेल और मोबाइल आवश्यक नहीं हैं। आपका रेफ़रर आपका पासवर्ड या निजी खाता सत्र नहीं देख सकता।",
++    "chosenId": "चुनी हुई लॉगिन आईडी",
++    "accountId": "स्थायी खाता आईडी",
++    "password": "पासवर्ड",
++    "confirmPassword": "पासवर्ड की पुष्टि करें",
++    "passwordMismatch": "पासवर्ड मेल नहीं खाते।",
++    "unavailable": "यह आमंत्रण अमान्य या समाप्त है, या खाता आईडी उपलब्ध नहीं है।",
++    "pending": "खाता अनुमोदन की प्रतीक्षा में है",
++    "keepAccountId": "यह स्थायी खाता आईडी सुरक्षित रखें। साइन इन करने से पहले आपके रेफ़रर को सक्रियण की अनुमति देनी होगी।",
++    "recoveryUnavailable": "इस बिना संपर्क जानकारी वाले खाते के लिए पासवर्ड पुनर्प्राप्ति उपलब्ध नहीं है।",
++    "returnToLogin": "साइन इन पर लौटें",
++    "noMessages": "इस खाते के लिए ईमेल, OTP, मैजिक लिंक या पुनर्प्राप्ति संदेश नहीं भेजा जाएगा।",
++    "creating": "सुरक्षित रूप से बनाया जा रहा है…",
++    "create": "आश्रित खाता बनाएँ",
++    "invitationPrivacy": "सीमित अवधि का पंजीकरण लिंक बनाएँ। आश्रित अपना पासवर्ड निजी रूप से तय करता है; रेफ़रर को यह कभी नहीं दिखाया जाता।",
++    "createInvitation": "आश्रित पंजीकरण लिंक बनाएँ",
++    "privateLink": "निजी पंजीकरण लिंक",
++    "invitationCreated": "आश्रित पंजीकरण लिंक बन गया है। यह 30 मिनट में समाप्त होगा।"
++  },
++  "operationalHub": {
++    "plan": {
++      "scope_local": "स्थानीय", "scope_city": "शहर", "scope_state_province": "राज्य / प्रांत", "scope_national": "राष्ट्रीय", "scope_global": "वैश्विक",
++      "aria": "अभियान संचालन की योजना", "target": "सक्रिय अभियान का लक्ष्य", "selectCampaign": "अभियान चुनें या बनाएँ",
++      "progress": "सत्यापित प्रगति (%)", "verifiedSupporters": "सत्यापित प्रतिभागी", "campaigns": "कार्यक्षेत्र में अभियान", "allStatuses": "सभी स्थितियों के अभियान रिकॉर्ड",
++      "authorities": "लक्षित प्राधिकरण", "jurisdiction": "अधिकार क्षेत्र", "title": "लक्ष्य, चरण और भौगोलिक योजना",
++      "description": "लक्ष्य, समय, अधिकार क्षेत्र और तैयारी की समीक्षा करें। विन्यास बदलने के लिए अभियान सेटअप खोलें।",
++      "schedule": "दायरा और समय", "status": "स्थिति", "start": "आरंभ", "notScheduled": "समय तय नहीं", "end": "लक्ष्य अवधि", "ongoing": "जारी",
++      "geography": "भौगोलिक विवरण", "scope": "दायरा", "regional": "क्षेत्रीय", "stateDistrict": "राज्य / ज़िला", "allJurisdictions": "सभी अधिकार क्षेत्र",
++      "readiness": "तैयारी और माध्यम", "digitalSigning": "ऑनलाइन भागीदारी", "enabled": "उपलब्ध", "unavailable": "अभी उपलब्ध नहीं",
++      "consent": "फ़ील्ड संग्रह की सहमति", "notConfigured": "विन्यास नहीं हुआ", "consentRequired": "स्पष्ट कागज़ी सहमति आवश्यक", "consentConfigured": "अभियान की सहमति नीति लागू है",
++      "empty": "योजना शुरू करने के लिए अभियान चुनें या अभियान सेटअप खोलें।", "setup": "अभियान सेटअप खोलें", "organise": "Organise की टीम और भूमिकाएँ खोलें", "act": "Act संचालन खोलें"
++    },
++    "act": {
++      "aria": "अभियान का संचालन", "digital": "सत्यापित डिजिटल भागीदारी", "digitalDetail": "पुष्टि किए गए ऑनलाइन भागीदारी रिकॉर्ड",
++      "field": "अनुमोदित फ़ील्ड भागीदारी", "fieldDetail": "प्रतिभागियों के रूप में दर्ज अनुमोदित कागज़ी हस्ताक्षर", "pending": "कागज़ी समीक्षा लंबित", "pendingDetail": "समीक्षा की प्रतीक्षा में स्कैन",
++      "verified": "कुल सत्यापित भागीदारी", "selectCampaign": "अभियान चुनें", "title": "Act संचालन के माध्यम",
++      "description": "कागज़ी साक्ष्य लें और समीक्षा करें, संपर्क अभियान चलाएँ और सार्वजनिक भागीदारी का पूर्वावलोकन देखें।",
++      "fieldTitle": "फ़ील्ड संग्रह और OCR समीक्षा", "fieldDescription": "प्रपत्र लें, निकाले गए विवरण की समीक्षा करें, दोहराव सुलझाएँ और भागीदारी अनुमोदित करें।", "openField": "फ़ील्ड संग्रह खोलें",
++      "publicTitle": "डिजिटल भागीदारी", "publicDescription": "छह चरणों की सार्वजनिक भागीदारी और तय सत्यापन विधियों का पूर्वावलोकन देखें।", "openPublic": "सार्वजनिक हस्ताक्षर पूर्वावलोकन खोलें",
++      "outreachTitle": "समर्थक संचार और संपर्क", "outreachDescription": "अनुमोदित संदेश कतारों, विफलताओं और अभियान अपडेट की जाँच करें।", "openOutreach": "संपर्क और संदेश खोलें",
++      "growthTitle": "अभियान मिशन और चुनौतियाँ", "growthDescription": "अभियान मिशन, लीडरबोर्ड और समर्थक पहचान खोलें।", "openGrowth": "Action Center खोलें"
++    }
++  },
++  "organiseAccess": {
++    "qualificationExpired": "योग्यता की अवधि समाप्त हो गई है। आवेदन से पहले योग्यता फिर जाँचें।"
++  },
++  "accountSession": {
++    "signOutFailed": "साइन आउट की पुष्टि नहीं हो सकी। आपका निजी दृश्य छिपा दिया गया है; साइन इन पृष्ठ से फिर प्रयास करें।",
++    "retry": "खाते का सत्यापन फिर करें"
++  },
++  "fieldCollectionAccess": {
++    "title": "फ़ील्ड संग्रह पोर्टल",
++    "navigation": "फ़ील्ड संग्रह खाता नेविगेशन",
++    "account": "मेरा खाता",
++    "signIn": "साइन इन करें या खाता बदलें",
++    "invalidScope": "यह अभियान लिंक अधूरा या अमान्य है। आगे बढ़ने के लिए अधिकृत अभियान चुनें।",
++    "chooseCampaign": "अभियान चुनें",
++    "checkFailed": "आपके खाते की सुरक्षित जाँच नहीं हो सकी। फ़ील्ड संग्रह खोलने से पहले फिर प्रयास करें।",
++    "retry": "फिर प्रयास करें",
++    "checking": "आपके प्रमाणित खाते की जाँच हो रही है…",
++    "signInRequired": "अपने खाते से साइन इन करें। कैप्चर, अपलोड या समीक्षा से पहले सक्रिय अभियान नियुक्तियों की जाँच की जाती है।"
++  },
+   "phase3": {
+     "lifecycleCampaign": "अभियान",
+     "lifecyclePending": "आपके सुरक्षित कार्यक्षेत्र की पुष्टि हो रही है",
+@@ -4605,5 +4669,41 @@
+         "documents": "दस्तावेज़ संचालन", "documentsHelp": "दस्तावेज़ प्रक्रियाएँ उनके आधिकारिक संचालन मॉड्यूल में रहती हैं।"
+       }
+     }
++  },
++  "dependentDashboard": {
++    "title": "आश्रित खाता",
++    "contactFree": "बिना निजी संपर्क वाला आश्रित खाता",
++    "permanentId": "आपकी स्थायी खाता आईडी",
++    "security": "सुरक्षा और अनुमति",
++    "activation": "खाता सक्रियण",
++    "privacy": "आपके रेफ़रर को आपके पासवर्ड, सत्र या निजी खाता जानकारी तक पहुँच नहीं है।",
++    "restrictedRecovery": "इस खाते के लिए पासवर्ड पुनर्प्राप्ति और संपर्क जोड़ना बंद है।",
++    "participation": "अभियान में भागीदारी",
++    "empty": "अभी तक अभियान में भागीदारी का कोई अनुरोध नहीं है।",
++    "notCounted": "इसे हस्ताक्षर के रूप में नहीं गिना जाता और यह लाभों के लिए पात्र नहीं है।",
++    "requestHelp": "भागीदारी का अनुरोध करने के लिए लॉगिन रहते हुए कोई पात्र प्रकाशित अभियान खोलें।",
++    "pending": "रेफ़रर की स्वीकृति की प्रतीक्षा में",
++    "approved": "स्वीकृत",
++    "rejected": "अस्वीकृत",
++    "unknown": "स्थिति उपलब्ध नहीं है"
++  },
++  "dependentParticipation": {
++    "title": "आश्रित खाते से भागीदारी",
++    "signedInAs": "इस खाते से लॉगिन है",
++    "ineligible": "इस अभियान में सत्यापन या संपर्क की आवश्यकता है जिसे बिना निजी संपर्क वाले आश्रित खाते छोड़ नहीं सकते।",
++    "activationRequired": "अभियान में भागीदारी का अनुरोध करने से पहले आपके रेफ़रर को खाता सक्रियण की स्वीकृति देनी होगी।",
++    "authorization": "अभियान की अनुमति",
++    "geographyRequired": "आधिकारिक अभियान क्षेत्र *",
++    "geographyOptional": "आधिकारिक क्षेत्र (वैकल्पिक)",
++    "selectedGeography": "चयनित आधिकारिक क्षेत्र",
++    "privacy": "आपका रेफ़रर केवल भागीदारी की स्वीकृति देता है। वह आपके पासवर्ड, सत्र या निजी खाता जानकारी तक पहुँच नहीं सकता।",
++    "submitting": "भेजा जा रहा है…",
++    "request": "अभियान में भागीदारी का अनुरोध करें",
++    "sent": "इस अभियान में भागीदारी का अनुरोध आपके रेफ़रर को भेज दिया गया है। स्वीकृति तक इसे नहीं गिना जाता।",
++    "unavailable": "भागीदारी का अनुरोध भेजा नहीं जा सका। अनुरोध और आधिकारिक क्षेत्र ताज़ा करके फिर प्रयास करें।",
++    "field_name": "पूरा नाम",
++    "field_address": "पता",
++    "field_postalCode": "डाक कोड",
++    "loadUnavailable": "खाते की पहुँच सत्यापित नहीं हो सकी। अपनी वर्तमान अनुमति जाँचने के लिए फिर प्रयास करें।"
+   }
+ }
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4462,6 +4462,70 @@
+       }
+     }
+   },
++  "dependentRegistration": {
++    "title": "ଯୋଗାଯୋଗ ତଥ୍ୟ ବିନା ନିର୍ଭରଶୀଳ ଖାତା ଖୋଲନ୍ତୁ",
++    "privacy": "ଇମେଲ୍ ଓ ମୋବାଇଲ୍ ଆବଶ୍ୟକ ନୁହେଁ। ଆପଣଙ୍କ ରେଫରର୍ ଆପଣଙ୍କ ପାସୱାର୍ଡ କିମ୍ବା ବ୍ୟକ୍ତିଗତ ଖାତା ସେସନ୍ ଦେଖିପାରିବେ ନାହିଁ।",
++    "chosenId": "ବାଛିଥିବା ଲଗଇନ୍ ଆଇଡି",
++    "accountId": "ସ୍ଥାୟୀ ଖାତା ଆଇଡି",
++    "password": "ପାସୱାର୍ଡ",
++    "confirmPassword": "ପାସୱାର୍ଡ ନିଶ୍ଚିତ କରନ୍ତୁ",
++    "passwordMismatch": "ପାସୱାର୍ଡ ମେଳ ଖାଉନାହିଁ।",
++    "unavailable": "ଏହି ଆମନ୍ତ୍ରଣ ଅବୈଧ କିମ୍ବା ମିଆଦ ସରିଛି, କିମ୍ବା ଖାତା ଆଇଡି ଉପଲବ୍ଧ ନାହିଁ।",
++    "pending": "ଖାତା ଅନୁମୋଦନ ଅପେକ୍ଷାରେ ଅଛି",
++    "keepAccountId": "ଏହି ସ୍ଥାୟୀ ଖାତା ଆଇଡି ସୁରକ୍ଷିତ ରଖନ୍ତୁ। ସାଇନ୍ ଇନ୍ ପୂର୍ବରୁ ଆପଣଙ୍କ ରେଫରର୍ ସକ୍ରିୟକରଣ ଅନୁମୋଦନ କରିବା ଦରକାର।",
++    "recoveryUnavailable": "ଏହି ଯୋଗାଯୋଗ ତଥ୍ୟ ବିହୀନ ଖାତା ପାଇଁ ପାସୱାର୍ଡ ପୁନରୁଦ୍ଧାର ଉପଲବ୍ଧ ନାହିଁ।",
++    "returnToLogin": "ସାଇନ୍ ଇନ୍‌କୁ ଫେରନ୍ତୁ",
++    "noMessages": "ଏହି ଖାତା ପାଇଁ ଇମେଲ୍, OTP, ମ୍ୟାଜିକ୍ ଲିଙ୍କ୍ କିମ୍ବା ପୁନରୁଦ୍ଧାର ସନ୍ଦେଶ ପଠାଯିବ ନାହିଁ।",
++    "creating": "ସୁରକ୍ଷିତ ଭାବେ ସୃଷ୍ଟି ହେଉଛି…",
++    "create": "ନିର୍ଭରଶୀଳ ଖାତା ଖୋଲନ୍ତୁ",
++    "invitationPrivacy": "ସ୍ୱଳ୍ପ ସମୟ ପାଇଁ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍ ସୃଷ୍ଟି କରନ୍ତୁ। ନିର୍ଭରଶୀଳ ବ୍ୟକ୍ତି ଗୋପନରେ ନିଜ ପାସୱାର୍ଡ ରଖନ୍ତି; ରେଫରର୍ ଏହା କେବେ ଦେଖନ୍ତି ନାହିଁ।",
++    "createInvitation": "ନିର୍ଭରଶୀଳ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍ ସୃଷ୍ଟି କରନ୍ତୁ",
++    "privateLink": "ବ୍ୟକ୍ତିଗତ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍",
++    "invitationCreated": "ନିର୍ଭରଶୀଳ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍ ସୃଷ୍ଟି ହୋଇଛି। 30 ମିନିଟ୍ ପରେ ଏହାର ମିଆଦ ସରିବ।"
++  },
++  "operationalHub": {
++    "plan": {
++      "scope_local": "ସ୍ଥାନୀୟ", "scope_city": "ସହର", "scope_state_province": "ରାଜ୍ୟ / ପ୍ରଦେଶ", "scope_national": "ଜାତୀୟ", "scope_global": "ବିଶ୍ୱବ୍ୟାପୀ",
++      "aria": "ଅଭିଯାନ ପରିଚାଳନା ଯୋଜନା", "target": "ସକ୍ରିୟ ଅଭିଯାନର ଲକ୍ଷ୍ୟ", "selectCampaign": "ଅଭିଯାନ ବାଛନ୍ତୁ କିମ୍ବା ଖୋଲନ୍ତୁ",
++      "progress": "ଯାଞ୍ଚିତ ପ୍ରଗତି (%)", "verifiedSupporters": "ଯାଞ୍ଚିତ ଅଂଶଗ୍ରହଣକାରୀ", "campaigns": "କାର୍ଯ୍ୟକ୍ଷେତ୍ରର ଅଭିଯାନ", "allStatuses": "ସମସ୍ତ ସ୍ଥିତିର ଅଭିଯାନ ରେକର୍ଡ",
++      "authorities": "ଲକ୍ଷ୍ୟ ପ୍ରାଧିକାରୀ", "jurisdiction": "ଅଧିକାର କ୍ଷେତ୍ର", "title": "ଲକ୍ଷ୍ୟ, ପର୍ଯ୍ୟାୟ ଓ ଭୌଗୋଳିକ ଯୋଜନା",
++      "description": "ଲକ୍ଷ୍ୟ, ସମୟ, ଅଧିକାର କ୍ଷେତ୍ର ଓ ପ୍ରସ୍ତୁତି ଦେଖନ୍ତୁ। ବିନ୍ୟାସ ବଦଳାଇବାକୁ ଅଭିଯାନ ସେଟଅପ୍ ଖୋଲନ୍ତୁ।",
++      "schedule": "ପରିସର ଓ ସମୟ", "status": "ସ୍ଥିତି", "start": "ଆରମ୍ଭ", "notScheduled": "ସମୟ ଧାର୍ଯ୍ୟ ହୋଇନାହିଁ", "end": "ଲକ୍ଷ୍ୟ ଅବଧି", "ongoing": "ଚାଲୁ ଅଛି",
++      "geography": "ଭୌଗୋଳିକ ବିବରଣୀ", "scope": "ପରିସର", "regional": "ଆଞ୍ଚଳିକ", "stateDistrict": "ରାଜ୍ୟ / ଜିଲ୍ଲା", "allJurisdictions": "ସମସ୍ତ ଅଧିକାର କ୍ଷେତ୍ର",
++      "readiness": "ପ୍ରସ୍ତୁତି ଓ ମାଧ୍ୟମ", "digitalSigning": "ଅନଲାଇନ୍ ଅଂଶଗ୍ରହଣ", "enabled": "ଉପଲବ୍ଧ", "unavailable": "ବର୍ତ୍ତମାନ ଉପଲବ୍ଧ ନାହିଁ",
++      "consent": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ସମ୍ମତି", "notConfigured": "ବିନ୍ୟାସ ହୋଇନାହିଁ", "consentRequired": "ସ୍ପଷ୍ଟ କାଗଜ ସମ୍ମତି ଆବଶ୍ୟକ", "consentConfigured": "ଅଭିଯାନର ସମ୍ମତି ନୀତି ଲାଗୁ ହୁଏ",
++      "empty": "ଯୋଜନା ଆରମ୍ଭ ପାଇଁ ଅଭିଯାନ ବାଛନ୍ତୁ କିମ୍ବା ଅଭିଯାନ ସେଟଅପ୍ ଖୋଲନ୍ତୁ।", "setup": "ଅଭିଯାନ ସେଟଅପ୍ ଖୋଲନ୍ତୁ", "organise": "Organise ଦଳ ଓ ଭୂମିକା ଖୋଲନ୍ତୁ", "act": "Act ପରିଚାଳନା ଖୋଲନ୍ତୁ"
++    },
++    "act": {
++      "aria": "ଅଭିଯାନ ପରିଚାଳନା", "digital": "ଯାଞ୍ଚିତ ଡିଜିଟାଲ୍ ଅଂଶଗ୍ରହଣ", "digitalDetail": "ପୁଷ୍ଟି ହୋଇଥିବା ଅନଲାଇନ୍ ଅଂଶଗ୍ରହଣ ରେକର୍ଡ",
++      "field": "ଅନୁମୋଦିତ କ୍ଷେତ୍ର ଅଂଶଗ୍ରହଣ", "fieldDetail": "ଅଂଶଗ୍ରହଣକାରୀ ଭାବେ ରେକର୍ଡ ହୋଇଥିବା ଅନୁମୋଦିତ କାଗଜ ଦସ୍ତଖତ", "pending": "କାଗଜ ସମୀକ୍ଷା ବାକି", "pendingDetail": "ସମୀକ୍ଷା ଅପେକ୍ଷାରେ ଥିବା ସ୍କାନ୍",
++      "verified": "ମୋଟ ଯାଞ୍ଚିତ ଅଂଶଗ୍ରହଣ", "selectCampaign": "ଅଭିଯାନ ବାଛନ୍ତୁ", "title": "Act ପରିଚାଳନା ମାଧ୍ୟମ",
++      "description": "କାଗଜ ପ୍ରମାଣ ସଂଗ୍ରହ ଓ ସମୀକ୍ଷା କରନ୍ତୁ, ଯୋଗାଯୋଗ କାର୍ଯ୍ୟ ସମନ୍ୱୟ କରନ୍ତୁ ଓ ସାର୍ବଜନିକ ଅଂଶଗ୍ରହଣର ପୂର୍ବଦୃଶ୍ୟ ଦେଖନ୍ତୁ।",
++      "fieldTitle": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ଓ OCR ସମୀକ୍ଷା", "fieldDescription": "ଫର୍ମ ନିଅନ୍ତୁ, ତଥ୍ୟ ନିଷ୍କାସନ ସମୀକ୍ଷା କରନ୍ତୁ, ନକଲ ସମାଧାନ ଓ ଅଂଶଗ୍ରହଣ ଅନୁମୋଦନ କରନ୍ତୁ।", "openField": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ଖୋଲନ୍ତୁ",
++      "publicTitle": "ଡିଜିଟାଲ୍ ଅଂଶଗ୍ରହଣ", "publicDescription": "ଛଅ ପର୍ଯ୍ୟାୟର ସାର୍ବଜନିକ ଅଂଶଗ୍ରହଣ ଓ ନିର୍ଦ୍ଧାରିତ ଯାଞ୍ଚ ପଦ୍ଧତିର ପୂର୍ବଦୃଶ୍ୟ ଦେଖନ୍ତୁ।", "openPublic": "ସାର୍ବଜନିକ ଦସ୍ତଖତ ପୂର୍ବଦୃଶ୍ୟ ଖୋଲନ୍ତୁ",
++      "outreachTitle": "ସମର୍ଥକ ସଂଯୋଗ ଓ ଯୋଗାଯୋଗ", "outreachDescription": "ଅନୁମୋଦିତ ସନ୍ଦେଶ ଧାଡ଼ି, ବିଫଳତା ଓ ଅଭିଯାନ ଅଦ୍ୟତନ ଦେଖନ୍ତୁ।", "openOutreach": "ଯୋଗାଯୋଗ ଓ ସନ୍ଦେଶ ଖୋଲନ୍ତୁ",
++      "growthTitle": "ଅଭିଯାନ ମିଶନ୍ ଓ ଚ୍ୟାଲେଞ୍ଜ", "growthDescription": "ଅଭିଯାନ ମିଶନ୍, ଲିଡରବୋର୍ଡ ଓ ସମର୍ଥକ ସ୍ୱୀକୃତି ଖୋଲନ୍ତୁ।", "openGrowth": "Action Center ଖୋଲନ୍ତୁ"
++    }
++  },
++  "organiseAccess": {
++    "qualificationExpired": "ଯୋଗ୍ୟତାର ମିଆଦ ସରିଛି। ଆବେଦନ ପୂର୍ବରୁ ପୁଣି ଯୋଗ୍ୟତା ଯାଞ୍ଚ କରନ୍ତୁ।"
++  },
++  "accountSession": {
++    "signOutFailed": "ସାଇନ୍ ଆଉଟ୍ ପୁଷ୍ଟି ହୋଇପାରିଲା ନାହିଁ। ଆପଣଙ୍କ ବ୍ୟକ୍ତିଗତ ଦୃଶ୍ୟ ଲୁଚାଯାଇଛି; ସାଇନ୍ ଇନ୍ ପୃଷ୍ଠାରୁ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
++    "retry": "ଖାତା ଯାଞ୍ଚ ପୁଣି କରନ୍ତୁ"
++  },
++  "fieldCollectionAccess": {
++    "title": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ପୋର୍ଟାଲ୍",
++    "navigation": "କ୍ଷେତ୍ର ସଂଗ୍ରହ ଖାତା ନେଭିଗେସନ୍",
++    "account": "ମୋ ଖାତା",
++    "signIn": "ସାଇନ୍ ଇନ୍ କରନ୍ତୁ କିମ୍ବା ଖାତା ବଦଳାନ୍ତୁ",
++    "invalidScope": "ଏହି ଅଭିଯାନ ଲିଙ୍କ୍ ଅସମ୍ପୂର୍ଣ୍ଣ କିମ୍ବା ଅବୈଧ। ଆଗକୁ ବଢ଼ିବାକୁ ଅନୁମୋଦିତ ଅଭିଯାନ ବାଛନ୍ତୁ।",
++    "chooseCampaign": "ଅଭିଯାନ ବାଛନ୍ତୁ",
++    "checkFailed": "ଆପଣଙ୍କ ଖାତାର ସୁରକ୍ଷିତ ଯାଞ୍ଚ ହୋଇପାରିଲା ନାହିଁ। କ୍ଷେତ୍ର ସଂଗ୍ରହ ଖୋଲିବା ପୂର୍ବରୁ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
++    "retry": "ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ",
++    "checking": "ଆପଣଙ୍କ ପ୍ରମାଣିତ ଖାତା ଯାଞ୍ଚ ହେଉଛି…",
++    "signInRequired": "ନିଜ ଖାତାରେ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ। କ୍ୟାପଚର୍, ଅପଲୋଡ୍ କିମ୍ବା ସମୀକ୍ଷା ପୂର୍ବରୁ ସକ୍ରିୟ ଅଭିଯାନ ନିଯୁକ୍ତି ଯାଞ୍ଚ କରାଯାଏ।"
++  },
+   "phase3": {
+     "lifecycleCampaign": "ଅଭିଯାନ",
+     "lifecyclePending": "ଆପଣଙ୍କ ସୁରକ୍ଷିତ କାର୍ଯ୍ୟକ୍ଷେତ୍ରର ପୁଷ୍ଟି କରାଯାଉଛି",
+@@ -4605,5 +4669,41 @@
+         "documents": "ଦଲିଲ ପରିଚାଳନା", "documentsHelp": "ଦଲିଲ ପ୍ରକ୍ରିୟା ସେମାନଙ୍କର ପ୍ରାମାଣିକ ପରିଚାଳନା ମଡ୍ୟୁଲରେ ରହିଥାଏ।"
+       }
+     }
++  },
++  "dependentDashboard": {
++    "title": "ନିର୍ଭରଶୀଳ ଖାତା",
++    "contactFree": "ବ୍ୟକ୍ତିଗତ ଯୋଗାଯୋଗ ବିନା ନିର୍ଭରଶୀଳ ଖାତା",
++    "permanentId": "ଆପଣଙ୍କ ସ୍ଥାୟୀ ଖାତା ଆଇଡି",
++    "security": "ସୁରକ୍ଷା ଏବଂ ଅନୁମତି",
++    "activation": "ଖାତା ସକ୍ରିୟକରଣ",
++    "privacy": "ଆପଣଙ୍କ ରେଫରର ଆପଣଙ୍କ ପାସୱାର୍ଡ, ସେସନ କିମ୍ବା ବ୍ୟକ୍ତିଗତ ଖାତା ତଥ୍ୟ ଦେଖିପାରିବେ ନାହିଁ।",
++    "restrictedRecovery": "ଏହି ଖାତା ପାଇଁ ପାସୱାର୍ଡ ପୁନରୁଦ୍ଧାର ଏବଂ ଯୋଗାଯୋଗ ଯୋଡ଼ିବା ବନ୍ଦ ଅଛି।",
++    "participation": "ଅଭିଯାନରେ ଅଂଶଗ୍ରହଣ",
++    "empty": "ଏପର୍ଯ୍ୟନ୍ତ ଅଭିଯାନରେ ଅଂଶଗ୍ରହଣ ଅନୁରୋଧ ନାହିଁ।",
++    "notCounted": "ଏହାକୁ ସ୍ୱାକ୍ଷର ଭାବେ ଗଣାଯାଏ ନାହିଁ ଏବଂ ଏହା ଲାଭ ପାଇଁ ଯୋଗ୍ୟ ନୁହେଁ।",
++    "requestHelp": "ଅଂଶଗ୍ରହଣ ଅନୁରୋଧ କରିବାକୁ ଲଗଇନ ଥିବାବେଳେ ଏକ ଯୋଗ୍ୟ ପ୍ରକାଶିତ ଅଭିଯାନ ଖୋଲନ୍ତୁ।",
++    "pending": "ରେଫରରଙ୍କ ଅନୁମୋଦନ ଅପେକ୍ଷାରେ",
++    "approved": "ଅନୁମୋଦିତ",
++    "rejected": "ପ୍ରତ୍ୟାଖ୍ୟାତ",
++    "unknown": "ସ୍ଥିତି ଉପଲବ୍ଧ ନାହିଁ"
++  },
++  "dependentParticipation": {
++    "title": "ନିର୍ଭରଶୀଳ ଖାତାରୁ ଅଂଶଗ୍ରହଣ",
++    "signedInAs": "ଏହି ଖାତାରେ ଲଗଇନ ଅଛନ୍ତି",
++    "ineligible": "ଏହି ଅଭିଯାନର ଯାଞ୍ଚ କିମ୍ବା ଯୋଗାଯୋଗ ଆବଶ୍ୟକତାକୁ ବ୍ୟକ୍ତିଗତ ଯୋଗାଯୋଗ ବିନା ନିର୍ଭରଶୀଳ ଖାତା ଏଡ଼ାଇପାରିବ ନାହିଁ।",
++    "activationRequired": "ଅଭିଯାନରେ ଅଂଶଗ୍ରହଣ ଅନୁରୋଧ ପୂର୍ବରୁ ଆପଣଙ୍କ ରେଫରର ଖାତା ସକ୍ରିୟକରଣକୁ ଅନୁମୋଦନ କରିବା ଆବଶ୍ୟକ।",
++    "authorization": "ଅଭିଯାନ ଅନୁମତି",
++    "geographyRequired": "ଆଧିକାରିକ ଅଭିଯାନ ଅଞ୍ଚଳ *",
++    "geographyOptional": "ଆଧିକାରିକ ଅଞ୍ଚଳ (ଇଚ୍ଛାଧୀନ)",
++    "selectedGeography": "ଚୟନିତ ଆଧିକାରିକ ଅଞ୍ଚଳ",
++    "privacy": "ଆପଣଙ୍କ ରେଫରର କେବଳ ଅଂଶଗ୍ରହଣକୁ ଅନୁମୋଦନ କରନ୍ତି। ସେ ଆପଣଙ୍କ ପାସୱାର୍ଡ, ସେସନ କିମ୍ବା ବ୍ୟକ୍ତିଗତ ଖାତା ତଥ୍ୟ ଦେଖିପାରିବେ ନାହିଁ।",
++    "submitting": "ପଠାଯାଉଛି…",
++    "request": "ଅଭିଯାନରେ ଅଂଶଗ୍ରହଣ ଅନୁରୋଧ କରନ୍ତୁ",
++    "sent": "ଏହି ଅଭିଯାନରେ ଅଂଶଗ୍ରହଣ ଅନୁରୋଧ ଆପଣଙ୍କ ରେଫରରଙ୍କୁ ପଠାଗଲା। ଅନୁମୋଦନ ପର୍ଯ୍ୟନ୍ତ ଏହା ଗଣାଯାଏ ନାହିଁ।",
++    "unavailable": "ଅଂଶଗ୍ରହଣ ଅନୁରୋଧ ପଠାଯାଇପାରିଲା ନାହିଁ। ଅନୁରୋଧ ଏବଂ ଆଧିକାରିକ ଅଞ୍ଚଳ ତାଜା କରି ପୁନଃ ଚେଷ୍ଟା କରନ୍ତୁ।",
++    "field_name": "ପୂର୍ଣ୍ଣ ନାମ",
++    "field_address": "ଠିକଣା",
++    "field_postalCode": "ଡାକ କୋଡ୍",
++    "loadUnavailable": "ଖାତା ପ୍ରବେଶ ଯାଞ୍ଚ ହୋଇପାରିଲା ନାହିଁ। ବର୍ତ୍ତମାନର ଅନୁମତି ଯାଞ୍ଚ ପାଇଁ ପୁନଃ ଚେଷ୍ଟା କରନ୍ତୁ।"
+   }
+ }
+diff --git a/src/layouts/AppShell.tsx b/src/layouts/AppShell.tsx
+--- a/src/layouts/AppShell.tsx
++++ b/src/layouts/AppShell.tsx
+@@ -1687,6 +1687,8 @@
+           {activeTab === "plan" && (
+             <Suspense fallback={<ModuleSkeleton label="Loading operational planning…" />}>
+               <PlanHubTab
++                organization={organization}
++                publicSigningAvailable={hasWorkspaceFeature("public_signing")}
+                 campaigns={campaigns}
+                 activeCampaign={activeCampaign}
+                 signers={signers}
+diff --git a/src/pages/OnboardingWizard.tsx b/src/pages/OnboardingWizard.tsx
+--- a/src/pages/OnboardingWizard.tsx
++++ b/src/pages/OnboardingWizard.tsx
+@@ -907,7 +907,7 @@
+                 {!otpPolicyReady && (
+                   <p role="status">{otpMessage || "Loading verification policy..."}</p>
+                 )}
+-                {otpPolicyReady && availableOtpChannels.length === 0 && (
++                {otpPolicyReady && otpPolicy.verificationRequired && availableOtpChannels.length === 0 && (
+                   <p role="alert">Registration is temporarily unavailable. No verification channel is operational.</p>
+                 )}
+                 {otpPolicyReady && availableOtpChannels.length > 1 && (
+diff --git a/src/pages/VoiceupAccountPage.tsx b/src/pages/VoiceupAccountPage.tsx
+--- a/src/pages/VoiceupAccountPage.tsx
++++ b/src/pages/VoiceupAccountPage.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useMemo, useState } from "react";
++import { useEffect, useMemo, useRef, useState } from "react";
+ import {
+   ArrowRight,
+   BriefcaseBusiness,
+@@ -13,6 +13,7 @@
+ import {
+   AccountAccessError,
+   getAuthorizedDestinations,
++  getDestinationWorkspaceSelection,
+   loadOwnedSupporterDashboard,
+   loadVoiceupAccessManifest,
+   resolveAutomaticDestination,
+@@ -23,6 +24,8 @@
+   type VoiceupAccessManifest
+ } from "../accountAccess.ts";
+ import { getCurrentSupporterIdentity, logoutSupporter } from "../supporterAuth.ts";
++import { subscribeWorkspaceEditingContextInvalidation } from "../backend";
++import { clearAccountFieldCollectionRecovery } from "../fieldCollectionRecovery";
+ import { SupporterDashboardV2 } from "./SupporterDashboardV2";
+ import { AccountLoginIdentifiers } from "../components/AccountLoginIdentifiers";
+ import { AccountDependentReviews } from "../components/AccountDependentReviews";
+@@ -43,41 +46,72 @@
+ 
+ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPageProps) {
+   const { t } = useTranslation();
++  const manageIdentifiers = new URLSearchParams(window.location.search).get("manage") === "identifiers";
+   const [manifest, setManifest] = useState<VoiceupAccessManifest | null>(null);
+   const [dashboard, setDashboard] = useState<SupporterDashboardModel | null>(null);
+   const [loading, setLoading] = useState(true);
+   const [message, setMessage] = useState("");
+   const [dependentManifest, setDependentManifest] = useState<DependentAccountManifest | null>(null);
++  const signingOut = useRef(false);
++  const accountGeneration = useRef(0);
++  const logoutObserved = useRef(false);
++  const [reload, setReload] = useState(0);
+ 
+   useEffect(() => {
+     let active = true;
+-    void (async () => {
++    async function load() {
++      const request = ++accountGeneration.current;
++      const current = () => active && request === accountGeneration.current && !signingOut.current;
++      setLoading(true);
++      setManifest(null);
++      setDashboard(null);
++      setDependentManifest(null);
++      setMessage("");
++      if (signingOut.current) return;
++      if (logoutObserved.current) {
++        setLoading(false);
++        setMessage(t("account.dashboard.sessionExpired"));
++        return;
++      }
+       try {
+         const identity = await getCurrentSupporterIdentity();
++        if (!current()) return;
+         if (!identity) throw new AccountAccessError("authentication_required");
+         if (identity.dependentAccount) {
+           const dependent = await loadDependentAccountManifest(identity.id);
+-          if (active) setDependentManifest(dependent);
++          const completionIdentity = await getCurrentSupporterIdentity();
++          if (!current()) return;
++          if (completionIdentity?.id !== identity.id) throw new AccountAccessError("authentication_required");
++          setDependentManifest(dependent);
+           return;
+         }
+         const nextManifest = await loadVoiceupAccessManifest();
+-        if (!active) return;
++        if (!current()) return;
++        const nextDashboard = supporterAccountId ? await loadOwnedSupporterDashboard(supporterAccountId) : null;
++        const completionIdentity = await getCurrentSupporterIdentity();
++        if (!current()) return;
++        if (nextManifest.user.id !== identity.id || completionIdentity?.id !== identity.id) {
++          throw new AccountAccessError("authentication_required");
++        }
+         setManifest(nextManifest);
++        setDashboard(nextDashboard);
+         if (supporterAccountId) {
+-          const nextDashboard = await loadOwnedSupporterDashboard(supporterAccountId);
+-          if (!active) return;
+-          setDashboard(nextDashboard);
+-        } else {
++          if (!nextDashboard) throw new AccountAccessError("supporter_dashboard_not_authorized");
++        } else if (!manageIdentifiers) {
+           const destination = resolveAutomaticDestination(nextManifest);
+           if (destination && destination.path !== "/account") {
+-            if (destination.workspaceId) selectVoiceupWorkspace(destination.workspaceId);
++            const workspaceSelection = getDestinationWorkspaceSelection(destination);
++            if (workspaceSelection) selectVoiceupWorkspace(workspaceSelection);
+             writeUnifiedLoginHandoff(nextManifest, destination);
+             window.location.replace(destination.path);
+             return;
+           }
+         }
+       } catch (error) {
+-        if (!active) return;
++        if (!current()) return;
++        setManifest(null);
++        setDashboard(null);
++        setDependentManifest(null);
+         if (error instanceof AccountAccessError) {
+           if (error.code === "authentication_required" || error.code === "email_confirmation_required") {
+             setMessage(t("account.dashboard.sessionExpired"));
+@@ -90,25 +124,57 @@
+           setMessage(t("account.dashboard.unavailable"));
+         }
+       } finally {
+-        if (active) setLoading(false);
++        if (current()) setLoading(false);
+       }
+-    })();
+-    return () => { active = false; };
+-  }, [supporterAccountId, t]);
++    }
++    void load();
++    const unsubscribe = subscribeWorkspaceEditingContextInvalidation(reason => {
++      if (reason === "logout") {
++        logoutObserved.current = true;
++        void load();
++      } else if (reason === "authentication_changed") {
++        logoutObserved.current = false;
++        void load();
++      }
++    });
++    window.addEventListener("focus", load);
++    return () => { active = false; accountGeneration.current += 1; unsubscribe(); window.removeEventListener("focus", load); };
++  }, [supporterAccountId, t, reload, manageIdentifiers]);
+ 
+   const destinations = useMemo(() => manifest ? getAuthorizedDestinations(manifest) : [], [manifest]);
+   const supporterLocation = dashboard ? compactLocation(dashboard.supporter.location) : "";
+ 
+   function openDestination(destination: AccessDestination) {
+     if (!manifest) return;
+-    if (destination.workspaceId) selectVoiceupWorkspace(destination.workspaceId);
++    const workspaceSelection = getDestinationWorkspaceSelection(destination);
++    if (workspaceSelection) selectVoiceupWorkspace(workspaceSelection);
+     writeUnifiedLoginHandoff(manifest, destination);
+     window.location.assign(destination.path);
+   }
+ 
+   async function signOut() {
+-    await logoutSupporter();
+-    window.location.assign("/login");
++    if (signingOut.current) return;
++    signingOut.current = true;
++    accountGeneration.current += 1;
++    const expectedPrincipal = manifest?.user.id ?? dependentManifest?.authUserId;
++    const recoveryAccountKey = manifest?.user.permanentAccountId ?? dependentManifest?.accountId;
++    setLoading(true);
++    setManifest(null);
++    setDashboard(null);
++    setDependentManifest(null);
++    try {
++      if (!expectedPrincipal || (await getCurrentSupporterIdentity())?.id !== expectedPrincipal) throw new Error("account_changed");
++      await clearAccountFieldCollectionRecovery(recoveryAccountKey ? { accountKey: recoveryAccountKey } : undefined);
++      if ((await getCurrentSupporterIdentity())?.id !== expectedPrincipal) throw new Error("account_changed");
++      await logoutSupporter();
++      if (await getCurrentSupporterIdentity()) throw new Error("sign_out_not_confirmed");
++      window.location.assign("/login");
++    } catch {
++      setMessage(t("accountSession.signOutFailed"));
++      setLoading(false);
++    } finally {
++      signingOut.current = false;
++    }
+   }
+ 
+   if (loading) {
+@@ -120,7 +186,7 @@
+     );
+   }
+   if (dependentManifest) {
+-    return <DependentAccountDashboard manifest={dependentManifest} onSignOut={() => void signOut()} />;
++    return <DependentAccountDashboard manifest={dependentManifest} onSignOut={signOut} onRefresh={() => setReload(value => value + 1)} />;
+   }
+   if (message || !manifest) {
+     return (
+@@ -128,6 +194,7 @@
+         <ShieldCheck size={34} aria-hidden="true" />
+         <h1>{t("account.dashboard.accessTitle")}</h1>
+         <p>{message || t("account.dashboard.unavailable")}</p>
++        <button className="secondary-button" type="button" onClick={() => { logoutObserved.current = false; setReload(value => value + 1); }}>{t("accountSession.retry")}</button>
+         <a className="primary-link-button" href="/login">{t("account.dashboard.signIn")}</a>
+       </section></main>
+     );
+@@ -142,8 +209,8 @@
+         </a>
+         <div className="account-header-actions">
+           <LanguageSwitcher />
+-          <span className="account-identity">{manifest.user.email || manifest.user.phone}</span>
+-          <button className="secondary-button" type="button" onClick={() => void signOut()}>
++          <span className="account-identity">{manifest.user.email || manifest.user.phone || manifest.user.permanentAccountId}</span>
++          <button className="secondary-button" type="button" onClick={signOut}>
+             <LogOut size={16} /> {t("account.dashboard.signOut")}
+           </button>
+         </div>
+@@ -179,7 +246,7 @@
+                   <span className="account-destination-icon">
+                     {destination.kind === "supporter" ? <UserRound size={22} /> : destination.kind === "coordinator" ? <UsersRound size={22} /> : <BriefcaseBusiness size={22} />}
+                   </span>
+-                  <span><strong>{destination.title}</strong><small>{destination.detail}</small></span>
++                  <span><strong>{destination.kind === "field_collection" ? t("fieldCollectionAccess.title") : destination.title}</strong><small>{destination.detail}</small></span>
+                   <ArrowRight size={18} />
+                 </button>
+               ))}
+diff --git a/src/pages/VoiceupLoginPage.tsx b/src/pages/VoiceupLoginPage.tsx
+--- a/src/pages/VoiceupLoginPage.tsx
++++ b/src/pages/VoiceupLoginPage.tsx
+@@ -22,6 +22,7 @@
+ import {
+   AccountAccessError,
+   getAuthorizedDestinations,
++  getDestinationWorkspaceSelection,
+   loadVoiceupAccessManifest,
+   resolveCampaignSupporterDestination,
+   selectVoiceupWorkspace,
+@@ -82,7 +83,8 @@
+   const [paperActivationPendingSubject, setPaperActivationPendingSubject] = useState("");
+ 
+   function openDestination(manifest: VoiceupAccessManifest, destination: AccessDestination) {
+-    if (destination.workspaceId) selectVoiceupWorkspace(destination.workspaceId);
++    const workspaceSelection = getDestinationWorkspaceSelection(destination);
++    if (workspaceSelection) selectVoiceupWorkspace(workspaceSelection);
+     writeUnifiedLoginHandoff(manifest, destination);
+     if (destination.kind === "supporter") {
+       // With noopener, window.open may return null even when the tab opens.
+@@ -158,8 +160,14 @@
+     setMessage(t(manifest.hasAuthorizedAccess ? "account.login.chooseDestination" : "account.login.noAccess"));
+   }
+ 
+-  async function finishAuthentication(expected: SupporterIdentity) {
++  async function finishAuthentication(expected: SupporterIdentity, isCurrent = () => true) {
++    if (!isCurrent()) return;
+     if (expected.dependentAccount) {
++      const current = await getCurrentSupporterIdentity();
++      if (!isCurrent()) return;
++      if (current?.id !== expected.id) {
++        throw new AccountAccessError("authentication_required");
++      }
+       if (campaignContext && paperActivationToken) {
+         await claimAndRoutePaperActivation(expected.email || expected.phone || "");
+         return;
+@@ -170,6 +178,7 @@
+     setMessage(t("account.login.checking"));
+     const manifest = await loadVoiceupAccessManifest();
+     const current = await getCurrentSupporterIdentity();
++    if (!isCurrent()) return;
+     if (manifest.user.id !== expected.id || current?.id !== expected.id) {
+       throw new AccountAccessError("authentication_required");
+     }
+@@ -187,6 +196,9 @@
+   }
+ 
+   useEffect(() => {
++    // An invitation is an explicit registration journey, including on a shared
++    // device already signed in as the referrer. Never replace it with auto-resume.
++    if (dependentInvitation) return;
+     let active = true;
+     void (async () => {
+       try {
+@@ -194,6 +206,10 @@
+         if (!active || !identity) return;
+         setEmail(identity.primaryIdentifier ?? identity.email ?? identity.phone ?? "");
+         setBusy(true);
++        if (identity.dependentAccount) {
++          await finishAuthentication(identity, () => active);
++          return;
++        }
+         if (identity.passwordEnrollmentPending || readSupporterEnrollmentContinuation(identity.id)?.authUserId === identity.id) {
+           const resumed = await resumeEnrollment(identity);
+           if (active) { setResume(resumed); setMode("register"); }
+@@ -394,14 +410,14 @@
+                   {alternatives.map((destination) => (
+                     <button key={destination.id} type="button" onClick={() => openDestination(authenticatedManifest, destination)}>
+                       <BriefcaseBusiness size={18} aria-hidden="true" />
+-                      <span>{destination.title}<small>{destination.detail}</small></span>
++                      <span>{destination.kind === "field_collection" ? t("fieldCollectionAccess.title") : destination.title}<small>{destination.detail}</small></span>
+                       <ArrowRight size={16} aria-hidden="true" />
+                     </button>
+                   ))}
+                 </div>
+               )}
+               <div className="account-card-actions">
+-                <a className="secondary-link-button" href="/account">{t("account.enrollment.manageIdentifiers")}</a>
++                <a className="secondary-link-button" href="/account?manage=identifiers">{t("account.enrollment.manageIdentifiers")}</a>
+                 {campaignContext
+                   ? <a className="secondary-link-button" href={campaignPath}>{t("account.login.returnCampaign")}</a>
+                   : <a className="secondary-link-button" href="/">{t("account.login.back")}</a>}
+diff --git a/src/pages/app/ActHubTab.tsx b/src/pages/app/ActHubTab.tsx
+--- a/src/pages/app/ActHubTab.tsx
++++ b/src/pages/app/ActHubTab.tsx
+@@ -2,6 +2,7 @@
+ import type { Campaign, ScanReviewItem, Signer } from "../../types";
+ import { MetricCard } from "../../ui/MetricCard";
+ import { Panel } from "../../ui/Panel";
++import { useTranslation } from "../../i18n";
+ 
+ interface ActHubTabProps {
+   activeCampaign?: Campaign;
+@@ -30,98 +31,101 @@
+   onOpenEngagement,
+   onOpenGrowthActionCenter
+ }: ActHubTabProps) {
++  const { t } = useTranslation();
++  const tr = (key: string) => t("operationalHub.act." + key);
+   const campaignSigners = activeCampaign
+     ? signers.filter((signer) => signer.campaignId === activeCampaign.id)
+     : [];
+-  const digitalCount = campaignSigners.filter((signer) => signer.source === "online").length;
+-  const fieldCount = campaignSigners.filter((signer) => signer.source === "scan").length;
++  const verifiedSigners = campaignSigners.filter((signer) => signer.status === "verified");
++  const digitalCount = verifiedSigners.filter((signer) => signer.source === "online").length;
++  const fieldCount = verifiedSigners.filter((signer) => signer.source === "scan").length;
+   const pendingReviewCount = scanItems.filter(
+-    (item) => (!activeCampaign || item.campaignId === activeCampaign.id) && item.status !== "Approved"
++    (item) => activeCampaign && item.campaignId === activeCampaign.id && item.status === "Needs review"
+   ).length;
+ 
+   return (
+-    <section className="page-stack" aria-label="Operational campaign execution">
++    <section className="page-stack" aria-label={tr("aria")}>
+       <div className="metrics-grid">
+         <MetricCard
+           icon={<Globe2 size={18} />}
+-          label="Digital participation"
++          label={tr("digital")}
+           value={digitalCount}
+-          detail="Verified & recorded online signatures"
++          detail={tr("digitalDetail")}
+         />
+         <MetricCard
+           icon={<FileScan size={18} />}
+-          label="Field collection approved"
++          label={tr("field")}
+           value={fieldCount}
+-          detail="Paper signatures promoted into supporters"
++          detail={tr("fieldDetail")}
+         />
+         <MetricCard
+           icon={<Camera size={18} />}
+-          label="Pending paper review"
++          label={tr("pending")}
+           value={pendingReviewCount}
+-          detail="Captured scans awaiting verification"
++          detail={tr("pendingDetail")}
+         />
+         <MetricCard
+           icon={<CheckCircle2 size={18} />}
+-          label="Total verified actions"
+-          value={digitalCount + fieldCount}
+-          detail={activeCampaign ? `${activeCampaign.title} (${activeCampaign.status})` : "Select a campaign"}
++          label={tr("verified")}
++          value={verifiedSigners.length}
++          detail={activeCampaign ? activeCampaign.title : tr("selectCampaign")}
+         />
+       </div>
+ 
+-      <Panel title="Act execution channels" icon={<Rocket />}>
++      <Panel title={tr("title")} icon={<Rocket />}>
+         <p>
+-          Launch field collection capture, review paper evidence, coordinate supporter outreach, and preview the public campaign signing flow.
++          {tr("description")}
+         </p>
+         <div className="form-grid">
+           <div className="panel">
+-            <strong><Camera size={16} /> Field collection & OCR review</strong>
+-            <p>Capture paper forms, enhance scans, run multi-engine OCR, resolve duplicates, and approve verified batches.</p>
++            <strong><Camera size={16} /> {tr("fieldTitle")}</strong>
++            <p>{tr("fieldDescription")}</p>
+             <button
+               type="button"
+               className="primary-button"
+               disabled={!canUseFieldCollection}
+               onClick={onOpenFieldCollection}
+             >
+-              <FileScan size={16} /> Open Field Collection
++              <FileScan size={16} /> {tr("openField")}
+             </button>
+           </div>
+ 
+           <div className="panel">
+-            <strong><Globe2 size={16} /> Digital participation (Public Page)</strong>
+-            <p>Open the live 6-step supporter signing flow and test public participation verification.</p>
++            <strong><Globe2 size={16} /> {tr("publicTitle")}</strong>
++            <p>{tr("publicDescription")}</p>
+             <button
+               type="button"
+               className="secondary-button"
+               disabled={!canUsePublicSigning}
+               onClick={onOpenPublicSigning}
+             >
+-              Open Public Signing Preview
++              {tr("openPublic")}
+             </button>
+           </div>
+ 
+           <div className="panel">
+-            <strong><MessageCircle size={16} /> Supporter communication & outreach</strong>
+-            <p>Inspect approved delivery outbox queues, retry failures, and send campaign updates.</p>
++            <strong><MessageCircle size={16} /> {tr("outreachTitle")}</strong>
++            <p>{tr("outreachDescription")}</p>
+             <button
+               type="button"
+               className="secondary-button"
+               disabled={!canUseCommunicationHub}
+               onClick={onOpenEngagement}
+             >
+-              Open Outreach & Messaging
++              {tr("openOutreach")}
+             </button>
+           </div>
+ 
+           <div className="panel">
+-            <strong><UsersRound size={16} /> Campaign missions & challenges</strong>
+-            <p>Execute server-persisted campaign missions, leaderboards, and supporter recognition.</p>
++            <strong><UsersRound size={16} /> {tr("growthTitle")}</strong>
++            <p>{tr("growthDescription")}</p>
+             <button
+               type="button"
+               className="secondary-button"
+               disabled={!canUseGrowth}
+               onClick={onOpenGrowthActionCenter}
+             >
+-              Open Action Center
++              {tr("openGrowth")}
+             </button>
+           </div>
+         </div>
+diff --git a/src/pages/app/CampaignStudioDelegationPanel.tsx b/src/pages/app/CampaignStudioDelegationPanel.tsx
+--- a/src/pages/app/CampaignStudioDelegationPanel.tsx
++++ b/src/pages/app/CampaignStudioDelegationPanel.tsx
+@@ -20,8 +20,10 @@
+   const [busy, setBusy] = useState(false);
+   const [show, setShow] = useState(false);
+   const [memberId, setMemberId] = useState("");
+-  const scope = workspaceId + ":" + campaignId;
+-  const currentScope = useRef(scope); currentScope.current = scope;
++  const scope = JSON.stringify([workspaceId, campaignId]);
++  const currentScope = useRef({ scope });
++  if (currentScope.current.scope !== scope) currentScope.current = { scope };
++  useEffect(() => () => { currentScope.current = { scope }; }, []);
+   const mutation = useRef(false);
+   useEffect(() => {
+     if (!show) return;
+@@ -38,7 +40,7 @@
+   const selected = rows.find(row => row.id === assignmentId);
+   async function assign() {
+     if (busy || mutation.current || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(memberId.trim())) return;
+-    mutation.current = true; const origin = scope;
++    mutation.current = true; const origin = currentScope.current;
+     setBusy(true); setNotice("");
+     try {
+       await assignStudioExistingMember(workspaceId, campaignId, memberId.trim());
+@@ -49,7 +51,7 @@
+   }
+   async function save(revoke: boolean) {
+     if (!selected || busy || mutation.current || (revoke && !window.confirm(tr("delegationConfirm")))) return;
+-    mutation.current = true; const origin = scope;
++    mutation.current = true; const origin = currentScope.current;
+     setBusy(true);
+     setNotice("");
+     try {
+diff --git a/src/pages/app/CampaignStudioFeaturesPanel.tsx b/src/pages/app/CampaignStudioFeaturesPanel.tsx
+--- a/src/pages/app/CampaignStudioFeaturesPanel.tsx
++++ b/src/pages/app/CampaignStudioFeaturesPanel.tsx
+@@ -24,8 +24,10 @@
+   const [model, setModel] = useState<CommercialModel>("free");
+   const [unitPrice, setUnitPrice] = useState("0");
+   const [budget, setBudget] = useState("");
+-  const scope = workspaceId + ":" + campaignId;
+-  const currentScope = useRef(scope); currentScope.current = scope;
++  const scope = JSON.stringify([workspaceId, campaignId]);
++  const currentScope = useRef({ scope });
++  if (currentScope.current.scope !== scope) currentScope.current = { scope };
++  useEffect(() => () => { currentScope.current = { scope }; }, []);
+   const mutation = useRef(false);
+   const tx = (key: string) => t("cp2Functional." + key);
+   useEffect(() => {
+@@ -58,7 +60,7 @@
+   async function save(kind: "policy" | "allocation" | "commercial") {
+     if (!selected || busy || mutation.current) return;
+     mutation.current = true;
+-    const origin = scope;
++    const origin = currentScope.current;
+     setBusy(true);
+     setMessage("");
+     try {
+diff --git a/src/pages/app/CampaignStudioLifecyclePanel.tsx b/src/pages/app/CampaignStudioLifecyclePanel.tsx
+--- a/src/pages/app/CampaignStudioLifecyclePanel.tsx
++++ b/src/pages/app/CampaignStudioLifecyclePanel.tsx
+@@ -13,8 +13,10 @@
+   const [state, setState] = useState<StudioLifecycle | null>(null);
+   const [busy, setBusy] = useState(true);
+   const [message, setMessage] = useState("");
+-  const scope = workspaceId + ":" + campaignId;
+-  const currentScope = useRef(scope); currentScope.current = scope;
++  const scope = JSON.stringify([workspaceId, campaignId]);
++  const currentScope = useRef({ scope });
++  if (currentScope.current.scope !== scope) currentScope.current = { scope };
++  useEffect(() => () => { currentScope.current = { scope }; }, []);
+   const mutation = useRef(false);
+ 
+   useEffect(() => {
+@@ -30,7 +32,7 @@
+   async function change(action: "pause" | "resume" | "complete") {
+     if (busy || mutation.current || !state || !editable) return;
+     if (action === "complete" && !window.confirm(t("cp2Functional.completeConfirm"))) return;
+-    mutation.current = true; const origin = scope;
++    mutation.current = true; const origin = currentScope.current;
+     setBusy(true);
+     setMessage("");
+     try {
+diff --git a/src/pages/app/CommandCenterTab.tsx b/src/pages/app/CommandCenterTab.tsx
+--- a/src/pages/app/CommandCenterTab.tsx
++++ b/src/pages/app/CommandCenterTab.tsx
+@@ -149,10 +149,10 @@
+     value === null ? campaignCompletionLabels.notAssessed[language] : `${value}%`;
+   const campaignScanItems = activeCampaign
+     ? scanItems.filter((item) => item.campaignId === activeCampaign.id)
+-    : scanItems;
++    : [];
+   const pendingScans = campaignScanItems.filter((item) => item.status === "Needs review").length;
+   const verifiedSupporters = campaignSigners.filter(
+-    (signer) => signer.status === "verified" || signer.otpVerified
++    (signer) => activeCampaign && signer.campaignId === activeCampaign.id && signer.status === "verified"
+   ).length;
+   const communicationProviderReady =
+     integrations.whatsappProvider !== "Not configured" ||
+diff --git a/src/pages/app/CoordinatorNetworkTab.tsx b/src/pages/app/CoordinatorNetworkTab.tsx
+--- a/src/pages/app/CoordinatorNetworkTab.tsx
++++ b/src/pages/app/CoordinatorNetworkTab.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
++import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+ import {
+   Activity,
+   AlertCircle,
+@@ -1423,6 +1423,7 @@
+ 
+       {view === "roles" && (
+         <OrganiseRoleGovernancePanel
++          key={JSON.stringify([getCurrentWorkspaceId(), activeCampaign?.id ?? null])}
+           activeCampaign={activeCampaign}
+           language={(language === "hi" || language === "or" ? language : "en")}
+         />
+@@ -1481,6 +1482,7 @@
+   activeCampaign?: Campaign;
+   language: "en" | "hi" | "or";
+ }) {
++  const { t } = useTranslation();
+   const [roleSnapshot, setRoleSnapshot] = useState<RoleManagementSnapshot | null>(null);
+   const [eligibility, setEligibility] = useState<RoleEligibilitySnapshotResult | null>(null);
+   const [targetRole, setTargetRole] = useState<"volunteer" | "coordinator">("volunteer");
+@@ -1497,28 +1499,45 @@
+ 
+   const campaignId = activeCampaign?.id ?? "";
+   const workspaceId = getCurrentWorkspaceId() || "default";
++  const scope = JSON.stringify([workspaceId, campaignId, targetRole]);
++  const currentView = useRef({ scope });
++  const snapshotRequest = useRef(0);
++  const qualificationRequest = useRef(0);
++  const applicationSubmission = useRef<object | null>(null);
++  if (currentView.current.scope !== scope) currentView.current = { scope };
++  useEffect(() => () => { currentView.current = { scope }; }, []);
+ 
+   async function refreshRoles() {
+     if (!roleService || !campaignId) return;
++    const origin = currentView.current;
++    const request = ++snapshotRequest.current;
+     setBusy(true);
+     setErrorMessage("");
+     try {
+       const next = await roleService.loadSnapshot(workspaceId, campaignId);
++      if (currentView.current !== origin || snapshotRequest.current !== request) return;
+       setRoleSnapshot(next);
+     } catch (err) {
++      if (currentView.current !== origin || snapshotRequest.current !== request) return;
+       setErrorMessage(err instanceof Error ? err.message : "Unable to load Organise role governance state.");
+     } finally {
+-      setBusy(false);
++      if (currentView.current === origin && snapshotRequest.current === request) setBusy(false);
+     }
+   }
+ 
+   useEffect(() => {
++    setRoleSnapshot(null);
++    setEligibility(null);
++    setStatusMessage("");
++    setErrorMessage("");
+     void refreshRoles();
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [campaignId, workspaceId]);
++  }, [campaignId, workspaceId, targetRole]);
+ 
+   async function evaluateQualification() {
+     if (!roleService || !activeCampaign) return;
++    const origin = currentView.current;
++    const request = ++qualificationRequest.current;
+     setBusy(true);
+     setErrorMessage("");
+     setStatusMessage("");
+@@ -1534,6 +1553,7 @@
+         jurisdictionId: jurId,
+         jurisdictionPath: jurPath
+       });
++      if (currentView.current !== origin || qualificationRequest.current !== request) return;
+       setEligibility(result);
+       setStatusMessage(
+         result.eligible
+@@ -1541,14 +1561,23 @@
+           : `Not yet eligible (${result.qualificationCount}/${result.qualificationRequired}).`
+       );
+     } catch (err) {
++      if (currentView.current !== origin || qualificationRequest.current !== request) return;
+       setErrorMessage(err instanceof Error ? err.message : "Qualification check failed.");
+     } finally {
+-      setBusy(false);
++      if (currentView.current === origin && qualificationRequest.current === request) setBusy(false);
+     }
+   }
+ 
+   async function submitApplication() {
+-    if (!roleService || !eligibility?.eligibilitySnapshotId) return;
++    if (!roleService || !eligibility?.eligibilitySnapshotId || !eligibility.eligible) return;
++    if (!Number.isFinite(Date.parse(eligibility.validUntil)) || Date.parse(eligibility.validUntil) <= Date.now()) {
++      setEligibility(null);
++      setErrorMessage(t("organiseAccess.qualificationExpired"));
++      return;
++    }
++    const origin = currentView.current;
++    if (applicationSubmission.current === origin) return;
++    applicationSubmission.current = origin;
+     setBusy(true);
+     setErrorMessage("");
+     try {
+@@ -1556,12 +1585,15 @@
+         eligibilitySnapshotId: eligibility.eligibilitySnapshotId,
+         operationId: crypto.randomUUID()
+       });
++      if (currentView.current !== origin) return;
+       setStatusMessage("Role application submitted for independent review.");
+       await refreshRoles();
+     } catch (err) {
++      if (currentView.current !== origin) return;
+       setErrorMessage(err instanceof Error ? err.message : "Application submission failed.");
+     } finally {
+-      setBusy(false);
++      if (applicationSubmission.current === origin) applicationSubmission.current = null;
++      if (currentView.current === origin) setBusy(false);
+     }
+   }
+ 
+@@ -1602,7 +1634,13 @@
+             <div className="action-row">
+               <label>
+                 Target role
+-                <select value={targetRole} onChange={(e) => setTargetRole(e.target.value as "volunteer" | "coordinator")}>
++                <select value={targetRole} onChange={(e) => {
++                  currentView.current = { scope: "invalidated" };
++                  setEligibility(null);
++                  setStatusMessage("");
++                  setErrorMessage("");
++                  setTargetRole(e.target.value as "volunteer" | "coordinator");
++                }}>
+                   <option value="volunteer">Volunteer</option>
+                   <option value="coordinator">Coordinator</option>
+                 </select>
+@@ -1640,6 +1678,7 @@
+                       locale={language}
+                       onWithdraw={async (applicationId) => {
+                         if (!roleService) return;
++                        const origin = currentView.current;
+                         try {
+                           await roleService.withdrawApplication({
+                             applicationId,
+@@ -1647,9 +1686,11 @@
+                             reason: "Withdrawn by applicant",
+                             operationId: crypto.randomUUID()
+                           });
++                          if (currentView.current !== origin) return;
+                           setStatusMessage("Application withdrawn.");
+                           await refreshRoles();
+                         } catch (err) {
++                          if (currentView.current !== origin) return;
+                           setErrorMessage(err instanceof Error ? err.message : "Withdrawal failed.");
+                         }
+                       }}
+@@ -1660,12 +1701,14 @@
+                         locale={language}
+                         onDecision={async (applicationId, decision, reason) => {
+                           if (!roleService) return;
++                          const origin = currentView.current;
+                           try {
+                             let snapshotId = typeof raw.eligibility_snapshot_id === "string"
+                               ? raw.eligibility_snapshot_id
+                               : undefined;
+                             if (decision === "approved") {
+                               const fresh = await roleService.revalidateApplicationEligibility(applicationId);
++                              if (currentView.current !== origin) return;
+                               if (!fresh.eligible) {
+                                 setErrorMessage("Applicant no longer meets current live Organise qualification/identity requirements.");
+                                 return;
+@@ -1681,9 +1724,11 @@
+                               assignmentId: decision === "approved" ? crypto.randomUUID() : undefined,
+                               operationId: crypto.randomUUID()
+                             });
++                            if (currentView.current !== origin) return;
+                             setStatusMessage(`Application ${decision}.`);
+                             await refreshRoles();
+                           } catch (err) {
++                            if (currentView.current !== origin) return;
+                             setErrorMessage(err instanceof Error ? err.message : "Decision rejected by server policy.");
+                           }
+                         }}
+@@ -1705,6 +1750,7 @@
+                         type="button"
+                         className="danger-button"
+                         onClick={async () => {
++                          const origin = currentView.current;
+                           try {
+                             await roleService.revokeAssignment({
+                               assignmentId: id,
+@@ -1712,9 +1758,11 @@
+                               reason: "Revoked by reviewer",
+                               operationId: crypto.randomUUID()
+                             });
++                            if (currentView.current !== origin) return;
+                             setStatusMessage("Assignment revoked.");
+                             await refreshRoles();
+                           } catch (err) {
++                            if (currentView.current !== origin) return;
+                             setErrorMessage(err instanceof Error ? err.message : "Revocation failed.");
+                           }
+                         }}
+diff --git a/src/pages/app/PlanHubTab.tsx b/src/pages/app/PlanHubTab.tsx
+--- a/src/pages/app/PlanHubTab.tsx
++++ b/src/pages/app/PlanHubTab.tsx
+@@ -1,11 +1,16 @@
+ import { CalendarClock, CheckCircle2, Compass, Layers, MapPinned, Settings, Target } from "lucide-react";
+-import type { AuthorityRule, Campaign, Signer } from "../../types";
++import type { AuthorityRule, Campaign, Organization, Signer } from "../../types";
++import { useTranslation } from "../../i18n";
++import { getAuthorityOptionsForCampaign } from "../../utils/authority";
++import { campaignAvailability } from "../../campaignStudio/lifecycle";
+ import { MetricCard } from "../../ui/MetricCard";
+ import { Panel } from "../../ui/Panel";
+ 
+ interface PlanHubTabProps {
+   campaigns: Campaign[];
+   activeCampaign?: Campaign;
++  organization?: Organization;
++  publicSigningAvailable?: boolean;
+   signers: Signer[];
+   authorities: AuthorityRule[];
+   onOpenConfigurationWizard: () => void;
+@@ -16,12 +21,16 @@
+ export function PlanHubTab({
+   campaigns,
+   activeCampaign,
++  organization,
++  publicSigningAvailable = false,
+   signers,
+   authorities,
+   onOpenConfigurationWizard,
+   onOpenOrganise,
+   onOpenAct
+ }: PlanHubTabProps) {
++  const { t, language } = useTranslation();
++  const tr = (key: string) => t("operationalHub.plan." + key);
+   const campaignSigners = activeCampaign
+     ? signers.filter((signer) => signer.campaignId === activeCampaign.id)
+     : [];
+@@ -32,77 +41,78 @@
+   const completionPct = targetGoal > 0 ? Math.min(100, Math.round((verifiedCount / targetGoal) * 100)) : 0;
+ 
+   const matchingAuthorities = activeCampaign
+-    ? authorities.filter((rule) =>
+-        (!rule.state || rule.state === activeCampaign.state)
+-        && (!rule.district || rule.district === activeCampaign.district)
+-      )
++    ? getAuthorityOptionsForCampaign(activeCampaign, authorities)
+     : [];
++  const availability = activeCampaign ? campaignAvailability(activeCampaign, organization) : "draft";
++  const signingAvailable = publicSigningAvailable && availability === "active";
++  const scopeLabel = activeCampaign?.campaignScope && ["local", "city", "state_province", "national", "global"].includes(activeCampaign.campaignScope)
++    ? tr("scope_" + activeCampaign.campaignScope) : tr("regional");
+ 
+   return (
+-    <section className="page-stack" aria-label="Operational campaign planning">
++    <section className="page-stack" aria-label={tr("aria")}>
+       <div className="metrics-grid">
+         <MetricCard
+           icon={<Target size={18} />}
+-          label="Active campaign target"
++          label={tr("target")}
+           value={targetGoal}
+-          detail={activeCampaign ? activeCampaign.title : "Select or create a campaign"}
++          detail={activeCampaign ? activeCampaign.title : tr("selectCampaign")}
+         />
+         <MetricCard
+           icon={<CheckCircle2 size={18} />}
+-          label="Verified progress (%)"
++          label={tr("progress")}
+           value={completionPct}
+-          detail={`${verifiedCount.toLocaleString()} verified supporters`}
++          detail={`${verifiedCount.toLocaleString(language)} ${tr("verifiedSupporters")}`}
+         />
+         <MetricCard
+           icon={<Layers size={18} />}
+-          label="Campaigns planned"
++          label={tr("campaigns")}
+           value={campaigns.length}
+-          detail="Published, paused and draft initiatives"
++          detail={tr("allStatuses")}
+         />
+         <MetricCard
+           icon={<MapPinned size={18} />}
+-          label="Targeted authorities"
++          label={tr("authorities")}
+           value={matchingAuthorities.length}
+-          detail={activeCampaign?.district || activeCampaign?.state || "Jurisdiction scope"}
++          detail={activeCampaign?.district || activeCampaign?.state || tr("jurisdiction")}
+         />
+       </div>
+ 
+-      <Panel title="Goals, milestones & geography planning" icon={<Target />}>
++      <Panel title={tr("title")} icon={<Target />}>
+         <div className="page-stack">
+           <p>
+-            Coordinate operational targets, schedule milestones, canonical jurisdiction coverage, and execution readiness separately from the campaign configuration wizard.
++            {tr("description")}
+           </p>
+           {activeCampaign ? (
+             <div className="form-grid">
+               <div className="panel">
+-                <strong><Compass size={16} /> Scope & schedule</strong>
+-                <p>Status: {activeCampaign.status}</p>
+-                <p>Start: {activeCampaign.startDate || "Not scheduled"}</p>
+-                <p>Target window: {activeCampaign.endDate || "Ongoing"}</p>
++                <strong><Compass size={16} /> {tr("schedule")}</strong>
++                <p>{tr("status")}: {t("cp2Functional." + availability)}</p>
++                <p>{tr("start")}: {activeCampaign.startDate || tr("notScheduled")}</p>
++                <p>{tr("end")}: {activeCampaign.endDate || tr("ongoing")}</p>
+               </div>
+               <div className="panel">
+-                <strong><MapPinned size={16} /> Geography breakdown</strong>
+-                <p>Scope: {activeCampaign.campaignScope || "Regional"}</p>
+-                <p>State / District: {[activeCampaign.state, activeCampaign.district].filter(Boolean).join(" / ") || "All jurisdictions"}</p>
++                <strong><MapPinned size={16} /> {tr("geography")}</strong>
++                <p>{tr("scope")}: {scopeLabel}</p>
++                <p>{tr("stateDistrict")}: {[activeCampaign.state, activeCampaign.district].filter(Boolean).join(" / ") || tr("allJurisdictions")}</p>
+               </div>
+               <div className="panel">
+-                <strong><CalendarClock size={16} /> Readiness & channels</strong>
+-                <p>Digital signing: Enabled</p>
+-                <p>Field collection consent: {activeCampaign.fieldCollectionConsentConfig?.requireExplicitPaperConsent ? "Structured consent required" : "Configured"}</p>
++                <strong><CalendarClock size={16} /> {tr("readiness")}</strong>
++                <p>{tr("digitalSigning")}: {tr(signingAvailable ? "enabled" : "unavailable")}</p>
++                <p>{tr("consent")}: {tr(!activeCampaign.fieldCollectionConsentConfig ? "notConfigured" : activeCampaign.fieldCollectionConsentConfig.requireExplicitPaperConsent ? "consentRequired" : "consentConfigured")}</p>
+               </div>
+             </div>
+           ) : (
+-            <p>Select a campaign from the top selector or open the setup wizard to initialize your first campaign plan.</p>
++            <p>{tr("empty")}</p>
+           )}
+           <div className="action-row">
+             <button type="button" className="primary-button" onClick={onOpenConfigurationWizard}>
+-              <Settings size={16} /> Open 8-step campaign setup wizard
++              <Settings size={16} /> {tr("setup")}
+             </button>
+             <button type="button" className="secondary-button" onClick={onOpenOrganise}>
+-              Open Organise team & roles
++              {tr("organise")}
+             </button>
+             <button type="button" className="secondary-button" onClick={onOpenAct}>
+-              Open Act execution
++              {tr("act")}
+             </button>
+           </div>
+         </div>
+diff --git a/src/utils/routing.ts b/src/utils/routing.ts
+--- a/src/utils/routing.ts
++++ b/src/utils/routing.ts
+@@ -4,6 +4,28 @@
+ } from "../config/goudhanProduction.ts";
+ 
+ const GAUMATA_ROOT_CAMPAIGN_SLUG = GOUDHAN_CAMPAIGN_SLUG;
++
++export interface FieldCollectionRoute {
++  invalid: boolean;
++  initialWorkspaceId?: string;
++  initialCampaignId?: string;
++}
++
++// Deep-link values select a requested scope; they never grant authorization.
++export function resolveFieldCollectionRoute(pathname: string, search = ""): FieldCollectionRoute | null {
++  if (pathname !== "/field-collection" && pathname !== "/field-collection/") return null;
++  const params = new URLSearchParams(search);
++  const workspaceId = params.get("workspaceId") ?? "";
++  const campaignId = params.get("campaignId") ?? "";
++  const validId = (id: string) => id.length <= 256 && id === id.trim() && !/[\u0000-\u001f\u007f]/.test(id);
++  if (params.getAll("workspaceId").length > 1 || params.getAll("campaignId").length > 1
++    || params.has("workspaceId") !== params.has("campaignId")
++    || (params.has("workspaceId") && (!workspaceId || !campaignId))
++    || Boolean(workspaceId) !== Boolean(campaignId) || !validId(workspaceId) || !validId(campaignId)) {
++    return { invalid: true };
++  }
++  return { invalid: false, ...(workspaceId ? { initialWorkspaceId: workspaceId, initialCampaignId: campaignId } : {}) };
++}
+ 
+ export interface PublicCampaignRouteLocation {
+   pathname: string;
+diff --git a/tests/accountSessionLifecycle.test.mjs b/tests/accountSessionLifecycle.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/accountSessionLifecycle.test.mjs
+@@ -0,0 +1,147 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import ts from 'typescript';
++import * as access from '../src/accountAccess.ts';
++
++const accountId='11111111-1111-4111-8111-111111111111';
++const model=(id='native-a',extra={})=>({schemaVersion:1,user:{id,email:`${id}@example.test`},platformAdmin:false,supporterOwnerships:[],volunteerAssignments:[],coordinatorBindings:[],workspaceMemberships:[],hasAuthorizedAccess:true,...extra});
++test('contact-free manifest accepts only a valid permanent Account ID and native principal',async()=>{
++  const input=model('native-a',{user:{id:'native-a',email:'',phone:'',permanentAccountId:accountId.toUpperCase()}});
++  const result=await access.loadVoiceupAccessManifest({rpc:async()=>({data:input,error:null})});
++  assert.equal(result.user.permanentAccountId,accountId);assert.equal(result.user.email,'');assert.equal(result.user.phone,undefined);
++  for(const user of [{id:'native-a',email:'',permanentAccountId:'not-an-account-id'},{id:'',email:'',permanentAccountId:accountId}]){
++    await assert.rejects(()=>access.loadVoiceupAccessManifest({rpc:async()=>({data:model('native-a',{user}),error:null})}),/access_manifest_unavailable/);
++  }
++});
++test('email-only and mobile-only manifest behavior is preserved',async()=>{
++  for(const user of [{id:'native-a',email:'owner@example.test'},{id:'native-a',email:'',phone:'+919876543210'}]){
++    const result=await access.loadVoiceupAccessManifest({rpc:async()=>({data:model('native-a',{user}),error:null})});assert.equal(result.user.id,'native-a');
++  }
++});
++
++// Execute the actual page and its effects with controlled React/provider facts.
++// Native Auth, PostgreSQL and browser behavior are not certified by these fixtures.
++const code=ts.transpileModule(readFileSync(new URL('../src/pages/VoiceupAccountPage.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
++const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};};
++const flush=()=>new Promise(setImmediate);
++function page({identity:identityRead,loadManifest=async()=>model(),loadDependent=async id=>({authUserId:id,accountId}),loadDashboard=async()=>({account:{accountId:'owned'},supporter:{location:{}}}),logout:logoutHandler,purge=async()=>{},supporterAccountId,search=''}={}){
++  const cells=[],effects=[],listeners=new Set(),focus=new Set(),navigation=[],selections=[],events=[];
++  let cursor=0,identity={id:'native-a',email:'native-a@example.test'};
++  const t=k=>k;
++  const react={useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],v=>{cells[i]=typeof v==='function'?v(cells[i]):v;}];},
++    useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
++    useMemo(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n])))cells[i]={deps,value:fn()};return cells[i].value;},
++    useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}
++  };
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},URLSearchParams,window:{location:{search,replace:p=>navigation.push(p),assign:p=>navigation.push(p)},addEventListener:(name,fn)=>{if(name==='focus')focus.add(fn);},removeEventListener:(name,fn)=>focus.delete(fn)},require(name){
++    if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};if(name==='lucide-react')return new Proxy({},{get:(_,key)=>key});
++    if(name.endsWith('/i18n'))return{LanguageSwitcher:'languages'};if(name.includes('useTranslation'))return{useTranslation:()=>({t})};
++    if(name.includes('accountAccess'))return{...access,loadVoiceupAccessManifest:loadManifest,loadOwnedSupporterDashboard:loadDashboard,selectVoiceupWorkspace:id=>selections.push(id),writeUnifiedLoginHandoff(){}};
++    if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:identityRead??(async()=>identity),logoutSupporter:async()=>{events.push('logout');if(logoutHandler)await logoutHandler();else identity=null;}};
++    if(name.includes('dependentAccounts'))return{loadDependentAccountManifest:loadDependent};
++    if(name.endsWith('/backend'))return{subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);}};
++    if(name.includes('fieldCollectionRecovery'))return{clearAccountFieldCollectionRecovery:async options=>{events.push('purge');await purge(options);}};
++    for(const component of ['AccountLoginIdentifiers','SupporterDashboardV2','DependentAccountDashboard','AccountDependentReviews'])if(name.includes(component))return{[component]:component};
++    throw Error(`Unexpected dependency ${name}`);
++  }});
++  vm.runInContext(code,ctx);
++  function nodes(){let tree;for(let i=0;i<5;i++){cursor=0;tree=ctx.exports.VoiceupAccountPage({supporterAccountId});if(!effects.length)break;for(const fn of effects.splice(0))fn();}
++    const all=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;all.push(n);visit(n.props.children);}visit(tree);return all;
++  }
++  return{nodes,navigation,selections,events,async ready(){nodes();await flush();nodes();},identity(value){identity=value;},invalidate(reason='authentication_changed'){for(const fn of [...listeners])fn(reason);},focus(){for(const fn of focus)fn();},ids(){return nodes().find(n=>n.type==='AccountLoginIdentifiers');},dependent(){return nodes().find(n=>n.type==='DependentAccountDashboard');},signOut(){return nodes().find(n=>n.type==='button'&&n.props.onClick?.name==='signOut').props.onClick();}};
++}
++test('delayed account A manifest cannot overwrite the verified account B view',async()=>{
++  let id='native-a';const pending=deferred();const p=page({identity:async()=>({id}),loadManifest:async()=>id==='native-a'?pending.promise:model('native-b')});
++  await p.ready();id='native-b';p.invalidate();assert.equal(p.ids(),undefined);await p.ready();assert.equal(p.ids().props.authUserId,'native-b');
++  pending.resolve(model('native-a'));await flush();assert.equal(p.ids().props.authUserId,'native-b');
++});
++test('ordinary account switch clears private identifiers immediately before reloading',async()=>{
++  let id='native-a';const p=page({identity:async()=>({id}),loadManifest:async()=>model(id)});await p.ready();assert.equal(p.ids().props.authUserId,'native-a');
++  id='native-b';p.invalidate();assert.equal(p.ids(),undefined);await p.ready();assert.equal(p.ids().props.authUserId,'native-b');
++});
++test('logout invalidation cannot rehydrate the old account while native sign-out is still pending',async()=>{
++  const p=page();await p.ready();assert.ok(p.ids());p.invalidate('logout');await p.ready();assert.equal(p.ids(),undefined);
++  p.focus();await p.ready();assert.equal(p.ids(),undefined);
++  p.identity({id:'native-b'});p.invalidate('authentication_changed');await p.ready();assert.equal(p.ids(),undefined,'An unrelated manifest must still fail principal revalidation');
++});
++test('native principal change without a matching manifest withholds the private view',async()=>{
++  let calls=0;const p=page({identity:async()=>({id:++calls===1?'native-a':'native-b'})});await p.ready();assert.equal(p.ids(),undefined);assert.deepEqual(p.navigation,[]);
++});
++test('dependent manifest completion is also principal- and generation-bound',async()=>{
++  const pending=deferred();let id='dependent-a';const p=page({identity:async()=>({id,dependentAccount:true}),loadDependent:async owner=>owner==='dependent-a'?pending.promise:{authUserId:owner,accountId}});
++  await p.ready();id='dependent-b';p.invalidate();await p.ready();assert.equal(p.dependent().props.manifest.authUserId,'dependent-b');
++  pending.resolve({authUserId:'dependent-a',accountId});await flush();assert.equal(p.dependent().props.manifest.authUserId,'dependent-b');
++});
++
++test('dependent dashboard refresh reloads current authorization and withholds the view on denial',async()=>{
++  let denied=false,reads=0;
++  const p=page({identity:async()=>({id:'dependent-a',dependentAccount:true}),loadDependent:async id=>{reads++;if(denied)throw new Error('access_revoked');return{authUserId:id,accountId};}});
++  await p.ready();assert.ok(p.dependent());assert.equal(reads,1);
++  denied=true;p.dependent().props.onRefresh();await p.ready();assert.equal(reads,2);assert.equal(p.dependent(),undefined);assert.deepEqual(p.navigation,[]);
++});
++test('focus revalidation revokes the retained private view when authority is denied',async()=>{
++  let denied=false;const p=page({loadManifest:async()=>{if(denied)throw new access.AccountAccessError('authentication_required');return model();}});
++  await p.ready();assert.ok(p.ids());denied=true;p.focus();assert.equal(p.ids(),undefined);await p.ready();assert.equal(p.ids(),undefined);
++});
++test('private dashboard failure is explicit and cannot fall back to a partially loaded account view',async()=>{
++  const p=page({supporterAccountId:'owned',loadDashboard:async()=>{throw new access.AccountAccessError('supporter_dashboard_not_authorized');}});await p.ready();assert.equal(p.ids(),undefined);assert.equal(p.nodes().some(n=>n.type==='SupporterDashboardV2'),false);
++});
++test('automatic operational destination never selects an administrative workspace',async()=>{
++  const value=model('native-a',{volunteerAssignments:[{requestId:'v',accountId:'a',workspaceId:'collector-w',campaignId:'campaign',supporterId:'s',status:'approved'}]});
++  const p=page({loadManifest:async()=>value});await p.ready();assert.deepEqual(p.selections,[]);assert.equal(p.navigation.length,1);assert.match(p.navigation[0],/^\/field-collection\?workspaceId=collector-w/);
++});
++test('explicit identifier management remains available to single-workspace administrators',async()=>{
++  const value=model('native-a',{workspaceMemberships:[{workspaceId:'own-workspace',workspaceName:'Own workspace',role:'workspace_admin',permissions:[],campaignAssignments:[]}]});
++  const managed=page({search:'?manage=identifiers',loadManifest:async()=>value});await managed.ready();assert.ok(managed.ids());assert.deepEqual(managed.navigation,[]);assert.deepEqual(managed.selections,[]);
++  const ordinary=page({loadManifest:async()=>value});await ordinary.ready();assert.deepEqual(ordinary.navigation,['/app']);assert.deepEqual(ordinary.selections,['own-workspace']);
++});
++test('privacy cleanup failure does not claim successful logout or leave private data visible',async()=>{
++  const p=page({purge:async()=>{throw Error('cleanup failed');}});await p.ready();await p.signOut();assert.equal(p.ids(),undefined);assert.deepEqual(p.navigation,[]);assert.deepEqual(p.events,['purge']);
++});
++test('confirmed account logout clears recovery data before native logout and redirect',async()=>{
++  const p=page();await p.ready();await p.signOut();assert.deepEqual(p.events,['purge','logout']);assert.deepEqual(p.navigation,['/login']);assert.equal(p.ids(),undefined);
++});
++test('known permanent account identity scopes recovery cleanup to that account',async()=>{
++  let options;const p=page({loadManifest:async()=>model('native-a',{user:{id:'native-a',email:'owner@example.test',permanentAccountId:accountId}}),purge:async value=>{options=value;}});
++  await p.ready();await p.signOut();assert.equal(options.accountKey,accountId);
++});
++
++const loginSource=readFileSync(new URL('../src/pages/VoiceupLoginPage.tsx',import.meta.url),'utf8');
++const loginTree=ts.createSourceFile('login.tsx',loginSource,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
++let finishNode,mountNode;
++function visitLogin(node){
++  if(ts.isFunctionDeclaration(node)&&node.name?.text==='finishAuthentication')finishNode=node;
++  if(ts.isCallExpression(node)&&ts.isIdentifier(node.expression)&&node.expression.text==='useEffect'&&!mountNode)mountNode=node.arguments[0];
++  ts.forEachChild(node,visitLogin);
++}
++visitLogin(loginTree);assert.ok(finishNode);assert.ok(mountNode);
++function dependentLogin(identity, invitation=''){
++  const navigation=[];let ordinaryManifestReads=0;
++  const noop=()=>{};
++  const ctx=vm.createContext({AccountAccessError:access.AccountAccessError,campaignContext:null,paperActivationToken:'',dependentInvitation:invitation,campaignPath:'/',window:{location:{assign:p=>navigation.push(p)}},
++    getCurrentSupporterIdentity:identity,setMessage:noop,setEmail:noop,setBusy:noop,setResume:noop,setMode:noop,t:k=>k,
++    loadVoiceupAccessManifest:async()=>{ordinaryManifestReads++;throw Error('contact-free resume must not require an ordinary contact manifest');},
++    readSupporterEnrollmentContinuation:()=>null,routeAuthenticatedManifest:noop});
++  const source=finishNode.getText(loginTree)+`\nconst mount = ${mountNode.getText(loginTree)};`;
++  vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,ctx);
++  return{navigation,reads:()=>ordinaryManifestReads,mount:()=>vm.runInContext('mount()',ctx),finish:expected=>ctx.finishAuthentication(expected)};
++}
++test('actual login mount resumes a native dependent session without requiring personal contact',async()=>{
++  const fixture=dependentLogin(async()=>({id:'dependent',dependentAccount:true,permanentAccountId:accountId}));fixture.mount();await flush();
++  assert.equal(fixture.reads(),0);assert.deepEqual(fixture.navigation,['/account']);
++});
++test('dependent login handoff denies a different current principal',async()=>{
++  const fixture=dependentLogin(async()=>({id:'different-account'}));
++  await assert.rejects(()=>fixture.finish({id:'dependent',dependentAccount:true}),/authentication_required/);assert.deepEqual(fixture.navigation,[]);
++});
++test('unmounted login cannot redirect after a delayed dependent-principal check',async()=>{
++  let calls=0;const pending=deferred();const fixture=dependentLogin(async()=>++calls===1?{id:'dependent',dependentAccount:true}:pending.promise);
++  const cleanup=fixture.mount();await flush();assert.equal(calls,2);cleanup();pending.resolve({id:'dependent',dependentAccount:true});await flush();assert.deepEqual(fixture.navigation,[]);
++});
++test('explicit dependent invitation is not replaced by referrer session auto-resume',async()=>{
++  let identityReads=0;const fixture=dependentLogin(async()=>{identityReads++;return{id:'referrer'};},'private-invitation');
++  fixture.mount();await flush();assert.equal(identityReads,0);assert.equal(fixture.reads(),0);assert.deepEqual(fixture.navigation,[]);
++});
+diff --git a/tests/campaignContextualLogin.test.mjs b/tests/campaignContextualLogin.test.mjs
+--- a/tests/campaignContextualLogin.test.mjs
++++ b/tests/campaignContextualLogin.test.mjs
+@@ -140,6 +140,7 @@
+   const destinations = getCampaignAuthorizedDestinations(value, context);
+   assert.deepEqual(destinations.map((item) => item.campaignRoles), [
+     ["supporter", "approved_volunteer"],
++    ["approved_volunteer"],
+     ["admin"]
+   ]);
+   assert.equal(resolveCampaignAutomaticDestination(value, context)?.path, "/account/supporter/account-1");
+@@ -151,13 +152,15 @@
+     role: "district_coordinator", status: "active", geography: null,
+     campaignIds: ["campaign-1"], workspaceRole: "viewer", canOpenBusinessOs: true
+   };
+-  assert.deepEqual(getCampaignAuthorizedDestinations(manifest({ coordinatorBindings: [coordinator] }), context), []);
++  const operationalOnly = getCampaignAuthorizedDestinations(manifest({ coordinatorBindings: [coordinator] }), context);
++  assert.deepEqual(operationalOnly.map(item => item.kind), ["field_collection"]);
++  assert.equal(operationalOnly.some(item => item.path.startsWith("/app")), false);
+ 
+   const authorized = manifest({
+     coordinatorBindings: [coordinator],
+     workspaceMemberships: [{ workspaceId: "ws-1", workspaceName: "One", role: "viewer", permissions: [], campaignAssignments: [] }]
+   });
+-  const [destination] = getCampaignAuthorizedDestinations(authorized, context);
++  const destination = getCampaignAuthorizedDestinations(authorized, context).find(item => item.kind === "coordinator");
+   assert.equal(destination.kind, "coordinator");
+   assert.equal(destination.path, "/app?campaign=save--river&campaignId=campaign-1");
+ });
+diff --git a/tests/commandCenterParticipationMetrics.test.mjs b/tests/commandCenterParticipationMetrics.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/commandCenterParticipationMetrics.test.mjs
+@@ -0,0 +1,52 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import ts from 'typescript';
++
++// Actual Command Center calculations and action callbacks; unrelated catalogue/UI boundaries are controlled.
++const code=ts.transpileModule(readFileSync(new URL('../src/pages/app/CommandCenterTab.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
++function render({campaignSigners=[],scanItems=[],activeCampaign={id:'campaign-a',status:'Published',heroImage:'fixture-image',shareUrl:'https://example.test/c/campaign-a',goal:10},total=4}={}){
++  const jsx=(type,props)=>({type,props:props??{}}),calls=[],calculations=[];
++  const localized=new Proxy({},{get:(_,key)=>({en:String(key)})});
++  const ctx=vm.createContext({exports:{},Intl,require(name){
++    if(name==='react')return{useMemo:fn=>{const result=fn();calculations.push(result);return result;}};if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
++    if(name==='lucide-react')return new Proxy({},{get:(_,key)=>key});
++    if(name.includes('useTranslation'))return{useTranslation:()=>({t:key=>key,language:'en'})};
++    if(name.includes('utils/campaign'))return{getLocationGovernance:()=>({lockLevel:'none'})};
++    if(name.includes('ui/Panel'))return{Panel:'panel'};
++    if(name.includes('campaignShowcaseCatalog'))return{campaignReadinessLabels:{},campaignShowcaseCopy:localized,campaignShowcaseModules:[],campaignShowcaseTracks:[]};
++    if(name.includes('campaignCompletion'))return{campaignCapabilityAssessments:[],campaignCompletionLabels:localized,getCampaignCompletionSummary:()=>({totalCapabilities:0,developmentCompletionPercent:null,productionReadinessPercent:null,productionUnassessedCapabilityCount:0,unassessedCapabilityCount:0,unassessedCriterionCount:0,statusCounts:{},trackCompletion:{}})};
++    throw Error(`Unexpected dependency ${name}`);
++  }});
++  vm.runInContext(code,ctx);
++  const props={activeCampaign,campaignSigners,scanItems,metrics:{total},organization:{},integrations:{smsProvider:'Not configured',emailProvider:'Not configured',whatsappProvider:'Not configured'},authorities:[],canAccessPlatformAdmin:false,canOpenModule:()=>false,showUnfinishedModules:true};
++  for(const action of ['Campaigns','FieldCollection','Engagement','Authorities','Saas','Movement','Activity','Fund','Prove'])props['onOpen'+action]=()=>calls.push(action);
++  const tree=ctx.exports.CommandCenterTab(props),nodes=[],strings=[];
++  function visit(value){if(Array.isArray(value))return value.forEach(visit);if(typeof value==='string')strings.push(value);if(!value||typeof value!=='object')return;nodes.push(value);visit(value.props.children);}
++  visit(tree);
++  return{nodes,strings,calls,actions:calculations[0]};
++}
++const signer=(id,status,otpVerified=false,campaignId='campaign-a')=>({id,campaignId,status,otpVerified,signedAt:'2026-12-12T00:00:00Z'});
++test('an OTP flag on a pending record does not suppress the low-verified-participation action',()=>{
++  const v=render({campaignSigners:[signer('accepted','verified'),signer('pending-1','pending',true),signer('pending-2','pending',true)]});
++  assert.ok(v.actions.some(action=>action.title==='command.actions.lowVerified'));
++});
++test('verified participation counts even without an OTP ownership flag',()=>{
++  const v=render({campaignSigners:[signer('direct','verified',false),signer('screen','verified',false)]});assert.ok(!v.actions.some(action=>action.title==='command.actions.lowVerified'));
++});
++test('rejected and duplicate records never increase verified participation through OTP flags',()=>{
++  const v=render({campaignSigners:[signer('rejected','rejected',true),signer('duplicate','duplicate',true)]});assert.ok(v.actions.some(action=>action.title==='command.actions.lowVerified'));
++});
++test('another campaign cannot increase the selected campaign verification score',()=>{
++  const v=render({campaignSigners:[signer('foreign-1','verified',false,'campaign-b'),signer('foreign-2','verified',false,'campaign-b')]});assert.ok(v.actions.some(action=>action.title==='command.actions.lowVerified'));
++});
++test('no selected campaign does not advertise another campaign paper review queue',()=>{
++  const v=render({activeCampaign:null,scanItems:[{id:'scan',campaignId:'campaign-b',status:'Needs review'}],total:0});assert.ok(!v.actions.some(action=>action.title==='command.actions.scansPending'));
++});
++test('the selected campaign pending review remains visible and opens the existing reviewer workflow',()=>{
++  const v=render({scanItems:[{id:'own',campaignId:'campaign-a',status:'Needs review'},{id:'foreign',campaignId:'campaign-b',status:'Needs review'},{id:'done',campaignId:'campaign-a',status:'Approved'}]});
++  const action=v.actions.find(action=>action.title==='command.actions.scansPending');assert.ok(action);assert.equal(action.reason,'1 command.actions.scanItemNeedsReview');
++  assert.equal(v.nodes.find(n=>n.props.title==='framework.command.movement.pending').props.detail,'1 command.status.pending');
++  action.action();assert.deepEqual(v.calls,['FieldCollection']);
++});
+diff --git a/tests/cp2PanelViewIdentity.test.mjs b/tests/cp2PanelViewIdentity.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/cp2PanelViewIdentity.test.mjs
+@@ -0,0 +1,73 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import ts from 'typescript';
++import * as commercial from '../src/campaignStudio/commercial.ts';
++
++const names=['CampaignStudioLifecyclePanel','CampaignStudioFeaturesPanel','CampaignStudioDelegationPanel'];
++const code=Object.fromEntries(names.map(name=>[name,ts.transpileModule(readFileSync(new URL(`../src/pages/app/${name}.tsx`,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText]));
++const flush=()=>new Promise(setImmediate);
++const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};};
++// Actual panel handlers/effects, controlled backend responses. Not native DB evidence.
++function panel(name,backend){
++  const cells=[],effects=[],changed=[];let cursor=0,workspaceId='workspace',campaignId='A';
++  const t=k=>k;
++  const react={useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],value=>{cells[i]=typeof value==='function'?value(cells[i]):value;}];},
++    useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
++    useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}};
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},window:{confirm:()=>true},require(module){
++    if(module==='react')return react;if(module==='react/jsx-runtime')return{jsx,jsxs:jsx};
++    if(module.endsWith('/backend'))return backend;
++    if(module.endsWith('/i18n'))return{useTranslation:()=>({t,language:'en'})};
++    if(module.includes('commercial'))return commercial;
++    if(module.includes('businessOs/location/ui'))return{WorkspaceCanonicalLocationPicker:'picker'};
++    throw Error(`Unexpected dependency ${module}`);
++  }});
++  vm.runInContext(code[name],ctx);
++  const onChanged=id=>changed.push(id);
++  function nodes(){let tree;for(let i=0;i<5;i++){cursor=0;tree=ctx.exports[name]({workspaceId,campaignId,editable:true,onChanged});if(!effects.length)break;for(const f of effects.splice(0))f();}
++    const all=[];function visit(node){if(Array.isArray(node))return node.forEach(visit);if(!node||typeof node!=='object')return;all.push(node);visit(node.props.children);}visit(tree);return all;}
++  return{nodes,changed,async ready(){nodes();await flush();nodes();},scope(campaign,workspace='workspace'){campaignId=campaign;workspaceId=workspace;nodes();},
++    open(){const b=nodes().find(n=>n.type==='button'&&n.props['aria-expanded']===false);if(b)b.props.onClick();nodes();},
++    click(label){const n=nodes().find(n=>n.type==='button'&&n.props.children===label);assert.ok(n,`Missing ${label}`);assert.ok(!n.props.disabled);return n.props.onClick();},
++    options(){return nodes().filter(n=>n.type==='option').map(n=>n.props.value);},
++    unmount(){for(const cell of cells)cell?.cleanup?.();}
++  };
++}
++const lifecycle=(token,status='Published')=>({token,status,availability:'active',archived:false});
++test('lifecycle A→B→A ignores an old reply and preserves the newer revision token',async()=>{
++  let readA=0;const pending=deferred(),tokens=[];
++  const p=panel('CampaignStudioLifecyclePanel',{
++    readStudioLifecycle:async(_w,c)=>lifecycle(c==='A'?`A-${++readA}`:'B-1'),
++    transitionStudioLifecycle:async(_w,_c,_action,token)=>{tokens.push(token);return tokens.length===1?pending.promise:lifecycle('A-3','Paused');}
++  });
++  await p.ready();p.click('cp2Studio.lifecyclePause');await flush();p.scope('B');await p.ready();p.scope('A');await p.ready();
++  pending.resolve(lifecycle('old-A-response','Paused'));await flush();assert.deepEqual(p.changed,[]);
++  p.click('cp2Studio.lifecyclePause');await flush();assert.deepEqual(tokens,['A-1','A-2']);assert.deepEqual(p.changed,['A']);
++});
++test('unmounted lifecycle response cannot invoke a callback in the parent workspace',async()=>{
++  const pending=deferred();const p=panel('CampaignStudioLifecyclePanel',{readStudioLifecycle:async()=>lifecycle('A'),transitionStudioLifecycle:async()=>pending.promise});
++  await p.ready();p.click('cp2Studio.lifecyclePause');p.unmount();pending.resolve(lifecycle('old','Paused'));await flush();assert.deepEqual(p.changed,[]);
++});
++test('workspace/campaign tuple boundaries cannot collide through colon concatenation',async()=>{
++  const pending=deferred();const p=panel('CampaignStudioLifecyclePanel',{readStudioLifecycle:async()=>lifecycle('current'),transitionStudioLifecycle:async()=>pending.promise});
++  p.scope('c','w:x');await p.ready();p.click('cp2Studio.lifecyclePause');p.scope('x:c','w');await p.ready();pending.resolve(lifecycle('old','Paused'));await flush();assert.deepEqual(p.changed,[]);
++});
++function governance(featureKey){return{canSetPolicy:true,canAllocate:false,recentAudit:[],history:[],features:[{featureKey,governanceSupported:true,policyConfigured:true,enabled:true,providerKey:'fixture',providers:[{key:'fixture',operational:true}],status:'available',allocation:null}]};}
++test('feature governance A→B→A cannot replace the new feature view with an old refresh',async()=>{
++  let reads=0;const pending=deferred();const p=panel('CampaignStudioFeaturesPanel',{
++    readStudioFeatureGovernance:async(_w,c)=>c==='A'?(++reads===2?pending.promise:governance(reads===1?'old-feature':'new-feature')):governance('B-feature'),saveStudioFeaturePolicy:async()=>{}
++  });
++  p.open();await p.ready();p.nodes().find(n=>n.type==='select').props.onChange({target:{value:'old-feature'}});p.click('cp2Studio.featureSavePolicy');await flush();
++  p.scope('B');await p.ready();p.scope('A');await p.ready();assert.ok(p.options().includes('new-feature'));
++  pending.resolve(governance('old-feature'));await flush();assert.ok(p.options().includes('new-feature'));assert.ok(!p.options().includes('old-feature'));
++});
++test('delegation A→B→A cannot replace freshly loaded assignments with an old mutation refresh',async()=>{
++  let reads=0;const pending=deferred();const row=id=>({id,userId:'11111111-1111-4111-8111-111111111111',expiresAt:null});
++  const p=panel('CampaignStudioDelegationPanel',{loadStudioDelegations:async(_w,c)=>c==='A'?(++reads===2?pending.promise:[row(reads===1?'old-assignment':'new-assignment')]):[row('B-assignment')],assignStudioExistingMember:async()=>{}});
++  p.open();await p.ready();p.nodes().find(n=>n.type==='input').props.onChange({target:{value:'11111111-1111-4111-8111-111111111111'}});p.click('cp2Functional.assignMember');await flush();
++  p.scope('B');await p.ready();p.scope('A');await p.ready();assert.ok(p.options().includes('new-assignment'));
++  pending.resolve([row('old-assignment')]);await flush();assert.ok(p.options().includes('new-assignment'));assert.ok(!p.options().includes('old-assignment'));
++});
+diff --git a/tests/dependentDashboardExperience.test.mjs b/tests/dependentDashboardExperience.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/dependentDashboardExperience.test.mjs
+@@ -0,0 +1,55 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import ts from 'typescript';
++
++// Actual dashboard output and callbacks, with only React/icons/i18n boundaries controlled.
++// This does not certify native activation, ownership, eligibility or a browser session.
++const locales=Object.fromEntries(['en','hi','or'].map(language=>[language,JSON.parse(readFileSync(new URL(`../src/i18n/locales/${language}.json`,import.meta.url),'utf8'))]));
++const code=ts.transpileModule(readFileSync(new URL('../src/components/DependentAccountDashboard.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
++const fixture={authUserId:'native-dependent',accountId:'11111111-1111-4111-8111-111111111111',chosenId:'my.account',status:'active',approvalStatus:'approved',profileComplete:false,participations:[]};
++function view(language='en',override={},refresh=true){
++  const t=key=>{const value=key.split('.').reduce((v,k)=>v?.[k],locales[language]);assert.equal(typeof value,'string',`Missing ${language}:${key}`);return value;};
++  const calls=[];
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},require(name){
++    if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
++    if(name==='lucide-react')return{LogOut:'sign-out-icon',Megaphone:'brand-icon',ShieldCheck:'shield-icon'};
++    if(name==='../i18n')return{LanguageSwitcher:'language-switcher',useTranslation:()=>({t,language})};
++    throw Error(`Unexpected dependency ${name}`);
++  }});
++  vm.runInContext(code,ctx);
++  const tree=ctx.exports.DependentAccountDashboard({manifest:{...fixture,...override},onSignOut:()=>calls.push('logout'),...(refresh?{onRefresh:()=>calls.push('refresh')}:{})});
++  const nodes=[],strings=[];
++  function visit(node){if(Array.isArray(node))return node.forEach(visit);if(typeof node==='string')strings.push(node);if(!node||typeof node!=='object')return;nodes.push(node);visit(node.props.children);}
++  visit(tree);
++  return{nodes,strings,calls,t};
++}
++for(const language of ['en','hi','or'])test(`${language}: dependent dashboard localizes activation, privacy and independent participation decisions`,()=>{
++  const v=view(language,{approvalStatus:'pending',participations:[{id:'p',campaignId:'campaign-pending',decision:'pending'},{id:'a',campaignId:'campaign-approved',decision:'approved'},{id:'r',campaignId:'campaign-rejected',decision:'rejected'}]});
++  for(const key of ['title','contactFree','permanentId','security','privacy','restrictedRecovery','participation','requestHelp','pending','approved','rejected'])assert.ok(v.strings.includes(v.t('dependentDashboard.'+key)),key);
++  assert.equal(v.strings.filter(value=>value===v.t('dependentDashboard.notCounted')).length,2);
++  assert.ok(v.strings.includes(fixture.accountId));assert.ok(v.strings.includes(fixture.chosenId));
++  for(const campaign of ['campaign-pending','campaign-approved','campaign-rejected'])assert.ok(v.strings.includes(campaign));
++  v.nodes.find(node=>node.type==='button'&&node.props.children===v.t('account.dependentReviews.refresh')).props.onClick();
++  v.nodes.find(node=>node.type==='button'&&Array.isArray(node.props.children)).props.onClick();
++  assert.deepEqual(v.calls,['refresh','logout']);
++});
++test('activation approval never implies campaign approval or signature/benefit eligibility',()=>{
++  const v=view('en',{approvalStatus:'approved',participations:[{id:'p',campaignId:'campaign-pending',decision:'pending'}]});
++  assert.ok(v.strings.includes(v.t('dependentDashboard.approved')));assert.ok(v.strings.includes(v.t('dependentDashboard.pending')));assert.ok(v.strings.includes(v.t('dependentDashboard.notCounted')));
++});
++test('unknown server status has a neutral localized label and never an approval label',()=>{
++  const v=view('or',{approvalStatus:'unknown-server-status',participations:[]});
++  assert.ok(v.strings.includes(v.t('dependentDashboard.unknown')));assert.ok(!v.strings.includes('unknown-server-status'));assert.ok(!v.strings.includes(v.t('dependentDashboard.approved')));
++});
++test('empty dashboard remains useful when an embedding does not provide refresh',()=>{
++  const v=view('hi',{},false);assert.ok(v.strings.includes(v.t('dependentDashboard.empty')));assert.equal(v.nodes.filter(node=>node.type==='button').length,1);
++});
++test('dashboard translation contract has exact language parity and no empty values',()=>{
++  for(const language of ['en','hi','or']){
++    assert.deepEqual(Object.keys(locales[language].dependentDashboard).sort(),Object.keys(locales.en.dependentDashboard).sort());
++    assert.ok(Object.values(locales[language].dependentDashboard).every(value=>typeof value==='string'&&value.trim()));
++  }
++});
+diff --git a/tests/dependentParticipationExperience.test.mjs b/tests/dependentParticipationExperience.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/dependentParticipationExperience.test.mjs
+@@ -0,0 +1,105 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import ts from 'typescript';
++import * as geography from '../src/dependentGeography.ts';
++
++// Run the actual component, hooks, handlers and public geography requirements.
++// Auth, catalogue and RPC facts are deterministic doubles, not native certification.
++const locales=Object.fromEntries(['en','hi','or'].map(language=>[language,JSON.parse(readFileSync(new URL(`../src/i18n/locales/${language}.json`,import.meta.url),'utf8'))]));
++const code=ts.transpileModule(readFileSync(new URL('../src/components/DependentCampaignParticipation.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
++const campaign={id:'campaign-a',slug:'campaign-a',status:'Published',screenOtpEnabled:false,smsOtpEnabled:false,requiredFields:['name'],consentText:'Campaign A consent',country:'India',geographyMode:'india_detailed',signerLocationRestrictionLevel:'none'};
++const manifest=id=>({authUserId:id,accountId:'11111111-1111-4111-8111-111111111111',chosenId:id+'.login',status:'active',approvalStatus:'approved',profileComplete:true,participations:[]});
++const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
++const flush=()=>new Promise(setImmediate);
++function page({language='en',initialCampaign=campaign,load=async id=>manifest(id),submit=async()=> 'participation-id',identity:identityRead}={}){
++  let cells=[],effects=[],cursor=0,key,lang=language,currentCampaign=initialCampaign,identity={id:'dependent-a',dependentAccount:true};
++  const listeners=new Set(),calls=[];
++  const t=k=>{const value=k.split('.').reduce((v,part)=>v?.[part],locales[lang]);assert.equal(typeof value,'string',`Missing ${lang}:${k}`);return value;};
++  const react={
++    useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],value=>{cells[i]=typeof value==='function'?value(cells[i]):value;}];},
++    useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
++    useMemo(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n])))cells[i]={deps,value:fn()};return cells[i].value;},
++    useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}
++  };
++  const jsx=(type,props,key)=>({type,key,props:props??{}});
++  const ctx=vm.createContext({exports:{},queueMicrotask,require(name){
++    if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
++    if(name.includes('useTranslation'))return{useTranslation:()=>({t,language:lang})};
++    if(name.includes('dependentGeography'))return geography;
++    if(name.includes('location/ui'))return{PublicCampaignCanonicalLocationPicker:'canonical-picker'};
++    if(name.includes('backend'))return{invokePublicCampaignLocationCatalog:()=>{throw Error('Unexpected catalogue network access');}};
++    if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:identityRead??(async()=>identity),getSupporterAuthClient:()=>({auth:{onAuthStateChange(fn){listeners.add(fn);return{data:{subscription:{unsubscribe:()=>listeners.delete(fn)}}};}}})};
++    if(name.includes('dependentAccounts'))return{loadDependentAccountManifest:load,submitDependentParticipation:async input=>{calls.push(JSON.parse(JSON.stringify(input)));return submit(input);}};
++    throw Error(`Unexpected dependency ${name}`);
++  }});
++  vm.runInContext(code,ctx);
++  function cleanup(){for(const cell of cells)cell?.cleanup?.();}
++  function nodes(){
++    const element=ctx.exports.DependentCampaignParticipation({campaign:currentCampaign});
++    if(element.key!==key){cleanup();key=element.key;cells=[];effects=[];}
++    let tree;for(let i=0;i<5;i++){cursor=0;tree=element.type(element.props);if(!effects.length)break;for(const effect of effects.splice(0))effect();}
++    const all=[];function visit(node){if(Array.isArray(node))return node.forEach(visit);if(!node||typeof node!=='object')return;all.push(node);visit(node.props.children);}visit(tree);return all;
++  }
++  return{nodes,calls,t,async ready(){nodes();await flush();nodes();},identity(value,notify=true){identity=value;if(notify)for(const fn of [...listeners])fn();},campaign(value){currentCampaign=value;},language(value){lang=value;},unmount:cleanup,
++    text(){const result=[];function visit(value){if(Array.isArray(value))return value.forEach(visit);if(typeof value==='string')result.push(value);if(value&&typeof value==='object')visit(value.props?.children);}for(const node of nodes())visit(node.props.children);return result;},
++    request(){return nodes().find(node=>node.type==='button'&&node.props.className==='primary-button');},
++    fill(){nodes().find(node=>node.props.id==='dependent-name').props.onChange({target:{value:'Private participant name'}});nodes().find(node=>node.type==='input'&&node.props.type==='checkbox').props.onChange({target:{checked:true}});}
++  };
++}
++for(const language of ['en','hi','or'])test(`${language}: direct dependent participation uses translated fields and pending approval without false benefits`,async()=>{
++  let submitted=false;const p=page({language,load:async id=>({...manifest(id),participations:submitted?[{id:'p',campaignId:campaign.id,decision:'pending'}]:[]}),submit:async()=>{submitted=true;return'p';}});
++  await p.ready();assert.ok(p.text().includes(p.t('dependentParticipation.title')));p.fill();assert.equal(p.request().props.disabled,false);p.request().props.onClick();await flush();await flush();
++  assert.equal(p.calls.length,1);assert.equal(p.calls[0].consentText,campaign.consentText);assert.ok(p.text().includes(p.t('dependentParticipation.sent')));assert.ok(p.text().includes(p.t('dependentDashboard.notCounted')));assert.equal(p.request(),undefined);
++});
++test('delayed account A manifest cannot overwrite account B or survive sign-out',async()=>{
++  const pending=deferred();const p=page({load:async id=>id==='dependent-a'?pending.promise:manifest(id)});await p.ready();
++  p.identity({id:'dependent-b',dependentAccount:true});assert.equal(p.nodes().length,0);await p.ready();assert.ok(p.text().includes('dependent-b.login'));
++  pending.resolve(manifest('dependent-a'));await flush();assert.ok(!p.text().includes('dependent-a.login'));
++  p.identity(null);assert.equal(p.nodes().length,0);await p.ready();assert.equal(p.nodes().length,0);
++});
++test('manifest completion revalidates the native principal even without an auth event',async()=>{
++  let reads=0;const p=page({identity:async()=>({id:++reads===1?'dependent-a':'dependent-b',dependentAccount:true})});await p.ready();assert.equal(p.nodes().length,0);
++});
++test('failed private manifest has explicit recovery and retry rechecks current authorization',async()=>{
++  let denied=true;const p=page({load:async id=>{if(denied)throw Error('private authorization detail');return manifest(id);}});await p.ready();
++  assert.ok(p.text().includes(p.t('dependentParticipation.loadUnavailable')));assert.ok(!p.text().includes('private authorization detail'));assert.equal(p.request(),undefined);
++  denied=false;p.nodes().find(n=>n.type==='button').props.onClick();await p.ready();assert.ok(p.request());
++});
++test('pending, rejected and suspended activation cannot submit participation',async()=>{
++  for(const state of [{status:'suspended',approvalStatus:'pending'},{status:'suspended',approvalStatus:'rejected'},{status:'suspended',approvalStatus:'approved'}]){
++    const p=page({load:async id=>({...manifest(id),...state})});await p.ready();assert.ok(p.text().includes(p.t('dependentParticipation.activationRequired')));assert.equal(p.request(),undefined);assert.equal(p.calls.length,0);
++  }
++});
++test('screen, SMS, both and mandatory contact policies remain unavailable to contact-free users',async()=>{
++  for(const config of [{screenOtpEnabled:true},{smsOtpEnabled:true},{screenOtpEnabled:true,smsOtpEnabled:true},{requiredFields:['name','phone']},{requiredFields:['name','email']}]){
++    const p=page({initialCampaign:{...campaign,...config}});await p.ready();assert.ok(p.text().includes(p.t('dependentParticipation.ineligible')));assert.equal(p.request(),undefined);assert.equal(p.calls.length,0);
++  }
++});
++test('pre-submission principal switch denies a stale handler before invoking the writer',async()=>{
++  const p=page();await p.ready();p.fill();const action=p.request().props.onClick;p.identity({id:'dependent-b',dependentAccount:true},false);action();await flush();assert.equal(p.calls.length,0);assert.equal(p.nodes().length,0);
++});
++test('duplicate clicks share one submission and a changed campaign cannot receive its completion',async()=>{
++  const pending=deferred();const p=page({submit:async()=>pending.promise});await p.ready();p.fill();const action=p.request().props.onClick;action();action();await flush();assert.equal(p.calls.length,1);
++  p.campaign({...campaign,id:'campaign-b',slug:'campaign-b',consentText:'Campaign B consent'});await p.ready();assert.equal(p.nodes().find(n=>n.props.id==='dependent-name').props.value,'');assert.equal(p.request().props.disabled,true);
++  pending.resolve('p');await flush();assert.ok(!p.text().includes(p.t('dependentParticipation.sent')));assert.equal(p.calls[0].campaignId,'campaign-a');
++});
++test('required canonical geography and consent cannot be replaced by free text',async()=>{
++  const p=page({initialCampaign:{...campaign,requiredFields:['name','district']}});await p.ready();p.fill();assert.equal(p.request().props.disabled,true);assert.equal(p.nodes().some(n=>n.props.id==='dependent-district'),false);
++  const reference={fixture:'canonical-reference'};p.nodes().find(n=>n.type==='canonical-picker').props.onChange({district:'Selected district'},reference);
++  assert.equal(p.request().props.disabled,false);p.request().props.onClick();await flush();assert.deepEqual(p.calls[0].locationReference,reference);
++});
++test('provider denial is generic, retryable and translated after language switching',async()=>{
++  let fail=true;const p=page({submit:async()=>{if(fail)throw Error('private provider secret');return'p';}});await p.ready();p.fill();p.request().props.onClick();await flush();assert.ok(p.text().includes(p.t('dependentParticipation.unavailable')));assert.ok(!p.text().includes('private provider secret'));
++  p.language('or');assert.ok(p.text().includes(p.t('dependentParticipation.unavailable')));fail=false;p.request().props.onClick();await flush();assert.equal(p.calls.length,2);assert.ok(p.text().includes(p.t('dependentParticipation.sent')));
++});
++test('unmounted completion cannot publish success or load another account manifest',async()=>{
++  const pending=deferred();let reads=0;const p=page({load:async id=>{reads++;return manifest(id);},submit:async()=>pending.promise});await p.ready();p.fill();p.request().props.onClick();await flush();p.unmount();pending.resolve('p');await flush();assert.equal(reads,1);
++});
++test('campaign consent/configuration changes discard prior profile and consent',async()=>{
++  const p=page();await p.ready();p.fill();assert.equal(p.request().props.disabled,false);p.campaign({...campaign,consentText:'Revised consent'});await p.ready();assert.equal(p.request().props.disabled,true);assert.equal(p.nodes().find(n=>n.props.id==='dependent-name').props.value,'');
++});
++test('participation translation contracts have exact nonempty EN/HI/OR parity',()=>{
++  for(const language of ['en','hi','or']){assert.deepEqual(Object.keys(locales[language].dependentParticipation).sort(),Object.keys(locales.en.dependentParticipation).sort());assert.ok(Object.values(locales[language].dependentParticipation).every(value=>typeof value==='string'&&value.trim()));}
++});
+diff --git a/tests/dependentRegistrationExperience.test.mjs b/tests/dependentRegistrationExperience.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/dependentRegistrationExperience.test.mjs
+@@ -0,0 +1,58 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import ts from 'typescript';
++
++const locales=Object.fromEntries(['en','hi','or'].map(l=>[l,JSON.parse(readFileSync(new URL(`../src/i18n/locales/${l}.json`,import.meta.url),'utf8'))]));
++const codes=Object.fromEntries(['DependentAccountRegistration','AccountDependentReviews'].map(n=>[n,ts.transpileModule(readFileSync(new URL(`../src/components/${n}.tsx`,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText]));
++const result={status:'activation_pending',accountId:'11111111-1111-4111-8111-111111111111',chosenId:'family.member'};
++const flush=()=>new Promise(setImmediate);
++function view(component,{language='en',provision=async()=>result,invite=async()=>({invitationToken:'fixture-private-token',expiresAt:'2026-12-14T00:00:00Z'})}={}){
++  const cells=[],calls=[];let cursor=0,lang=language;
++  const t=key=>{const value=key.split('.').reduce((value,k)=>value?.[k],locales[lang]);assert.equal(typeof value,'string',`Missing ${lang}:${key}`);return value;};
++  const react={useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],value=>{cells[i]=typeof value==='function'?value(cells[i]):value;}];},useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});}};
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},URL,window:{location:{origin:'http://localhost:5173'}},require(name){
++    if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
++    if(name.includes('useTranslation'))return{useTranslation:()=>({t,language:lang})};
++    if(name.includes('PasswordField'))return{PasswordField:'password-field'};
++    if(name.includes('dependentAccounts'))return{provisionDependentAccount:async(...args)=>{calls.push('provision');return provision(...args);},createDependentInvitation:async id=>{calls.push('invite');assert.equal(id,'referrer');return invite(id);}};
++    if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:async()=>({id:'referrer'}),getSupporterAuthClient:()=>({rpc:async()=>({data:{activations:[],participations:[]},error:null})})};
++    throw Error(`Unexpected dependency ${name}`);
++  }});
++  vm.runInContext(codes[component],ctx);
++  function nodes(){cursor=0;const tree=ctx.exports[component](component==='DependentAccountRegistration'?{invitationToken:'fixture-token'}:{authUserId:'referrer'});const all=[];function visit(node){if(Array.isArray(node))return node.forEach(visit);if(!node||typeof node!=='object')return;all.push(node);visit(node.props.children);}visit(tree);return all;}
++  return{nodes,calls,t,language(value){lang=value;},submit(){return nodes().find(n=>n.type==='form').props.onSubmit({preventDefault(){}});},fill(password='dependent-private-password',confirmation=password){nodes().find(n=>n.props.id==='dependent-chosen-id').props.onChange({target:{value:'family.member'}});nodes().find(n=>n.props.id==='dependent-password').props.onChange({target:{value:password}});nodes().find(n=>n.props.id==='dependent-password-confirm').props.onChange({target:{value:confirmation}});}};
++}
++function hasText(nodes,text){return nodes.some(n=>n.props.children===text);}
++for(const lang of ['en','hi','or']){
++  test(`${lang}: actual registration, errors and pending approval use complete localized contracts`,async()=>{
++    const v=view('DependentAccountRegistration',{language:lang});assert.ok(hasText(v.nodes(),v.t('dependentRegistration.title')));
++    v.fill('dependent-private-password','does-not-match');await v.submit();assert.equal(v.calls.length,0);assert.ok(hasText(v.nodes(),v.t('dependentRegistration.passwordMismatch')));
++    v.fill();await v.submit();assert.ok(hasText(v.nodes(),v.t('dependentRegistration.pending')));assert.equal(v.calls.length,1);
++    assert.ok(hasText(v.nodes(),v.t('dependentRegistration.recoveryUnavailable')));
++  });
++  test(`${lang}: actual referrer invitation panel shows localized private-link and result copy`,async()=>{
++    const v=view('AccountDependentReviews',{language:lang});
++    v.nodes().find(n=>n.type==='button'&&n.props.children===v.t('dependentRegistration.createInvitation')).props.onClick();await flush();
++    assert.equal(v.calls.length,1);assert.ok(hasText(v.nodes(),v.t('dependentRegistration.privateLink')));assert.ok(hasText(v.nodes(),v.t('dependentRegistration.invitationCreated')));
++  });
++}
++test('double submit and a stale completed handler cannot provision a second dependent',async()=>{
++  let resolve;const pending=new Promise(r=>{resolve=r;});const v=view('DependentAccountRegistration',{provision:async()=>pending});v.fill();
++  const handler=v.nodes().find(n=>n.type==='form').props.onSubmit;
++  const first=handler({preventDefault(){}});await handler({preventDefault(){}});assert.equal(v.calls.length,1);
++  resolve(result);await first;await handler({preventDefault(){}});assert.equal(v.calls.length,1);
++});
++test('provisioning failure stays generic, permits retry, and translates after a language change',async()=>{
++  let fail=true;const v=view('DependentAccountRegistration',{provision:async()=>{if(fail)throw Error('private provider diagnostic');return result;}});v.fill();await v.submit();
++  assert.ok(hasText(v.nodes(),v.t('dependentRegistration.unavailable')));v.language('or');assert.ok(hasText(v.nodes(),v.t('dependentRegistration.unavailable')));
++  fail=false;await v.submit();assert.ok(hasText(v.nodes(),v.t('dependentRegistration.pending')));assert.equal(v.calls.length,2);
++});
++test('new account-session, routing and dependent UI translation keys have exact EN/HI/OR parity',()=>{
++  for(const group of ['dependentRegistration','accountSession','fieldCollectionAccess'])for(const language of ['hi','or']){
++    assert.deepEqual(Object.keys(locales[language][group]).sort(),Object.keys(locales.en[group]).sort());
++    assert.ok(Object.values(locales[language][group]).every(v=>typeof v==='string'&&v.trim()));
++  }
++});
+diff --git a/tests/fieldCollectionSharedRouting.test.mjs b/tests/fieldCollectionSharedRouting.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/fieldCollectionSharedRouting.test.mjs
+@@ -0,0 +1,115 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {readFileSync} from 'node:fs';
++import vm from 'node:vm';
++import ts from 'typescript';
++import {resolveFieldCollectionRoute} from '../src/utils/routing.ts';
++import {getAuthorizedDestinations,getCampaignAuthorizedDestinations,getDestinationWorkspaceSelection,loadVoiceupAccessManifest} from '../src/accountAccess.ts';
++
++const manifest=overrides=>({schemaVersion:1,user:{id:'actor',email:'owner@example.test'},platformAdmin:false,supporterOwnerships:[],volunteerAssignments:[],coordinatorBindings:[],workspaceMemberships:[],hasAuthorizedAccess:true,...overrides});
++const volunteer=overrides=>({requestId:'request',accountId:'account',workspaceId:'own-workspace',campaignId:'campaign',supporterId:'signer',role:'volunteer',status:'approved',geographicScope:{},approvedAt:'now',...overrides});
++const context={campaignId:'campaign',campaignSlug:'own-campaign'};
++
++test('direct route accepts only exact path and a complete, single scope pair',()=>{
++  assert.deepEqual(resolveFieldCollectionRoute('/field-collection'),{invalid:false});
++  assert.deepEqual(resolveFieldCollectionRoute('/field-collection/','?workspaceId=one&campaignId=two'),{invalid:false,initialWorkspaceId:'one',initialCampaignId:'two'});
++  for(const path of ['/field-collection-fake','/field-collection/campaign','/m/field-collection'])assert.equal(resolveFieldCollectionRoute(path),null);
++  for(const search of ['?workspaceId=one','?campaignId=two','?workspaceId=','?workspaceId=&campaignId=','?campaignId=','?workspaceId=a&workspaceId=b&campaignId=c','?workspaceId=a&campaignId=b&campaignId=c','?workspaceId=%00&campaignId=c','?workspaceId=%20a&campaignId=c'])assert.equal(resolveFieldCollectionRoute('/field-collection',search).invalid,true);
++});
++test('a volunteer link uses its own workspace even when a foreign supporter ownership is first',()=>{
++  const value=manifest({volunteerAssignments:[volunteer({})],supporterOwnerships:[{accountId:'foreign',workspaceId:'foreign-workspace',campaignId:'campaign',campaignSlug:'own-campaign'}]});
++  const target=getCampaignAuthorizedDestinations(value,context).find(d=>d.kind==='field_collection');
++  assert.equal(new URL(target.path,'http://localhost').searchParams.get('workspaceId'),'own-workspace');
++  assert.deepEqual(target.campaignRoles,['approved_volunteer']);
++  assert.equal(getDestinationWorkspaceSelection(target),undefined);
++});
++test('pending, rejected and revoked operational rows never become approved during parsing',async()=>{
++  for(const status of ['pending','rejected','revoked','expired',undefined]){
++    const value=manifest({volunteerAssignments:[volunteer({status})],coordinatorBindings:[{coordinatorId:'c',workspaceId:'w',campaignIds:['campaign'],status}]});
++    const parsed=await loadVoiceupAccessManifest({rpc:async()=>({data:value,error:null})});
++    assert.equal(parsed.volunteerAssignments.length,0);assert.equal(parsed.coordinatorBindings.length,0);
++    assert.equal(getAuthorizedDestinations(parsed).some(d=>d.kind==='field_collection'),false);
++  }
++});
++test('active coordinator can reach operational portal without acquiring administrative workspace authority',()=>{
++  const value=manifest({coordinatorBindings:[{coordinatorId:'c',workspaceId:'w',campaignIds:['campaign'],status:'active',canOpenBusinessOs:false}]});
++  const destinations=getCampaignAuthorizedDestinations(value,context);
++  assert.deepEqual(destinations.map(d=>d.kind),['field_collection']);assert.equal(getDestinationWorkspaceSelection(destinations[0]),undefined);
++  assert.equal(getCampaignAuthorizedDestinations(value,{...context,campaignId:'other'}).length,0);
++  assert.equal(getDestinationWorkspaceSelection({kind:'workspace',workspaceId:'w'}),'w');
++});
++test('a volunteer assignment does not label another workspace or campaign ownership as approved volunteer',()=>{
++  for(const overrides of [{workspaceId:'foreign-workspace'},{campaignId:'foreign-campaign'}]){
++    const value=manifest({supporterOwnerships:[{accountId:'account',workspaceId:'own-workspace',campaignId:'campaign',campaignSlug:'own-campaign'}],volunteerAssignments:[volunteer(overrides)]});
++    const supporter=getAuthorizedDestinations(value).find(d=>d.kind==='supporter');assert.equal(supporter.detail,'Supporter');
++    const contextual=getCampaignAuthorizedDestinations(value,context).find(d=>d.kind==='supporter');assert.deepEqual(contextual.campaignRoles,['supporter']);
++  }
++});
++test('same scope deduplicates, distinct scopes remain separate and URLs encode identifiers',()=>{
++  const value=manifest({volunteerAssignments:[volunteer({workspaceId:'w&x',campaignId:'c?x'}),volunteer({workspaceId:'w&x',campaignId:'c?x'}),volunteer({workspaceId:'other',campaignId:'c?x'})]});
++  const destinations=getAuthorizedDestinations(value).filter(d=>d.kind==='field_collection');assert.equal(destinations.length,2);
++  const u=new URL(destinations[0].path,'http://localhost');assert.equal(u.searchParams.get('workspaceId'),'w&x');assert.equal(u.searchParams.get('campaignId'),'c?x');
++});
++
++// Actual core-owned boundary with deterministic React/native-identity facts.
++// Does not import or alter Antigravity modules and does not claim native/browser certification.
++const code=ts.transpileModule(readFileSync(new URL('../src/components/FieldCollectionRoute.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
++const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};};
++async function settle(){for(let i=0;i<10;i++)await Promise.resolve();}
++function boundary({identity=async()=>({id:'one'}),purge=async()=>{},logout=async()=>{},initialRoute={invalid:false}}={}){
++  const cells=[],effects=[],listeners=new Set(),navigations=[];let cursor=0,route=initialRoute;
++  const react={lazy:()=> 'fc-portal',Suspense:'suspense',
++    useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],v=>{cells[i]=typeof v==='function'?v(cells[i]):v;}];},
++    useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
++    useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,j)=>!Object.is(v,old.deps[j]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}
++  };
++  const jsx=(type,props,key)=>({type,props:props??{},key});
++  const c=vm.createContext({exports:{},window:{location:{assign:p=>navigations.push(p)}},require(name){
++    if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
++    if(name.includes('useTranslation'))return{useTranslation:()=>({t:k=>k})};
++    if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:identity,logoutSupporter:logout};
++    if(name.endsWith('/backend'))return{subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);}};
++    if(name.includes('fieldCollectionRecovery'))return{clearAccountFieldCollectionRecovery:purge};
++    throw Error(`Unexpected dependency ${name}`);
++  }});
++  vm.runInContext(code,c);
++  function nodes(){cursor=0;const tree=c.exports.FieldCollectionRoute({route});for(const f of effects.splice(0))f();const result=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;result.push(n);visit(n.props.children);}visit(tree);return result;}
++  return{nodes,navigations,async ready(){nodes();await settle();nodes();},portal(){return nodes().find(n=>n.type==='fc-portal');},invalidate(reason='authentication_changed'){for(const f of listeners)f(reason);},route(value){route=value;},retry(){nodes().find(n=>n.type==='button').props.onClick();}};
++}
++test('anonymous and invalid-link visitors never mount the operational portal',async()=>{
++  for(const options of [{identity:async()=>null},{initialRoute:{invalid:true}}]){const b=boundary(options);await b.ready();assert.equal(b.portal(),undefined);}
++});
++test('account changes synchronously withhold old portal and reject delayed old identity',async()=>{
++  const old=deferred(),current=deferred();let calls=0;
++  const b=boundary({identity:async()=>++calls===1?old.promise:current.promise});await b.ready();b.invalidate();assert.equal(b.portal(),undefined);
++  current.resolve({id:'two'});await settle();const key=b.portal().key;assert.ok(key.includes('two'));
++  old.resolve({id:'one'});await settle();assert.equal(b.portal().key,key);
++});
++test('changing requested campaign remounts the portal scope without selecting an administrative workspace',async()=>{
++  const b=boundary({initialRoute:{invalid:false,initialWorkspaceId:'one',initialCampaignId:'c1'}});await b.ready();const key=b.portal().key;
++  b.route({invalid:false,initialWorkspaceId:'two',initialCampaignId:'c2'});assert.notEqual(b.portal().key,key);assert.equal(b.portal().props.initialWorkspaceId,'two');
++});
++test('logout invalidation unmounts the portal even before native sign-out completes',async()=>{
++  const b=boundary();await b.ready();assert.ok(b.portal());b.invalidate('logout');await b.ready();assert.equal(b.portal(),undefined);
++  b.invalidate('authentication_changed');await b.ready();assert.ok(b.portal(),'A separately revalidated native session may re-enter');
++});
++test('failed identity lookup shows retry and never falls back to retained portal state',async()=>{
++  let fails=true;const b=boundary({identity:async()=>{if(fails)throw Error('unavailable');return{id:'one'};}});await b.ready();assert.equal(b.portal(),undefined);
++  fails=false;b.retry();await b.ready();assert.ok(b.portal());
++});
++test('logout privacy cleanup failure hides portal and does not falsely redirect to login',async()=>{
++  let purges=0,logouts=0;
++  const b=boundary({purge:async()=>{purges++;throw Error('private data cleanup failed');},logout:async()=>{logouts++;}});await b.ready();await b.portal().props.onSignOut();
++  assert.equal(purges,1);assert.equal(logouts,0);assert.equal(b.portal(),undefined);assert.deepEqual(b.navigations,[]);
++});
++test('confirmed logout clears private recovery once before redirecting',async()=>{
++  const events=[];let signedOut=false;
++  const b=boundary({identity:async()=>signedOut?null:{id:'one'},purge:async()=>events.push('purge'),logout:async()=>{events.push('logout');signedOut=true;}});
++  await b.ready();await b.portal().props.onSignOut();
++  assert.deepEqual(events,['purge','logout']);assert.deepEqual(b.navigations,['/login']);assert.equal(b.portal(),undefined);
++});
++test('provider-backed permanent Account ID scopes portal recovery cleanup',async()=>{
++  let options,signedOut=false;const permanentAccountId='11111111-1111-4111-8111-111111111111';
++  const b=boundary({identity:async()=>signedOut?null:{id:'one',permanentAccountId},purge:async value=>{options=value;},logout:async()=>{signedOut=true;}});
++  await b.ready();await b.portal().props.onSignOut();assert.equal(options.accountKey,permanentAccountId);
++});
+diff --git a/tests/foundationF01Login.test.mjs b/tests/foundationF01Login.test.mjs
+--- a/tests/foundationF01Login.test.mjs
++++ b/tests/foundationF01Login.test.mjs
+@@ -9,6 +9,6 @@
+ test('campaign-specific rejection and authorized campaign routing remain separate',()=>{const campaignContext={campaignSlug:'fixture'};assert.equal(runRoute({campaignContext}).message,'account.login.noCampaignAccess');const d={kind:'supporter',id:'campaign'};assert.equal(runRoute({campaignContext,campaignDestination:d}).opened,d);});
+ const code=ts.transpileModule('function Panel(){return ('+panel.getText(tree)+');}',{compilerOptions:{target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText;
+ for(const language of ['en','hi','or']){const locale=JSON.parse(fs.readFileSync(new URL('../src/i18n/locales/'+language+'.json',import.meta.url)));const t=key=>key.split('.').reduce((v,k)=>v?.[k],locale);function render(campaignContext){const Icon=()=>null;const scope={React,t,campaignContext,message:'STALE LANGUAGE MESSAGE',alternatives:[{id:'workspace-a',title:'Fixture workspace',detail:'Authorized'}],authenticatedManifest:{hasAuthorizedAccess:true},openDestination(){},campaignPath:'/campaign/fixture',busy:false,switchAccount(){},ShieldCheck:Icon,BriefcaseBusiness:Icon,ArrowRight:Icon};const Component=new Function(...Object.keys(scope),code+';return Panel;')(...Object.values(scope));return renderToStaticMarkup(React.createElement(Component));}
+- test(language+': actual general-login panel has authorized choices and no Return to campaign action',()=>{const html=render(null);assert.ok(html.includes(t('account.login.chooseDestination')));assert.ok(!html.includes('STALE LANGUAGE MESSAGE'));assert.ok(!html.includes(t('account.login.returnCampaign')));assert.ok(html.includes('Fixture workspace'));assert.ok(html.includes('href="/account"'));assert.ok(html.includes('href="/"'));assert.ok(!html.includes(t('account.login.noCampaignAccess')));});
++ test(language+': actual general-login panel has authorized choices and no Return to campaign action',()=>{const html=render(null);assert.ok(html.includes(t('account.login.chooseDestination')));assert.ok(!html.includes('STALE LANGUAGE MESSAGE'));assert.ok(!html.includes(t('account.login.returnCampaign')));assert.ok(html.includes('Fixture workspace'));assert.ok(html.includes('href="/account?manage=identifiers"'));assert.ok(html.includes('href="/"'));assert.ok(!html.includes(t('account.login.noCampaignAccess')));});
+  test(language+': actual campaign panel retains rejection and return destination',()=>{const html=render({campaignSlug:'fixture'});assert.ok(html.includes(t('account.login.returnCampaign')));assert.ok(html.includes('href="/campaign/fixture"'));assert.ok(html.includes(t('account.login.noCampaignAccess')));});
+ }
+diff --git a/tests/onboardingLifecycle.test.mjs b/tests/onboardingLifecycle.test.mjs
+--- a/tests/onboardingLifecycle.test.mjs
++++ b/tests/onboardingLifecycle.test.mjs
+@@ -122,6 +122,10 @@
+   await w.ready();await w.brief();assert.equal(w.success(),true);assert.equal(payload.otpVerifiedAt,'');assert.equal(payload.otpVerificationToken,'');
+   assert.equal(w.calls.includes('verify'),false);
+ });
++test('optional verification does not falsely block a verified account when no OTP channel is operational',async()=>{
++  const w=wizard({policy:{...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:[],operationalChannels:[],verificationRequired:false}});
++  await w.ready();assert.equal(w.nodes().some(n=>n.props.role==='alert'),false);await w.brief();assert.equal(w.success(),true);assert.equal(w.calls.includes('send'),false);assert.equal(w.calls.includes('verify'),false);
++});
+ test('SMS verification remains a single selected channel and requires ownership evidence',async()=>{
+   for(const ownership of [true,false]){
+     let verificationCalls=0;
+diff --git a/tests/operationalHubMetrics.test.mjs b/tests/operationalHubMetrics.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/operationalHubMetrics.test.mjs
+@@ -0,0 +1,74 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync,existsSync} from 'node:fs';
++import {registerHooks} from 'node:module';
++import ts from 'typescript';
++import {campaignAvailability} from '../src/campaignStudio/lifecycle.ts';
++import {campaignStudioFunctionalTranslations} from '../src/i18n/campaignStudioFunctionalTranslations.ts';
++
++// Match the application's TS extension resolution without replacing its helper.
++registerHooks({resolve(specifier,context,next){
++  try{return next(specifier,context);}catch(error){
++    if(error.code==='ERR_MODULE_NOT_FOUND'&&specifier.startsWith('.')&&context.parentURL?.startsWith('file:')){
++      for(const extension of ['.ts','.tsx']){const candidate=new URL(specifier+extension,context.parentURL);if(existsSync(candidate))return next(candidate.href,context);}
++    }
++    throw error;
++  }
++}});
++const {getAuthorityOptionsForCampaign}=await import('../src/utils/authority.ts');
++
++const locales=Object.fromEntries(['en','hi','or'].map(l=>[l,{...JSON.parse(readFileSync(new URL(`../src/i18n/locales/${l}.json`,import.meta.url),'utf8')),cp2Functional:campaignStudioFunctionalTranslations[l]}]));
++const code=Object.fromEntries(['PlanHubTab','ActHubTab'].map(name=>[name,ts.transpileModule(readFileSync(new URL(`../src/pages/app/${name}.tsx`,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText]));
++const campaign={id:'campaign',title:'Fixture',goal:10,maxSignersAllowed:0,status:'Published',startDate:'2000-01-01',endDate:'2099-01-01',campaignScope:'national',category:'Health',authorityTargetLevel:'district',state:'State',district:'District',block:'',panchayat:''};
++function view(name,props,language='en'){
++  const t=key=>{const value=key.split('.').reduce((value,k)=>value?.[k],locales[language]);assert.equal(typeof value,'string',`Missing ${language}:${key}`);return value;};
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},require(module){
++    if(module==='react/jsx-runtime')return{jsx,jsxs:jsx};if(module==='lucide-react')return new Proxy({},{get:(_,key)=>key});
++    if(module.endsWith('/i18n'))return{useTranslation:()=>({t,language})};
++    if(module.endsWith('/authority'))return{getAuthorityOptionsForCampaign};if(module.endsWith('/lifecycle'))return{campaignAvailability};
++    if(module.endsWith('/MetricCard'))return{MetricCard:'metric'};if(module.endsWith('/Panel'))return{Panel:'panel'};
++    throw Error(`Unexpected dependency ${module}`);
++  }});
++  vm.runInContext(code[name],ctx);const result=ctx.exports[name](props);const all=[];
++  function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;all.push(n);visit(n.props.children);}visit(result);
++  return{nodes:all,t,metrics:all.filter(n=>n.type==='metric').map(n=>n.props)};
++}
++const noop=()=>{};
++function act(extra={}){return{activeCampaign:campaign,signers:[],scanItems:[],canUseFieldCollection:true,canUsePublicSigning:true,canUseCommunicationHub:true,canUseGrowth:true,onOpenFieldCollection:noop,onOpenPublicSigning:noop,onOpenEngagement:noop,onOpenGrowthActionCenter:noop,...extra};}
++function plan(extra={}){return{campaigns:[campaign],activeCampaign:campaign,organization:{subscriptionStatus:'Active'},publicSigningAvailable:true,signers:[],authorities:[],onOpenConfigurationWizard:noop,onOpenOrganise:noop,onOpenAct:noop,...extra};}
++test('Act metrics exclude pending/duplicate/rejected participation and count only the selected campaign review queue',()=>{
++  const signers=[['online','verified'],['online','pending'],['online','duplicate'],['scan','verified'],['scan','pending'],['import','verified']].map(([source,status],i)=>({id:String(i),campaignId:campaign.id,source,status}));
++  signers.push({id:'foreign',campaignId:'other',source:'online',status:'verified'});
++  const scanItems=['Needs review','Approved','Rejected'].map((status,i)=>({id:String(i),campaignId:campaign.id,status}));scanItems.push({id:'foreign',campaignId:'other',status:'Needs review'});
++  assert.deepEqual(view('ActHubTab',act({signers,scanItems})).metrics.map(m=>m.value),[1,1,1,3]);
++  assert.deepEqual(view('ActHubTab',act({activeCampaign:undefined,signers,scanItems})).metrics.map(m=>m.value),[0,0,0,0]);
++});
++test('Plan authority count reuses category, target-level and geography matching',()=>{
++  const base={id:'one',category:'Health',level:'district',state:'State',district:'District',block:'',panchayat:''};
++  const authorities=[base,{...base,id:'wrong-category',category:'Education'},{...base,id:'wrong-level',level:'state'},{...base,id:'wrong-district',district:'Other'}];
++  const v=view('PlanHubTab',plan({authorities}));assert.equal(v.metrics[3].value,1);
++});
++test('Plan distinguishes canonical jurisdictions even when their human-readable names match',()=>{
++  const reference=id=>({schemaVersion:'voiceup.location-reference/v1',verificationState:'canonical_verified',canonicalNodeId:id,officialCode:null,labelSnapshot:'District',level:'district',entityKind:'district',authority:'LGD',sourceDataset:'india-lgd',datasetVersion:'fixture-v1',parents:[],lineageSnapshot:[{canonicalNodeId:id,officialCode:null,labelSnapshot:'District',level:'district',entityKind:'district'}],validation:{validatedAt:'2026-12-13T00:00:00Z',validatorVersion:'fixture'}});
++  const activeCampaign={...campaign,locationReference:reference('district-a')};
++  const rule={id:'one',category:'Health',level:'district',state:'State',district:'District',block:'',panchayat:''};
++  const authorities=[{...rule,jurisdictionLocationReference:reference('district-a')},{...rule,id:'foreign',jurisdictionLocationReference:reference('district-b')}];
++  assert.equal(view('PlanHubTab',plan({activeCampaign,authorities})).metrics[3].value,1);
++});
++test('Plan cannot advertise online participation when the campaign, subscription or feature blocks it',()=>{
++  for(const extra of [{publicSigningAvailable:false},{activeCampaign:{...campaign,status:'Paused'}},{activeCampaign:{...campaign,startDate:'2999-01-01'}},{organization:{subscriptionStatus:'Suspended'}},{organization:{subscriptionStatus:'Trial',trialEndsAt:'2000-01-01'}}]){
++    const v=view('PlanHubTab',plan(extra));assert.ok(v.nodes.some(n=>n.type==='p'&&n.props.children.includes?.(v.t('operationalHub.plan.unavailable'))));
++  }
++  const v=view('PlanHubTab',plan());assert.ok(v.nodes.some(n=>n.type==='p'&&n.props.children.includes?.(v.t('operationalHub.plan.enabled'))));
++});
++for(const language of ['en','hi','or'])test(`${language}: actual Plan/Act controls resolve localized copy and retain callbacks and capability gates`,()=>{
++  const calls=[];const a=view('ActHubTab',act({canUseFieldCollection:false,onOpenPublicSigning:()=>calls.push('public')}),language);
++  const buttons=a.nodes.filter(n=>n.type==='button');assert.equal(buttons[0].props.disabled,true);buttons[1].props.onClick();assert.deepEqual(calls,['public']);
++  const p=view('PlanHubTab',plan({onOpenOrganise:()=>calls.push('organise')}),language);p.nodes.filter(n=>n.type==='button')[1].props.onClick();assert.deepEqual(calls,['public','organise']);
++  assert.ok(p.nodes.some(n=>Array.isArray(n.props.children)&&n.props.children.includes(p.t('operationalHub.plan.scope_national'))));
++});
++test('operational hub translation trees have complete EN/HI/OR key parity',()=>{
++  for(const group of ['plan','act'])for(const language of ['hi','or'])assert.deepEqual(Object.keys(locales[language].operationalHub[group]).sort(),Object.keys(locales.en.operationalHub[group]).sort());
++});
+diff --git a/tests/organiseViewIdentity.test.mjs b/tests/organiseViewIdentity.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/organiseViewIdentity.test.mjs
+@@ -0,0 +1,80 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import {randomUUID} from 'node:crypto';
++import ts from 'typescript';
++
++const source=readFileSync(new URL('../src/pages/app/CoordinatorNetworkTab.tsx',import.meta.url),'utf8');
++const tree=ts.createSourceFile('organise.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
++const node=tree.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='OrganiseRoleGovernancePanel');assert.ok(node);
++// Substitute build-time environment facts only. Execute the actual component,
++// handlers and effects; server policy/provider behavior remains controlled.
++const code=ts.transpileModule(node.getText(tree)+'\nexports.Panel = OrganiseRoleGovernancePanel;',{
++  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX},
++  transformers:{before:[context=>root=>{function visit(n){
++    if(ts.isPropertyAccessExpression(n)&&ts.isPropertyAccessExpression(n.expression)&&n.expression.name.text==='env'&&ts.isMetaProperty(n.expression.expression))return ts.factory.createStringLiteral('fixture-configuration');
++    return ts.visitEachChild(n,visit,context);
++  }return ts.visitNode(root,visit);}]} }).outputText;
++const flush=()=>new Promise(setImmediate);
++const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};};
++const qualified=(id='snapshot',validUntil='2099-01-01T00:00:00Z')=>({eligibilitySnapshotId:id,eligible:true,profileComplete:true,qualificationCount:3,qualificationRequired:3,validUntil,evidence:[]});
++const empty={policy:null,invitations:[],applications:[],assignments:[],relationships:[],proposals:[]};
++function panel(overrides={}){
++  const cells=[],effects=[],submitted=[],decisions=[];let cursor=0,campaign='A',workspace='workspace';
++  const service={loadSnapshot:async()=>empty,computeEligibilitySnapshot:async()=>qualified(),submitApplication:async x=>submitted.push(x),revalidateApplicationEligibility:async()=>qualified(),decideApplication:async x=>decisions.push(x),...overrides};
++  const react={useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],v=>{cells[i]=typeof v==='function'?v(cells[i]):v;}];},useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
++    useMemo(fn){const i=cursor++;return i in cells?cells[i]:(cells[i]=fn());},useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}};
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},...react,crypto:{randomUUID},getCurrentWorkspaceId:()=>workspace,getVoiceupSupabaseClient:()=>({}),createSupabaseRoleManagementService:()=>service,
++    useTranslation:()=>({t:k=>k}),Panel:'panel',ShieldCheck:'shield',RoleApplicantStatus:'applicant',RoleReviewerDecision:'reviewer',require(name){assert.equal(name,'react/jsx-runtime');return{jsx,jsxs:jsx};}});
++  vm.runInContext(code,ctx);
++  function nodes(){let out;for(let i=0;i<5;i++){cursor=0;out=ctx.exports.Panel({activeCampaign:{id:campaign,country:'India',state:'Odisha',district:'Fixture'},language:'en'});if(!effects.length)break;for(const fn of effects.splice(0))fn();}
++    const all=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;all.push(n);visit(n.props.children);}visit(out);return all;
++  }
++  return{nodes,submitted,decisions,async ready(){nodes();await flush();nodes();},scope(c,w='workspace'){campaign=c;workspace=w;nodes();},
++    changeRole(role){nodes().find(n=>n.type==='select').props.onChange({target:{value:role}});nodes();},
++    button(text){const n=nodes().find(n=>n.type==='button'&&typeof n.props.children==='string'&&n.props.children.trim()===text);assert.ok(n,`Missing ${text}`);return n;},
++    async check(){this.button('Check qualification').props.onClick();await flush();nodes();},
++    unmount(){for(const cell of cells)cell?.cleanup?.();}
++  };
++}
++test('changing target role immediately invalidates the previous eligibility snapshot',async()=>{
++  const p=panel();await p.ready();await p.check();assert.equal(p.button('Apply for role').props.disabled,false);
++  p.changeRole('coordinator');await p.ready();assert.equal(p.button('Apply for role').props.disabled,true);
++  p.button('Apply for role').props.onClick();await flush();assert.equal(p.submitted.length,0);
++});
++test('late qualification cannot become usable after campaign A→B→A',async()=>{
++  const pending=deferred();const p=panel({computeEligibilitySnapshot:async()=>pending.promise});await p.ready();p.button('Check qualification').props.onClick();
++  p.scope('B');await p.ready();p.scope('A');await p.ready();pending.resolve(qualified('old-A'));await flush();assert.equal(p.button('Apply for role').props.disabled,true);assert.equal(p.submitted.length,0);
++});
++test('expired or malformed qualification never submits an application',async()=>{
++  for(const deadline of ['2000-01-01T00:00:00Z','invalid']){
++    const p=panel({computeEligibilitySnapshot:async()=>qualified('expired',deadline)});await p.ready();await p.check();p.button('Apply for role').props.onClick();await flush();assert.equal(p.submitted.length,0);assert.equal(p.button('Apply for role').props.disabled,true);
++  }
++});
++test('valid current qualification still submits the exact server snapshot for manual review',async()=>{
++  const p=panel();await p.ready();await p.check();p.button('Apply for role').props.onClick();await flush();assert.equal(p.submitted.length,1);assert.equal(p.submitted[0].eligibilitySnapshotId,'snapshot');
++});
++test('an older same-view qualification reply cannot replace a more recent denial',async()=>{
++  const first=deferred(),second=deferred();let calls=0;
++  const p=panel({computeEligibilitySnapshot:async()=>++calls===1?first.promise:second.promise});await p.ready();
++  const check=p.button('Check qualification').props.onClick;check();check();
++  second.resolve({...qualified('latest'),eligible:false});await flush();assert.equal(p.button('Apply for role').props.disabled,true);
++  first.resolve(qualified('old'));await flush();assert.equal(p.button('Apply for role').props.disabled,true);
++});
++test('double application submission sends one native service request',async()=>{
++  const pending=deferred();let calls=0;const p=panel({submitApplication:async()=>{calls++;await pending.promise;}});await p.ready();await p.check();
++  const submit=p.button('Apply for role').props.onClick;submit();submit();assert.equal(calls,1);pending.resolve();await flush();assert.equal(calls,1);
++});
++test('campaign change during reviewer revalidation cancels the later approval call',async()=>{
++  const pending=deferred();const raw={application_id:'app-A',role_id:'volunteer',workspace_id:'workspace',campaign_id:'A',jurisdiction_id:'India',jurisdiction_path:['India'],status:'submitted',version:3};
++  const p=panel({loadSnapshot:async(_w,c)=>({...empty,applications:c==='A'?[raw]:[]}),revalidateApplicationEligibility:async()=>pending.promise});await p.ready();
++  const review=p.nodes().find(n=>n.type==='reviewer').props.onDecision('app-A','approved','Reviewed current evidence');
++  p.scope('B');await p.ready();pending.resolve(qualified('fresh-A'));await review;assert.equal(p.decisions.length,0);
++});
++test('unmounted role view cannot approve after an outstanding revalidation finishes',async()=>{
++  const pending=deferred();const raw={application_id:'app-A',role_id:'volunteer',jurisdiction_path:['India'],status:'submitted',version:3};
++  const p=panel({loadSnapshot:async()=>({...empty,applications:[raw]}),revalidateApplicationEligibility:async()=>pending.promise});await p.ready();
++  const review=p.nodes().find(n=>n.type==='reviewer').props.onDecision('app-A','approved','Reviewed');p.unmount();pending.resolve(qualified());await review;assert.equal(p.decisions.length,0);
++});

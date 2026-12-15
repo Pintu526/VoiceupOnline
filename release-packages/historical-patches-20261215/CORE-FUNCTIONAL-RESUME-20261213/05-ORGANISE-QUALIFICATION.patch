@@ -1,0 +1,330 @@
+diff --git a/src/pages/app/CoordinatorNetworkTab.tsx b/src/pages/app/CoordinatorNetworkTab.tsx
+--- a/src/pages/app/CoordinatorNetworkTab.tsx
++++ b/src/pages/app/CoordinatorNetworkTab.tsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
++import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+ import {
+   Activity,
+   AlertCircle,
+@@ -1423,6 +1423,7 @@
+ 
+       {view === "roles" && (
+         <OrganiseRoleGovernancePanel
++          key={JSON.stringify([getCurrentWorkspaceId(), activeCampaign?.id ?? null])}
+           activeCampaign={activeCampaign}
+           language={(language === "hi" || language === "or" ? language : "en")}
+         />
+@@ -1481,6 +1482,7 @@
+   activeCampaign?: Campaign;
+   language: "en" | "hi" | "or";
+ }) {
++  const { t } = useTranslation();
+   const [roleSnapshot, setRoleSnapshot] = useState<RoleManagementSnapshot | null>(null);
+   const [eligibility, setEligibility] = useState<RoleEligibilitySnapshotResult | null>(null);
+   const [targetRole, setTargetRole] = useState<"volunteer" | "coordinator">("volunteer");
+@@ -1497,28 +1499,45 @@
+ 
+   const campaignId = activeCampaign?.id ?? "";
+   const workspaceId = getCurrentWorkspaceId() || "default";
++  const scope = JSON.stringify([workspaceId, campaignId, targetRole]);
++  const currentView = useRef({ scope });
++  const snapshotRequest = useRef(0);
++  const qualificationRequest = useRef(0);
++  const applicationSubmission = useRef<object | null>(null);
++  if (currentView.current.scope !== scope) currentView.current = { scope };
++  useEffect(() => () => { currentView.current = { scope }; }, []);
+ 
+   async function refreshRoles() {
+     if (!roleService || !campaignId) return;
++    const origin = currentView.current;
++    const request = ++snapshotRequest.current;
+     setBusy(true);
+     setErrorMessage("");
+     try {
+       const next = await roleService.loadSnapshot(workspaceId, campaignId);
++      if (currentView.current !== origin || snapshotRequest.current !== request) return;
+       setRoleSnapshot(next);
+     } catch (err) {
++      if (currentView.current !== origin || snapshotRequest.current !== request) return;
+       setErrorMessage(err instanceof Error ? err.message : "Unable to load Organise role governance state.");
+     } finally {
+-      setBusy(false);
++      if (currentView.current === origin && snapshotRequest.current === request) setBusy(false);
+     }
+   }
+ 
+   useEffect(() => {
++    setRoleSnapshot(null);
++    setEligibility(null);
++    setStatusMessage("");
++    setErrorMessage("");
+     void refreshRoles();
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [campaignId, workspaceId]);
++  }, [campaignId, workspaceId, targetRole]);
+ 
+   async function evaluateQualification() {
+     if (!roleService || !activeCampaign) return;
++    const origin = currentView.current;
++    const request = ++qualificationRequest.current;
+     setBusy(true);
+     setErrorMessage("");
+     setStatusMessage("");
+@@ -1534,6 +1553,7 @@
+         jurisdictionId: jurId,
+         jurisdictionPath: jurPath
+       });
++      if (currentView.current !== origin || qualificationRequest.current !== request) return;
+       setEligibility(result);
+       setStatusMessage(
+         result.eligible
+@@ -1541,14 +1561,23 @@
+           : `Not yet eligible (${result.qualificationCount}/${result.qualificationRequired}).`
+       );
+     } catch (err) {
++      if (currentView.current !== origin || qualificationRequest.current !== request) return;
+       setErrorMessage(err instanceof Error ? err.message : "Qualification check failed.");
+     } finally {
+-      setBusy(false);
++      if (currentView.current === origin && qualificationRequest.current === request) setBusy(false);
+     }
+   }
+ 
+   async function submitApplication() {
+-    if (!roleService || !eligibility?.eligibilitySnapshotId) return;
++    if (!roleService || !eligibility?.eligibilitySnapshotId || !eligibility.eligible) return;
++    if (!Number.isFinite(Date.parse(eligibility.validUntil)) || Date.parse(eligibility.validUntil) <= Date.now()) {
++      setEligibility(null);
++      setErrorMessage(t("organiseAccess.qualificationExpired"));
++      return;
++    }
++    const origin = currentView.current;
++    if (applicationSubmission.current === origin) return;
++    applicationSubmission.current = origin;
+     setBusy(true);
+     setErrorMessage("");
+     try {
+@@ -1556,12 +1585,15 @@
+         eligibilitySnapshotId: eligibility.eligibilitySnapshotId,
+         operationId: crypto.randomUUID()
+       });
++      if (currentView.current !== origin) return;
+       setStatusMessage("Role application submitted for independent review.");
+       await refreshRoles();
+     } catch (err) {
++      if (currentView.current !== origin) return;
+       setErrorMessage(err instanceof Error ? err.message : "Application submission failed.");
+     } finally {
+-      setBusy(false);
++      if (applicationSubmission.current === origin) applicationSubmission.current = null;
++      if (currentView.current === origin) setBusy(false);
+     }
+   }
+ 
+@@ -1602,7 +1634,13 @@
+             <div className="action-row">
+               <label>
+                 Target role
+-                <select value={targetRole} onChange={(e) => setTargetRole(e.target.value as "volunteer" | "coordinator")}>
++                <select value={targetRole} onChange={(e) => {
++                  currentView.current = { scope: "invalidated" };
++                  setEligibility(null);
++                  setStatusMessage("");
++                  setErrorMessage("");
++                  setTargetRole(e.target.value as "volunteer" | "coordinator");
++                }}>
+                   <option value="volunteer">Volunteer</option>
+                   <option value="coordinator">Coordinator</option>
+                 </select>
+@@ -1640,6 +1678,7 @@
+                       locale={language}
+                       onWithdraw={async (applicationId) => {
+                         if (!roleService) return;
++                        const origin = currentView.current;
+                         try {
+                           await roleService.withdrawApplication({
+                             applicationId,
+@@ -1647,9 +1686,11 @@
+                             reason: "Withdrawn by applicant",
+                             operationId: crypto.randomUUID()
+                           });
++                          if (currentView.current !== origin) return;
+                           setStatusMessage("Application withdrawn.");
+                           await refreshRoles();
+                         } catch (err) {
++                          if (currentView.current !== origin) return;
+                           setErrorMessage(err instanceof Error ? err.message : "Withdrawal failed.");
+                         }
+                       }}
+@@ -1660,12 +1701,14 @@
+                         locale={language}
+                         onDecision={async (applicationId, decision, reason) => {
+                           if (!roleService) return;
++                          const origin = currentView.current;
+                           try {
+                             let snapshotId = typeof raw.eligibility_snapshot_id === "string"
+                               ? raw.eligibility_snapshot_id
+                               : undefined;
+                             if (decision === "approved") {
+                               const fresh = await roleService.revalidateApplicationEligibility(applicationId);
++                              if (currentView.current !== origin) return;
+                               if (!fresh.eligible) {
+                                 setErrorMessage("Applicant no longer meets current live Organise qualification/identity requirements.");
+                                 return;
+@@ -1681,9 +1724,11 @@
+                               assignmentId: decision === "approved" ? crypto.randomUUID() : undefined,
+                               operationId: crypto.randomUUID()
+                             });
++                            if (currentView.current !== origin) return;
+                             setStatusMessage(`Application ${decision}.`);
+                             await refreshRoles();
+                           } catch (err) {
++                            if (currentView.current !== origin) return;
+                             setErrorMessage(err instanceof Error ? err.message : "Decision rejected by server policy.");
+                           }
+                         }}
+@@ -1705,6 +1750,7 @@
+                         type="button"
+                         className="danger-button"
+                         onClick={async () => {
++                          const origin = currentView.current;
+                           try {
+                             await roleService.revokeAssignment({
+                               assignmentId: id,
+@@ -1712,9 +1758,11 @@
+                               reason: "Revoked by reviewer",
+                               operationId: crypto.randomUUID()
+                             });
++                            if (currentView.current !== origin) return;
+                             setStatusMessage("Assignment revoked.");
+                             await refreshRoles();
+                           } catch (err) {
++                            if (currentView.current !== origin) return;
+                             setErrorMessage(err instanceof Error ? err.message : "Revocation failed.");
+                           }
+                         }}
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -4482,6 +4482,9 @@
+     "createInvitation": "Create dependent registration link",
+     "privateLink": "Private registration link",
+     "invitationCreated": "Dependent registration link created. It expires in 30 minutes."
++  },
++  "organiseAccess": {
++    "qualificationExpired": "Qualification has expired. Check qualification again before applying."
+   },
+   "accountSession": {
+     "signOutFailed": "Sign out could not be confirmed. Your private view is hidden; retry from sign in.",
+diff --git a/src/i18n/locales/hi.json b/src/i18n/locales/hi.json
+--- a/src/i18n/locales/hi.json
++++ b/src/i18n/locales/hi.json
+@@ -4483,6 +4483,9 @@
+     "privateLink": "निजी पंजीकरण लिंक",
+     "invitationCreated": "आश्रित पंजीकरण लिंक बन गया है। यह 30 मिनट में समाप्त होगा।"
+   },
++  "organiseAccess": {
++    "qualificationExpired": "योग्यता की अवधि समाप्त हो गई है। आवेदन से पहले योग्यता फिर जाँचें।"
++  },
+   "accountSession": {
+     "signOutFailed": "साइन आउट की पुष्टि नहीं हो सकी। आपका निजी दृश्य छिपा दिया गया है; साइन इन पृष्ठ से फिर प्रयास करें।",
+     "retry": "खाते का सत्यापन फिर करें"
+diff --git a/src/i18n/locales/or.json b/src/i18n/locales/or.json
+--- a/src/i18n/locales/or.json
++++ b/src/i18n/locales/or.json
+@@ -4483,6 +4483,9 @@
+     "privateLink": "ବ୍ୟକ୍ତିଗତ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍",
+     "invitationCreated": "ନିର୍ଭରଶୀଳ ପଞ୍ଜୀକରଣ ଲିଙ୍କ୍ ସୃଷ୍ଟି ହୋଇଛି। 30 ମିନିଟ୍ ପରେ ଏହାର ମିଆଦ ସରିବ।"
+   },
++  "organiseAccess": {
++    "qualificationExpired": "ଯୋଗ୍ୟତାର ମିଆଦ ସରିଛି। ଆବେଦନ ପୂର୍ବରୁ ପୁଣି ଯୋଗ୍ୟତା ଯାଞ୍ଚ କରନ୍ତୁ।"
++  },
+   "accountSession": {
+     "signOutFailed": "ସାଇନ୍ ଆଉଟ୍ ପୁଷ୍ଟି ହୋଇପାରିଲା ନାହିଁ। ଆପଣଙ୍କ ବ୍ୟକ୍ତିଗତ ଦୃଶ୍ୟ ଲୁଚାଯାଇଛି; ସାଇନ୍ ଇନ୍ ପୃଷ୍ଠାରୁ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
+     "retry": "ଖାତା ଯାଞ୍ଚ ପୁଣି କରନ୍ତୁ"
+diff --git a/tests/organiseViewIdentity.test.mjs b/tests/organiseViewIdentity.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/tests/organiseViewIdentity.test.mjs
+@@ -0,0 +1,80 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import vm from 'node:vm';
++import {readFileSync} from 'node:fs';
++import {randomUUID} from 'node:crypto';
++import ts from 'typescript';
++
++const source=readFileSync(new URL('../src/pages/app/CoordinatorNetworkTab.tsx',import.meta.url),'utf8');
++const tree=ts.createSourceFile('organise.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
++const node=tree.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='OrganiseRoleGovernancePanel');assert.ok(node);
++// Substitute build-time environment facts only. Execute the actual component,
++// handlers and effects; server policy/provider behavior remains controlled.
++const code=ts.transpileModule(node.getText(tree)+'\nexports.Panel = OrganiseRoleGovernancePanel;',{
++  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX},
++  transformers:{before:[context=>root=>{function visit(n){
++    if(ts.isPropertyAccessExpression(n)&&ts.isPropertyAccessExpression(n.expression)&&n.expression.name.text==='env'&&ts.isMetaProperty(n.expression.expression))return ts.factory.createStringLiteral('fixture-configuration');
++    return ts.visitEachChild(n,visit,context);
++  }return ts.visitNode(root,visit);}]} }).outputText;
++const flush=()=>new Promise(setImmediate);
++const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};};
++const qualified=(id='snapshot',validUntil='2099-01-01T00:00:00Z')=>({eligibilitySnapshotId:id,eligible:true,profileComplete:true,qualificationCount:3,qualificationRequired:3,validUntil,evidence:[]});
++const empty={policy:null,invitations:[],applications:[],assignments:[],relationships:[],proposals:[]};
++function panel(overrides={}){
++  const cells=[],effects=[],submitted=[],decisions=[];let cursor=0,campaign='A',workspace='workspace';
++  const service={loadSnapshot:async()=>empty,computeEligibilitySnapshot:async()=>qualified(),submitApplication:async x=>submitted.push(x),revalidateApplicationEligibility:async()=>qualified(),decideApplication:async x=>decisions.push(x),...overrides};
++  const react={useState(initial){const i=cursor++;if(!(i in cells))cells[i]=typeof initial==='function'?initial():initial;return[cells[i],v=>{cells[i]=typeof v==='function'?v(cells[i]):v;}];},useRef(initial){const i=cursor++;return cells[i]??(cells[i]={current:initial});},
++    useMemo(fn){const i=cursor++;return i in cells?cells[i]:(cells[i]=fn());},useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}};
++  const jsx=(type,props)=>({type,props:props??{}});
++  const ctx=vm.createContext({exports:{},...react,crypto:{randomUUID},getCurrentWorkspaceId:()=>workspace,getVoiceupSupabaseClient:()=>({}),createSupabaseRoleManagementService:()=>service,
++    useTranslation:()=>({t:k=>k}),Panel:'panel',ShieldCheck:'shield',RoleApplicantStatus:'applicant',RoleReviewerDecision:'reviewer',require(name){assert.equal(name,'react/jsx-runtime');return{jsx,jsxs:jsx};}});
++  vm.runInContext(code,ctx);
++  function nodes(){let out;for(let i=0;i<5;i++){cursor=0;out=ctx.exports.Panel({activeCampaign:{id:campaign,country:'India',state:'Odisha',district:'Fixture'},language:'en'});if(!effects.length)break;for(const fn of effects.splice(0))fn();}
++    const all=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;all.push(n);visit(n.props.children);}visit(out);return all;
++  }
++  return{nodes,submitted,decisions,async ready(){nodes();await flush();nodes();},scope(c,w='workspace'){campaign=c;workspace=w;nodes();},
++    changeRole(role){nodes().find(n=>n.type==='select').props.onChange({target:{value:role}});nodes();},
++    button(text){const n=nodes().find(n=>n.type==='button'&&typeof n.props.children==='string'&&n.props.children.trim()===text);assert.ok(n,`Missing ${text}`);return n;},
++    async check(){this.button('Check qualification').props.onClick();await flush();nodes();},
++    unmount(){for(const cell of cells)cell?.cleanup?.();}
++  };
++}
++test('changing target role immediately invalidates the previous eligibility snapshot',async()=>{
++  const p=panel();await p.ready();await p.check();assert.equal(p.button('Apply for role').props.disabled,false);
++  p.changeRole('coordinator');await p.ready();assert.equal(p.button('Apply for role').props.disabled,true);
++  p.button('Apply for role').props.onClick();await flush();assert.equal(p.submitted.length,0);
++});
++test('late qualification cannot become usable after campaign A→B→A',async()=>{
++  const pending=deferred();const p=panel({computeEligibilitySnapshot:async()=>pending.promise});await p.ready();p.button('Check qualification').props.onClick();
++  p.scope('B');await p.ready();p.scope('A');await p.ready();pending.resolve(qualified('old-A'));await flush();assert.equal(p.button('Apply for role').props.disabled,true);assert.equal(p.submitted.length,0);
++});
++test('expired or malformed qualification never submits an application',async()=>{
++  for(const deadline of ['2000-01-01T00:00:00Z','invalid']){
++    const p=panel({computeEligibilitySnapshot:async()=>qualified('expired',deadline)});await p.ready();await p.check();p.button('Apply for role').props.onClick();await flush();assert.equal(p.submitted.length,0);assert.equal(p.button('Apply for role').props.disabled,true);
++  }
++});
++test('valid current qualification still submits the exact server snapshot for manual review',async()=>{
++  const p=panel();await p.ready();await p.check();p.button('Apply for role').props.onClick();await flush();assert.equal(p.submitted.length,1);assert.equal(p.submitted[0].eligibilitySnapshotId,'snapshot');
++});
++test('an older same-view qualification reply cannot replace a more recent denial',async()=>{
++  const first=deferred(),second=deferred();let calls=0;
++  const p=panel({computeEligibilitySnapshot:async()=>++calls===1?first.promise:second.promise});await p.ready();
++  const check=p.button('Check qualification').props.onClick;check();check();
++  second.resolve({...qualified('latest'),eligible:false});await flush();assert.equal(p.button('Apply for role').props.disabled,true);
++  first.resolve(qualified('old'));await flush();assert.equal(p.button('Apply for role').props.disabled,true);
++});
++test('double application submission sends one native service request',async()=>{
++  const pending=deferred();let calls=0;const p=panel({submitApplication:async()=>{calls++;await pending.promise;}});await p.ready();await p.check();
++  const submit=p.button('Apply for role').props.onClick;submit();submit();assert.equal(calls,1);pending.resolve();await flush();assert.equal(calls,1);
++});
++test('campaign change during reviewer revalidation cancels the later approval call',async()=>{
++  const pending=deferred();const raw={application_id:'app-A',role_id:'volunteer',workspace_id:'workspace',campaign_id:'A',jurisdiction_id:'India',jurisdiction_path:['India'],status:'submitted',version:3};
++  const p=panel({loadSnapshot:async(_w,c)=>({...empty,applications:c==='A'?[raw]:[]}),revalidateApplicationEligibility:async()=>pending.promise});await p.ready();
++  const review=p.nodes().find(n=>n.type==='reviewer').props.onDecision('app-A','approved','Reviewed current evidence');
++  p.scope('B');await p.ready();pending.resolve(qualified('fresh-A'));await review;assert.equal(p.decisions.length,0);
++});
++test('unmounted role view cannot approve after an outstanding revalidation finishes',async()=>{
++  const pending=deferred();const raw={application_id:'app-A',role_id:'volunteer',jurisdiction_path:['India'],status:'submitted',version:3};
++  const p=panel({loadSnapshot:async()=>({...empty,applications:[raw]}),revalidateApplicationEligibility:async()=>pending.promise});await p.ready();
++  const review=p.nodes().find(n=>n.type==='reviewer').props.onDecision('app-A','approved','Reviewed');p.unmount();pending.resolve(qualified());await review;assert.equal(p.decisions.length,0);
++});

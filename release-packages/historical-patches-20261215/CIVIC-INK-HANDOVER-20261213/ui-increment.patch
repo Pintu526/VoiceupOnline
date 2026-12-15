@@ -1,0 +1,1558 @@
+diff --git a/src/App.tsx b/src/App.tsx
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,4 +1,3 @@
+-import { isCampaignModuleAvailable } from "./entitlements/campaignModuleReadiness";
+ import { loadCampaignStudioEditor, saveCampaignStudioDraft, saveCampaignStudioEditor } from "./backend";
+ import { sameStudioConfiguration, studioConfigurationFromCampaign } from "./campaignStudio/editor";
+ import { useTranslation } from "./i18n";
+@@ -263,8 +262,7 @@
+   getPublishCampaignBlockReason,
+   getSigningBlockReason,
+   getSubscriptionBlockReason,
+-  getSubscriptionPlan,
+-  isFeatureIncludedInPlan
++  getSubscriptionPlan
+ } from "./utils/subscription";
+ import {
+   applyCancelSubscription,
+@@ -301,7 +299,6 @@
+   normalizeReferralCode
+ } from "./utils/referrals";
+ import { buildPublicWebConsentPayload } from "./utils/consent";
+-import { GROWTH_FEATURE_FLAGS } from "./growth/constants";
+ import {
+   appendGrowthLifecycleEventIntent,
+   applyGrowthLifecycleEvent,
+@@ -1067,93 +1064,6 @@
+     [campaignSigners]
+   );
+ 
+-  const commandItems = useMemo(() => {
+-    const enabledFeatureKeys = new Set(organization.enabledFeatureKeys ?? []);
+-    const hasFeature = (featureKey: string) =>
+-      canAccessPlatformAdmin ||
+-      isFeatureIncludedInPlan(organization.plan, featureKey) ||
+-      enabledFeatureKeys.has(featureKey);
+-    const canUseGrowthEngine =
+-      hasFeature(GROWTH_FEATURE_FLAGS.growthEngine) ||
+-      enabledFeatureKeys.has(GROWTH_FEATURE_FLAGS.legacyMovementCrm);
+-    const hasReports = hasFeature("basic_reports") || hasFeature("advanced_reports");
+-    const campaignAdminItems = [
+-      { label: "Dashboard", detail: "Open campaign overview", action: () => setActiveTab("dashboard") },
+-      { label: "Campaign admin", detail: "Edit campaign settings", action: () => setActiveTab("campaigns") },
+-      ...(hasFeature("public_signing")
+-        ? [{ label: "Public signing", detail: "Preview signup page", action: () => setActiveTab("public" as const) }]
+-        : []),
+-      ...(hasReports
+-        ? [{ label: "Reports", detail: "Open analytics and exports", action: () => setActiveTab("reports" as const) }]
+-        : []),
+-      ...(hasFeature("command_center")
+-        ? [{ label: "Command Center", detail: "Open movement operations", action: () => setActiveTab("command" as const) }]
+-        : []),
+-      ...(hasFeature("movement_crm")
+-        ? [{ label: "Movement CRM", detail: "Open supporter and volunteer graph", action: () => setActiveTab("movement" as const) }]
+-        : []),
+-      ...(hasFeature("movement_crm")
+-        ? [{ label: "Coordinator Network", detail: "Manage coordinator hierarchy", action: () => setActiveTab("coordinators" as const) }]
+-        : []),
+-      ...(isCampaignModuleAvailable("growth", canUseGrowthEngine)
+-        ? [{ label: "Growth Engine", detail: "Open campaign growth dashboard", action: () => setActiveTab("growth" as const) }]
+-        : []),
+-      ...(isCampaignModuleAvailable("fieldCollection", hasFeature("field_collection"))
+-        ? [{ label: "Field Collection", detail: "Open scan and field collection", action: () => setActiveTab("scans" as const) }]
+-        : []),
+-      ...(hasFeature("communication_hub")
+-        ? [{ label: "Engagement", detail: "Message participants", action: () => setActiveTab("engagement" as const) }]
+-        : []),
+-      ...(hasFeature("roles")
+-        ? [{ label: "Activity", detail: "Review admin activity", action: () => setActiveTab("activity" as const) }]
+-        : [])
+-    ];
+-    if (isCampaignAdminRoute) return campaignAdminItems;
+-    return [
+-      ...campaignAdminItems,
+-      ...(canAccessPlatformAdmin
+-        ? [{ label: "SaaS admin", detail: "Subscription and integrations", action: () => setActiveTab("saas" as const) }]
+-        : []),
+-      ...(campaignCreationBlockReason
+-        ? [
+-            {
+-              label: "Upgrade Plan",
+-              detail: campaignCreationBlockReason,
+-              action: () => {
+-                if (canAccessPlatformAdmin) {
+-                  setActiveTab("saas");
+-                } else {
+-                  setBackendMessage(campaignCreationBlockReason);
+-                }
+-              }
+-            }
+-          ]
+-        : [{ label: "Create campaign", detail: "Start a new campaign", action: createCampaign }]),
+-      ...campaigns.map((campaign) => ({
+-        label: campaign.title,
+-        detail: `Open ${campaign.status} campaign`,
+-        action: () => {
+-          setCampaignFormMode("edit");
+-          setActiveCampaignId(campaign.id);
+-          setActiveTab("dashboard");
+-        }
+-      }))
+-    ];
+-  }, [
+-    campaignCreationBlockReason,
+-    campaigns,
+-    canAccessPlatformAdmin,
+-    activeCampaign,
+-    isCampaignAdminRoute,
+-    organization.customDomain,
+-    organization.enabledFeatureKeys,
+-    organization.plan
+-  ]);
+-
+-  const filteredCommandItems = commandItems.filter((item) =>
+-    `${item.label} ${item.detail}`.toLowerCase().includes(globalSearch.toLowerCase())
+-  );
+-
+   // ─── Effects ─────────────────────────────────────────────────────────────
+   useEffect(() => {
+     document.documentElement.dataset.theme = theme;
+@@ -4858,7 +4768,7 @@
+   }
+ 
+   if (isVoiceupLoginRoute) {
+-    return <VoiceupLoginPage />;
++    return <VoiceupLoginPage theme={theme} onToggleTheme={() => setTheme((current) => current === "light" ? "dark" : "light")} />;
+   }
+ 
+   if (certificateVerificationRoute) {
+@@ -4963,7 +4873,7 @@
+   }
+ 
+   if (legalPage) return <LegalPage page={legalPage} />;
+-  if (isCampaignOsRoute) return <CampaignOsLandingPage />;
++  if (isCampaignOsRoute) return <CampaignOsLandingPage theme={theme} onToggleTheme={() => setTheme((current) => current === "light" ? "dark" : "light")} />;
+   if (isLandingPageRoute || isStartRoute) return marketingHome;
+   if (!isAppRoute && !isSaasAdminRoute && !isCampaignAdminRoute && !isSupporterPortalRoute) {
+     return marketingHome;
+@@ -5167,7 +5077,6 @@
+         csvUploadMessage={csvUploadMessage}
+         setCsvUploadMessage={setCsvUploadMessage}
+         backendMessage={backendMessage}
+-        filteredCommandItems={filteredCommandItems}
+         onCreateCampaign={createCampaign}
+         onCloneCampaign={cloneCampaign}
+         onArchiveCampaign={archiveCampaign}
+diff --git a/src/components/CommandPalette.tsx b/src/components/CommandPalette.tsx
+--- a/src/components/CommandPalette.tsx
++++ b/src/components/CommandPalette.tsx
+@@ -1,5 +1,6 @@
+ import * as Dialog from "@radix-ui/react-dialog";
+ import { Search } from "lucide-react";
++import { useTranslation } from "../i18n";
+ 
+ interface CommandItem {
+   label: string;
+@@ -22,17 +23,21 @@
+   setQuery,
+   items
+ }: CommandPaletteProps) {
++  const { t, language } = useTranslation();
++  const search = language === "hi" ? "कार्यक्षेत्र खोजें" : language === "or" ? "କାର୍ଯ୍ୟକ୍ଷେତ୍ର ଖୋଜନ୍ତୁ" : "Search workspace";
++  const empty = language === "hi" ? "कोई परिणाम नहीं मिला।" : language === "or" ? "କୌଣସି ଫଳାଫଳ ମିଳିଲା ନାହିଁ।" : "No results found.";
+   return (
+     <Dialog.Root open={open} onOpenChange={onOpenChange}>
+       <Dialog.Portal>
+         <Dialog.Overlay className="command-overlay" />
+-        <Dialog.Content className="command-dialog" aria-label="Command palette">
++        <Dialog.Content className="command-dialog" aria-describedby={undefined}>
++          <Dialog.Title className="civic-sr-only">{t("settings.shell.commandPalette")}</Dialog.Title>
+           <div className="command-search">
+-            <Search size={18} />
++            <Search size={18} aria-hidden="true" />
+             <input
+               autoFocus
+-              aria-label="Search commands"
+-              placeholder="Search campaigns, pages, actions..."
++              aria-label={search}
++              placeholder={search}
+               value={query}
+               onChange={(event) => setQuery(event.target.value)}
+             />
+@@ -40,7 +45,7 @@
+           </div>
+           <div className="command-list">
+             {items.length === 0 ? (
+-              <div className="command-empty">No results found.</div>
++              <div className="command-empty" role="status">{empty}</div>
+             ) : (
+               items.slice(0, 9).map((item) => (
+                 <button
+@@ -53,7 +58,7 @@
+                   }}
+                 >
+                   <span>{item.label}</span>
+-                  <small>{item.detail}</small>
++                  {item.detail && <small>{item.detail}</small>}
+                 </button>
+               ))
+             )}
+diff --git a/src/layouts/AppShell.tsx b/src/layouts/AppShell.tsx
+--- a/src/layouts/AppShell.tsx
++++ b/src/layouts/AppShell.tsx
+@@ -274,7 +274,6 @@
+   backendMessage: string;
+ 
+   // Command palette items
+-  filteredCommandItems: Array<{ label: string; detail: string; action: () => void }>;
+ 
+   // Handlers
+   onCreateCampaign: () => void;
+@@ -414,7 +413,6 @@
+   csvUploadMessage,
+   setCsvUploadMessage,
+   backendMessage,
+-  filteredCommandItems,
+   onCreateCampaign,
+   onCloneCampaign,
+   onArchiveCampaign,
+@@ -866,15 +864,15 @@
+     }
+   }
+ 
+-  function selectCampaign(campaignId: string) {
+-    if (isCampaignAdminRoute) return;
++  function selectCampaign(campaignId: string): boolean {
++    if (isCampaignAdminRoute) return false;
+     const selectedCampaign = campaigns.find((campaign) => campaign.id === campaignId);
+-    if (!selectedCampaign) return;
++    if (!selectedCampaign) return false;
+     if (
+       hasUnsavedCampaignChanges &&
+       !window.confirm(t("campaignAdmin.confirm.switchUnsaved"))
+     ) {
+-      return;
++      return false;
+     }
+     setCampaignFormMode("edit");
+     setActiveCampaignId(selectedCampaign.id);
+@@ -884,6 +882,7 @@
+     ].slice(0, 6));
+     setCampaignSelectorOpen(false);
+     setCampaignSelectorQuery("");
++    return true;
+   }
+ 
+   async function requestManagePlatformCampaign(
+@@ -1151,6 +1150,47 @@
+       description: "The previous campaign draft has been restored."
+     });
+   }
++
++  const commandDestinations: Array<[Tab, string]> = [
++    ["dashboard", "campaignAdmin.nav.dashboard"],
++    ["command", "framework.nav.commandCenter"],
++    ["coordinators", "framework.nav.organize"],
++    ["plan", "framework.nav.plan"],
++    ["act", "framework.nav.act"],
++    ["campaigns", "campaignAdmin.nav.campaigns"],
++    ["public", "public.movement.publicCampaign"],
++    ["movement", "campaignAdmin.nav.movementCrm"],
++    ["growth", "framework.nav.grow"],
++    ["scans", "campaignAdmin.nav.fieldCollection"],
++    ["reports", "campaignAdmin.nav.reports"],
++    ["engagement", "campaignAdmin.nav.engagement"],
++    ["activity", "campaignAdmin.nav.activity"],
++    ["fund", "framework.nav.fund"],
++    ["prove", "framework.nav.prove"],
++    ["saas", "framework.nav.settings"]
++  ];
++  const commandItems = commandDestinations
++    .filter(([tab]) => canAccessWorkspaceTab(tab) && !(isCampaignAdminRoute && tab === "saas"))
++    .map(([tab, label]) => ({ label: t(label), detail: "", action: () => requestTabChange(tab) }));
++  if (!isCampaignAdminRoute) {
++    commandItems.push({
++      label: t(campaignCreationBlockReason ? "settings.shell.upgradeRequired" : "campaignAdmin.actions.newCampaign"),
++      detail: campaignCreationBlockReason ?? "",
++      action: campaignCreationBlockReason ? requestUpgradePlan : requestCreateCampaign
++    });
++    for (const campaign of campaigns) {
++      commandItems.push({
++        label: campaign.title,
++        detail: t("campaignAdmin.status." + getCampaignSelectorStatus(campaign).toLowerCase()),
++        action: () => {
++          if (selectCampaign(campaign.id)) setActiveTab("dashboard");
++        }
++      });
++    }
++  }
++  const filteredCommandItems = commandItems.filter(({ label, detail }) =>
++    (label + " " + detail).toLowerCase().includes(globalSearch.trim().toLowerCase())
++  );
+ 
+   return (
+     <>
+@@ -1606,7 +1646,9 @@
+                 onOpenCampaignAdmin={() => requestTabChange("campaigns")}
+                 onOpenPublicCampaign={() => requestTabChange("public")}
+                 onOpenReports={() => requestTabChange("reports")}
+-                onOpenOrganise={() => requestTabChange("coordinators")}
++                onOpenOrganise={canAccessWorkspaceTab("coordinators") ? () => requestTabChange("coordinators") : undefined}
++                onOpenPlan={() => requestTabChange("plan")}
++                onOpenAct={() => requestTabChange("act")}
+                 createCampaignBlockReason={campaignCreationBlockReason}
+                 canUseAiCopilot={canUseAiCopilot}
+                 onUpgradePlan={requestUpgradePlan}
+@@ -1639,6 +1681,9 @@
+                 blockTotals={blockTotals}
+                 panchayatTotals={panchayatTotals}
+                 onOpenCampaigns={() => requestTabChange("campaigns")}
++                onOpenPlan={() => requestTabChange("plan")}
++                onOpenAct={() => requestTabChange("act")}
++                onOpenOrganise={canAccessWorkspaceTab("coordinators") ? () => requestTabChange("coordinators") : undefined}
+                 onOpenFieldCollection={() => requestTabChange("scans")}
+                 onOpenEngagement={() => requestTabChange("engagement")}
+                 onOpenAuthorities={() => requestTabChange("campaigns")}
+diff --git a/src/main.tsx b/src/main.tsx
+--- a/src/main.tsx
++++ b/src/main.tsx
+@@ -5,6 +5,7 @@
+ import { LanguageProvider } from "./i18n";
+ import { initMonitoring } from "./monitoring";
+ import "./styles.css";
++import "./pages/civic-ink.css";
+ 
+ initMonitoring();
+ 
+diff --git a/src/pages/app/CommandCenterTab.tsx b/src/pages/app/CommandCenterTab.tsx
+--- a/src/pages/app/CommandCenterTab.tsx
++++ b/src/pages/app/CommandCenterTab.tsx
+@@ -56,6 +56,9 @@
+   blockTotals: Record<string, number>;
+   panchayatTotals: Record<string, number>;
+   onOpenCampaigns: () => void;
++  onOpenPlan: () => void;
++  onOpenAct: () => void;
++  onOpenOrganise?: () => void;
+   onOpenFieldCollection: () => void;
+   onOpenEngagement: () => void;
+   onOpenAuthorities: () => void;
+@@ -129,6 +132,9 @@
+   metrics,
+   authorityMatch,
+   onOpenCampaigns,
++  onOpenPlan,
++  onOpenAct,
++  onOpenOrganise,
+   onOpenFieldCollection,
+   onOpenEngagement,
+   onOpenAuthorities,
+@@ -330,7 +336,11 @@
+           <MovementDashboardCard icon={<BellRing />} title={t("framework.command.movement.activity")} value={lastActivity} detail={t("framework.command.movement.activityDetail")} />
+         </div>
+         <div className="button-row vboss-command-actions">
+-          <button className="secondary-button" type="button" onClick={onOpenCampaigns}>{t("framework.command.quickActions.plan")}</button>
++          {onOpenOrganise && (
++            <button className="secondary-button" type="button" onClick={onOpenOrganise}>{t("framework.nav.organize")}</button>
++          )}
++          <button className="secondary-button" type="button" onClick={onOpenPlan}>{t("framework.command.quickActions.plan")}</button>
++          <button className="secondary-button" type="button" onClick={onOpenAct}>{t("framework.nav.act")}</button>
+           <button className="secondary-button" type="button" onClick={onOpenProve}>{t("framework.command.quickActions.prove")}</button>
+           <button className="secondary-button" type="button" onClick={onOpenFund}>{t("framework.command.quickActions.fund")}</button>
+         </div>
+diff --git a/src/pages/app/DashboardTab.tsx b/src/pages/app/DashboardTab.tsx
+--- a/src/pages/app/DashboardTab.tsx
++++ b/src/pages/app/DashboardTab.tsx
+@@ -41,7 +41,9 @@
+   onOpenCampaignAdmin: () => void;
+   onOpenPublicCampaign: () => void;
+   onOpenReports: () => void;
+-  onOpenOrganise: () => void;
++  onOpenOrganise?: () => void;
++  onOpenPlan: () => void;
++  onOpenAct: () => void;
+   createCampaignBlockReason?: string;
+   canUseAiCopilot: boolean;
+   onUpgradePlan: () => void;
+@@ -126,6 +128,8 @@
+   onOpenPublicCampaign,
+   onOpenReports,
+   onOpenOrganise,
++  onOpenPlan,
++  onOpenAct,
+   createCampaignBlockReason = "",
+   canUseAiCopilot,
+   onUpgradePlan,
+@@ -253,8 +257,16 @@
+         authority={authorityMatch?.authority}
+       />
+       <div className="button-row dashboard-organise-action">
+-        <button className="secondary-button" type="button" onClick={onOpenOrganise}>
+-          <Users size={18} /> Plan / Organise · Coordinator Network
++        {onOpenOrganise && (
++          <button className="secondary-button" type="button" onClick={onOpenOrganise}>
++            <Users size={18} aria-hidden="true" /> {t("framework.nav.organize")}
++          </button>
++        )}
++        <button className="secondary-button" type="button" onClick={onOpenPlan}>
++          {t("framework.nav.plan")}
++        </button>
++        <button className="secondary-button" type="button" onClick={onOpenAct}>
++          {t("framework.nav.act")}
+         </button>
+       </div>
+       {isCampaignAdminRoute && (
+diff --git a/src/pages/BusinessOsLandingSections.tsx b/src/pages/BusinessOsLandingSections.tsx
+--- a/src/pages/BusinessOsLandingSections.tsx
++++ b/src/pages/BusinessOsLandingSections.tsx
+@@ -1,4 +1,4 @@
+-import { AnimatePresence, motion } from "framer-motion";
++import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+ import {
+   ArrowDown,
+   ArrowLeft,
+@@ -21,7 +21,9 @@
+   Languages,
+   Megaphone,
+   Network,
++  Pause,
+   PlugZap,
++  Play,
+   RefreshCw,
+   ShieldCheck,
+   Sparkles,
+@@ -32,6 +34,8 @@
+ import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
+ import type { BusinessOsApplicationStatus } from "../components/ApplicationStatusCard";
+ import type { MarketingApplicationKey } from "./marketingApplications";
++import { useTranslation } from "../i18n";
++import { civicInkText } from "./civicInkCopy";
+ 
+ type Translate = (key: string) => string;
+ 
+@@ -77,12 +81,13 @@
+ ];
+ 
+ export function BusinessOsHeroCards({ t }: { t: Translate }) {
++  const reduceMotion = useReducedMotion();
+   return (
+     <div className="business-os-hero-cards">
+       {heroFeatures.map(({ key, icon: Icon }, index) => (
+         <motion.article
+           key={key}
+-          initial={{ opacity: 0, y: 18 }}
++          initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+           animate={{ opacity: 1, y: 0 }}
+           transition={{ delay: 0.12 + index * 0.06, duration: 0.42 }}
+         >
+@@ -218,6 +223,8 @@
+   );
+ }
+ 
++const CAROUSEL_INTERVAL_MS = 5000;
++
+ export function BusinessApplicationCarousel({
+   applications,
+   campaignImageUrl,
+@@ -233,20 +240,52 @@
+   onLearnMore: (applicationKey: MarketingApplicationKey) => void;
+   onStart: (applicationKey: MarketingApplicationKey) => void;
+ }) {
++  const { language } = useTranslation();
++  const reduceMotion = useReducedMotion();
+   const [activeIndex, setActiveIndex] = useState(0);
+-  const [paused, setPaused] = useState(false);
++  const [hovered, setHovered] = useState(false);
++  const [focused, setFocused] = useState(false);
++  const [touching, setTouching] = useState(false);
++  const [userPaused, setUserPaused] = useState(false);
+   const touchStartX = useRef<number | null>(null);
++  const elapsed = useRef(0);
++  const progress = useRef<HTMLSpanElement>(null);
+   const application = applications[activeIndex] ?? applications[0];
+ 
++  function resetProgress() {
++    elapsed.current = 0;
++    if (progress.current) progress.current.style.transform = "scaleX(0)";
++  }
++
+   function move(direction: number) {
++    if (applications.length < 2) return;
++    resetProgress();
+     setActiveIndex((current) => (current + direction + applications.length) % applications.length);
+   }
+ 
++  const playing = !reduceMotion && !userPaused && !hovered && !focused && !touching && applications.length > 1;
++
+   useEffect(() => {
+-    if (paused || applications.length < 2) return;
+-    const timer = window.setInterval(() => move(1), 2000);
+-    return () => window.clearInterval(timer);
+-  }, [applications.length, paused]);
++    if (reduceMotion) resetProgress();
++    if (!playing) return;
++    let previous = performance.now();
++    let frame = requestAnimationFrame(tick);
++
++    function tick(now: number) {
++      elapsed.current += Math.max(0, now - previous);
++      previous = now;
++      if (elapsed.current >= CAROUSEL_INTERVAL_MS) {
++        move(1);
++        return;
++      }
++      if (progress.current) {
++        progress.current.style.transform = "scaleX(" + elapsed.current / CAROUSEL_INTERVAL_MS + ")";
++      }
++      frame = requestAnimationFrame(tick);
++    }
++
++    return () => cancelAnimationFrame(frame);
++  }, [playing, activeIndex, applications.length, reduceMotion]);
+ 
+   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
+     if (event.key === "ArrowRight") {
+@@ -261,7 +300,7 @@
+ 
+   function handleTouchStart(event: TouchEvent<HTMLElement>) {
+     touchStartX.current = event.touches[0]?.clientX ?? null;
+-    setPaused(true);
++    setTouching(true);
+   }
+ 
+   function handleTouchEnd(event: TouchEvent<HTMLElement>) {
+@@ -269,7 +308,7 @@
+     const endX = event.changedTouches[0]?.clientX;
+     touchStartX.current = null;
+     if (startX !== null && endX !== undefined && Math.abs(startX - endX) > 42) move(startX > endX ? 1 : -1);
+-    setPaused(false);
++    setTouching(false);
+   }
+ 
+   if (!application) return null;
+@@ -286,24 +325,31 @@
+         className="business-application-carousel-shell"
+         role="region"
+         aria-roledescription="carousel"
++        aria-live={playing ? "off" : "polite"}
+         aria-label={t("landing.businessOs.carousel.title")}
+         tabIndex={0}
+         onKeyDown={handleKeyDown}
+-        onMouseEnter={() => setPaused(true)}
+-        onMouseLeave={() => setPaused(false)}
+-        onFocusCapture={() => setPaused(true)}
+-        onBlurCapture={() => setPaused(false)}
++        onMouseEnter={() => setHovered(true)}
++        onMouseLeave={() => setHovered(false)}
++        onFocusCapture={() => setFocused(true)}
++        onBlurCapture={(event) => {
++          if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
++        }}
+         onTouchStart={handleTouchStart}
+         onTouchEnd={handleTouchEnd}
++        onTouchCancel={() => {
++          touchStartX.current = null;
++          setTouching(false);
++        }}
+       >
+         <AnimatePresence mode="wait" initial={false}>
+           <motion.article
+             className="business-application-card"
+             key={application.key}
+-            initial={{ opacity: 0, x: 28 }}
++            initial={reduceMotion ? false : { opacity: 0, x: 28 }}
+             animate={{ opacity: 1, x: 0 }}
+-            exit={{ opacity: 0, x: -28 }}
+-            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
++            exit={reduceMotion ? undefined : { opacity: 0, x: -28 }}
++            transition={{ duration: reduceMotion ? 0 : 0.3, ease: [0.16, 1, 0.3, 1] }}
+           >
+             <div className={`business-application-image business-application-image--${application.key}`} role="img" aria-label={`${application.name} ${t("landing.businessOs.carousel.illustration")}`}>
+               {application.key === "campaign" ? <img src={campaignImageUrl} alt="" /> : <Icon size={86} aria-hidden="true" />}
+@@ -328,17 +374,29 @@
+           <button type="button" className="icon-button" onClick={() => move(-1)} aria-label={t("landing.businessOs.carousel.previous")}><ArrowLeft size={18} /></button>
+           <div className="business-application-dots" role="tablist" aria-label={t("landing.businessOs.carousel.navigation")}>
+             {applications.map((item, index) => (
+-              <button key={item.key} type="button" role="tab" aria-selected={index === activeIndex} aria-label={item.name} onClick={() => setActiveIndex(index)} />
++              <button key={item.key} type="button" role="tab" aria-selected={index === activeIndex} aria-label={item.name} onClick={() => { resetProgress(); setActiveIndex(index); }} />
+             ))}
+           </div>
+           <button type="button" className="icon-button" onClick={() => move(1)} aria-label={t("landing.businessOs.carousel.next")}><ArrowRight size={18} /></button>
+         </div>
+       </div>
++      {!reduceMotion && applications.length > 1 && (
++        <div className="civic-carousel-bar">
++            <button type="button" className="secondary-button civic-carousel-toggle" onClick={() => setUserPaused((current) => !current)}>
++              {userPaused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
++              {civicInkText(language, userPaused ? "playCarousel" : "pauseCarousel")}
++            </button>
++          <span className="civic-carousel-progress" aria-hidden="true">
++            <span ref={progress} />
++          </span>
++        </div>
++      )}
+     </section>
+   );
+ }
+ 
+ export function SharedPlatformServices({ t }: { t: Translate }) {
++  const reduceMotion = useReducedMotion();
+   return (
+     <section className="business-os-section business-platform-services" id="services" aria-labelledby="business-platform-services-title">
+       <div className="business-os-section-heading">
+@@ -348,7 +406,7 @@
+       </div>
+       <div className="business-platform-service-grid">
+         {platformServices.map(({ key, icon: Icon }, index) => (
+-          <motion.article key={key} initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.35 }} transition={{ delay: (index % 4) * 0.04 }}>
++          <motion.article key={key} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.35 }} transition={{ delay: (index % 4) * 0.04 }}>
+             <span><Icon size={20} /></span>
+             <strong>{t(`landing.businessOs.services.items.${key}`)}</strong>
+           </motion.article>
+diff --git a/src/pages/CampaignOsLandingPage.tsx b/src/pages/CampaignOsLandingPage.tsx
+--- a/src/pages/CampaignOsLandingPage.tsx
++++ b/src/pages/CampaignOsLandingPage.tsx
+@@ -1,4 +1,4 @@
+-import { motion } from "framer-motion";
++import { motion, useReducedMotion } from "framer-motion";
+ import {
+   ArrowRight,
+   BadgeCheck,
+@@ -12,11 +12,13 @@
+   HeartHandshake,
+   LayoutDashboard,
+   Megaphone,
++  Moon,
+   Network,
+   QrCode,
+   ScanLine,
+   ShieldCheck,
+   Sparkles,
++  Sun,
+   TrendingUp,
+   UsersRound,
+   type LucideIcon
+@@ -34,6 +36,7 @@
+ import { campaignCapabilityAssessments } from "../campaignCompletion";
+ import { GOUDHAN_CAMPAIGN_SLUG } from "../config/goudhanProduction";
+ import { LanguageSwitcher, useTranslation } from "../i18n";
++import { civicInkCount, civicInkText } from "./civicInkCopy";
+ 
+ const pillarIcons: Record<CampaignShowcaseTrack, LucideIcon> = {
+   organize: UsersRound,
+@@ -174,8 +177,9 @@
+   return tab ? `/app?tab=${tab}` : "";
+ }
+ 
+-export function CampaignOsLandingPage() {
+-  const { language } = useTranslation();
++export function CampaignOsLandingPage({ theme, onToggleTheme }: { theme?: "light" | "dark"; onToggleTheme?: () => void } = {}) {
++  const { language, t } = useTranslation();
++  const reduceMotion = useReducedMotion();
+   const [activeTrack, setActiveTrack] = useState<CampaignShowcaseTrack | "all">("all");
+   const pillars = campaignShowcaseTracks.filter((track) => track.id !== "businessOs");
+   const capabilityModules = [...campaignShowcaseModules, ...supplementalCapabilities];
+@@ -185,7 +189,8 @@
+     : capabilityModules.filter((module) => module.track === activeTrack);
+ 
+   return (
+-    <main className="campaignos-landing">
++    <main className="campaignos-landing civic-ink-campaignos">
++      <a className="civic-skip" href="#campaignos-main">{civicInkText(language, "skip")}</a>
+       <header className="campaignos-nav">
+         <a className="campaignos-brand" href="/" aria-label="VoiceUp Business OS home">
+           <span><Megaphone size={20} /></span>
+@@ -198,13 +203,18 @@
+         </nav>
+         <div className="campaignos-nav-actions">
+           <LanguageSwitcher />
+-          <a href="/">VoiceUp <ArrowRight size={14} /></a>
++          {onToggleTheme && (
++            <button className="civic-theme-toggle" type="button" onClick={onToggleTheme} aria-label={t("landing.nav.toggleTheme")}>
++              {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
++            </button>
++          )}
++          <a href="/">VoiceUp <ArrowRight size={14} aria-hidden="true" /></a>
+         </div>
+       </header>
+ 
+-      <section className="campaignos-hero">
++      <section className="campaignos-hero" id="campaignos-main" tabIndex={-1}>
+         <div className="campaignos-hero-glow" aria-hidden="true" />
+-        <motion.div className="campaignos-hero-copy" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.48 }}>
++        <motion.div className="campaignos-hero-copy" initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.48 }}>
+           <span className="campaignos-kicker"><Sparkles size={15} /> VoiceUp Business OS</span>
+           <h1>CampaignOS <em>{campaignOsText(language, "\u2014 From an Idea to a Movement.")}</em></h1>
+           <p>{campaignOsText(language, "Plan, launch, mobilize and prove public campaigns from one governed command system\u2014connecting teams, supporters, field evidence, communications and growth.")}</p>
+@@ -221,9 +231,9 @@
+                   : "CampaignOS Admin"}
+             </a>
+           </div>
+-          <p className="campaignos-access-note"><ShieldCheck size={15} /> Protected workspaces retain their existing identity, role, plan and campaign-scope checks.</p>
++          <p className="campaignos-access-note"><ShieldCheck size={15} aria-hidden="true" /> {campaignOsText(language, "Protected workspaces retain their existing identity, role, plan and campaign-scope checks.")}</p>
+         </motion.div>
+-        <motion.div className="campaignos-command-visual" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.55, delay: 0.08 }} aria-label={campaignOsText(language, "CampaignOS command system illustration")}>
++        <motion.div className="campaignos-command-visual" initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.55, delay: 0.08 }} role="group" aria-label={campaignOsText(language, "CampaignOS command system illustration")}>
+           <div className="campaignos-visual-top"><span /><span /><span /><strong>{campaignOsText(language, "CAMPAIGN COMMAND CENTER")}</strong></div>
+           <div className="campaignos-visual-core"><Megaphone size={30} /><strong>{campaignOsText(language, "One campaign.")}<br />{campaignOsText(language, "One operating picture.")}</strong></div>
+           <div className="campaignos-visual-orbit">
+@@ -266,9 +276,10 @@
+           <p>{campaignShowcaseCopy.description[language]}</p>
+         </div>
+         <div className="campaignos-filters" role="group" aria-label={campaignOsText(language, "Filter capabilities by operating pillar")}>
+-          <button className={activeTrack === "all" ? "active" : ""} type="button" onClick={() => setActiveTrack("all")}>{campaignOsText(language, "All capabilities")}</button>
+-          {campaignShowcaseTracks.map((track) => <button className={activeTrack === track.id ? "active" : ""} key={track.id} type="button" onClick={() => setActiveTrack(track.id)}>{track.title[language]}</button>)}
+-        </div>
++          <button className={activeTrack === "all" ? "active" : ""} type="button" aria-pressed={activeTrack === "all"} onClick={() => setActiveTrack("all")}>{campaignOsText(language, "All capabilities")}<span className="campaignos-filter-count">{capabilityModules.length}</span></button>
++          {campaignShowcaseTracks.map((track) => <button className={activeTrack === track.id ? "active" : ""} key={track.id} type="button" aria-pressed={activeTrack === track.id} onClick={() => setActiveTrack(track.id)}>{track.title[language]}<span className="campaignos-filter-count">{capabilityModules.filter((module) => module.track === track.id).length}</span></button>)}
++        </div>
++        <p className="civic-sr-only" role="status">{civicInkCount(language, visibleModules.length)}</p>
+         <div className="campaignos-capability-grid">
+           {visibleModules.map((module, index) => {
+             const actualStatus = assessmentById.get(module.id)?.actualStatus ?? module.status;
+@@ -276,7 +287,7 @@
+             const Icon = moduleIcons[module.id] ?? pillarIcons[module.track];
+             const href = actualStatus === "notStarted" || actualStatus === "blocked" ? "" : moduleHref(module.id, module.tab, module.action);
+             return (
+-              <motion.article key={module.id} initial={{ opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ delay: (index % 6) * 0.025 }}>
++              <motion.article key={module.id} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ delay: (index % 6) * 0.025 }}>
+                 <div className="campaignos-capability-top"><span><Icon size={18} /></span><b className={`campaignos-status ${status.className}`}>{campaignOsText(language, status.label as "Operational" | "Development" | "Planned")}</b></div>
+                 <small>{campaignShowcaseTracks.find((track) => track.id === module.track)?.title[language]} · {campaignReadinessLabels[actualStatus][language]}</small>
+                 <h3>{module.title[language]}</h3>
+diff --git a/src/pages/civic-ink.css b/src/pages/civic-ink.css
+new file mode 100644
+--- /dev/null
++++ b/src/pages/civic-ink.css
+@@ -0,0 +1,138 @@
++/* VoiceUp UX layer: route-scoped and additive. Tokens and ops header retained from Cloud "Civic Ink";
++   everything else rebuilt for the current markup. */
++:is(.civic-ink-home, .civic-ink-campaignos, .civic-ink-login, .civic-ink-account, .civic-ink-onboarding, .command-center, .coordinator-network, .campaign-wizard) {
++  --civic-navy: #123a8c;
++  --civic-saffron: #f28c28;
++  --civic-surface: #fff;
++  --civic-tone: #edf2fa;
++  --civic-ink: #15233e;
++  --civic-muted: #46566d;
++  --civic-line: #c9d3e1;
++  --civic-link: #123a8c;
++  --civic-focus: #1d56ac;
++  overflow-wrap: anywhere;
++}
++:root[data-theme="dark"] :is(.civic-ink-home, .civic-ink-campaignos, .civic-ink-login, .civic-ink-account, .civic-ink-onboarding, .command-center, .coordinator-network, .campaign-wizard) {
++  --civic-surface: #142034;
++  --civic-tone: #1c2b46;
++  --civic-ink: #f1f5ff;
++  --civic-muted: #c0cee3;
++  --civic-line: #495a76;
++  --civic-link: #aac8ff;
++  --civic-focus: #ffbc78;
++}
++
++/* Focus visibility everywhere in scope */
++:is(.civic-ink-home, .civic-ink-campaignos, .civic-ink-login, .civic-ink-account, .civic-ink-onboarding, .command-center, .coordinator-network, .campaign-wizard)
++  :is(a, button, input, select, textarea, summary, [tabindex], [role="option"]):focus-visible {
++  outline: 2px solid var(--civic-focus);
++  outline-offset: 2px;
++}
++.civic-ink-home :is(#top, #landing-main):focus,
++.civic-ink-campaignos #campaignos-main:focus,
++.civic-ink-onboarding .onboarding-content:focus { outline: none; }
++
++.civic-sr-only {
++  position: absolute !important;
++  inline-size: 1px; block-size: 1px;
++  margin: -1px; padding: 0; border: 0;
++  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
++}
++.civic-skip {
++  position: fixed;
++  inset: .65rem auto auto .65rem;
++  z-index: 250;
++  transform: translateY(-150%);
++  padding: .65rem 1rem;
++  border-radius: .5rem;
++  background: var(--civic-surface, #fff);
++  color: var(--civic-link, #123a8c);
++  box-shadow: 0 8px 24px #0b122040;
++}
++.civic-skip:focus { transform: none; }
++.civic-main-target { display: block; }
++
++/* Public header: touch targets, sign-in disclosure, theme toggle */
++.civic-ink-home .global-nav-links a,
++.civic-ink-home .landing-signin-trigger { min-block-size: 2.75rem; display: inline-flex; align-items: center; }
++.civic-ink-home .landing-signin-dropdown a {
++  display: flex; align-items: center; min-block-size: 2.75rem;
++  color: var(--civic-link);
++}
++.civic-ink-home .landing-signin-dropdown { border-color: var(--civic-line); }
++.civic-theme-toggle {
++  display: inline-grid; place-items: center; flex: none;
++  min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: .45rem;
++  background: var(--civic-surface); color: var(--civic-link);
++  border: 1px solid var(--civic-line); border-radius: .55rem; cursor: pointer;
++}
++.civic-login-settings { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
++.civic-ink-login .account-login-toolbar { flex-wrap: wrap; }
++.civic-ink-campaignos .campaignos-nav-actions { align-items: center; }
++.civic-ink-campaignos .campaignos-nav :is(nav a, .campaignos-nav-actions > a) { min-block-size: 2.75rem; display: inline-flex; align-items: center; }
++
++/* Carousel: progress, pause/resume, comfortable targets */
++.civic-carousel-bar { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; justify-content: center; margin-block-start: .85rem; }
++.civic-carousel-toggle { display: inline-flex; align-items: center; gap: .45rem; min-block-size: 2.75rem; }
++.civic-carousel-progress { display: block; flex: 1 1 6rem; max-inline-size: 14rem; block-size: 4px; border-radius: 999px; background: var(--civic-line); overflow: hidden; }
++.civic-carousel-progress > span { display: block; block-size: 100%; background: linear-gradient(90deg, var(--civic-saffron), var(--civic-navy)); transform-origin: left center; transform: scaleX(0); }
++.civic-ink-home .business-application-dots button {
++  box-sizing: border-box; min-inline-size: 1.55rem; min-block-size: 1.55rem; padding: .5rem; background-clip: content-box;
++}
++
++/* CampaignOS: action hierarchy and filter counts */
++.civic-ink-campaignos .campaignos-hero-actions a:nth-child(n+3) { background: transparent; border-color: transparent; text-decoration: underline; text-underline-offset: .22em; }
++.civic-ink-campaignos .campaignos-filters button { min-block-size: 2.75rem; }
++.campaignos-filter-count { margin-inline-start: .45rem; opacity: .78; font-variant-numeric: tabular-nums; }
++.civic-ink-campaignos :is(.campaignos-capability-grid article a, .campaignos-pillar-flow a, .campaignos-role-grid a) { min-block-size: 2.75rem; display: inline-flex; align-items: center; }
++
++/* Account workspace picker */
++.civic-ink-account .account-destination-grid { list-style: none; margin: 0; padding: 0; }
++.civic-ink-account .account-destination-grid > li { min-inline-size: 0; }
++.civic-ink-account .account-destination-grid button { inline-size: 100%; block-size: 100%; min-block-size: 3.5rem; }
++
++/* Onboarding: progress bar, targets, celebration */
++.civic-ink-onboarding { max-block-size: calc(100dvh - 1rem); }
++.civic-ink-onboarding :is(button, input, select) { min-block-size: 2.75rem; }
++.civic-ink-onboarding .onboarding-progress { position: relative; }
++.civic-ink-onboarding .onboarding-progress::after {
++  content: ""; position: absolute; inset-inline: 0; inset-block-end: 0; block-size: 3px;
++  background: linear-gradient(90deg, var(--civic-saffron), var(--civic-navy));
++  transform-origin: left center; transform: scaleX(var(--onboarding-progress, 0));
++}
++
++/* Operational dashboards (scoped to existing classes) */
++.command-center .vboss-command-actions, .coordinator-network .coordinator-header-actions { gap: .5rem; flex-wrap: wrap; }
++.command-center .vboss-command-actions button, .coordinator-network .coordinator-view-tabs button, .campaign-wizard .campaign-wizard-progress button { min-block-size: 2.75rem; }
++.coordinator-network .coordinator-view-tabs, .campaign-wizard .campaign-wizard-progress { display: flex; flex-wrap: wrap; gap: .45rem; }
++.command-center .vboss-overview-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .6rem; }
++.command-center .vboss-overview-strip > div { min-inline-size: 0; }
++.civic-operation-header { display: flex; align-items: center; justify-content: space-between; gap: .65rem; flex-wrap: wrap; margin-block-end: .8rem; padding: .85rem 1rem; border: 1px solid var(--civic-line); border-radius: .8rem; background: var(--civic-surface); }
++
++@media (max-width: 42rem) {
++  .civic-ink-onboarding .onboarding-progress { grid-template-columns: repeat(3, minmax(0, 1fr)); display: grid; }
++}
++
++/* Motion: hover polish and scroll reveal only when the user has not asked for reduced motion */
++@media (prefers-reduced-motion: no-preference) {
++  .civic-ink-home :is(.business-directory-card, .business-platform-service-grid article),
++  .civic-ink-campaignos :is(.campaignos-capability-grid article, .campaignos-role-grid article, .campaignos-pillar-flow article),
++  .command-center :is(.vboss-command-grid > *, .vboss-overview-strip > div) { transition: transform .2s ease, box-shadow .2s ease; }
++  .civic-ink-home :is(.business-directory-card, .business-platform-service-grid article):hover,
++  .civic-ink-campaignos :is(.campaignos-capability-grid article, .campaignos-role-grid article, .campaignos-pillar-flow article):hover,
++  .command-center :is(.vboss-command-grid > *):hover { transform: translateY(-3px); box-shadow: 0 14px 34px #0b122026; }
++  .civic-ink-onboarding .onboarding-progress::after { transition: transform .4s ease; }
++  .civic-ink-onboarding .success-hero svg { animation: civic-pop .6s cubic-bezier(.2, 1.4, .4, 1) both; }
++  @keyframes civic-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
++  @supports (animation-timeline: view()) {
++    .civic-ink-home .business-os-section, .civic-ink-campaignos .campaignos-section {
++      animation: civic-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 30%;
++    }
++    @keyframes civic-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
++  }
++}
++@media (prefers-reduced-motion: reduce) {
++}
++@media (forced-colors: active) {
++  .civic-theme-toggle, .civic-ink-home .landing-signin-dropdown { border: 1px solid CanvasText; }
++}
+diff --git a/src/pages/civicInkCopy.ts b/src/pages/civicInkCopy.ts
+new file mode 100644
+--- /dev/null
++++ b/src/pages/civicInkCopy.ts
+@@ -0,0 +1,26 @@
++// Presentation strings for the UX layer. Routes, access checks and data are unchanged.
++// Hindi and Odia strings need native-speaker review before release.
++export type CivicInkLanguage = "en" | "hi" | "or";
++
++const copy = {
++  skip: ["Skip to content", "मुख्य सामग्री पर जाएँ", "ମୁଖ୍ୟ ବିଷୟବସ୍ତୁକୁ ଯାଆନ୍ତୁ"],
++  supporterSignIn: ["Supporter account", "समर्थक खाता", "ସମର୍ଥକ ଖାତା"],
++  playCarousel: ["Resume slideshow", "स्लाइडशो फिर चलाएँ", "ସ୍ଲାଇଡ୍‌ଶୋ ପୁଣି ଚଲାନ୍ତୁ"],
++  pauseCarousel: ["Pause slideshow", "स्लाइडशो रोकें", "ସ୍ଲାଇଡ୍‌ଶୋ ବିରତ କରନ୍ତୁ"],
++  campaignNameError: ["Enter a campaign name.", "अभियान का नाम दर्ज करें।", "ଅଭିଯାନର ନାମ ଲେଖନ୍ତୁ।"],
++  campaignGoalError: ["Enter the campaign goal.", "अभियान का लक्ष्य दर्ज करें।", "ଅଭିଯାନର ଲକ୍ଷ୍ୟ ଲେଖନ୍ତୁ।"],
++  businessNameError: ["Enter your name or your organisation’s name.", "अपना या अपने संगठन का नाम दर्ज करें।", "ନିଜ ନାମ କିମ୍ବା ସଂଗଠନର ନାମ ଲେଖନ୍ତୁ।"],
++  mobileNumberError: ["Enter a valid mobile number.", "मान्य मोबाइल नंबर दर्ज करें।", "ଏକ ବୈଧ ମୋବାଇଲ୍ ନମ୍ବର ଲେଖନ୍ତୁ।"],
++  emailError: ["Enter a valid email to verify your account.", "खाता सत्यापित करने के लिए मान्य ईमेल दर्ज करें।", "ଖାତା ଯାଞ୍ଚ କରିବାକୁ ଏକ ବୈଧ ଇମେଲ୍ ଲେଖନ୍ତୁ।"]
++} as const;
++
++const shown = ["{n} capabilities shown", "{n} क्षमताएँ दिखाई गई हैं", "{n} ସାମର୍ଥ୍ୟ ଦେଖାଯାଉଛି"] as const;
++const languageIndex = { en: 0, hi: 1, or: 2 } as const;
++
++export function civicInkText(language: CivicInkLanguage, key: keyof typeof copy): string {
++  return copy[key][languageIndex[language]];
++}
++
++export function civicInkCount(language: CivicInkLanguage, count: number): string {
++  return shown[languageIndex[language]].replace("{n}", String(count));
++}
+diff --git a/src/pages/civicInkUtils.ts b/src/pages/civicInkUtils.ts
+new file mode 100644
+--- /dev/null
++++ b/src/pages/civicInkUtils.ts
+@@ -0,0 +1,29 @@
++import type { KeyboardEvent as ReactKeyboardEvent } from "react";
++
++export function scrollToTopSafely(): void {
++  const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
++  window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
++}
++
++const FOCUSABLE = "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex='0']";
++
++/** Keeps Tab / Shift+Tab inside a modal container. */
++export function trapTabKey(event: ReactKeyboardEvent<HTMLElement>): void {
++  if (event.key !== "Tab") return;
++  const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE))
++    .filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);
++  const first = focusable[0];
++  const last = focusable[focusable.length - 1];
++  if (!first || !last) {
++    event.preventDefault();
++    return;
++  }
++  const active = document.activeElement;
++  if (event.shiftKey && (active === first || !focusable.includes(active as HTMLElement))) {
++    event.preventDefault();
++    last.focus();
++  } else if (!event.shiftKey && active === last) {
++    event.preventDefault();
++    first.focus();
++  }
++}
+diff --git a/src/pages/MarketingHomePage.tsx b/src/pages/MarketingHomePage.tsx
+--- a/src/pages/MarketingHomePage.tsx
++++ b/src/pages/MarketingHomePage.tsx
+@@ -1,5 +1,5 @@
+-import { motion } from "framer-motion";
+-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
++import { motion, useReducedMotion } from "framer-motion";
++import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+ import {
+   ArrowRight,
+   Building2,
+@@ -17,6 +17,8 @@
+   UsersRound
+ } from "lucide-react";
+ import heroImage from "../assets/voiceup-global-hero.jpg";
++import { civicInkText } from "./civicInkCopy";
++import { scrollToTopSafely } from "./civicInkUtils";
+ import { LanguageSwitcher, useTranslation } from "../i18n";
+ import {
+   OnboardingWizard,
+@@ -85,23 +87,36 @@
+   const [signInOpen, setSignInOpen] = useState(false);
+   const [showBackToTop, setShowBackToTop] = useState(false);
+   const signInMenuRef = useRef<HTMLDivElement | null>(null);
++  const signInTriggerRef = useRef<HTMLButtonElement | null>(null);
++  const mainTargetRef = useRef<HTMLElement | null>(null);
++  const focusMainOnRender = useRef(false);
++  const reduceMotion = useReducedMotion();
+   const [landingView, setLandingView] = useState<LandingView>(() => getLandingViewFromPath(window.location.pathname));
+   const [activeApplicationKey, setActiveApplicationKey] = useState<MarketingApplicationKey>(() => getApplicationKeyFromPath(window.location.pathname));
+ 
+   const signInEntries = [
+-    { key: "workspaceAdmin", href: "/app", helpKey: "workspaceAdminHelp" },
+-    { key: "platformAdmin", href: "/admin", helpKey: "platformAdminHelp" }
++    { key: "supporter", href: "/login", label: civicInkText(language, "supporterSignIn") },
++    { key: "workspaceAdmin", href: "/app", label: t("landing.signIn.workspaceAdmin") },
++    { key: "platformAdmin", href: "/admin", label: t("landing.signIn.platformAdmin") }
+   ] as const;
+ 
+   function navigateLanding(targetPath: string, view: LandingView, applicationKey?: MarketingApplicationKey) {
+     window.history.pushState({}, "", targetPath);
++    focusMainOnRender.current = true;
+     setLandingView(view);
+     if (applicationKey) setActiveApplicationKey(applicationKey);
+-    window.scrollTo({ top: 0, behavior: "smooth" });
+-  }
++    scrollToTopSafely();
++  }
++
++  useLayoutEffect(() => {
++    if (!focusMainOnRender.current) return;
++    focusMainOnRender.current = false;
++    mainTargetRef.current?.focus({ preventScroll: true });
++  }, [activeApplicationKey, landingView]);
+ 
+   useEffect(() => {
+     const onPopState = () => {
++      focusMainOnRender.current = true;
+       const view = getLandingViewFromPath(window.location.pathname);
+       setLandingView(view);
+       setActiveApplicationKey(getApplicationKeyFromPath(window.location.pathname));
+@@ -121,14 +136,9 @@
+     const closeOnOutside = (event: MouseEvent) => {
+       if (!signInMenuRef.current?.contains(event.target as Node)) setSignInOpen(false);
+     };
+-    const closeOnEscape = (event: KeyboardEvent) => {
+-      if (event.key === "Escape") setSignInOpen(false);
+-    };
+     document.addEventListener("mousedown", closeOnOutside);
+-    document.addEventListener("keydown", closeOnEscape);
+     return () => {
+       document.removeEventListener("mousedown", closeOnOutside);
+-      document.removeEventListener("keydown", closeOnEscape);
+     };
+   }, []);
+ 
+@@ -208,26 +218,32 @@
+         >
+           {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+         </button>
+-        <div className="landing-signin-menu" ref={signInMenuRef}>
++        <div
++          className="landing-signin-menu"
++          ref={signInMenuRef}
++          onKeyDown={(event) => {
++            if (event.key === "Escape" && signInOpen) {
++              event.stopPropagation();
++              setSignInOpen(false);
++              signInTriggerRef.current?.focus();
++            }
++          }}
++        >
+           <button
+             type="button"
+             className="landing-signin-trigger"
+-            aria-haspopup="menu"
++            ref={signInTriggerRef}
++            aria-controls="landing-signin-links"
+             aria-expanded={signInOpen}
+             onClick={() => setSignInOpen((current) => !current)}
+           >
+-            {t("landing.signIn.title")} <ChevronDown size={16} />
++            {t("landing.signIn.title")} <ChevronDown size={16} aria-hidden="true" />
+           </button>
+           {signInOpen && (
+-            <div className="landing-signin-dropdown" role="menu" aria-label={t("landing.signIn.title")}>
++            <div className="landing-signin-dropdown" id="landing-signin-links">
+               {signInEntries.map((entry) => (
+-                <a
+-                  key={entry.key}
+-                  href={entry.href}
+-                  role="menuitem"
+-                  onClick={() => setSignInOpen(false)}
+-                >
+-                  {t(`landing.signIn.${entry.key}`)}
++                <a key={entry.key} href={entry.href} onClick={() => setSignInOpen(false)}>
++                  {entry.label}
+                 </a>
+               ))}
+             </div>
+@@ -239,8 +255,10 @@
+ 
+   if (landingView !== "landing") {
+     return (
+-      <main className="marketing-home global-landing">
++      <main className="marketing-home global-landing civic-ink-home">
++        <a className="civic-skip" href="#landing-main">{civicInkText(language, "skip")}</a>
+         {publicHeader}
++        <section id="landing-main" tabIndex={-1} ref={mainTargetRef} className="civic-main-target">
+         <MarketingApplicationGateways
+           page={landingView === "applications" ? "applications" : landingView}
+           applications={businessOsApplications}
+@@ -255,10 +273,11 @@
+           t={t}
+           heroImageUrl={heroImage}
+         />
++        </section>
+         <button
+           type="button"
+           className={`back-to-top-button ${showBackToTop ? "is-visible" : ""}`}
+-          onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
++          onClick={scrollToTopSafely}
+           aria-label={t("landing.gateways.backToTop")}
+         >
+           ↑
+@@ -268,10 +287,11 @@
+   }
+ 
+   return (
+-    <main className="marketing-home global-landing">
++    <main className="marketing-home global-landing civic-ink-home">
++      <a className="civic-skip" href="#top">{civicInkText(language, "skip")}</a>
+       {publicHeader}
+ 
+-      <section className="global-hero business-os-hero" id="top">
++      <section className="global-hero business-os-hero" id="top" tabIndex={-1} ref={mainTargetRef}>
+         <div className="business-os-hero-ambient" aria-hidden="true">
+           <span />
+           <span />
+@@ -279,7 +299,7 @@
+         </div>
+         <motion.div
+           className="global-hero-content"
+-          initial={{ opacity: 0, y: 16 }}
++          initial={reduceMotion ? false : { opacity: 0, y: 16 }}
+           animate={{ opacity: 1, y: 0 }}
+           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+         >
+@@ -354,7 +374,7 @@
+       <button
+         type="button"
+         className={`back-to-top-button ${showBackToTop ? "is-visible" : ""}`}
+-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
++        onClick={scrollToTopSafely}
+         aria-label={t("landing.gateways.backToTop")}
+       >
+         ↑
+diff --git a/src/pages/OnboardingWizard.tsx b/src/pages/OnboardingWizard.tsx
+--- a/src/pages/OnboardingWizard.tsx
++++ b/src/pages/OnboardingWizard.tsx
+@@ -1,5 +1,7 @@
+-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
++import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+ import { useTranslation } from "../i18n/useTranslation";
++import { civicInkText } from "./civicInkCopy";
++import { trapTabKey } from "./civicInkUtils";
+ import { AnimatePresence, motion } from "framer-motion";
+ import {
+   AlertCircle,
+@@ -410,6 +412,7 @@
+ 
+ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizardProps) {
+   const { t } = useTranslation();
++  const { language } = useTranslation();
+   const [draft, setDraft] = useState<OnboardingDraft>(() => loadDraft());
+   const [step, setStep] = useState(0);
+   const [errors, setErrors] = useState<Record<string, string>>({});
+@@ -434,6 +437,8 @@
+   const provisionStartedRef = useRef(false);
+   const operationsRef = useRef(createOnboardingOperationScope());
+   const userSelectedOtpChannelRef = useRef(false);
++  const shellRef = useRef<HTMLElement>(null);
++  const contentRef = useRef<HTMLDivElement>(null);
+   const otpInputPolicy = getOnboardingOtpInputPolicy(selectedOtpChannel);
+   const availableOtpChannels = otpPolicy.enabledChannels.filter((channel) =>
+     otpPolicy.operationalChannels.includes(channel)
+@@ -477,6 +482,23 @@
+       });
+     return () => { active = false; operationsRef.current.invalidate(); };
+   }, [open]);
++
++  useLayoutEffect(() => {
++    if (!open) return;
++    const previousFocus = document.activeElement;
++    return () => {
++      if (previousFocus instanceof HTMLElement && previousFocus.isConnected && !shellRef.current?.contains(previousFocus)) {
++        previousFocus.focus({ preventScroll: true });
++      }
++    };
++  }, [open]);
++
++  useLayoutEffect(() => {
++    if (!open || !contentRef.current) return;
++    contentRef.current.scrollTop = 0;
++    const first = step === 0 ? contentRef.current.querySelector<HTMLElement>("#onboarding-campaign-name") : null;
++    (first ?? contentRef.current).focus({ preventScroll: true });
++  }, [open, step]);
+ 
+   useEffect(() => {
+     if (!open || step >= 5) return;
+@@ -854,7 +876,9 @@
+       >
+         <motion.section
+           aria-modal="true"
+-          className="onboarding-shell"
++          className="onboarding-shell civic-ink-onboarding"
++          ref={shellRef}
++          onKeyDown={trapTabKey}
+           initial={{ opacity: 0, scale: 0.98, y: 18 }}
+           animate={{ opacity: 1, scale: 1, y: 0 }}
+           exit={{ opacity: 0, scale: 0.98, y: 18 }}
+@@ -888,7 +912,7 @@
+             </button>
+           </header>
+ 
+-          <nav className="onboarding-progress" aria-label={t("phase3.progress")}>
++          <nav className="onboarding-progress" aria-label={t("phase3.progress")} style={{ "--onboarding-progress": (step + 1) / progressSteps.length } as import("react").CSSProperties}>
+             {progressSteps.map((label, index) => (
+               <span
+                 key={label}
+@@ -901,7 +925,7 @@
+             ))}
+           </nav>
+ 
+-          <div className="onboarding-content" aria-live="polite">
++          <div className="onboarding-content" ref={contentRef} tabIndex={-1}>
+             {step === 0 && (
+               <form className="onboarding-form" onSubmit={submitBasics}>
+                 {!otpPolicyReady && (
+@@ -949,13 +973,13 @@
+                 <label className="field">
+                   <span className="label">{t("phase3.campaignName")}</span>
+                   <input
+-                    autoFocus
++                    id="onboarding-campaign-name"
+                     value={draft.campaignName}
+                     onChange={(event) => updateDraft({ campaignName: event.target.value })}
+                     placeholder={t("phase3.campaignPlaceholder")}
+-                    aria-invalid={Boolean(errors.campaignName)}
++                    aria-invalid={Boolean(errors.campaignName)} aria-describedby={errors.campaignName ? "onboarding-error-campaignName" : undefined}
+                   />
+-                  {errors.campaignName && <small className="field-error">{errors.campaignName}</small>}
++                  {errors.campaignName && <small id="onboarding-error-campaignName" className="field-error" role="alert">{civicInkText(language, "campaignNameError")}</small>}
+                 </label>
+ 
+                 <label className="field">
+@@ -965,9 +989,9 @@
+                     onChange={(event) => updateDraft({ campaignGoal: event.target.value })}
+                     placeholder={t("phase3.goalPlaceholder")}
+                     rows={3}
+-                    aria-invalid={Boolean(errors.campaignGoal)}
++                    aria-invalid={Boolean(errors.campaignGoal)} aria-describedby={errors.campaignGoal ? "onboarding-error-campaignGoal" : undefined}
+                   />
+-                  {errors.campaignGoal && <small className="field-error">{errors.campaignGoal}</small>}
++                  {errors.campaignGoal && <small id="onboarding-error-campaignGoal" className="field-error" role="alert">{civicInkText(language, "campaignGoalError")}</small>}
+                 </label>
+ 
+                 <div className="onboarding-two">
+@@ -977,9 +1001,9 @@
+                       value={draft.businessName}
+                       onChange={(event) => updateDraft({ businessName: event.target.value })}
+                       placeholder={t("phase3.orgPlaceholder")}
+-                      aria-invalid={Boolean(errors.businessName)}
++                      aria-invalid={Boolean(errors.businessName)} aria-describedby={errors.businessName ? "onboarding-error-businessName" : undefined}
+                     />
+-                    {errors.businessName && <small className="field-error">{errors.businessName}</small>}
++                    {errors.businessName && <small id="onboarding-error-businessName" className="field-error" role="alert">{civicInkText(language, "businessNameError")}</small>}
+                   </label>
+                   <label className="field">
+                     <span className="label">{selectedOtpChannel === "email" ? "Mobile number (optional)" : "Mobile number (required)"}</span>
+@@ -988,9 +1012,9 @@
+                       onChange={(event) => updateDraft({ mobileNumber: event.target.value })}
+                       placeholder="+91 98765 43210"
+                       inputMode="tel"
+-                      aria-invalid={Boolean(errors.mobileNumber)}
++                      aria-invalid={Boolean(errors.mobileNumber)} aria-describedby={errors.mobileNumber ? "onboarding-error-mobileNumber" : undefined}
+                     />
+-                    {errors.mobileNumber && <small className="field-error">{errors.mobileNumber}</small>}
++                    {errors.mobileNumber && <small id="onboarding-error-mobileNumber" className="field-error" role="alert">{civicInkText(language, "mobileNumberError")}</small>}
+                   </label>
+                 </div>
+ 
+@@ -1002,9 +1026,9 @@
+                       onChange={(event) => updateDraft({ email: event.target.value })}
+                       placeholder="you@example.com"
+                       type="email"
+-                      aria-invalid={Boolean(errors.email)}
++                      aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "onboarding-error-email" : undefined}
+                     />
+-                    {errors.email && <small className="field-error">{errors.email}</small>}
++                    {errors.email && <small id="onboarding-error-email" className="field-error" role="alert">{civicInkText(language, "emailError")}</small>}
+                   </label>
+                   <label className="field">
+                     <span className="label">{t("phase3.language")}</span>
+@@ -1126,7 +1150,7 @@
+                 </label>
+ 
+                 {otpMessage && (
+-                  <p className={otpMessageStatus === "error" ? "error-message" : "info-message"}>
++                  <p className={otpMessageStatus === "error" ? "error-message" : "info-message"} role={otpMessageStatus === "error" ? "alert" : "status"}>
+                     {otpMessageStatus === "error"
+                       ? <AlertCircle size={16} />
+                       : otpMessageStatus === "success" ? <CheckCircle2 size={16} /> : <ShieldCheck size={16} />}
+@@ -1152,7 +1176,7 @@
+ 
+             {step >= 2 && step < 5 && (
+               <section className="onboarding-provisioning">
+-                <div className="provisioning-hero">
++                <div className="provisioning-hero" role="status">
+                   <Loader2 className="spin" size={32} />
+                   <div>
+                     <span className="eyebrow">{t("phase3.background")}</span>
+@@ -1171,7 +1195,7 @@
+ 
+             {step === 5 && result && (
+               <section className="onboarding-success">
+-                <div className="success-hero">
++                <div className="success-hero" role="status">
+                   <CheckCircle2 size={38} />
+                   <div>
+                     <span className="eyebrow">{result.restored ? t("phase3.restored") : t("phase3.published")}</span>
+diff --git a/src/pages/VoiceupAccountPage.tsx b/src/pages/VoiceupAccountPage.tsx
+--- a/src/pages/VoiceupAccountPage.tsx
++++ b/src/pages/VoiceupAccountPage.tsx
+@@ -201,7 +201,7 @@
+   }
+ 
+   return (
+-    <main className="account-shell account-supporter-v2-shell">
++    <main className={`account-shell account-supporter-v2-shell${dashboard ? "" : " civic-ink-account"}`}>
+       <header className="account-header account-supporter-v2-header">
+         <a className="brand" href="/account" aria-label="VoiceUp account">
+           <span className="brand-mark"><Megaphone size={22} /></span>
+@@ -240,17 +240,17 @@
+           <h1 id="account-switcher-title">{t("account.dashboard.chooseWorkspace")}</h1>
+           <p>{t("account.dashboard.chooseHelp")}</p>
+           {destinations.length ? (
+-            <div className="account-destination-grid">
++            <ul className="account-destination-grid">
+               {destinations.map((destination) => (
+-                <button key={destination.id} type="button" onClick={() => openDestination(destination)}>
++                <li key={destination.id}><button type="button" onClick={() => openDestination(destination)}>
+                   <span className="account-destination-icon">
+                     {destination.kind === "supporter" ? <UserRound size={22} /> : destination.kind === "coordinator" ? <UsersRound size={22} /> : <BriefcaseBusiness size={22} />}
+                   </span>
+                   <span><strong>{destination.kind === "field_collection" ? t("fieldCollectionAccess.title") : destination.title}</strong><small>{destination.detail}</small></span>
+-                  <ArrowRight size={18} />
+-                </button>
++                  <ArrowRight size={18} aria-hidden="true" />
++                </button></li>
+               ))}
+-            </div>
++            </ul>
+           ) : (
+             <div className="account-state-card account-no-access">
+               <ShieldCheck size={30} />
+diff --git a/src/pages/VoiceupLoginPage.tsx b/src/pages/VoiceupLoginPage.tsx
+--- a/src/pages/VoiceupLoginPage.tsx
++++ b/src/pages/VoiceupLoginPage.tsx
+@@ -2,7 +2,7 @@
+ import { SupporterEnrollmentForm } from "../components/SupporterEnrollmentForm";
+ import { readSupporterEnrollmentContinuation } from "../supporterEnrollmentContinuation.ts";
+ import { useEffect, useMemo, useState, type FormEvent } from "react";
+-import { ArrowRight, BriefcaseBusiness, KeyRound, LockKeyhole, Mail, Megaphone, ShieldCheck, UserPlus } from "lucide-react";
++import { ArrowRight, BriefcaseBusiness, KeyRound, LockKeyhole, Mail, Megaphone, Moon, ShieldCheck, Sun, UserPlus } from "lucide-react";
+ import { LanguageSwitcher } from "../i18n";
+ import { useTranslation } from "../i18n/useTranslation";
+ import { PasswordField } from "../ui/PasswordField";
+@@ -57,7 +57,7 @@
+   return t("account.login.failed");
+ }
+ 
+-export function VoiceupLoginPage() {
++export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "dark"; onToggleTheme?: () => void } = {}) {
+   const { t, language } = useTranslation();
+   const campaignContext = useMemo(() => readCampaignAuthContext(window.location.search), []);
+   const dependentInvitation = useMemo(() => new URLSearchParams(window.location.search).get("dependent_invitation")?.trim() ?? "", []);
+@@ -332,7 +332,7 @@
+   const alternatives = authenticatedManifest ? getAuthorizedDestinations(authenticatedManifest) : [];
+ 
+   return (
+-    <main className="login-shell account-login-shell">
++    <main className="login-shell account-login-shell civic-ink-login">
+       <section className="login-layout" aria-labelledby="voiceup-login-title">
+         <div className="login-hero-panel">
+           <div className="account-login-toolbar">
+@@ -340,7 +340,14 @@
+               <div className="brand-mark"><Megaphone size={24} /></div>
+               <div><strong>VoiceUp</strong><span>Business OS</span></div>
+             </div>
+-            <LanguageSwitcher />
++            <div className="civic-login-settings">
++              <LanguageSwitcher />
++              {onToggleTheme && (
++                <button type="button" className="civic-theme-toggle" onClick={onToggleTheme} aria-label={t("landing.nav.toggleTheme")}>
++                  {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
++                </button>
++              )}
++            </div>
+           </div>
+           <div className="login-copy">
+             <span className="eyebrow">{t("account.login.eyebrow")}</span>
+diff --git a/tests/businessOsLanding.test.mjs b/tests/businessOsLanding.test.mjs
+--- a/tests/businessOsLanding.test.mjs
++++ b/tests/businessOsLanding.test.mjs
+@@ -1,6 +1,9 @@
+ import test from "node:test";
+ import assert from "node:assert/strict";
+ import fs from "node:fs";
++import vm from "node:vm";
++import ts from "typescript";
++import { civicInkText } from "../src/pages/civicInkCopy.ts";
+ 
+ const landing = fs.readFileSync("src/pages/MarketingHomePage.tsx", "utf8");
+ const sections = fs.readFileSync("src/pages/BusinessOsLandingSections.tsx", "utf8");
+@@ -39,16 +42,144 @@
+   assert.match(sections, /<AnimatePresence initial=\{false\}>/);
+ });
+ 
+-test("application carousel supports autoplay, hover pause, keyboard, and touch", () => {
+-  assert.match(sections, /window\.setInterval\(\(\) => move\(1\), 2000\)/);
+-  assert.match(sections, /onMouseEnter=\{\(\) => setPaused\(true\)\}/);
+-  assert.match(sections, /event\.key === "ArrowRight"/);
+-  assert.match(sections, /onTouchStart=\{handleTouchStart\}/);
+-  assert.match(sections, /onTouchEnd=\{handleTouchEnd\}/);
++function mountCarousel(reducedMotion = false) {
++  const cells = [];
++  const frames = new Map();
++  let now = 0;
++  let frameId = 0;
++  let cursor = 0;
++  const effects = [];
++  const react = {
++    useState(initial) {
++      const index = cursor++;
++      if (!(index in cells)) cells[index] = initial;
++      return [cells[index], (next) => { cells[index] = typeof next === "function" ? next(cells[index]) : next; }];
++    },
++    useRef(initial) {
++      const index = cursor++;
++      return cells[index] ??= { current: initial };
++    },
++    useEffect(effect, deps) {
++      const index = cursor++;
++      const previous = cells[index];
++      if (!previous || deps.some((value, i) => !Object.is(value, previous.deps[i]))) {
++        effects.push(() => { previous?.cleanup?.(); cells[index] = { deps, cleanup: effect() }; });
++      }
++    }
++  };
++  const jsx = (type, props) => ({ type, props });
++  const context = {
++    exports: {},
++    performance: { now: () => now },
++    requestAnimationFrame(callback) { frames.set(++frameId, callback); return frameId; },
++    cancelAnimationFrame(id) { frames.delete(id); },
++    require(name) {
++      if (name === "react") return react;
++      if (name === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
++      if (name === "framer-motion") return { useReducedMotion: () => reducedMotion, motion: { article: "article" }, AnimatePresence: "animation" };
++      if (name === "lucide-react") return {};
++      if (name === "../i18n") return { useTranslation: () => ({ language: "en" }) };
++      if (name === "./civicInkCopy") return { civicInkText };
++      throw new Error("Unexpected import: " + name);
++    }
++  };
++  vm.runInNewContext(ts.transpileModule(sections, {
++    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX }
++  }).outputText, context);
++  const calls = [];
++  const actions = {
++    onOrganise: (key) => calls.push(["organise", key]),
++    onLearnMore: (key) => calls.push(["learnMore", key]),
++    onStart: (key) => calls.push(["start", key])
++  };
++  const progress = { style: {} };
++  function render() {
++    cursor = 0;
++    const tree = context.exports.BusinessApplicationCarousel({
++      t: (key) => key,
++      applications: ["campaign", "goudhan", "third"].map((key) => ({ key, name: key, status: "LIVE", enabled: true })),
++      ...actions
++    });
++    const nodes = [];
++    function walk(node) {
++      if (Array.isArray(node)) return node.forEach(walk);
++      if (!node?.props) return;
++      nodes.push(node);
++      if (node.type === "span" && node.props.ref) node.props.ref.current = progress;
++      walk(node.props.children);
++    }
++    walk(tree);
++    for (const effect of effects.splice(0)) effect();
++    return nodes;
++  }
++  function advance(ms) {
++    now += ms;
++    for (const [id, callback] of [...frames]) {
++      frames.delete(id);
++      callback(now);
++    }
++    render();
++  }
++  return {
++    advance, calls, progress, render,
++    slide: () => render().find((node) => node.type === "h3").props.children,
++    region: () => render().find((node) => node.props["aria-roledescription"] === "carousel").props,
++    toggle: () => render().find((node) => node.props.className?.includes("civic-carousel-toggle"))
++  };
++}
++
++test("application carousel advances at five seconds and resumes from saved progress", () => {
++  const carousel = mountCarousel();
++  assert.equal(carousel.slide(), "campaign");
++  carousel.advance(2000);
++  assert.equal(carousel.progress.style.transform, "scaleX(0.4)");
++  carousel.toggle().props.onClick();
++  carousel.render();
++  carousel.advance(9000);
++  assert.equal(carousel.slide(), "campaign");
++  assert.equal(carousel.progress.style.transform, "scaleX(0.4)");
++  carousel.toggle().props.onClick();
++  carousel.render();
++  carousel.advance(2999);
++  assert.equal(carousel.slide(), "campaign");
++  carousel.advance(1);
++  assert.equal(carousel.slide(), "goudhan");
++});
++
++test("carousel pause reasons are independent and keyboard, swipe and product actions still work", () => {
++  const carousel = mountCarousel();
++  carousel.region().onMouseEnter();
++  carousel.region().onFocusCapture();
++  carousel.region().onMouseLeave();
++  carousel.render();
++  carousel.advance(6000);
++  assert.equal(carousel.slide(), "campaign");
++  carousel.region().onKeyDown({ key: "ArrowRight", preventDefault() {} });
++  assert.equal(carousel.slide(), "goudhan");
++  carousel.region().onBlurCapture({ currentTarget: { contains: () => false } });
++  carousel.region().onTouchStart({ touches: [{ clientX: 130 }] });
++  carousel.render();
++  carousel.advance(6000);
++  assert.equal(carousel.slide(), "goudhan");
++  carousel.region().onTouchEnd({ changedTouches: [{ clientX: 54 }] });
++  assert.equal(carousel.slide(), "third");
+   for (const action of ["organise", "learnMore", "start"]) {
+-    assert.match(sections, new RegExp(`carousel\\.actions\\.${action}`));
+-  }
+-});
++    const button = carousel.render().find((node) => node.type === "button" && node.props.children === "landing.businessOs.carousel.actions." + action);
++    assert.ok(button);
++    button.props.onClick();
++  }
++  assert.deepEqual(carousel.calls, [["organise", "third"], ["learnMore", "third"], ["start", "third"]]);
++});
++
++test("reduced-motion carousel keeps manual navigation and disables autoplay and progress control", () => {
++  const carousel = mountCarousel(true);
++  assert.equal(carousel.toggle(), undefined);
++  carousel.advance(6000);
++  assert.equal(carousel.slide(), "campaign");
++  carousel.region().onKeyDown({ key: "ArrowRight", preventDefault() {} });
++  assert.equal(carousel.slide(), "goudhan");
++});
++
+ 
+ test("landing lists the six approved applications with portfolio statuses", () => {
+   const expected = {
+diff --git a/tests/onboardingLifecycle.test.mjs b/tests/onboardingLifecycle.test.mjs
+--- a/tests/onboardingLifecycle.test.mjs
++++ b/tests/onboardingLifecycle.test.mjs
+@@ -3,6 +3,8 @@
+ import vm from 'node:vm';
+ import {readFileSync} from 'node:fs';
+ import ts from 'typescript';
++import * as civicCopy from '../src/pages/civicInkCopy.ts';
++import * as civicUtils from '../src/pages/civicInkUtils.ts';
+ import * as otpPolicy from '../src/onboardingOtpPolicy.ts';
+ import * as foundation from '../src/onboardingF03.ts';
+ import {createOnboardingOperationScope} from '../src/onboardingOperationScope.ts';
+@@ -37,12 +39,15 @@
+     useMemo(fn,deps){const i=cursor++;if(!cells[i])cells[i]=fn();return cells[i];},
+     useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}
+   };
+-  const context=vm.createContext({exports:{},Error,window:browser,document:{referrer:''},navigator:{language:'en-IN',maxTouchPoints:0,userAgent:'fixture'},URLSearchParams,
++  react.useLayoutEffect=react.useEffect;
++  const context=vm.createContext({exports:{},Error,HTMLElement:class {},window:browser,document:{referrer:''},navigator:{language:'en-IN',maxTouchPoints:0,userAgent:'fixture'},URLSearchParams,
+     require(name){
+       if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
+       if(name==='framer-motion')return{AnimatePresence:'animate',motion:new Proxy({},{get:(_,k)=>`motion.${k}`})};
+       if(name==='lucide-react')return new Proxy({},{get:(_,k)=>k});
+       if(name.includes('useTranslation'))return{useTranslation:()=>({t:k=>k})};
++      if(name==='./civicInkCopy')return civicCopy;
++      if(name==='./civicInkUtils')return civicUtils;
+       if(name.includes('onboardingOperationScope'))return{createOnboardingOperationScope};
+       if(name.includes('onboardingF03'))return foundation;if(name.includes('onboardingOtpPolicy'))return otpPolicy;
+       if(name.endsWith('/backend'))return backend;if(name.includes('supporterAuth'))return auth;

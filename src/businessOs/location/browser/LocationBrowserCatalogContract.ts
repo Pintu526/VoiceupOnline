@@ -17,7 +17,7 @@ export type LocationBrowserAccessContext =
 export type LocationBrowserCatalogQuery =
   | { operation: "metadata" }
   | { operation: "node"; nodeId: string }
-  | { operation: "children"; parentNodeId: string; resultLimit?: number }
+  | { operation: "children"; parentNodeId: string; resultLimit?: number; offset?: number }
   | {
       operation: "resolve" | "search";
       nodeId?: string;
@@ -68,6 +68,7 @@ export interface LocationBrowserNodeData {
 }
 
 export interface LocationBrowserChildrenData {
+  offset?: number;
   parentNodeId: string;
   nodes: readonly LocationBrowserCanonicalNode[];
 }

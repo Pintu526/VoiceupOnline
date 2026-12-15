@@ -1,0 +1,16 @@
+India Organise map boundaries
+
+Source is Survey of India digital boundaries, as published with LGD codes by ramSeraph in the Indian Administrative Boundaries state and district releases dated 11 December 2023. The release labels these assets CC0 1.0 and requests credit for DataMeet and the original government source. Credit: Survey of India, DataMeet and ramSeraph. The official Survey of India geospatial guidelines permit digital display of the published boundaries.
+
+State archive
+https://github.com/ramSeraph/indian_admin_boundaries/releases/tag/states
+SOI_States.geojsonl.7z SHA-256 210bbb0d95d7e1b2a7ecd358d855c184521ef8f3cb2cdc566420b6384060f5ce
+
+District archive
+https://github.com/ramSeraph/indian_admin_boundaries/releases/tag/districts
+SOI_Districts.geojsonl.7z SHA-256 d160bc8cab093d58ba7f400a4ae44bd3d0ff521b7955bedfb0ff5dc5e8cc72ba
+
+Survey of India guidelines
+https://onlinemaps.surveyofindia.gov.in/GeospatialGuidelines.aspx
+
+Transformation: render simplified source polygons with their original holes, keep matching LGD codes, and project the shapes into SVG viewports. These are operational overview maps. Use the canonical catalog for current administrative assignments. Boundaries without a matching canonical LGD identity carry no counts. The catalog can include districts established after this boundary release; they remain in the list without invented polygons. Unassigned district fragments with no state code are excluded from state views.

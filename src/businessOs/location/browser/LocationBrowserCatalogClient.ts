@@ -243,6 +243,33 @@ export class LocationBrowserCatalogClient {
     return nodes;
   }
 
+  /** Load all canonical siblings without accepting a partial or repeated server page. */
+  async allChildren(parentNodeId: string, signal?: AbortSignal): Promise<readonly LocationBrowserCanonicalNode[]> {
+    const parent = requireText(parentNodeId);
+    const dataset = await this.ensureMetadata();
+    const limit = LOCATION_BROWSER_CATALOG_MAX_RESULTS;
+    const nodes = new Map<string, LocationBrowserCanonicalNode>();
+    for (let offset = 0; offset <= 100_000; offset += limit) {
+      signal?.throwIfAborted();
+      const response = await this.send<LocationBrowserChildrenData>({
+        operation: "children", parentNodeId: parent, resultLimit: limit, offset
+      });
+      this.assertResponseDataset(response.dataset, dataset);
+      if (!isRecord(response.data) || response.data.parentNodeId !== parent || response.data.offset !== offset
+        || !Array.isArray(response.data.nodes) || response.data.nodes.length > limit) {
+        throw new LocationBrowserCatalogClientError("invalid_response");
+      }
+      for (const raw of response.data.nodes) {
+        const node = validateNode(raw, dataset);
+        if (nodes.has(node.nodeId)) throw new LocationBrowserCatalogClientError("invalid_response");
+        nodes.set(node.nodeId, node);
+      }
+      signal?.throwIfAborted();
+      if (response.data.nodes.length < limit) return Object.freeze(Array.from(nodes.values()));
+    }
+    throw new LocationBrowserCatalogClientError("invalid_response");
+  }
+
   resolve(query: LocationBrowserResolutionQuery): Promise<LocationBrowserResolution> {
     return this.resolveOperation("resolve", query);
   }

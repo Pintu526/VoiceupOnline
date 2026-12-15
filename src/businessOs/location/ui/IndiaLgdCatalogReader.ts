@@ -39,7 +39,7 @@ function assertIndiaLgdResolution(resolution: LocationBrowserResolution): Locati
  */
 export function createIndiaLgdCatalogReader(
   client: LocationBrowserCatalogClient
-): CanonicalLocationCatalogReader {
+): CanonicalLocationCatalogReader & { allChildren(parentNodeId: string, signal?: AbortSignal): Promise<readonly LocationBrowserCanonicalNode[]> } {
   return {
     async metadata() {
       const metadata = await client.metadata();
@@ -51,6 +51,11 @@ export function createIndiaLgdCatalogReader(
     },
     async children(parentNodeId, resultLimit) {
       const nodes = await client.children(parentNodeId, resultLimit);
+      nodes.forEach(assertIndiaLgdNode);
+      return nodes;
+    },
+    async allChildren(parentNodeId, signal) {
+      const nodes = await client.allChildren(parentNodeId, signal);
       nodes.forEach(assertIndiaLgdNode);
       return nodes;
     },

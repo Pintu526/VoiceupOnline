@@ -22,7 +22,7 @@ export type LocationApiV1Request =
   | { operation: "metadata" }
   | { operation: "node"; nodeId: string }
   | { operation: "officialCode"; officialCode: string; request?: Omit<LocationResolutionRequest, "officialCode"> }
-  | { operation: "children"; nodeId: string }
+  | { operation: "children"; nodeId: string; offset?: number; limit?: number }
   | { operation: "parents"; nodeId: string }
   | { operation: "lineage"; nodeId: string }
   | { operation: "search"; request: LocationResolutionRequest }

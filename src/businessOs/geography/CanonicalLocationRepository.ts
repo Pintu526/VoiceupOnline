@@ -58,7 +58,7 @@ export interface CanonicalLocationRepository {
   metadata(): Promise<CanonicalLocationDatasetMetadata | null>;
   getNode(nodeId: string): Promise<CanonicalLocationNode | null>;
   getByOfficialCode(officialCode: string, limit?: number): Promise<readonly CanonicalLocationNode[]>;
-  getChildren(nodeId: string, limit?: number): Promise<readonly CanonicalLocationNode[]>;
+  getChildren(nodeId: string, limit?: number, offset?: number): Promise<readonly CanonicalLocationNode[]>;
   getParents(nodeId: string): Promise<readonly LocationParentReference[]>;
   getLineage(nodeId: string): Promise<readonly CanonicalLocationNode[]>;
   findResolutionCandidates(search: CanonicalLocationSearch): Promise<readonly CanonicalLocationNode[]>;

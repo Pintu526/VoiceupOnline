@@ -48,8 +48,8 @@ export class InMemoryCanonicalLocationRepository implements CanonicalLocationRep
     return this.engine.getNodesByOfficialCode(officialCode).slice(0, limit(requestedLimit));
   }
 
-  async getChildren(nodeId: string, requestedLimit?: number): Promise<readonly CanonicalLocationNode[]> {
-    return this.engine.getChildren(nodeId).slice(0, limit(requestedLimit));
+  async getChildren(nodeId: string, requestedLimit?: number, offset = 0): Promise<readonly CanonicalLocationNode[]> {
+    return this.engine.getChildren(nodeId).slice(offset, offset + limit(requestedLimit));
   }
 
   async getParents(nodeId: string): Promise<readonly LocationParentReference[]> {

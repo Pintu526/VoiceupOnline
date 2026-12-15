@@ -121,12 +121,12 @@ export class PostgresCanonicalLocationRepository implements CanonicalLocationRep
     return this.findResolutionCandidates({ officialCode, limit: requestedLimit });
   }
 
-  async getChildren(nodeId: string, requestedLimit?: number): Promise<readonly CanonicalLocationNode[]> {
+  async getChildren(nodeId: string, requestedLimit?: number, offset = 0): Promise<readonly CanonicalLocationNode[]> {
     const dataset = await this.metadata();
     if (!dataset) return [];
     const rows = await this.executor.query<NodeRow>(
-      "select child.node_id, child.official_code, child.level, child.entity_kind, child.display_name, child.source_metadata from location.relationships relationship join location.nodes child on child.dataset_id = relationship.dataset_id and child.node_id = relationship.child_node_id where relationship.dataset_id = $1::uuid and relationship.parent_node_id = $2 and child.active = true order by child.level, child.entity_kind, child.display_name, child.node_id limit $3",
-      [dataset.datasetId, nodeId, limit(requestedLimit)]
+      "select child.node_id, child.official_code, child.level, child.entity_kind, child.display_name, child.source_metadata from location.relationships relationship join location.nodes child on child.dataset_id = relationship.dataset_id and child.node_id = relationship.child_node_id where relationship.dataset_id = $1::uuid and relationship.parent_node_id = $2 and child.active = true order by child.level, child.entity_kind, child.display_name, child.node_id limit $3 offset $4",
+      [dataset.datasetId, nodeId, limit(requestedLimit), offset]
     );
     return this.hydrate(rows, dataset);
   }

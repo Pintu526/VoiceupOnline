@@ -38,7 +38,7 @@ interface CatalogAdminClient {
 interface CatalogLocationClient {
   metadata(): Promise<LocationApiClientResponse<LocationApiMetadata>>;
   getNode(nodeId: string): Promise<LocationApiClientResponse<CanonicalLocationNode>>;
-  getChildren(nodeId: string): Promise<LocationApiClientResponse<LocationApiNodeList>>;
+  getChildren(nodeId: string, page?: { offset: number; limit: number }): Promise<LocationApiClientResponse<LocationApiNodeList>>;
   resolve(request: LocationResolutionRequest): Promise<LocationApiClientResponse<LocationResolutionResult>>;
   search(request: LocationResolutionRequest): Promise<LocationApiClientResponse<LocationResolutionResult>>;
 }
@@ -137,8 +137,10 @@ function parseQuery(value: unknown): LocationBrowserCatalogQuery | null {
   if (value.operation === "children") {
     const parentNodeId = cleanString(value.parentNodeId);
     const limit = resultLimit(value.resultLimit);
-    return hasOnlyKeys(value, ["operation", "parentNodeId", "resultLimit"]) && parentNodeId && limit !== null
-      ? { operation: "children", parentNodeId, resultLimit: limit }
+    const offset = value.offset;
+    const validOffset = offset === undefined || (typeof offset === "number" && Number.isSafeInteger(offset) && offset >= 0 && offset <= 100_000);
+    return hasOnlyKeys(value, ["operation", "parentNodeId", "resultLimit", "offset"]) && parentNodeId && limit !== null && validOffset
+      ? { operation: "children", parentNodeId, resultLimit: limit, ...(typeof offset === "number" ? { offset } : {}) }
       : null;
   }
   if (value.operation === "resolve" || value.operation === "search") {
@@ -346,7 +348,7 @@ async function executeQuery(client: CatalogLocationClient, query: LocationBrowse
       ? client.getNode(query.nodeId)
       : Promise.resolve(null),
     query.operation === "children"
-      ? client.getChildren(query.parentNodeId)
+      ? client.getChildren(query.parentNodeId, query.offset === undefined ? undefined : { offset: query.offset, limit: query.resultLimit ?? LOCATION_BROWSER_CATALOG_MAX_RESULTS })
       : Promise.resolve(null)
   ]);
   const dataset = datasetFromMetadata(metadataResponse);
@@ -364,10 +366,11 @@ async function executeQuery(client: CatalogLocationClient, query: LocationBrowse
   if (query.operation === "children") {
     const response = childrenResponse;
     if (!response) return null;
-    if (response.datasetVersion !== dataset.datasetVersion || response.data.nodeId !== query.parentNodeId) return null;
+    if (response.datasetVersion !== dataset.datasetVersion || response.data.nodeId !== query.parentNodeId
+      || (query.offset !== undefined && response.data.offset !== query.offset)) return null;
     const nodes = response.data.nodes.slice(0, query.resultLimit).map((node) => sanitizeNode(node, dataset));
     return nodes.every(Boolean)
-      ? { dataset, data: { parentNodeId: query.parentNodeId, nodes: nodes as LocationBrowserCanonicalNode[] } }
+      ? { dataset, data: { parentNodeId: query.parentNodeId, nodes: nodes as LocationBrowserCanonicalNode[], ...(query.offset === undefined ? {} : { offset: query.offset }) } }
       : null;
   }
 

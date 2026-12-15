@@ -16244,3 +16244,12 @@ button.secondary-link-button {
 .organise-map-aside > button i { position: absolute; bottom: 0; left: 0; height: 2px; background: var(--primary, #4167c9); }
 .organise-map-aside details { margin-top: .75rem; }
 @media (max-width: 760px) { .organise-map-grid, .organise-map-main { grid-template-columns: 1fr; } .organise-map-unavailable { min-height: 100px; } .organise-map-aside { border-left: 0; padding-left: 0; } .organise-map-table, .organise-map-aside { max-height: 30vh; } }
+
+.organise-boundary-map { margin: 0; min-width: 0; }
+.organise-boundary-map svg { display: block; width: 100%; height: min(45vh, 36rem); }
+.organise-boundary-map path { fill: #4578c7; stroke: #325480; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.organise-boundary-map path.unmapped { fill: #64748b; stroke-dasharray: 3 2; }
+.organise-boundary-map path.interactive { cursor: pointer; }
+.organise-boundary-map path.interactive:hover, .organise-boundary-map path:focus-visible, .organise-boundary-map path.selected { stroke: #f58c29; stroke-width: 3; fill-opacity: .95; outline: none; }
+.organise-boundary-map figcaption { font-size: .75rem; margin-block: .5rem; }
+.organise-map-kpis { grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); }

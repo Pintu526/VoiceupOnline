@@ -57,8 +57,8 @@ export class RepositoryLocationService {
     return this.repository.getNode(nodeId);
   }
 
-  getChildren(nodeId: string): Promise<readonly CanonicalLocationNode[]> {
-    return this.repository.getChildren(nodeId);
+  getChildren(nodeId: string, limit?: number, offset?: number): Promise<readonly CanonicalLocationNode[]> {
+    return this.repository.getChildren(nodeId, limit, offset);
   }
 
   getParents(nodeId: string) {

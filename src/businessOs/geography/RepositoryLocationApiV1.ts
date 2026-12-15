@@ -44,9 +44,17 @@ export class RepositoryLocationApiV1 {
       case "officialCode":
         return this.ok(metadata.datasetVersion, await this.service.resolve({ ...request.request, officialCode: request.officialCode }));
       case "children": {
+        const { offset, limit } = request;
+        if ((offset !== undefined && (!Number.isSafeInteger(offset) || offset < 0 || offset > 100_000))
+          || (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1 || limit > 100))) {
+          return {
+            httpStatus: 400,
+            body: { apiVersion: "v1", datasetVersion: metadata.datasetVersion, error: { code: "invalid_request", message: "Invalid children page bounds." } }
+          };
+        }
         const node = await this.service.getNode(request.nodeId);
         return node
-          ? this.ok(metadata.datasetVersion, { nodeId: node.nodeId, nodes: await this.service.getChildren(node.nodeId) })
+          ? this.ok(metadata.datasetVersion, { nodeId: node.nodeId, nodes: await this.service.getChildren(node.nodeId, limit, offset), ...(offset === undefined ? {} : { offset }) })
           : this.notFound(`Canonical node '${request.nodeId}' was not found.`, metadata.datasetVersion);
       }
       case "parents": {

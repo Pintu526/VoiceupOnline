@@ -70,6 +70,7 @@ export interface LocationApiMetadata {
 }
 
 export interface LocationApiNodeList {
+  offset?: number;
   nodeId: string;
   nodes: readonly CanonicalLocationNode[];
 }
@@ -159,8 +160,8 @@ export class LocationApiClient {
     return this.request({ operation: "officialCode", officialCode: requireNonEmpty(officialCode, "officialCode"), request });
   }
 
-  getChildren(nodeId: string): Promise<LocationApiClientResponse<LocationApiNodeList>> {
-    return this.request({ operation: "children", nodeId: requireNonEmpty(nodeId, "nodeId") });
+  getChildren(nodeId: string, page?: { offset: number; limit: number }): Promise<LocationApiClientResponse<LocationApiNodeList>> {
+    return this.request({ operation: "children", nodeId: requireNonEmpty(nodeId, "nodeId"), ...page });
   }
 
   getParents(nodeId: string): Promise<LocationApiClientResponse<LocationApiParentList>> {

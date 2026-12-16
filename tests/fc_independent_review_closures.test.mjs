@@ -131,7 +131,8 @@ test("FC11 defects 1 & 4: VoiceupLoginPage & claim flow block redirect on failed
     language: "en"
   });
   assert.equal(okResult.ok, true);
-  assert.equal(navigatedTo, "/c/clean-water?confirm=tok");
+  // One-time token must not be re-exposed in the URL after a successful claim.
+  assert.equal(navigatedTo, "/c/clean-water");
 });
 
 test("FC11 defects 2 & 3: SQL claim RPC revalidates live CP1 ownership and verifies persisted link", () => {

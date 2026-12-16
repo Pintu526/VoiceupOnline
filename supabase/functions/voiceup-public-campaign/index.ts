@@ -77,6 +77,7 @@ Deno.serve(async (req) => {
 
     return jsonResponse({
       campaign: {
+        workspaceId: resolved.row.workspace_id,
         campaign: resolved.row.campaign,
         organization: resolved.row.organization ?? undefined,
         authorities: resolved.row.authorities ?? [],

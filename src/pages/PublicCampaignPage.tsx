@@ -9,6 +9,7 @@ import { campaignAvailability } from "../campaignStudio/lifecycle";
 import { IndividualAppealLetter } from "../components/IndividualAppealLetter";
 import { getIndividualAppealRecipient } from "../businessOs/individualAppeal.ts";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { scrubPaperActivationTokenFromBrowserUrl } from "../paperActivationClaim.ts";
 import {
   ArrowRight,
   Award,
@@ -824,6 +825,7 @@ export function PublicCampaignPage({
         heroImage: campaignHeroImage
       };
   const paperActivationToken = useMemo(() => new URLSearchParams(window.location.search).get("confirm")?.trim() ?? "", []);
+  useEffect(() => { if (paperActivationToken) scrubPaperActivationTokenFromBrowserUrl(); }, [paperActivationToken]);
   const campaignAccountAccessPath = getCampaignLoginPath({
     campaignId: campaign.id,
     campaignSlug: campaign.slug,

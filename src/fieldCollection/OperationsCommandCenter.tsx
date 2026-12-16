@@ -1,3 +1,4 @@
+import { assessHeaderSignature } from "./formTemplateRecognition.ts";
 import { useMemo, useState } from "react";
 import {
   Activity,
@@ -46,7 +47,9 @@ export interface OperationsCommandCenterProps {
   onInterruptQueueWorker?: () => void;
   onNavigateAlert: (alert: BatchQualityAlert) => void;
   onConfirmAllocation: (batchId: string, assignedReviewerUserId: string) => Promise<void> | void;
-  onSaveLayoutTemplate: (name: string, columnOrder: string[]) => Promise<void> | void;
+  onSaveLayoutTemplate: (name: string, columnOrder: string[], headerText?: string) => Promise<void> | void;
+  /** OCR the printed header of a blank form. Optional: the header can also be typed. */
+  onScanBlankFormHeader?: (file: File) => Promise<string>;
   onSaveCorrectionRule?: (rule: {
     fieldName: "village" | "district" | "state" | "header_label";
     sourcePattern: string;
@@ -77,12 +80,14 @@ export function OperationsCommandCenter({
   onNavigateAlert,
   onConfirmAllocation,
   onSaveLayoutTemplate,
+  onScanBlankFormHeader,
   onSaveCorrectionRule
 }: OperationsCommandCenterProps) {
   const [nlQuery, setNlQuery] = useState("");
   const [nlReply, setNlReply] = useState<ReturnType<typeof answerOperationalQuestion> | null>(null);
   const [templateName, setTemplateName] = useState("Odisha Standard 20-Row Sheet");
   const [columnOrderText, setColumnOrderText] = useState("serial, name, mobile, village, district, state");
+  const [headerText, setHeaderText] = useState("");
   const [ruleField, setRuleField] = useState<"village" | "district" | "state" | "header_label">("district");
   const [ruleSource, setRuleSource] = useState("");
   const [ruleReplacement, setRuleReplacement] = useState("");
@@ -347,6 +352,45 @@ export function OperationsCommandCenter({
             <p className="field-hint">
               Adaptive learning uses deterministic correction rules &amp; versioned column maps only (zero supporter PII exported, zero external training).
             </p>
+            <label style={{ display: "block", marginBottom: "0.45rem" }}>
+              Printed header of the blank form (teaches recognition; no signer data)
+              <textarea
+                aria-label="Printed header text of the blank form"
+                rows={3}
+                value={headerText}
+                onChange={(e) => setHeaderText(e.target.value)}
+                style={{ width: "100%" }}
+              />
+            </label>
+            {onScanBlankFormHeader && (
+              <label style={{ display: "block", marginBottom: "0.45rem" }}>
+                Scan the blank form header
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  aria-label="Scan blank form header"
+                  disabled={busy}
+                  style={{ minHeight: "44px" }}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) setHeaderText(await onScanBlankFormHeader(file));
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+            {headerText.trim() && (() => {
+              const a = assessHeaderSignature(headerText, templateName, layoutTemplates);
+              return (
+                <div role="status" className="field-hint">
+                  <strong>Recognition words that will be saved ({a.signature.length}):</strong> {a.signature.slice(0, 30).join(" · ") || "—"}
+                  {a.problems.includes("too_few_tokens") && <p>Too few printed words. Re-scan the top of the blank form so its title and column headings are visible.</p>}
+                  {a.problems.includes("contains_personal_data") && <p>This text contains a phone number or e-mail address. Use a blank form, never a filled sheet.</p>}
+                  {a.collidesWith && <p>Too similar to the existing template "{a.collidesWith.templateName}" ({Math.round(a.collidesWith.score * 100)}% of its words). Use that name to save a new version, or scan a more distinctive area.</p>}
+                </div>
+              );
+            })()}
             <div className="button-row" style={{ flexWrap: "wrap", gap: "0.45rem" }}>
               <input
                 aria-label="Template name"
@@ -363,11 +407,12 @@ export function OperationsCommandCenter({
               <button
                 type="button"
                 className="secondary-button"
-                disabled={busy || !templateName.trim()}
+                disabled={busy || !templateName.trim() || (headerText.trim().length > 0 && !assessHeaderSignature(headerText, templateName, layoutTemplates).ok)}
                 onClick={() =>
                   void onSaveLayoutTemplate(
                     templateName.trim(),
-                    columnOrderText.split(",").map((s) => s.trim()).filter(Boolean)
+                    columnOrderText.split(",").map((s) => s.trim()).filter(Boolean),
+                    headerText.trim() || undefined
                   )
                 }
               >

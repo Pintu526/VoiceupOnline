@@ -19,7 +19,9 @@ import { prioritizeReviewQueueWithCopilot } from "./exceptionCopilot.ts";
 import type { FcTranslationPack } from "./i18n.ts";
 import { getFcTranslations } from "./i18n.ts";
 import { filterExceptionReviewRows, type ExceptionFilterMode } from "./reviewTriage.ts";
-import type { ServerReviewRowItem } from "./types.ts";
+import type { PaperChannelConsent, ServerReviewRowItem } from "./types.ts";
+import type { RowAttestation } from "./portalClient.ts";
+import { PARK_REASONS, type ParkReason } from "./fcOpsClient.ts";
 
 export { filterExceptionReviewRows, type ExceptionFilterMode };
 
@@ -31,12 +33,18 @@ export interface MobileEvidenceReviewProps {
   busy?: boolean;
   duplicatesByRowId?: ReadonlyMap<string, DuplicateSuggestion[]>;
   translations?: FcTranslationPack;
+  /** Collector attestations by row id. Advisory: the reviewer's own confirmation below remains authoritative. */
+  attestationsByRowId?: ReadonlyMap<string, RowAttestation>;
   focusRowId?: string;
   initialFilter?: ExtendedReviewFilterMode;
   onUpdateRowFields: (rowId: string, nextFields: DocumentFields) => void;
-  onApproveRow?: (row: ServerReviewRowItem, paperConsentRecorded: boolean) => Promise<void> | void;
-  onBulkApproveRows?: (rows: ServerReviewRowItem[], paperConsentRecorded: boolean) => Promise<void> | void;
+  onApproveRow?: (row: ServerReviewRowItem, paperConsentRecorded: boolean, channels?: PaperChannelConsent) => Promise<void> | void;
+  onBulkApproveRows?: (rows: ServerReviewRowItem[], paperConsentRecorded: boolean, channels?: PaperChannelConsent) => Promise<void> | void;
   onRejectRow?: (row: ServerReviewRowItem, reason: string) => Promise<void> | void;
+  /** Park an incomplete record for follow-up. The row and its evidence are kept; it leaves the active queue. */
+  onParkRow?: (row: ServerReviewRowItem, reasons: ParkReason[]) => Promise<void> | void;
+  /** Incomplete view only: return a parked record to the active queue. */
+  onResumeRow?: (row: ServerReviewRowItem) => Promise<void> | void;
   onCorrectAndRequeueRow?: (row: ServerReviewRowItem) => Promise<void> | void;
   onLoadMore?: () => void;
   hasMore?: boolean;
@@ -50,18 +58,32 @@ const EDITABLE_FIELDS: Array<{ key: DocumentFieldName; label: string; type?: str
   { key: "state", label: "State" }
 ];
 
+function parkReasonText(r: ParkReason, copy: FcTranslationPack): string {
+  switch (r) {
+    case "missing_name": return copy.reasonMissingName;
+    case "missing_mobile": return copy.reasonMissingMobile;
+    case "invalid_mobile": return copy.reasonInvalidMobile;
+    case "illegible": return copy.reasonIllegible;
+    case "missing_geography": return copy.reasonMissingGeography;
+    default: return copy.reasonOther;
+  }
+}
+
 export function MobileEvidenceReview({
   rows,
   canApprove,
   busy = false,
   duplicatesByRowId,
   translations,
+  attestationsByRowId,
   focusRowId,
   initialFilter,
   onUpdateRowFields,
   onApproveRow,
   onBulkApproveRows,
   onRejectRow,
+  onParkRow,
+  onResumeRow,
   onCorrectAndRequeueRow,
   onLoadMore,
   hasMore = false
@@ -73,7 +95,17 @@ export function MobileEvidenceReview({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [rotationDeg, setRotationDeg] = useState(0);
   const [rejectReason, setRejectReason] = useState("");
-  const [paperConsentConfirmed, setPaperConsentConfirmed] = useState(true);
+  // Consent is never assumed: the reviewer must affirmatively confirm it against the original sheet.
+  const [paperConsentConfirmed, setPaperConsentConfirmed] = useState(false);
+  const [parkReason, setParkReason] = useState<ParkReason>("missing_mobile");
+  const [smsConsent, setSmsConsent] = useState(false);
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
+  const [noOngoing, setNoOngoing] = useState(false);
+  const channels: PaperChannelConsent = {
+    smsConsent: !noOngoing && smsConsent,
+    whatsappConsent: !noOngoing && whatsappConsent,
+    noOngoingCommunications: noOngoing
+  };
   const [selectedRowIds, setSelectedRowIds] = useState<Set<string>>(new Set());
 
   const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
@@ -132,7 +164,7 @@ export function MobileEvidenceReview({
         setActiveIndex((i) => Math.min(filteredRows.length - 1, i + 1));
       } else if (event.ctrlKey && event.key === "Enter" && canApprove && paperConsentConfirmed && !busy) {
         event.preventDefault();
-        void onApproveRow?.(current, paperConsentConfirmed);
+        void onApproveRow?.(current, paperConsentConfirmed, channels);
       } else if (!isTyping) {
         if (event.key === "j" || event.key === "J") {
           setActiveIndex((i) => Math.min(filteredRows.length - 1, i + 1));
@@ -236,7 +268,7 @@ export function MobileEvidenceReview({
             disabled={busy || selectedRowIds.size === 0 || !paperConsentConfirmed}
             onClick={() => {
               const chosen = rows.filter((r) => selectedRowIds.has(r.rowId));
-              void onBulkApproveRows(chosen, paperConsentConfirmed);
+              void onBulkApproveRows(chosen, paperConsentConfirmed, channels);
             }}
           >
             <CheckCircle2 size={16} /> {copy.bulkApproveAction} ({selectedRowIds.size})
@@ -512,6 +544,33 @@ export function MobileEvidenceReview({
               })}
             </div>
 
+            {canApprove && attestationsByRowId?.get(current.rowId) && (() => {
+              const a = attestationsByRowId.get(current.rowId)!;
+              return (
+                <div role="note" className="field-hint" style={{ marginTop: "0.65rem", padding: "0.5rem 0.65rem", border: "1px solid currentColor", borderRadius: 8 }}>
+                  <strong>{copy.collectorAttestedTitle}</strong>{" "}
+                  {copy.collectorAttestedSummary
+                    .replace("{paper}", a.paperConsentRecorded ? copy.yes : copy.no)
+                    .replace("{sms}", a.smsConsent ? copy.yes : copy.no)
+                    .replace("{whatsapp}", a.whatsappConsent ? copy.yes : copy.no)
+                    .replace("{none}", a.noOngoingCommunications ? copy.yes : copy.no)}
+                  {a.collectorNote ? <p style={{ margin: "0.25rem 0 0" }}>{copy.collectorNoteLabel}: {a.collectorNote}</p> : null}
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    style={{ minHeight: "44px", marginTop: "0.4rem" }}
+                    onClick={() => {
+                      setSmsConsent(a.smsConsent);
+                      setWhatsappConsent(a.whatsappConsent);
+                      setNoOngoing(a.noOngoingCommunications);
+                    }}
+                  >
+                    {copy.applyCollectorAttestation}
+                  </button>
+                  <small style={{ display: "block" }}>{copy.attestationNotAuthoritative}</small>
+                </div>
+              );
+            })()}
             {canApprove && (
               <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", minHeight: "44px", marginTop: "0.65rem" }}>
                 <input
@@ -521,6 +580,22 @@ export function MobileEvidenceReview({
                 />
                 <span>{copy.consentLabel}</span>
               </label>
+            )}
+            {canApprove && paperConsentConfirmed && (
+              <fieldset style={{ border: 0, padding: 0, margin: "0.25rem 0 0" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", minHeight: "44px" }}>
+                  <input type="checkbox" checked={smsConsent && !noOngoing} disabled={noOngoing} onChange={(e) => setSmsConsent(e.target.checked)} />
+                  <span>{copy.smsConsentLabel}</span>
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", minHeight: "44px" }}>
+                  <input type="checkbox" checked={whatsappConsent && !noOngoing} disabled={noOngoing} onChange={(e) => setWhatsappConsent(e.target.checked)} />
+                  <span>{copy.whatsappConsentLabel}</span>
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", minHeight: "44px" }}>
+                  <input type="checkbox" checked={noOngoing} onChange={(e) => setNoOngoing(e.target.checked)} />
+                  <span>{copy.noCommunicationsLabel}</span>
+                </label>
+              </fieldset>
             )}
 
             <div className="button-row fc-portal-sticky-actions" style={{ marginTop: "0.75rem", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
@@ -564,6 +639,30 @@ export function MobileEvidenceReview({
                   >
                     {copy.rejectAction}
                   </button>
+                  {onResumeRow && current.followup && (
+                    <p role="status" className="field-hint">
+                      {current.followup.reasons.map((r) => parkReasonText(r as ParkReason, copy)).join(", ")}
+                      {current.followup.note ? ` — ${current.followup.note}` : ""}
+                    </p>
+                  )}
+                  {onResumeRow && (
+                    <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy}
+                      onClick={() => void onResumeRow(current)}>
+                      {copy.resumeAction}
+                    </button>
+                  )}
+                  {onParkRow && !onResumeRow && (
+                    <>
+                      <label className="sr-only" htmlFor="fc-park-reason">{copy.parkReasonLabel}</label>
+                      <select id="fc-park-reason" value={parkReason} onChange={(e) => setParkReason(e.target.value as ParkReason)} style={{ minHeight: "44px" }}>
+                        {PARK_REASONS.map((r) => <option key={r} value={r}>{parkReasonText(r, copy)}</option>)}
+                      </select>
+                      <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy}
+                        onClick={() => void onParkRow(current, [parkReason])}>
+                        {copy.parkAction}
+                      </button>
+                    </>
+                  )}
                   {(current.reviewStatus === "rejected" || current.reviewStatus === "failed") && onCorrectAndRequeueRow && (
                     <button
                       type="button"
@@ -580,7 +679,7 @@ export function MobileEvidenceReview({
                     className="primary-button"
                     style={{ minHeight: "44px" }}
                     disabled={busy || !paperConsentConfirmed}
-                    onClick={() => void onApproveRow?.(current, paperConsentConfirmed)}
+                    onClick={() => void onApproveRow?.(current, paperConsentConfirmed, channels)}
                   >
                     <CheckCircle2 size={16} /> {copy.approveAction}
                   </button>

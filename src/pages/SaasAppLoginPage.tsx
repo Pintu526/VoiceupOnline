@@ -11,6 +11,7 @@ interface SaasAppLoginPageProps {
   setAppLogin: React.Dispatch<React.SetStateAction<typeof blankAppLogin>>;
   message: string;
   onSubmit: (event: FormEvent) => void;
+  onSwitchAccount?: () => Promise<boolean>;
 }
 
 export function SaasAppLoginPage({
@@ -18,13 +19,36 @@ export function SaasAppLoginPage({
   appLogin,
   setAppLogin,
   message,
-  onSubmit
+  onSubmit,
+  onSwitchAccount
 }: SaasAppLoginPageProps) {
   const { t } = useTranslation();
   const isWorkspaceMode = mode === "workspace";
   const [recoveryMessage, setRecoveryMessage] = useState("");
   const [recoveryFailed, setRecoveryFailed] = useState(false);
   const [recoverySending, setRecoverySending] = useState(false);
+
+  const [switching, setSwitching] = useState(false);
+  const [switchFailed, setSwitchFailed] = useState(false);
+
+  async function switchAccount() {
+    if (!onSwitchAccount || switching) return;
+    setSwitching(true);
+    setSwitchFailed(false);
+    try {
+      const success = await onSwitchAccount();
+      if (!success) {
+        setSwitchFailed(true);
+        return;
+      }
+      setAppLogin({ ...appLogin, passcode: "" });
+      window.location.reload();
+    } catch {
+      setSwitchFailed(true);
+    } finally {
+      setSwitching(false);
+    }
+  }
 
   async function requestPasswordRecovery() {
     const email = appLogin.email.trim();
@@ -150,7 +174,7 @@ export function SaasAppLoginPage({
                 : t("workspace.login.platformRoleHelp")}
             </span>
           </div>
-          <button className="primary-button" type="submit">
+          <button className="primary-button" type="submit" disabled={switching}>
             {t(isWorkspaceMode ? "workspace.login.supportLogin" : "workspace.login.adminLogin")}
           </button>
           {!isWorkspaceMode && (
@@ -164,6 +188,21 @@ export function SaasAppLoginPage({
             </button>
           )}
           {message && <p className="info-message">{message}</p>}
+          {onSwitchAccount && message.includes("Another VoiceUp account") && (
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={switching}
+              onClick={() => void switchAccount()}
+            >
+              {switching ? "Switching account..." : "Switch account"}
+            </button>
+          )}
+          {switchFailed && (
+            <p className="error-message" role="alert">
+              Unable to switch accounts safely. Please try again.
+            </p>
+          )}
           {recoveryMessage && (
             <p className={recoveryFailed ? "error-message" : "info-message"} role="status">
               {recoveryMessage}

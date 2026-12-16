@@ -1,0 +1,33 @@
+{
+  "project": "ravweavcfrpiykfgtmbf",
+  "migrations": [
+    {
+      "version": "20261216010000",
+      "file": "20261216010000_participant_services_permission_sync.sql"
+    },
+    {
+      "version": "20261216020000",
+      "file": "20261216020000_participant_notification_centre.sql"
+    },
+    {
+      "version": "20261216030000",
+      "file": "20261216030000_participant_delivery_outcome.sql"
+    },
+    {
+      "version": "20261216040000",
+      "file": "20261216040000_participant_profile_completion.sql"
+    },
+    {
+      "version": "20261216050000",
+      "file": "20261216050000_fc_row_collector_attestation.sql"
+    },
+    {
+      "version": "20261216065000",
+      "file": "20261216065000_fc_teams_allocation_geography_pipeline.sql"
+    },
+    {
+      "version": "20261216080000",
+      "file": "20261216080000_fc_template_header_signature.sql"
+    }
+  ]
+}

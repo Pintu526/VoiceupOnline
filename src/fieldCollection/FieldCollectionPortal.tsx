@@ -9,6 +9,7 @@ import {
   Globe2,
   Moon,
   RefreshCw,
+  Send,
   ShieldAlert,
   Sun,
   Upload
@@ -43,14 +44,26 @@ import {
 import { getFcTranslations, type FcLanguage } from "./i18n.ts";
 import { verifyEvidenceBlobIntegrity } from "./evidenceIntegrity.ts";
 import {
+  createIngestTracker,
+  ingestChunksToRun,
+  markIngestChunk,
+  summarizeIngestProgress,
+  type IngestChunk,
+  collectIngestableFiles,
   loadPdfIngestCheckpoint,
   prepareDocumentBundleForIngestion,
   prepareSheetsForIngestion,
-  savePdfIngestCheckpoint
+  savePdfIngestCheckpoint,
+  type SkippedIngestFile
 } from "./ingest.ts";
 import { persistOcrConsensusWithZeroRowProtection } from "./ocrOutcome.ts";
 import { MobileEvidenceReview, type ExtendedReviewFilterMode } from "./MobileEvidenceReview.tsx";
 import { OperationsCommandCenter } from "./OperationsCommandCenter.tsx";
+import { PipelineDashboard } from "./PipelineDashboard.tsx";
+import { learnHeaderSignature, recognizeTemplate, type TemplateMatchStatus } from "./formTemplateRecognition.ts";
+import { createFcOpsClient, type ParkReason } from "./fcOpsClient.ts";
+import { ParticipantNotificationTab, supabaseRpc } from "./ParticipantNotificationTab.tsx";
+import "./participantNotificationCentre.css";
 import {
   allocateFieldCollectionWork,
   approveServerReviewBatch,
@@ -64,6 +77,8 @@ import {
   heartbeatProcessingJob,
   listOperationalFieldCampaigns,
   listPaginatedReviewRows,
+  recordRowAttestation,
+  getRowAttestations,
   rejectOrCorrectServerReviewRow,
   retryFailedFieldCollectionJobs,
   runDurableServerWorkerTick,
@@ -71,12 +86,14 @@ import {
   saveReconciledSheetRows,
   saveSheetLayoutTemplate,
   uploadOriginalPdfToPrivateStorage,
-  uploadSheetToPrivateStorage
+  uploadSheetToPrivateStorage,
+  type RowAttestation
 } from "./portalClient.ts";
 import type { BatchQualityAlert } from "./qualitySupervisor.ts";
 import { DurableQueueWorker, type QueueWorkerProgress } from "./queueWorker.ts";
 import type {
   AdaptiveCorrectionRule,
+  PaperChannelConsent,
   FieldCollectionActorAuthorization,
   OperationalCampaignScope,
   OperationalSummarySnapshot,
@@ -93,6 +110,8 @@ export type FieldCollectionPortalTab =
   | "manual"
   | "batches"
   | "review"
+  | "communicate"
+  | "pipeline"
   | "progress";
 
 export interface FieldCollectionPortalProps {
@@ -241,11 +260,20 @@ export function FieldCollectionPortal({
   const [manualState, setManualState] = useState("Odisha");
   const [manualConsentConfirmed, setManualConsentConfirmed] = useState(false);
   const [manualCollectorNote, setManualCollectorNote] = useState("");
+  const [attestationsByRowId, setAttestationsByRowId] = useState<ReadonlyMap<string, RowAttestation>>(new Map());
+  const [claimMode, setClaimMode] = useState(false);
+  const [parkedMode, setParkedMode] = useState(false);
+  const [skippedIngestFiles, setSkippedIngestFiles] = useState<SkippedIngestFile[]>([]);
+  const [manualSms, setManualSms] = useState(false);
+  const [manualWhatsapp, setManualWhatsapp] = useState(false);
+  const [manualNoOngoing, setManualNoOngoing] = useState(false);
 
   const dirtyDraftsRef = useRef<Map<string, OfflineReviewDraft>>(new Map());
   const activeWorkerRef = useRef<DurableQueueWorker | null>(null);
   const activeWorkerAbortRef = useRef<AbortController | null>(null);
   const stagedOriginalPdfsRef = useRef<Map<string, StagedOriginalPdfEvidence>>(new Map());
+  // Server sheet id -> the batch it was registered in. Manual transcription must save into that same batch.
+  const sheetBatchRef = useRef<Map<string, string>>(new Map());
   const capacityReport = useMemo(() => calculateFieldCollectionCapacity(), []);
 
   const knownShaSet = useMemo(() => {
@@ -326,6 +354,20 @@ export function FieldCollectionPortal({
     void loadAuthorizedPortal();
   }, [loadAuthorizedPortal]);
 
+  /** Reads the printed header of a BLANK form so a template can be taught. Only the header words are kept, never a signer. */
+  async function scanBlankFormHeader(file: File): Promise<string> {
+    const chain = resolveConfiguredOcrProviderChain({ preferredLanguages: ["en", "hi", "or"], enableBrowserTextDetector: true, enableEnglishFallback: true });
+    for (const provider of chain) {
+      try {
+        const res = await provider.recognize({ image: file, languages: ["eng", "hin", "ori"] });
+        if (res.rawText.trim()) return res.rawText;
+      } catch {
+        // next provider
+      }
+    }
+    return "";
+  }
+
   async function ensureBatchId(captureSource: "camera" | "upload" | "pdf" | "manual" | "mixed"): Promise<string> {
     if (activeBatchId) return activeBatchId;
     if (!selectedScope) throw new Error("Select a campaign first.");
@@ -379,7 +421,13 @@ export function FieldCollectionPortal({
       if (passes.length >= 2) break;
     }
 
-    const activeTemplate = layoutTemplates[0];
+    // Recognise the blank form from the printed header of this sheet. With signed templates we never guess: an unknown or
+    // ambiguous header means the default parser runs and the rows go to review. Legacy unsigned templates keep the old behaviour.
+    const match = recognizeTemplate(passes.map((p) => p.rawText), layoutTemplates);
+    const activeTemplate = match.status === "no_signatures" ? layoutTemplates[0] : match.template ?? undefined;
+    if (match.status === "unknown" || match.status === "ambiguous") {
+      setStatusMessage(`Form layout not recognised (${match.status}); default parsing used and rows go to review. Teach this blank form in the Command tab.`);
+    }
     const layoutOverride = activeTemplate
       ? {
           templateId: activeTemplate.template_id,
@@ -390,25 +438,67 @@ export function FieldCollectionPortal({
         }
       : undefined;
 
-    return reconcileOcrRowCandidates(passes, {
+    const reconciled = reconcileOcrRowCandidates(passes, {
       layoutOverride,
       correctionRules
     });
+    const layoutMatch: NonNullable<StagedIngestSheet["layoutMatch"]> = {
+      status: match.status as TemplateMatchStatus,
+      templateName: match.template?.template_name ?? (match.status === "no_signatures" ? activeTemplate?.template_name : undefined),
+      version: match.template?.version ?? (match.status === "no_signatures" ? activeTemplate?.version : undefined),
+      score: Number(match.score.toFixed(2))
+    };
+    return { ...reconciled, layoutMatch };
   }
 
-  async function handleIngestFiles(files: Array<{ file: File; sourceKind: "camera" | "upload" }>) {
+  const stagedSheetsRef = useRef<typeof stagedSheets>(stagedSheets);
+  useEffect(() => { stagedSheetsRef.current = stagedSheets; }, [stagedSheets]);
+  const [ingestTracker, setIngestTracker] = useState<IngestChunk<File>[]>([]);
+  const ingestTrackerRef = useRef<IngestChunk<File>[]>([]);
+  const applyIngestTracker = (next: IngestChunk<File>[]) => {
+    ingestTrackerRef.current = next;
+    setIngestTracker(next);
+  };
+
+  async function runIngestChunks(chunks: IngestChunk<File>[]) {
+    for (const chunk of chunks) {
+      const total = ingestTrackerRef.current.length;
+      setStatusMessage(`Bulk ingest: chunk ${chunk.index + 1} of ${total} (${chunk.items.length} files, physical order)...`);
+      const outcome = await handleIngestFiles(chunk.items.map((file) => ({ file, sourceKind: "upload" as const })));
+      applyIngestTracker(markIngestChunk(ingestTrackerRef.current, chunk.index, outcome));
+    }
+    const progress = summarizeIngestProgress(ingestTrackerRef.current);
+    setStatusMessage(
+      progress.failed
+        ? `Bulk ingest: ${progress.itemsDone} of ${progress.totalItems} file(s) staged; ${progress.itemsFailed} file(s) in ${progress.failed} chunk(s) failed. Use "Retry failed chunks".`
+        : `Bulk ingest finished: ${progress.itemsDone} file(s) staged. Start the resumable upload when ready.`
+    );
+  }
+
+  async function handleBulkIngest(files: File[]) {
     if (!files.length) return;
+    applyIngestTracker(createIngestTracker(files));
+    await runIngestChunks(ingestTrackerRef.current);
+  }
+
+  async function handleRetryFailedIngest() {
+    await runIngestChunks(ingestChunksToRun(ingestTrackerRef.current));
+  }
+
+  async function handleIngestFiles(files: Array<{ file: File; sourceKind: "camera" | "upload" }>): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (!files.length) return { ok: true };
     setBusy(true);
     setErrorMessage("");
     setStatusMessage(`Analyzing ${files.length} captured item(s) for quality, PDF pages & SHA-256 duplicate hashes...`);
     try {
-      const { sheets: prepared, originalPdfs } = await prepareDocumentBundleForIngestion(files, new Set(knownShaSet), {
+      const { sheets: prepared, originalPdfs } = await prepareDocumentBundleForIngestion(files, new Set([...knownShaSet, ...stagedSheetsRef.current.map((x) => x.fileSha256)]), {
         resumableScope: selectedScope ?? undefined
       });
       for (const [sha, pdfDoc] of originalPdfs.entries()) {
         stagedOriginalPdfsRef.current.set(sha, pdfDoc);
       }
-      const updated = [...prepared, ...stagedSheets];
+      const updated = [...prepared, ...stagedSheetsRef.current];
+      stagedSheetsRef.current = updated;
       setStagedSheets(updated);
 
       if (authorization?.accountId && selectedScope) {
@@ -453,8 +543,11 @@ export function FieldCollectionPortal({
       setStatusMessage(
         `Staged ${queuedCount} unique sheet(s)${dupCount ? ` · Blocked ${dupCount} duplicate(s)` : ""}${failedCount ? ` · ${failedCount} failed (use Manual Fallback)` : ""}.`
       );
+      return { ok: true };
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Failed to prepare sheets for ingestion.");
+      const error = err instanceof Error ? err.message : "Failed to prepare sheets for ingestion.";
+      setErrorMessage(error);
+      return { ok: false, error };
     } finally {
       setBusy(false);
     }
@@ -578,6 +671,7 @@ export function FieldCollectionPortal({
 
           const consensus = await runConsensusOcrOnSheet(blobToUpload, sheet.quality, sheet.pdfTextHint);
           const serverSheetId = reg.sheet?.sheet_id;
+          if (serverSheetId) sheetBatchRef.current.set(serverSheetId, batchId);
           let outcomeStatus: "ocr_ready" | "needs_manual_transcription" = consensus.rows.length > 0 ? "ocr_ready" : "needs_manual_transcription";
           let outcomeError: string | undefined = consensus.rows.length === 0
             ? "OCR extracted 0 rows; original evidence preserved for manual transcription or retry."
@@ -605,7 +699,8 @@ export function FieldCollectionPortal({
                     serverSheetId,
                     reconciledRows: consensus.rows,
                     missingSerialNumbers: consensus.missingSerialNumbers,
-                    detectedLayout: consensus.layout
+                    detectedLayout: consensus.layout,
+                    layoutMatch: consensus.layoutMatch
                   }
                 : item
             )
@@ -656,6 +751,18 @@ export function FieldCollectionPortal({
         return next;
       });
 
+      // Collector attestations prefill the reviewer's view only; they never replace the reviewer's own confirmation.
+      try {
+        const att = await getRowAttestations(selectedScope.workspaceId, selectedScope.campaignId, res.items.map((i) => i.rowId));
+        setAttestationsByRowId((prev) => {
+          const next = new Map(prev);
+          for (const a of att.attestations ?? []) next.set(a.rowId, a);
+          return next;
+        });
+      } catch {
+        /* attestations are advisory; the review queue works without them */
+      }
+
       const phones = Array.from(
         new Set(
           nextRows
@@ -681,7 +788,7 @@ export function FieldCollectionPortal({
     }
   }
 
-  async function handleApproveRowDefault(row: ServerReviewRowItem, paperConsentRecorded: boolean) {
+  async function handleApproveRowDefault(row: ServerReviewRowItem, paperConsentRecorded: boolean, channels?: PaperChannelConsent) {
     if (onApproveServerRow) {
       await onApproveServerRow(row);
       return;
@@ -696,7 +803,8 @@ export function FieldCollectionPortal({
         fields: row.extractedFields,
         consent: {
           paperConsentRecorded,
-          consentSource: "paper_field_collection"
+          consentSource: "paper_field_collection",
+          ...(channels ?? {})
         }
       });
 
@@ -735,7 +843,7 @@ export function FieldCollectionPortal({
     }
   }
 
-  async function handleBulkApproveDefault(rowsToApprove: ServerReviewRowItem[], paperConsentRecorded: boolean) {
+  async function handleBulkApproveDefault(rowsToApprove: ServerReviewRowItem[], paperConsentRecorded: boolean, channels?: PaperChannelConsent) {
     if (!selectedScope || !rowsToApprove.length) return;
     setBusy(true);
     setErrorMessage("");
@@ -749,7 +857,8 @@ export function FieldCollectionPortal({
           fields: r.extractedFields,
           consent: {
             paperConsentRecorded,
-            consentSource: "paper_field_collection"
+            consentSource: "paper_field_collection",
+            ...(channels ?? {})
           }
         }))
       );
@@ -778,6 +887,117 @@ export function FieldCollectionPortal({
       await loadAuthorizedPortal();
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Bulk approval interrupted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const fcOps = useMemo(
+    () => (selectedScope ? createFcOpsClient(supabaseRpc, selectedScope.workspaceId, selectedScope.campaignId) : null),
+    [selectedScope]
+  );
+
+  async function loadClaimedRows() {
+    if (!selectedScope) return;
+    const res = await listPaginatedReviewRows(selectedScope.workspaceId, selectedScope.campaignId, { claimed: true, limit: 100 });
+    setReviewRows(res.items);
+    setHasMoreReviewRows(false);
+    setOriginalFieldsByRowId((prev) => {
+      const next = { ...prev };
+      for (const item of res.items) if (!next[item.rowId]) next[item.rowId] = { ...item.extractedFields };
+      return next;
+    });
+    try {
+      const att = await getRowAttestations(selectedScope.workspaceId, selectedScope.campaignId, res.items.map((i) => i.rowId));
+      setAttestationsByRowId((prev) => {
+        const next = new Map(prev);
+        for (const a of att.attestations ?? []) next.set(a.rowId, a);
+        return next;
+      });
+    } catch {
+      /* advisory only */
+    }
+  }
+
+  async function handleClaimNext() {
+    if (!fcOps) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      setParkedMode(false);
+      const claim = await fcOps.claim({ limit: 25 });
+      await loadClaimedRows();
+      setClaimMode(true);
+      setStatusMessage(claim.items.length ? copy.claimedHint : "No unclaimed work is available in your area right now.");
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Unable to claim work.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleShowParked() {
+    if (!selectedScope) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const res = await listPaginatedReviewRows(selectedScope.workspaceId, selectedScope.campaignId, { parked: true, limit: 100 });
+      setReviewRows(res.items);
+      setHasMoreReviewRows(false);
+      setClaimMode(false);
+      setParkedMode(true);
+      setOriginalFieldsByRowId((prev) => {
+        const next = { ...prev };
+        for (const item of res.items) if (!next[item.rowId]) next[item.rowId] = { ...item.extractedFields };
+        return next;
+      });
+      setStatusMessage(res.items.length ? `${res.items.length} incomplete record(s). Evidence is kept; resume a record once the missing detail is available.` : "No incomplete records in your area.");
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Unable to load incomplete records.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleResumeRow(row: ServerReviewRowItem) {
+    if (!fcOps) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      await fcOps.resolveFollowup(row.rowId);
+      setReviewRows((prev) => prev.filter((item) => item.rowId !== row.rowId));
+      setStatusMessage(`Row #${row.sheetRowIndex} is back in the review queue.`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Unable to resume the row.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleReleaseClaims() {
+    if (!fcOps) return;
+    setBusy(true);
+    try {
+      await fcOps.release(reviewRows.filter((r) => r.reviewStatus === "needs_review" || r.reviewStatus === "pending").map((r) => r.rowId));
+      setClaimMode(false);
+      await loadServerReviewPage(false);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Unable to release claims.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleParkRow(row: ServerReviewRowItem, reasons: ParkReason[]) {
+    if (!fcOps) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      await fcOps.park(row.rowId, reasons);
+      setReviewRows((prev) => prev.filter((item) => item.rowId !== row.rowId));
+      setStatusMessage(`Row #${row.sheetRowIndex} parked as incomplete. The evidence is kept and it is out of the active queue.`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Unable to park the row.");
     } finally {
       setBusy(false);
     }
@@ -952,9 +1172,20 @@ export function FieldCollectionPortal({
     }
     setBusy(true);
     setErrorMessage("");
+    setStatusMessage("");
     try {
-      const batchId = await ensureBatchId("manual");
       let targetSheetId = manualFallbackSheetId;
+      let batchId: string;
+      if (targetSheetId) {
+        // Never persist against a sheet that belongs to a different batch than the one it was registered in.
+        const owningBatchId = sheetBatchRef.current.get(targetSheetId);
+        if (!owningBatchId) {
+          throw new Error("The batch of this evidence sheet cannot be confirmed in this session. Nothing was saved; re-open the sheet from the Upload list or enter the record as a new manual entry. Your inputs are preserved.");
+        }
+        batchId = owningBatchId;
+      } else {
+        batchId = await ensureBatchId("manual");
+      }
 
       if (!targetSheetId) {
         const syntheticBlob = new Blob([`manual:${manualName}:${manualMobile}:${Date.now()}`], { type: "text/plain" });
@@ -966,37 +1197,69 @@ export function FieldCollectionPortal({
         const reg = await uploadSheetToPrivateStorage(selectedScope.workspaceId, selectedScope.campaignId, batchId, sheet);
         if (reg.accepted && reg.sheet?.sheet_id) {
           targetSheetId = reg.sheet.sheet_id;
+        } else {
+          throw new Error(reg.reason ?? "The server did not accept the manual entry sheet. Nothing was saved; your inputs are preserved.");
         }
       }
 
-      if (targetSheetId) {
-        await saveReconciledSheetRows(selectedScope.workspaceId, selectedScope.campaignId, batchId, targetSheetId, [
-          {
-            sheetRowIndex: 1,
-            reportedSerialNumber: 1,
-            missingBeforeRow: false,
-            extractedFields: {
-              name: manualName.trim(),
-              mobile: manualMobile.trim() || undefined,
-              village: manualVillage.trim() || undefined,
-              district: manualDistrict.trim() || undefined,
-              state: manualState.trim() || undefined
-            },
-            fieldConfidences: { name: 1, mobile: manualMobile.trim() ? 1 : 0 },
-            consensusConfidence: 1
-          }
-        ]);
+      if (!targetSheetId) {
+        throw new Error("No evidence sheet is available for this manual entry. Nothing was saved; your inputs are preserved.");
       }
+
+      await saveReconciledSheetRows(selectedScope.workspaceId, selectedScope.campaignId, batchId, targetSheetId, [
+        {
+          sheetRowIndex: 1,
+          reportedSerialNumber: 1,
+          missingBeforeRow: false,
+          extractedFields: {
+            name: manualName.trim(),
+            mobile: manualMobile.trim() || undefined,
+            village: manualVillage.trim() || undefined,
+            district: manualDistrict.trim() || undefined,
+            state: manualState.trim() || undefined
+          },
+          fieldConfidences: { name: 1, mobile: manualMobile.trim() ? 1 : 0 },
+          consensusConfidence: 1
+        }
+      ]);
+
+      // Collector attestation: what the participant ticked on the paper. Stored apart from the row, stamped server-side,
+      // and the reviewer still confirms consent independently at approval. A failure here never hides the saved record.
+      let attestationNote = "";
+      try {
+        await recordRowAttestation(selectedScope.workspaceId, selectedScope.campaignId, {
+          sheetId: targetSheetId,
+          sheetRowIndex: 1,
+          consent: {
+            paperConsentRecorded: manualConsentConfirmed,
+            smsConsent: !manualNoOngoing && manualSms,
+            whatsappConsent: !manualNoOngoing && manualWhatsapp,
+            noOngoingCommunications: manualNoOngoing
+          },
+          note: manualCollectorNote.trim() || undefined
+        });
+        attestationNote = " Collector attestation recorded; the reviewer will confirm consent.";
+      } catch (attestErr) {
+        attestationNote = ` The record was saved, but the collector attestation could not be stored (${attestErr instanceof Error ? attestErr.message : "unknown error"}). The reviewer must confirm consent from the sheet.`;
+      }
+
+      // Only reached when the server accepted the row; inputs are cleared strictly after persistence succeeds.
       setManualName("");
       setManualMobile("");
       setManualVillage("");
       setManualDistrict("");
       setManualConsentConfirmed(false);
       setManualCollectorNote("");
+      setManualSms(false);
+      setManualWhatsapp(false);
+      setManualNoOngoing(false);
       setManualFallbackSheetId("");
-      setStatusMessage("Manual signature transcription submitted cleanly with paper consent & preserved evidence attribution.");
+      setStatusMessage(
+        `Manual record saved to the review queue (batch ${batchId.slice(0, 8)}, sheet ${targetSheetId.slice(0, 8)}). It is pending review and approval.${attestationNote}`
+      );
+      await loadAuthorizedPortal();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : "Manual entry failed.");
+      setErrorMessage(err instanceof Error ? err.message : "Manual entry failed. Nothing was saved; your inputs are preserved.");
     } finally {
       setBusy(false);
     }
@@ -1046,6 +1309,11 @@ export function FieldCollectionPortal({
     if (alert.targetRowId) setReviewFocusRowId(alert.targetRowId);
   }
 
+  // Participant Services communications are limited to campaign administrators and coordinators.
+  // This only controls visibility; every RPC re-checks authorisation in the database.
+  const canCommunicate =
+    authorization?.operationalRole === "campaign_admin" || authorization?.operationalRole === "coordinator";
+
   if (authorization && !authorization.authorized) {
     return (
       <section className="vu-design fc-portal-root" data-mode={themeMode} lang={language} aria-label="Field Collection Access Denied">
@@ -1064,6 +1332,8 @@ export function FieldCollectionPortal({
       </section>
     );
   }
+
+  const communicateTabLabel = language === "hi" ? "संचार" : language === "or" ? "ଯୋଗାଯୋଗ" : "Communicate";
 
   return (
     <section
@@ -1225,8 +1495,12 @@ export function FieldCollectionPortal({
             { id: "manual", label: copy.manualTab, icon: <ClipboardEdit size={16} /> },
             { id: "batches", label: `${copy.batchesTab} (${batches.length})`, icon: <FolderKanban size={16} /> },
             { id: "review", label: `${copy.reviewTab} (${reviewRows.length})`, icon: <FileCheck2 size={16} /> },
+            ...(canCommunicate
+              ? [{ id: "communicate" as const, label: communicateTabLabel, icon: <Send size={16} /> }]
+              : []),
+            { id: "pipeline" as const, label: language === "hi" ? "पाइपलाइन" : language === "or" ? "ପାଇପଲାଇନ୍" : "Pipeline", icon: <Activity size={16} /> },
             { id: "progress", label: copy.commandTab, icon: <Activity size={16} /> }
-          ] as const
+          ] as ReadonlyArray<{ id: FieldCollectionPortalTab; label: string; icon: React.ReactNode }>
         ).map((tab) => (
           <button
             key={tab.id}
@@ -1315,6 +1589,47 @@ export function FieldCollectionPortal({
               }}
             />
           </label>
+          <label style={{ display: "block" }}>
+            <span>Or select a whole folder of scans (images and PDFs, in physical order):</span>
+            <input
+              type="file"
+              // Folder selection is a non-standard but widely supported attribute (Chromium, Safari, Firefox).
+              {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+              multiple
+              aria-label="Select a folder of scans"
+              style={{ display: "block", marginTop: "0.5rem", minHeight: "44px" }}
+              onChange={(e) => {
+                const input = e.currentTarget;
+                const { accepted, skipped } = collectIngestableFiles(Array.from(input.files ?? []));
+                input.value = "";
+                setSkippedIngestFiles(skipped);
+                void handleBulkIngest(accepted);
+              }}
+            />
+          </label>
+          {skippedIngestFiles.length > 0 && (
+            <div role="status" className="field-hint">
+              <strong>{skippedIngestFiles.length} file(s) were not ingested</strong> (unsupported, empty, hidden or over 50 MB):{" "}
+              {skippedIngestFiles.slice(0, 8).map((f) => `${f.name} [${f.reason}]`).join("; ")}
+              {skippedIngestFiles.length > 8 ? `; and ${skippedIngestFiles.length - 8} more` : ""}
+            </div>
+          )}
+          {ingestTracker.length > 1 && (() => {
+            const p = summarizeIngestProgress(ingestTracker);
+            return (
+              <div role="status" className="field-hint">
+                <progress max={p.totalItems} value={p.itemsDone} aria-label="Folder ingestion progress" /> {p.itemsDone} / {p.totalItems} files staged
+                {p.failed > 0 && (
+                  <>
+                    {" "}· <strong>{p.itemsFailed} failed</strong> ({ingestTracker.filter((c) => c.status === "failed").map((c) => `chunk ${c.index + 1}: ${c.error ?? "error"}`).slice(0, 3).join("; ")}){" "}
+                    <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => void handleRetryFailedIngest()}>
+                      Retry failed chunks ({p.failed})
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })()}
           <div className="button-row">
             <button
               type="button"
@@ -1334,6 +1649,10 @@ export function FieldCollectionPortal({
                   <code>{s.status}</code>
                   {s.reconciledRows ? ` · ${s.reconciledRows.length} rows extracted` : ""}
                   {s.detectedLayout ? ` · Layout: ${s.detectedLayout.layoutKind} (${s.detectedLayout.detectedScripts.join("/")})` : ""}
+                  {s.layoutMatch && (s.layoutMatch.status === "unknown" || s.layoutMatch.status === "ambiguous") && (
+                    <strong role="status"> · Form not recognised ({s.layoutMatch.status}); default parsing used, every row needs review</strong>
+                  )}
+                  {s.layoutMatch?.status === "recognized" && ` · Form: ${s.layoutMatch.templateName} v${s.layoutMatch.version} (${Math.round(s.layoutMatch.score * 100)}%)`}
                   {s.error ? ` — ${s.error}` : ""}{" "}
                   {(s.status === "failed" || s.status === "needs_manual_transcription") && (
                     <button
@@ -1383,8 +1702,8 @@ export function FieldCollectionPortal({
             <input value={manualState} onChange={(e) => setManualState(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
           </label>
           <label>
-            Collector Note (non-authoritative observation)
-            <input value={manualCollectorNote} onChange={(e) => setManualCollectorNote(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
+            Collector Note (saved with your attestation, max 500 characters; the reviewer can read it)
+            <input maxLength={500} value={manualCollectorNote} onChange={(e) => setManualCollectorNote(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
           </label>
           <label style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", minHeight: "44px" }}>
             <input
@@ -1394,6 +1713,25 @@ export function FieldCollectionPortal({
             />
             {copy.consentLabel}
           </label>
+          {manualConsentConfirmed && (
+            <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+              <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", minHeight: "44px" }}>
+                <input type="checkbox" checked={manualSms && !manualNoOngoing} disabled={manualNoOngoing} onChange={(e) => setManualSms(e.target.checked)} />
+                <span>{copy.smsConsentLabel}</span>
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", minHeight: "44px" }}>
+                <input type="checkbox" checked={manualWhatsapp && !manualNoOngoing} disabled={manualNoOngoing} onChange={(e) => setManualWhatsapp(e.target.checked)} />
+                <span>{copy.whatsappConsentLabel}</span>
+              </label>
+              <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", minHeight: "44px" }}>
+                <input type="checkbox" checked={manualNoOngoing} onChange={(e) => setManualNoOngoing(e.target.checked)} />
+                <span>{copy.noCommunicationsLabel}</span>
+              </label>
+            </fieldset>
+          )}
+          <p style={{ margin: 0, fontSize: "0.85rem", opacity: 0.8 }}>
+            What you tick here is your attestation of what the participant marked on the paper. The reviewer confirms consent independently at approval, and you are recorded as the collector by the server from your sign-in; it cannot be edited here.
+          </p>
           <button type="submit" className="primary-button" style={{ minHeight: "44px" }} disabled={busy || !authorization?.canCapture}>
             <CheckCircle2 size={16} /> Submit Manual Record
           </button>
@@ -1442,9 +1780,33 @@ export function FieldCollectionPortal({
               <div className="button-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
                 <strong>Paginated Server Exception Queue (Keyset Cursor, 25/page)</strong>
                 {!injectedReviewRows && (
-                  <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => void loadServerReviewPage(false)}>
-                    <RefreshCw size={16} /> Refresh Queue
-                  </button>
+                  <div className="button-row" style={{ flexWrap: "wrap", gap: "0.45rem" }}>
+                    {authorization?.canReview && fcOps && (
+                      <>
+                        <button type="button" className="primary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => void handleClaimNext()}>
+                          {copy.claimNext}
+                        </button>
+                        {claimMode && (
+                          <>
+                            <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => void handleReleaseClaims()}>
+                              {copy.releaseClaims}
+                            </button>
+                            <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => { setClaimMode(false); void loadServerReviewPage(false); }}>
+                              {copy.showFullQueue}
+                            </button>
+                          </>
+                        )}
+                      </>
+                    )}
+                    {fcOps && (
+                      <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => void handleShowParked()}>
+                        {copy.incompleteView}
+                      </button>
+                    )}
+                    <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => { setClaimMode(false); setParkedMode(false); void loadServerReviewPage(false); }}>
+                      <RefreshCw size={16} /> Refresh Queue
+                    </button>
+                  </div>
                 )}
               </div>
               <MobileEvidenceReview
@@ -1452,6 +1814,7 @@ export function FieldCollectionPortal({
                 canApprove={Boolean(authorization?.canApprove)}
                 busy={busy}
                 duplicatesByRowId={duplicatesByRowId}
+                attestationsByRowId={attestationsByRowId}
                 translations={copy}
                 focusRowId={reviewFocusRowId}
                 initialFilter={reviewFilterOverride}
@@ -1516,11 +1879,41 @@ export function FieldCollectionPortal({
                 onApproveRow={handleApproveRowDefault}
                 onBulkApproveRows={handleBulkApproveDefault}
                 onRejectRow={handleRejectRowDefault}
+                onParkRow={fcOps ? handleParkRow : undefined}
+                onResumeRow={fcOps && parkedMode ? handleResumeRow : undefined}
                 onCorrectAndRequeueRow={handleCorrectAndRequeueRow}
               />
             </>
           )}
         </div>
+      )}
+
+      {activeTab === "communicate" && (
+        canCommunicate && selectedScope ? (
+          <ParticipantNotificationTab
+            key={`${selectedScope.workspaceId}:${selectedScope.campaignId}`}
+            workspaceId={selectedScope.workspaceId}
+            campaignId={selectedScope.campaignId}
+            language={language}
+          />
+        ) : (
+          <div className="panel" role="alert">
+            <strong>Participant communications</strong>
+            <p>Only a Campaign Admin or Coordinator can contact participants.</p>
+          </div>
+        )
+      )}
+
+      {activeTab === "pipeline" && selectedScope && (
+        <PipelineDashboard
+          key={`${selectedScope.workspaceId}:${selectedScope.campaignId}`}
+          workspaceId={selectedScope.workspaceId}
+          campaignId={selectedScope.campaignId}
+          language={language}
+          rpc={supabaseRpc}
+          canManageTeams={Boolean(authorization?.canAssign)}
+          canResolveGeography={authorization?.campaignWide === true && Boolean(authorization?.canAssign)}
+        />
       )}
 
       {activeTab === "progress" && (
@@ -1574,7 +1967,8 @@ export function FieldCollectionPortal({
               setBusy(false);
             }
           }}
-          onSaveLayoutTemplate={async (name, columnOrder) => {
+          onScanBlankFormHeader={scanBlankFormHeader}
+          onSaveLayoutTemplate={async (name, columnOrder, headerText) => {
             if (!selectedScope) return;
             setBusy(true);
             try {
@@ -1582,7 +1976,8 @@ export function FieldCollectionPortal({
               await saveSheetLayoutTemplate(selectedScope.workspaceId, selectedScope.campaignId, {
                 templateName: name,
                 columnMap,
-                headerDefaults: {}
+                headerDefaults: {},
+                headerSignature: headerText ? learnHeaderSignature(headerText) : []
               });
               setStatusMessage(`Saved versioned layout template "${name}".`);
               await loadAuthorizedPortal();

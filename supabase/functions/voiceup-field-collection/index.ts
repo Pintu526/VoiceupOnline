@@ -217,7 +217,7 @@ Deno.serve(async (req) => {
         }),
         admin
           .from("voiceup_field_collection_layout_templates")
-          .select("template_id, template_name, version, column_map, header_defaults, created_at")
+          .select("*")
           .eq("workspace_id", workspaceId)
           .eq("campaign_id", campaignId)
           .eq("active", true)
@@ -402,14 +402,27 @@ Deno.serve(async (req) => {
       if (!authContext.canReview && authContext.operationalRole !== "collector") {
         return jsonResponse({ code: "fc_review_forbidden" }, 403);
       }
-      const { data: reviewPage, error: pageErr } = await callerClient.rpc("voiceup_fc_list_review_rows_v1", {
-        p_workspace_id: workspaceId,
-        p_campaign_id: campaignId,
-        p_status: typeof body.status === "string" ? body.status : "needs_review",
-        p_cursor_created_at: typeof body.cursorCreatedAt === "string" ? body.cursorCreatedAt : null,
-        p_cursor_row_id: typeof body.cursorRowId === "string" ? body.cursorRowId : null,
-        p_limit: Math.max(1, Math.min(100, Math.trunc(Number(body.limit ?? 25))))
-      });
+      // claimed=true returns only this reviewer's active lease (parallel review); otherwise the normal keyset page.
+      const { data: reviewPage, error: pageErr } = body.parked === true
+        ? await callerClient.rpc("voiceup_fc_parked_rows_v1", {
+            p_workspace_id: workspaceId,
+            p_campaign_id: campaignId,
+            p_limit: Math.max(1, Math.min(100, Math.trunc(Number(body.limit ?? 100))))
+          })
+        : body.claimed === true
+        ? await callerClient.rpc("voiceup_fc_claimed_rows_v1", {
+            p_workspace_id: workspaceId,
+            p_campaign_id: campaignId,
+            p_limit: Math.max(1, Math.min(100, Math.trunc(Number(body.limit ?? 100))))
+          })
+        : await callerClient.rpc("voiceup_fc_list_review_rows_v1", {
+            p_workspace_id: workspaceId,
+            p_campaign_id: campaignId,
+            p_status: typeof body.status === "string" ? body.status : "needs_review",
+            p_cursor_created_at: typeof body.cursorCreatedAt === "string" ? body.cursorCreatedAt : null,
+            p_cursor_row_id: typeof body.cursorRowId === "string" ? body.cursorRowId : null,
+            p_limit: Math.max(1, Math.min(100, Math.trunc(Number(body.limit ?? 25))))
+          });
       if (pageErr) {
         return jsonResponse({ code: "fc_review_list_failed", error: pageErr.message }, 400);
       }
@@ -463,6 +476,52 @@ Deno.serve(async (req) => {
       }
 
       return jsonResponse(upsertResult);
+    }
+
+    if (action === "record_row_attestation") {
+      if (!authContext.canCapture && !authContext.canReview) {
+        return jsonResponse({ code: "fc_attestation_forbidden" }, 403);
+      }
+      const rowId = String(body.rowId ?? "").trim();
+      const sheetId = String(body.sheetId ?? "").trim();
+      const sheetRowIndex = typeof body.sheetRowIndex === "number" ? Math.trunc(body.sheetRowIndex) : 0;
+      if ((!rowId && !(sheetId && sheetRowIndex >= 1)) || !body.consent || typeof body.consent !== "object") {
+        return jsonResponse({ code: "fc_attestation_invalid", error: "rowId (or sheetId and sheetRowIndex) and consent are required." }, 400);
+      }
+      const note = typeof body.note === "string" ? body.note : null;
+      const { data: attestRes, error: attestErr } = rowId
+        ? await callerClient.rpc("voiceup_fc_record_row_attestation_v1", {
+            p_workspace_id: workspaceId,
+            p_campaign_id: campaignId,
+            p_row_id: rowId,
+            p_consent: body.consent,
+            p_note: note
+          })
+        : await callerClient.rpc("voiceup_fc_record_sheet_row_attestation_v1", {
+            p_workspace_id: workspaceId,
+            p_campaign_id: campaignId,
+            p_sheet_id: sheetId,
+            p_sheet_row_index: sheetRowIndex,
+            p_consent: body.consent,
+            p_note: note
+          });
+      if (attestErr) {
+        return jsonResponse({ code: "fc_attestation_failed", error: attestErr.message }, 400);
+      }
+      return jsonResponse(attestRes);
+    }
+
+    if (action === "get_row_attestations") {
+      const rowIds = Array.isArray(body.rowIds) ? body.rowIds.map((x: unknown) => String(x)).slice(0, 500) : [];
+      const { data: attRows, error: attErr } = await callerClient.rpc("voiceup_fc_get_row_attestations_v1", {
+        p_workspace_id: workspaceId,
+        p_campaign_id: campaignId,
+        p_row_ids: rowIds
+      });
+      if (attErr) {
+        return jsonResponse({ code: "fc_attestation_failed", error: attErr.message }, 400);
+      }
+      return jsonResponse({ attestations: attRows ?? [] });
     }
 
     if (action === "approve_review_row") {
@@ -993,11 +1052,27 @@ Deno.serve(async (req) => {
           version: nextVersion,
           column_map: body.columnMap && typeof body.columnMap === "object" ? body.columnMap : {},
           header_defaults: body.headerDefaults && typeof body.headerDefaults === "object" ? body.headerDefaults : {},
+          // Printed header words of the blank form (no personal data). Sanitised and capped; recognition compares sheets to it.
+          header_signature: Array.isArray(body.headerSignature)
+            ? Array.from(new Set(body.headerSignature
+                .filter((t: unknown): t is string => typeof t === "string")
+                .map((t: string) => t.normalize("NFC").toLowerCase().trim().slice(0, 40))
+                .filter((t: string) => t.length >= 2)))
+                .slice(0, 60)
+            : [],
           approved_by: user?.id
         })
         .select()
         .single();
       if (tplErr) return jsonResponse({ code: "fc_template_save_failed", error: tplErr.message }, 400);
+      // Older versions stay for audit but stop competing in recognition.
+      await admin
+        .from("voiceup_field_collection_layout_templates")
+        .update({ active: false })
+        .eq("workspace_id", workspaceId)
+        .eq("campaign_id", campaignId)
+        .eq("template_name", templateName)
+        .lt("version", nextVersion);
       return jsonResponse({ template: saved });
     }
 

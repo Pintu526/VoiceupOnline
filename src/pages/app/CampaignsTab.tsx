@@ -1,3 +1,4 @@
+import { getSupporterAuthClient } from "../../supporterAuth";
 import { isBackendConfigured } from "../../backend";
 import { CampaignStudioRevisionEditor } from "./CampaignStudioRevisionEditor";
 import { AuthorityIntelligenceEditor } from "../../components/AuthorityIntelligenceEditor";
@@ -65,7 +66,7 @@ import {
   createObservedLocationReference,
   createUnverifiedLocationReference
 } from "../../businessOs/location/persistence/LocationReferenceGovernance.ts";
-import { PasswordField } from "../../ui/PasswordField";
+
 import { ReferralQrPreview } from "../../components/ReferralQrPreview";
 import { QrCodeGraphic } from "../../components/QrCodeGraphic";
 import { GrowthConfigurationStudio } from "../../growth/components/GrowthConfigurationStudio";
@@ -139,7 +140,7 @@ interface CampaignsTabProps {
   onUploadAuthorityCsv: (file: File) => void;
   onUpdateCampaignMedia: (file: File) => void;
   onUpdateCampaignDonationQr: (file: File) => void;
-  onProvisionCampaignAdmin: (email: string, password: string) => void | Promise<void>;
+  onProvisionCampaignAdmin: (email: string) => void | Promise<void>;
   campaignAdminProvisioningPending: boolean;
   campaignAdminProvisioningMessage: string;
   campaignEntitlements: CampaignEntitlements;
@@ -292,6 +293,54 @@ export function CampaignsTab({
 }: CampaignsTabProps) {
   const { t, language } = useTranslation();
   const [activeStep, setActiveStep] = useState(0);
+  const mediaWorkspaceId = getCurrentWorkspaceId();
+  const mediaCampaignId = campaignDraft?.id ?? "";
+  const mediaCampaignSlug = campaignDraft?.slug ?? "";
+  const mediaScopeKey = JSON.stringify([
+    mediaWorkspaceId, mediaCampaignId, mediaCampaignSlug
+  ]);
+  const [authorizedMediaScope, setAuthorizedMediaScope] =
+    useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setAuthorizedMediaScope(null);
+    if (
+      activeStep !== 5 ||
+      campaignFormMode !== "edit" ||
+      !mediaWorkspaceId ||
+      !mediaCampaignId ||
+      !mediaCampaignSlug
+    ) return;
+
+    void (async () => {
+      try {
+        const client = getSupporterAuthClient();
+        const { data, error } = await client.rpc(
+          "voiceup_can_manage_campaign_media",
+          {
+            target_workspace_id: mediaWorkspaceId,
+            target_campaign_id: mediaCampaignId,
+            target_campaign_slug: mediaCampaignSlug
+          }
+        );
+        if (active && !error && data === true) {
+          setAuthorizedMediaScope(mediaScopeKey);
+        }
+      } catch (error) {
+        // Fail closed when authorization cannot be established.
+      }
+    })();
+
+    return () => { active = false; };
+  }, [
+    activeStep, campaignFormMode, mediaWorkspaceId,
+    mediaCampaignId, mediaCampaignSlug, mediaScopeKey
+  ]);
+
+  const canManageCampaignMedia =
+    authorizedMediaScope === mediaScopeKey;
+
   const [revisionCampaignId, setRevisionCampaignId] = useState<string | null>(null);
   useEffect(() => {
     if (campaignFormMode === "create") setRevisionCampaignId(null);
@@ -310,7 +359,7 @@ export function CampaignsTab({
   );
   // Ephemeral, local-only input for provisioning/re-provisioning a Campaign Admin password.
   // Deliberately NOT bound to campaignDraft -- never persisted into the workspace JSON blob.
-  const [campaignAdminNewPassword, setCampaignAdminNewPassword] = useState("");
+
   const [templates, setTemplates] = useState<CampaignTemplate[]>([]);
   const [templateCategories, setTemplateCategories] = useState<string[]>(["All"]);
   const [templateSearch, setTemplateSearch] = useState("");
@@ -1384,9 +1433,9 @@ export function CampaignsTab({
                   ) : (
                     <>
                       <p className="info-message">
-                        Provisioning creates (or safely reuses) a real login and grants this campaign's
-                        Campaign Admin access. The password is never saved here -- it is only sent once,
-                        directly to the provisioning service.
+                        Assign an existing account or invite a new administrator.
+                        Existing credentials remain unchanged. New administrators
+                        must complete secure account verification before signing in.
                       </p>
                       {describeCampaignAdminProvisioningStatus(campaignDraft.adminProvisioningStatus) && (
                         <p className="info-message">
@@ -1398,23 +1447,18 @@ export function CampaignsTab({
                           {CAMPAIGN_ADMIN_PROVISIONING_MESSAGES.replacementWarning}
                         </p>
                       )}
-                      <PasswordField
-                        placeholder="New Campaign Admin password (min. 8 characters)"
-                        value={campaignAdminNewPassword}
-                        onChange={(e) => setCampaignAdminNewPassword(e.target.value)}
-                      />
+
                       <button
                         className="secondary-button"
                         type="button"
-                        disabled={campaignAdminProvisioningPending || !campaignDraft.adminEmail || campaignAdminNewPassword.trim().length < 8}
+                        disabled={campaignAdminProvisioningPending || !campaignDraft.adminEmail}
                         onClick={async () => {
-                          await onProvisionCampaignAdmin(campaignDraft.adminEmail ?? "", campaignAdminNewPassword.trim());
-                          setCampaignAdminNewPassword("");
+                          await onProvisionCampaignAdmin(campaignDraft.adminEmail ?? "");
                         }}
                       >
                         {campaignAdminProvisioningPending
-                          ? "Provisioning..."
-                          : "Provision / Re-provision Campaign Admin"}
+                          ? "Assigning..."
+                          : "Assign / Invite Campaign Admin"}
                       </button>
                       {campaignAdminProvisioningMessage && (
                         <p className="info-message">{campaignAdminProvisioningMessage}</p>
@@ -2451,7 +2495,7 @@ export function CampaignsTab({
                     />
                   </Field>
                 </div>
-                {isCampaignAdminRoute && campaignFormMode === "edit" && campaignDraft && (
+                {canManageCampaignMedia && campaignFormMode === "edit" && campaignDraft && (
                   <>
                     <CampaignCertificateSettingsPanel
                     campaign={campaignDraft}

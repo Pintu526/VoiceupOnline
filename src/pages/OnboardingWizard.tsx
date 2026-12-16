@@ -585,7 +585,12 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         if (!operationsRef.current.isCurrent(operation)) return;
         if (selectedOtpChannel === "email") {
           if (!identity || identity.email !== draft.email.trim().toLowerCase()) {
-            throw new Error("Sign in with the matching verified email before continuing.");
+            if (!isOnboardingOtpChannelAvailable(otpPolicy, "email")) {
+              throw new Error("Email verification is unavailable. Sign in with a verified account before continuing.");
+            }
+            setOtpMessage("");
+            setStep(1);
+            return;
           }
         } else {
           if (!identity) {

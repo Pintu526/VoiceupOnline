@@ -44,7 +44,7 @@ function page({identity:identityRead,loadManifest=async()=>model(),loadDependent
     if(name.includes('dependentAccounts'))return{loadDependentAccountManifest:loadDependent};
     if(name.endsWith('/backend'))return{subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);}};
     if(name.includes('fieldCollectionRecovery'))return{clearAccountFieldCollectionRecovery:async options=>{events.push('purge');await purge(options);}};
-    for(const component of ['AccountLoginIdentifiers','SupporterDashboardV2','DependentAccountDashboard','AccountDependentReviews'])if(name.includes(component))return{[component]:component};
+    for(const component of ['AccountLoginIdentifiers','SupporterDashboardV2','DependentAccountDashboard','AccountDependentReviews','ParticipantProfileCompletion'])if(name.includes(component))return{[component]:component};
     throw Error(`Unexpected dependency ${name}`);
   }});
   vm.runInContext(code,ctx);

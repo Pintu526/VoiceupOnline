@@ -312,7 +312,7 @@ interface AppShellProps {
   onUploadAuthorityCsv: (file: File) => void;
   onUpdateCampaignMedia: (file: File) => void;
   onUpdateCampaignDonationQr: (file: File) => void;
-  onProvisionCampaignAdmin: (email: string, password: string) => void | Promise<void>;
+  onProvisionCampaignAdmin: (email: string) => void | Promise<void>;
   campaignAdminProvisioningPending: boolean;
   campaignAdminProvisioningMessage: string;
   onSelectSubscriptionPlan: (planName: BillingPlan) => void;

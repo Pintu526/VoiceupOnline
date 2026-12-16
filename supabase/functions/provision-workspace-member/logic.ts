@@ -20,7 +20,7 @@ export interface ProvisionRequestBody {
   applicationKey: string;
   role: string;
   email: string;
-  password: string;
+
   selfAssign: boolean;
   assignment: ProvisionAssignmentInput;
 }
@@ -41,8 +41,8 @@ export function validateProvisionRequest(body: unknown): ProvisionRequestValidat
   if (!isNonEmptyString(candidate.role)) return { valid: false, error: "role is required." };
   const selfAssign = candidate.selfAssign === true;
   if (!selfAssign && !isNonEmptyString(candidate.email)) return { valid: false, error: "email is required." };
-  if (!selfAssign && (!isNonEmptyString(candidate.password) || candidate.password.trim().length < 8)) {
-    return { valid: false, error: "password must be at least 8 characters." };
+  if (!selfAssign && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate.email!.trim())) {
+    return { valid: false, error: "A valid email is required." };
   }
   const assignment = candidate.assignment;
   if (!assignment || typeof assignment !== "object") return { valid: false, error: "assignment is required." };
@@ -56,7 +56,7 @@ export function validateProvisionRequest(body: unknown): ProvisionRequestValidat
       applicationKey: candidate.applicationKey!.trim(),
       role: candidate.role!.trim(),
       email: isNonEmptyString(candidate.email) ? normalizeProvisioningEmail(candidate.email) : "",
-      password: candidate.password ?? "",
+
       selfAssign,
       assignment: {
         resourceType: assignment.resourceType.trim(),

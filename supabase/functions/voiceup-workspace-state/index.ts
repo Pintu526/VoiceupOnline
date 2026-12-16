@@ -243,6 +243,112 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (action === "load_campaign_admin") {
+      const campaignId = String(body?.campaignId ?? "").trim();
+      const campaignSlug = String(body?.campaignSlug ?? "").trim().toLowerCase();
+
+      const denied = () => jsonResponse({
+        error: "Campaign administration access denied.",
+        code: "campaign_admin_scope_forbidden"
+      }, 403);
+
+      if (
+        !access.user?.id ||
+        access.authorizationRoute === "customer_session" ||
+        !campaignId ||
+        !campaignSlug
+      ) return denied();
+
+      const { data: membership, error: membershipError } = await admin
+        .from("voiceup_workspace_members")
+        .select("role")
+        .eq("workspace_id", workspaceId)
+        .eq("user_id", access.user.id)
+        .eq("active", true)
+        .maybeSingle();
+
+      if (membershipError) throw membershipError;
+
+      if (
+        !membership ||
+        !["campaign_admin", "workspace_admin", "platform_owner"].includes(membership.role)
+      ) return denied();
+
+      const snapshot = await readVersionedWorkspace(admin, workspaceId);
+
+      const campaign = getCampaigns(snapshot.state).find(
+        (item: any) =>
+          item?.id === campaignId &&
+          String(item?.slug ?? "").trim().toLowerCase() === campaignSlug
+      );
+
+      if (!campaign) return denied();
+
+      const { data: assignments, error: assignmentError } = await admin
+        .from("workspace_resource_members")
+        .select("resource_id,resource_slug,cp2_expires_at,cp2_jurisdiction")
+        .eq("workspace_id", workspaceId)
+        .eq("user_id", access.user.id)
+        .eq("application_key", "voiceup")
+        .eq("resource_type", "campaign")
+        .eq("resource_id", campaignId)
+        .eq("role", "campaign_admin")
+        .eq("active", true)
+        .is("revoked_at", null);
+
+      if (assignmentError) throw assignmentError;
+
+      if (assignments?.length !== 1) return denied();
+
+      const assignment = assignments[0];
+
+      const assignedSlug = String(
+        assignment.resource_slug ?? ""
+      ).trim().toLowerCase();
+
+      if (assignedSlug && assignedSlug !== campaignSlug) return denied();
+
+      if (assignment.cp2_expires_at) {
+        const expiresAt = Date.parse(String(assignment.cp2_expires_at));
+        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+          return denied();
+        }
+      }
+
+      // This endpoint returns campaign-wide operational data.
+      // Restricted assignments must use jurisdiction-scoped APIs.
+      if (assignment.cp2_jurisdiction != null) {
+        return denied();
+      }
+
+      const projectedState = projectWorkspaceStateForAssignedCampaigns(
+        snapshot.state,
+        new Set([campaignId])
+      );
+
+      const scopedState = {
+        campaigns: Array.isArray(projectedState.campaigns)
+          ? projectedState.campaigns.map((entry: any) => {
+              const { adminPasscode, ...safeCampaign } = entry;
+              return safeCampaign;
+            })
+          : [],
+        signers: projectedState.signers ?? [],
+        scanItems: projectedState.scanItems ?? [],
+        auditLogs: projectedState.auditLogs ?? [],
+        organization: projectedState.organization ?? null,
+        activeCampaignId: campaignId
+      };
+
+      return jsonResponse({
+        state: scopedState,
+        workspaceId,
+        campaignId,
+        campaignSlug,
+        updatedAt: snapshot.updatedAt
+      });
+    }
+
     if (action === "load") {
       const snapshot = await readVersionedWorkspace(admin, workspaceId);
       const scopedCampaignIds = await resolveScopedCampaignIds(admin, workspaceId, access, snapshot.state);

@@ -1,3 +1,4 @@
+import { loadCampaignAdminOperationalState } from "./backend";
 import { loadCampaignStudioEditor, saveCampaignStudioDraft, saveCampaignStudioEditor } from "./backend";
 import { sameStudioConfiguration, studioConfigurationFromCampaign } from "./campaignStudio/editor";
 import { useTranslation } from "./i18n";
@@ -695,6 +696,7 @@ function App() {
     promise: Promise<PublicSigningVerificationOutcome>;
   } | null>(null);
   const [publicCampaignPayload, setPublicCampaignPayload] = useState<PublicCampaignPayload | null>(null);
+  const [adminCampaignPayload, setAdminCampaignPayload] = useState<PublicCampaignPayload | null>(null);
   const [publicCampaignJourney, setPublicCampaignJourney] = useState<PublicCampaignJourney | null>(null);
   const [publicCampaignJourneyLoading, setPublicCampaignJourneyLoading] = useState(
     isBackendConfigured && isSupporterPortalRoute
@@ -866,6 +868,150 @@ function App() {
     }
     return campaigns.find((c) => c.id === activeCampaignId) ?? campaigns[0];
   }, [activeCampaignId, campaignDraft, campaignFormMode, campaigns, publicCampaignPayload]);
+  const campaignAdminWorkspaceId =
+    isCampaignAdminRoute &&
+    adminCampaignPayload &&
+    activeCampaign &&
+    adminCampaignPayload.campaign.id === activeCampaign.id &&
+    publicCampaignSlugsMatch(adminCampaignPayload.campaign.slug, adminCampaignSlug)
+      ? adminCampaignPayload.workspaceId?.trim() ?? ""
+      : "";
+
+  const [campaignOperationsStatus, setCampaignOperationsStatus] =
+    useState<"loading" | "ready" | "error">("loading");
+  const [campaignOperationsRetry, setCampaignOperationsRetry] = useState(0);
+
+  const operationalCampaignId = activeCampaign?.id ?? "";
+  const operationalCampaignSlug = activeCampaign?.slug ?? "";
+  const operationalAdminAuthenticated =
+    Boolean(authenticatedAdminSlugs[operationalCampaignSlug]);
+
+  useEffect(() => {
+    if (
+      !isCampaignAdminRoute ||
+      backendLoading ||
+      !campaignAdminWorkspaceId ||
+      !operationalCampaignId ||
+      !operationalCampaignSlug ||
+      !operationalAdminAuthenticated
+    ) {
+      if (isCampaignAdminRoute) {
+        setSigners([]);
+        setScanItems([]);
+        setAuditLogs([]);
+      }
+      return;
+    }
+
+    setSigners([]);
+    setScanItems([]);
+    setAuditLogs([]);
+    setCampaignOperationsStatus("loading");
+    setBackendMessage("Loading authorized campaign data...");
+
+    let cancelled = false;
+
+    async function hydrateCampaignOperations() {
+      try {
+        const principal = await getCurrentAuthUser();
+        if (!principal?.id || cancelled) return;
+
+        const marker = readCampaignAdminSupabaseSession(
+          operationalCampaignSlug
+        );
+
+        if (
+          !marker ||
+          marker.userId !== principal.id ||
+          marker.workspaceId !== campaignAdminWorkspaceId ||
+          marker.resourceId !== operationalCampaignId
+        ) return;
+
+        const state = await loadCampaignAdminOperationalState(
+          campaignAdminWorkspaceId,
+          operationalCampaignId,
+          operationalCampaignSlug
+        );
+
+        const currentPrincipal = await getCurrentAuthUser();
+        const currentMarker = readCampaignAdminSupabaseSession(
+          operationalCampaignSlug
+        );
+
+        if (
+          cancelled ||
+          currentPrincipal?.id !== principal.id ||
+          currentMarker?.userId !== principal.id ||
+          currentMarker?.workspaceId !== campaignAdminWorkspaceId ||
+          currentMarker?.resourceId !== operationalCampaignId
+        ) return;
+
+        setSigners(state.signers);
+        setScanItems(state.scanItems);
+        setAuditLogs(state.auditLogs);
+        setCampaignOperationsStatus("ready");
+        setBackendMessage("Campaign operational data loaded.");
+      } catch {
+        if (!cancelled) {
+          setSigners([]);
+          setScanItems([]);
+          setAuditLogs([]);
+          setCampaignOperationsStatus("error");
+          setBackendMessage("Unable to load authorized campaign data.");
+        }
+      }
+    }
+
+    const { data: authSubscription } =
+      getSupporterAuthClient().auth.onAuthStateChange((event, session) => {
+        if (!["INITIAL_SESSION", "SIGNED_IN", "SIGNED_OUT", "USER_UPDATED", "TOKEN_REFRESHED"].includes(event)) return;
+
+        const marker = readCampaignAdminSupabaseSession(
+          operationalCampaignSlug
+        );
+
+        if (
+          event !== "SIGNED_OUT" &&
+          marker?.userId &&
+          marker.userId === session?.user?.id
+        ) return;
+
+        cancelled = true;
+
+        setSigners([]);
+        setScanItems([]);
+        setAuditLogs([]);
+
+        clearCampaignAdminSupabaseSession(
+          operationalCampaignSlug
+        );
+
+        setAuthenticatedAdminSlugs(current => ({
+          ...current,
+          [operationalCampaignSlug]: false
+        }));
+
+        setBackendMessage(
+          "Campaign authorization must be verified again."
+        );
+      });
+
+    void hydrateCampaignOperations();
+
+    return () => {
+      cancelled = true;
+      authSubscription.subscription.unsubscribe();
+    };
+  }, [
+    isCampaignAdminRoute,
+    backendLoading,
+    campaignAdminWorkspaceId,
+    operationalCampaignId,
+    operationalCampaignSlug,
+    operationalAdminAuthenticated,
+    campaignOperationsRetry
+  ]);
+
   const publicParticipationSlug = publicCampaignSlug || activeCampaign?.slug || "";
 
   useEffect(() => {
@@ -1192,7 +1338,8 @@ function App() {
     async function activateUnifiedCampaignAdminHandoff() {
       try {
         const authenticatedUser = await getCurrentAuthUser();
-        const workspaceId = getCurrentWorkspaceId();
+        const workspaceId = campaignAdminWorkspaceId;
+        if (!workspaceId || !adminCampaignPayload?.organization) return;
         if (!authenticatedUser || !consumeUnifiedLoginHandoff({
           userId: authenticatedUser.id,
           workspaceId,
@@ -1208,7 +1355,7 @@ function App() {
           "voiceup",
           "campaign_admin"
         );
-        const entitlements = getCampaignEntitlements(organization);
+        const entitlements = getCampaignEntitlements(adminCampaignPayload.organization);
         const loginAccess = evaluateCampaignAdminLoginAccess({
           authenticatedUserId: authenticatedUser.id,
           resourceId: activeCampaign!.id,
@@ -1250,7 +1397,7 @@ function App() {
 
     void activateUnifiedCampaignAdminHandoff();
     return () => { isCancelled = true; };
-  }, [activeCampaign, authenticatedAdminSlugs, backendLoading, organization]);
+  }, [activeCampaign, authenticatedAdminSlugs, backendLoading, organization, campaignAdminWorkspaceId, adminCampaignPayload]);
 
   useEffect(() => {
     if (!isCampaignAdminRoute && (!usesWorkspaceHydration || !remoteStateLoaded
@@ -1276,6 +1423,7 @@ function App() {
     const routeIsCampaignAdmin = isCampaignAdminRoute;
     async function refreshSecureFieldUploadAccess() {
       if (routeIsCampaignAdmin) {
+        if (!campaignAdminWorkspaceId) return;
         // Reconcile the restored/reloaded authenticatedAdminSlugs flag against the
         // campaignAdminSupabaseSession marker and the currently authenticated Supabase user
         // before trusting this slug enough to run secure field-upload verification. This
@@ -1307,12 +1455,12 @@ function App() {
         }
 
         const { access, applied } = await verifyAndApplySecureFieldUploadAccess(
-          getCurrentWorkspaceId(),
+          campaignAdminWorkspaceId,
           currentUser,
           {
             slug: activeCampaignSlug,
             resourceId: activeCampaignId,
-            workspaceId: getCurrentWorkspaceId(),
+            workspaceId: campaignAdminWorkspaceId,
             userId: currentUser?.id ?? "",
             applicationKey: "voiceup",
             role: "campaign_admin"
@@ -1330,7 +1478,7 @@ function App() {
     }
 
     void refreshSecureFieldUploadAccess();
-  }, [activeCampaign, authenticatedAdminSlugs, integrations.storageProvider, remoteStateLoaded, workspaceEditingContext]);
+  }, [activeCampaign, authenticatedAdminSlugs, integrations.storageProvider, remoteStateLoaded, workspaceEditingContext, campaignAdminWorkspaceId]);
 
   useEffect(() => {
     if (!isBackendConfigured) return;
@@ -1429,6 +1577,7 @@ function App() {
         if (isCampaignAdminRoute && adminCampaignSlug) {
           const campaignForAdminRoute = await loadPublicCampaign(adminCampaignSlug);
           if (isCancelled) return;
+          setAdminCampaignPayload(campaignForAdminRoute);
           if (campaignForAdminRoute) {
             setCampaigns([campaignForAdminRoute.campaign]);
             setSigners([]);
@@ -2059,7 +2208,7 @@ function App() {
    * Calling this NEVER touches the SaaS Admin's own Supabase session -- it only forwards the
    * already-authenticated session's bearer token to the Edge Function via `functions.invoke`.
    */
-  async function provisionCampaignAdminAccount(email: string, password: string) {
+  async function provisionCampaignAdminAccount(email: string) {
     if (isCampaignAdminRoute) {
       setCampaignAdminProvisioningMessage("Campaign Admins cannot provision Campaign Admin access.");
       return;
@@ -2075,7 +2224,6 @@ function App() {
     const gate = evaluateCampaignAdminProvisioningGate({
       isSavedCampaign,
       email,
-      password,
       hasCampaignAdminAccessFeature: entitlements.features.campaign_admin_access === true,
       provisioningInProgress: campaignAdminProvisioningInFlightRef.current
     });
@@ -2102,12 +2250,11 @@ function App() {
     setCampaignAdminProvisioningPending(true);
     setCampaignAdminProvisioningMessage(CAMPAIGN_ADMIN_PROVISIONING_MESSAGES.inProgress);
     try {
-      await provisionWorkspaceMember({
+      const assignmentResult = await provisionWorkspaceMember({
         workspaceId: refreshContext.workspaceId,
         applicationKey: "voiceup",
         role: "campaign_admin",
         email: trimmedEmail,
-        password,
         assignment: {
           resourceType: "campaign",
           resourceId: campaignDraft.id,
@@ -2132,6 +2279,7 @@ function App() {
         const updatedProvisionedCampaign = {
           ...refreshedCampaign,
           adminEmail: provisionedCampaign.adminEmail,
+          adminPasscode: "",
           adminProvisioningStatus: provisionedCampaign.adminProvisioningStatus
         };
         const updatedCampaigns = refreshedCampaigns.map((campaign) =>
@@ -2163,7 +2311,7 @@ function App() {
           `Provisioned Campaign Admin access for "${provisionedCampaign.title}"`,
           provisionedCampaign.id
         );
-        setCampaignAdminProvisioningMessage(CAMPAIGN_ADMIN_PROVISIONING_MESSAGES.success);
+        setCampaignAdminProvisioningMessage(assignmentResult.authUserAction === "create" ? "Campaign Admin assigned. The recipient must complete secure account verification before signing in." : "Campaign Admin assigned. Existing account credentials are unchanged.");
       } catch (persistError) {
         discardWorkspaceEditingContext(refreshContext);
         setWorkspaceEditingContext(null);
@@ -4311,21 +4459,8 @@ function App() {
 
     const submittedEmail = adminLogin.email.trim();
     const submittedPassword = adminLogin.passcode.trim();
-    const expectedEmail = getCampaignAdminEmail(activeCampaign);
-    if (!expectedEmail) {
-      setAdminLoginMessage(CAMPAIGN_ADMIN_ACCESS_MESSAGES.provisioningIncomplete);
-      return;
-    }
     if (!submittedEmail || !submittedPassword) {
       setAdminLoginMessage("Enter your Campaign Admin email and password.");
-      return;
-    }
-    // Non-authoritative, defense-in-depth check only: avoids attempting a Supabase sign-in
-    // for an obviously wrong email. The REAL authorization is the signInWithPassword() call
-    // below plus the database-verified assignment/membership/entitlement checks that follow --
-    // campaign.adminEmail/adminPasscode are never treated as the authoritative credential.
-    if (submittedEmail.toLowerCase() !== expectedEmail.trim().toLowerCase()) {
-      setAdminLoginMessage(CAMPAIGN_ADMIN_ACCESS_MESSAGES.authenticationFailure);
       return;
     }
     if (!isSupabaseAuthAvailable) {
@@ -4336,7 +4471,12 @@ function App() {
     campaignAdminLoginInFlightRef.current = true;
     setAdminLoginMessage("");
 
-    const workspaceId = getCurrentWorkspaceId();
+    const workspaceId = campaignAdminWorkspaceId;
+    if (!workspaceId || !adminCampaignPayload?.organization) {
+      setAdminLoginMessage("Campaign authorization context is unavailable. Reload the campaign and try again.");
+      campaignAdminLoginInFlightRef.current = false;
+      return;
+    }
     let authenticatedUserId = "";
     let sessionOwnership = readSupabaseSessionOwnership();
     try {
@@ -4379,7 +4519,7 @@ function App() {
           "voiceup",
           "campaign_admin"
         ),
-        Promise.resolve(getCampaignEntitlements(organization))
+        Promise.resolve(getCampaignEntitlements(adminCampaignPayload.organization))
       ]);
 
       const loginAccess = evaluateCampaignAdminLoginAccess({
@@ -4461,6 +4601,9 @@ function App() {
   }
 
   async function logoutCampaignAdmin() {
+    setSigners([]);
+    setScanItems([]);
+    setAuditLogs([]);
     if (!activeCampaign) return;
     await clearAccountFieldCollectionRecovery();
     purgeGrowthExecutionStorage();
@@ -4861,6 +5004,30 @@ function App() {
     }
   }
 
+  if (isCampaignAdminRoute && campaignOperationsStatus !== "ready") {
+    if (campaignOperationsStatus === "loading") {
+      return <PublicCampaignLoading message="Loading authorized campaign data..." />;
+    }
+
+    return (
+      <main className="app-loading-screen" role="alert">
+        <div className="app-loading-card">
+          <strong>Campaign data unavailable</strong>
+          <p>Authorized operational data could not be loaded.</p>
+          <button type="button" onClick={() => {
+            setCampaignOperationsStatus("loading");
+            setCampaignOperationsRetry(current => current + 1);
+          }}>
+            Retry
+          </button>
+          <button type="button" onClick={() => void logoutCampaignAdmin()}>
+            Sign out
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   if (legalPage) return <LegalPage page={legalPage} />;
   if (isCampaignOsRoute) return <CampaignOsLandingPage theme={theme} onToggleTheme={() => setTheme((current) => current === "light" ? "dark" : "light")} />;
   if (isLandingPageRoute || isStartRoute) return marketingHome;
@@ -4891,6 +5058,7 @@ function App() {
         setAppLogin={setAppLogin}
         message={appLoginMessage}
         onSubmit={submitAppLogin}
+        onSwitchAccount={logoutApplicationAdmin}
       />
     );
   }
@@ -4994,7 +5162,7 @@ function App() {
         setToast={setToast}
         campaigns={campaigns}
         activeCampaignId={activeCampaignId}
-        fieldCollectionWorkspaceId={getSelectedWorkspaceId() ?? undefined}
+        fieldCollectionWorkspaceId={isCampaignAdminRoute ? (campaignAdminWorkspaceId || undefined) : (getSelectedWorkspaceId() ?? undefined)}
         setActiveCampaignId={setActiveCampaignId}
         activeCampaign={activeCampaign}
         campaignDraft={campaignDraft}

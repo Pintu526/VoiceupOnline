@@ -289,3 +289,111 @@ export async function prepareSheetsForIngestion(
   const { sheets } = await prepareDocumentBundleForIngestion(files, knownSha256Set, options);
   return sheets;
 }
+
+export const MAX_SHEET_BYTES = 52_428_800;
+export const BULK_INGEST_CHUNK_SIZE = 40;
+
+export interface SkippedIngestFile {
+  name: string;
+  reason: "unsupported_type" | "empty" | "too_large" | "hidden_or_system";
+}
+
+/** Natural ordering so page2 sorts before page10 and folder scans keep their physical order. */
+export function compareNaturally(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+}
+
+/**
+ * Turns a folder / multi-file selection into the files that can be ingested, in physical (natural path) order, with every
+ * file that was left out accounted for. Nothing is dropped silently, so a large inventory can be reconciled afterwards.
+ */
+export function collectIngestableFiles(
+  files: ReadonlyArray<File & { webkitRelativePath?: string }>
+): { accepted: File[]; skipped: SkippedIngestFile[] } {
+  const accepted: Array<{ file: File; path: string }> = [];
+  const skipped: SkippedIngestFile[] = [];
+  for (const file of files) {
+    const path = file.webkitRelativePath || file.name;
+    const base = file.name;
+    if (base.startsWith(".") || /^(thumbs\.db|desktop\.ini)$/i.test(base) || path.split("/").some((seg) => seg === "__MACOSX")) {
+      skipped.push({ name: path, reason: "hidden_or_system" });
+    } else if (!(isPdfFile(file) || /^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|heif|tiff?)$/i.test(base))) {
+      skipped.push({ name: path, reason: "unsupported_type" });
+    } else if (file.size <= 0) {
+      skipped.push({ name: path, reason: "empty" });
+    } else if (file.size > MAX_SHEET_BYTES) {
+      skipped.push({ name: path, reason: "too_large" });
+    } else {
+      accepted.push({ file, path });
+    }
+  }
+  accepted.sort((a, b) => compareNaturally(a.path, b.path));
+  return { accepted: accepted.map((a) => a.file), skipped };
+}
+
+/** Fixed-size chunks keep memory and the UI bounded for thousands of sheets. */
+export function chunkForIngestion<T>(items: readonly T[], size = BULK_INGEST_CHUNK_SIZE): T[][] {
+  const n = Math.max(1, Math.trunc(size));
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += n) out.push(items.slice(i, i + n));
+  return out;
+}
+
+export type IngestChunkStatus = "pending" | "done" | "failed";
+export interface IngestChunk<T> {
+  index: number;
+  items: T[];
+  status: IngestChunkStatus;
+  attempts: number;
+  error?: string;
+}
+export interface IngestProgress {
+  totalChunks: number;
+  done: number;
+  failed: number;
+  pending: number;
+  totalItems: number;
+  itemsDone: number;
+  itemsFailed: number;
+  finished: boolean;
+}
+
+/** Splits a selection into chunks with explicit state, so a failure in one chunk never loses the others and can be retried. */
+export function createIngestTracker<T>(items: readonly T[], size = BULK_INGEST_CHUNK_SIZE): IngestChunk<T>[] {
+  return chunkForIngestion(items, size).map((chunk, index) => ({ index, items: chunk, status: "pending" as const, attempts: 0 }));
+}
+
+export function markIngestChunk<T>(
+  tracker: readonly IngestChunk<T>[],
+  index: number,
+  outcome: { ok: true } | { ok: false; error: string }
+): IngestChunk<T>[] {
+  return tracker.map((chunk) =>
+    chunk.index !== index
+      ? chunk
+      : outcome.ok
+        ? { ...chunk, status: "done" as const, attempts: chunk.attempts + 1, error: undefined }
+        : { ...chunk, status: "failed" as const, attempts: chunk.attempts + 1, error: outcome.error.slice(0, 300) }
+  );
+}
+
+/** Chunks to run next: everything not done, failed ones included, in original order. */
+export function ingestChunksToRun<T>(tracker: readonly IngestChunk<T>[]): IngestChunk<T>[] {
+  return tracker.filter((chunk) => chunk.status !== "done");
+}
+
+export function summarizeIngestProgress<T>(tracker: readonly IngestChunk<T>[]): IngestProgress {
+  const count = (status: IngestChunkStatus) => tracker.filter((c) => c.status === status);
+  const sum = (chunks: IngestChunk<T>[]) => chunks.reduce((n, c) => n + c.items.length, 0);
+  const done = count("done"), failed = count("failed"), pending = count("pending");
+  return {
+    totalChunks: tracker.length,
+    done: done.length,
+    failed: failed.length,
+    pending: pending.length,
+    totalItems: sum([...done, ...failed, ...pending]),
+    itemsDone: sum(done),
+    itemsFailed: sum(failed),
+    finished: pending.length === 0 && failed.length === 0
+  };
+}

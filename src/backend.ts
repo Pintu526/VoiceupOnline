@@ -113,6 +113,7 @@ export class WorkspaceSaveError extends Error {
 }
 
 export interface PublicCampaignPayload {
+  workspaceId?: string;
   campaign: Campaign;
   customLocations?: PublicCampaignCustomLocation[];
   organization?: Organization;
@@ -819,6 +820,72 @@ async function readWorkspaceSnapshotById(
     authorizationExpiresAt: data?.authorizationExpiresAt ?? null,
     authorizationScope: data?.authorizationScope
   };
+}
+
+export interface CampaignAdminOperationalState {
+  campaigns: Campaign[];
+  signers: Signer[];
+  scanItems: ScanReviewItem[];
+  auditLogs: AuditLogEntry[];
+  organization: Organization;
+  activeCampaignId: string;
+}
+
+export async function loadCampaignAdminOperationalState(
+  workspaceId: string,
+  campaignId: string,
+  campaignSlug: string
+): Promise<CampaignAdminOperationalState> {
+  const client = requireSupabase();
+  const { data, error, response } = await client.functions.invoke<{
+    state?: CampaignAdminOperationalState;
+    workspaceId?: string;
+    campaignId?: string;
+    campaignSlug?: string;
+    error?: string;
+    code?: string;
+  }>("voiceup-workspace-state", {
+    body: {
+      action: "load_campaign_admin",
+      workspaceId,
+      campaignId,
+      campaignSlug
+    }
+  });
+
+  if (error) {
+    const details = await readPublicSigningBackendError(response);
+    throw new WorkspaceSaveError(
+      details?.message ?? "Campaign data could not be loaded.",
+      response?.status,
+      details?.code
+    );
+  }
+
+  if (
+    !data?.state ||
+    data.error ||
+    data.workspaceId !== workspaceId ||
+    data.campaignId !== campaignId ||
+    data.campaignSlug?.trim().toLowerCase() !== campaignSlug.trim().toLowerCase() ||
+    data.state.activeCampaignId !== campaignId ||
+    !data.state.organization ||
+    !Array.isArray(data.state.campaigns) ||
+    data.state.campaigns.length !== 1 ||
+    data.state.campaigns[0]?.id !== campaignId ||
+    !Array.isArray(data.state.signers) ||
+    data.state.signers.some(signer => signer.campaignId !== campaignId) ||
+    !Array.isArray(data.state.scanItems) ||
+    data.state.campaigns[0]?.slug?.trim().toLowerCase() !== campaignSlug.trim().toLowerCase() ||
+    data.state.organization.id !== workspaceId ||
+    data.state.scanItems.some(item => item.campaignId !== campaignId) ||
+    !Array.isArray(data.state.auditLogs) ||
+    data.state.auditLogs.some(item => item.campaignId !== campaignId)
+  ) {
+    throw new WorkspaceSaveError("Invalid campaign authorization context.");
+  }
+
+  return data.state;
 }
 
 function readCustomerSessionToken(): string {
@@ -1581,6 +1648,7 @@ export interface ProvisionWorkspaceMemberRequest {
 export interface ProvisionWorkspaceMemberResult {
   userId: string;
   authUserAction: "create" | "reuse";
+  verificationRequired?: boolean;
   workspaceMembership: { workspaceId: string; role: string; active: boolean };
   assignment: {
     id: string;

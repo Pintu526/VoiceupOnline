@@ -33,6 +33,7 @@ import {
 } from "../accountAccess.ts";
 import {
   executePaperActivationClaimFlow,
+  scrubPaperActivationTokenFromBrowserUrl,
   normalizePaperActivationLocale,
   PAPER_ACTIVATION_LOCALE_COPY
 } from "../paperActivationClaim.ts";
@@ -229,6 +230,7 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
     // Campaign context is immutable for this page load.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => { if (paperActivationToken) scrubPaperActivationTokenFromBrowserUrl(); }, [paperActivationToken]);
 
   async function signIn(event: FormEvent) {
     event.preventDefault();

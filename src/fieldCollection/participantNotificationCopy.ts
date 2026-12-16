@@ -1,0 +1,105 @@
+// Trilingual copy for the Participant Notification Centre. Hindi and Odia need native-speaker review.
+import type { ParticipantLanguage } from "./participantNotificationClient.ts";
+
+const copy = {
+  title: ["Participant Notification Centre", "प्रतिभागी सूचना केंद्र", "ଅଂଶଗ୍ରହଣକାରୀ ସୂଚନା କେନ୍ଦ୍ର"],
+  intro: [
+    "Send service messages about account access, profile completion and participation certificates to approved participants who have given consent.",
+    "खाता पहुँच, प्रोफ़ाइल पूर्ति और भागीदारी प्रमाणपत्र के बारे में सेवा संदेश उन स्वीकृत प्रतिभागियों को भेजें जिन्होंने सहमति दी है।",
+    "ଖାତା ପ୍ରବେଶ, ପ୍ରୋଫାଇଲ ସମ୍ପୂର୍ଣ୍ଣତା ଓ ଅଂଶଗ୍ରହଣ ପ୍ରମାଣପତ୍ର ବିଷୟରେ ସେବା ବାର୍ତ୍ତା ସହମତି ଦେଇଥିବା ଅନୁମୋଦିତ ଅଂଶଗ୍ରହଣକାରୀଙ୍କୁ ପଠାନ୍ତୁ।"
+  ],
+  channel: ["Channel", "चैनल", "ଚ୍ୟାନେଲ"],
+  sms: ["SMS", "एसएमएस", "SMS"],
+  whatsapp: ["WhatsApp", "WhatsApp", "WhatsApp"],
+  email: ["Email", "ईमेल", "ଇମେଲ୍"],
+  ready: ["Ready", "तैयार", "ପ୍ରସ୍ତୁତ"],
+  notReady: ["Not enabled. Nothing will be sent.", "सक्षम नहीं। कुछ भी नहीं भेजा जाएगा।", "ସକ୍ରିୟ ନୁହେଁ। କିଛି ପଠାଯିବ ନାହିଁ।"],
+  template: ["Message type", "संदेश का प्रकार", "ବାର୍ତ୍ତାର ପ୍ରକାର"],
+  invite: ["First message", "पहला संदेश", "ପ୍ରଥମ ବାର୍ତ୍ତା"],
+  reminder: ["Reminder", "अनुस्मारक", "ସ୍ମରଣିକା"],
+  filters: ["Filters", "फ़िल्टर", "ଫିଲ୍ଟର"],
+  state: ["State", "राज्य", "ରାଜ୍ୟ"],
+  district: ["District", "ज़िला", "ଜିଲ୍ଲା"],
+  block: ["Block", "ब्लॉक", "ବ୍ଲକ୍"],
+  panchayat: ["Gram Panchayat", "ग्राम पंचायत", "ଗ୍ରାମ ପଞ୍ଚାୟତ"],
+  village: ["Village", "गाँव", "ଗାଁ"],
+  ward: ["Ward", "वार्ड", "ୱାର୍ଡ"],
+  from: ["Collected from", "संग्रह तिथि से", "ସଂଗ୍ରହ ତାରିଖରୁ"],
+  to: ["Collected to", "संग्रह तिथि तक", "ସଂଗ୍ରହ ତାରିଖ ପର୍ଯ୍ୟନ୍ତ"],
+  collector: ["Collector ID", "संग्राहक आईडी", "ସଂଗ୍ରହକାରୀ ID"],
+  mobile: ["Mobile", "मोबाइल", "ମୋବାଇଲ୍"],
+  emailField: ["Email", "ईमेल", "ଇମେଲ୍"],
+  any: ["Any", "कोई भी", "ଯେକୌଣସି"],
+  has: ["Available", "उपलब्ध", "ଉପଲବ୍ଧ"],
+  missing: ["Missing", "उपलब्ध नहीं", "ଉପଲବ୍ଧ ନାହିଁ"],
+  activation: ["Account activation", "खाता सक्रियण", "ଖାତା ସକ୍ରିୟକରଣ"],
+  not_started: ["Not started", "शुरू नहीं", "ଆରମ୍ଭ ହୋଇନାହିଁ"],
+  active: ["Link issued", "लिंक जारी", "ଲିଙ୍କ ଜାରି"],
+  claimed: ["Activated", "सक्रिय", "ସକ୍ରିୟ"],
+  existing_account_recognized: ["Existing account", "मौजूदा खाता", "ବିଦ୍ୟମାନ ଖାତା"],
+  previous: ["Previous message", "पिछला संदेश", "ପୂର୍ବ ବାର୍ତ୍ତା"],
+  never: ["Never sent", "कभी नहीं भेजा", "କେବେ ପଠାଯାଇନାହିଁ"],
+  queued: ["Queued", "कतार में", "ଧାଡ଼ିରେ"],
+  sent: ["Sent to provider", "प्रदाता को भेजा", "ପ୍ରଦାତାଙ୍କୁ ପଠାଯାଇଛି"],
+  delivered: ["Delivered", "पहुँचा", "ପହଞ୍ଚିଛି"],
+  failed: ["Failed", "विफल", "ବିଫଳ"],
+  blocked: ["Blocked", "अवरुद्ध", "ଅବରୁଦ୍ଧ"],
+  suppressedShort: ["Suppressed", "रोका गया", "ବନ୍ଦ କରାଯାଇଛି"],
+  apply: ["Apply filters", "फ़िल्टर लागू करें", "ଫିଲ୍ଟର ଲାଗୁ କରନ୍ତୁ"],
+  selectPage: ["Select this page", "यह पृष्ठ चुनें", "ଏହି ପୃଷ୍ଠା ବାଛନ୍ତୁ"],
+  selectAllMatching: ["Select all {n} matching", "सभी {n} मेल खाते चुनें", "ସମସ୍ତ {n} ମେଳ ଖାଉଥିବା ବାଛନ୍ତୁ"],
+  clear: ["Clear selection", "चयन हटाएँ", "ଚୟନ ସଫା କରନ୍ତୁ"],
+  selectedCount: ["{n} selected", "{n} चयनित", "{n} ବଛାଯାଇଛି"],
+  colParticipant: ["Participant", "प्रतिभागी", "ଅଂଶଗ୍ରହଣକାରୀ"],
+  colContact: ["Contact", "संपर्क", "ଯୋଗାଯୋଗ"],
+  colEligibility: ["Eligibility", "पात्रता", "ଯୋଗ୍ୟତା"],
+  colLast: ["Last message", "अंतिम संदेश", "ଶେଷ ବାର୍ତ୍ତା"],
+  eligible: ["Eligible", "पात्र", "ଯୋଗ୍ୟ"],
+  missing_contact: ["Missing contact", "संपर्क उपलब्ध नहीं", "ଯୋଗାଯୋଗ ନାହିଁ"],
+  consent_unavailable: ["No consent", "सहमति नहीं", "ସହମତି ନାହିଁ"],
+  suppressed: ["Opted out", "ऑप्ट-आउट", "ଅପ୍ଟ-ଆଉଟ୍"],
+  already_notified: ["Already messaged", "संदेश भेजा जा चुका", "ବାର୍ତ୍ତା ପୂର୍ବରୁ ପଠାଯାଇଛି"],
+  provider_unavailable: ["Channel not enabled", "चैनल सक्षम नहीं", "ଚ୍ୟାନେଲ ସକ୍ରିୟ ନୁହେଁ"],
+  summary: ["Selection summary", "चयन सारांश", "ଚୟନ ସାରାଂଶ"],
+  selectedTotal: ["In selection", "चयन में", "ଚୟନରେ"],
+  preview: ["Message preview", "संदेश पूर्वावलोकन", "ବାର୍ତ୍ତା ପୂର୍ବାବଲୋକନ"],
+  previewLanguage: ["Preview language", "पूर्वावलोकन भाषा", "ପୂର୍ବାବଲୋକନ ଭାଷା"],
+  previewNote: [
+    "The secure link is added at send time from this environment's own address.",
+    "सुरक्षित लिंक भेजते समय इसी परिवेश के अपने पते से जोड़ा जाता है।",
+    "ସୁରକ୍ଷିତ ଲିଙ୍କ ପଠାଇବା ସମୟରେ ଏହି ପରିବେଶର ନିଜ ଠିକଣାରୁ ଯୋଡ଼ାଯାଏ।"
+  ],
+  sendTest: ["Send test to my verified contact", "मेरे सत्यापित संपर्क पर परीक्षण भेजें", "ମୋ ଯାଞ୍ଚିତ ଯୋଗାଯୋଗକୁ ପରୀକ୍ଷା ପଠାନ୍ତୁ"],
+  queue: ["Queue for delivery", "भेजने के लिए कतार में डालें", "ପଠାଇବା ପାଇଁ ଧାଡ଼ିରେ ରଖନ୍ତୁ"],
+  confirmQueue: [
+    "Queue {n} messages? Delivery is confirmed only when the provider reports it.",
+    "{n} संदेश कतार में डालें? डिलीवरी की पुष्टि तभी होती है जब प्रदाता रिपोर्ट करे।",
+    "{n} ବାର୍ତ୍ତା ଧାଡ଼ିରେ ରଖିବେ? ପ୍ରଦାତା ରିପୋର୍ଟ କଲେ ହିଁ ଡେଲିଭରି ନିଶ୍ଚିତ ହୁଏ।"
+  ],
+  confirm: ["Confirm", "पुष्टि करें", "ନିଶ୍ଚିତ କରନ୍ତୁ"],
+  cancel: ["Cancel", "रद्द करें", "ବାତିଲ"],
+  optOut: ["Record opt-out", "ऑप्ट-आउट दर्ज करें", "ଅପ୍ଟ-ଆଉଟ୍ ଦର୍ଜ କରନ୍ତୁ"],
+  history: ["Delivery history", "वितरण इतिहास", "ଡେଲିଭରି ଇତିହାସ"],
+  unknownOutcome: ["Outcome unknown: it was not re-sent automatically. Check the provider first.", "परिणाम अज्ञात: स्वतः दोबारा नहीं भेजा गया। पहले प्रदाता जाँचें।", "ଫଳାଫଳ ଅଜଣା: ସ୍ୱୟଂଚାଳିତ ଭାବେ ପୁନଃ ପଠାଯାଇ ନାହିଁ। ପ୍ରଥମେ ପ୍ରଦାତାଙ୍କୁ ଯାଞ୍ଚ କରନ୍ତୁ।"],
+  retryAnyway: ["Retry anyway (may duplicate)", "फिर भी पुनः प्रयास (दोहराव संभव)", "ତଥାପି ପୁନଃ ଚେଷ୍ଟା (ଦୋହରି ହୋଇପାରେ)"],
+  retry: ["Retry", "पुनः प्रयास", "ପୁନଃ ଚେଷ୍ଟା"],
+  loading: ["Loading…", "लोड हो रहा है…", "ଲୋଡ୍ ହେଉଛି…"],
+  noResults: ["No participants match.", "कोई प्रतिभागी मेल नहीं खाता।", "କୌଣସି ଅଂଶଗ୍ରହଣକାରୀ ମେଳ ଖାଉନାହାଁନ୍ତି।"],
+  unsupported: ["These filters are not available yet:", "ये फ़िल्टर अभी उपलब्ध नहीं हैं:", "ଏହି ଫିଲ୍ଟର ଏପର୍ଯ୍ୟନ୍ତ ଉପଲବ୍ଧ ନାହିଁ:"],
+  prev: ["Previous", "पिछला", "ପୂର୍ବ"],
+  next: ["Next", "अगला", "ପରବର୍ତ୍ତୀ"],
+  errAuth: ["You are not authorised to message participants in this campaign.", "आपको इस अभियान के प्रतिभागियों को संदेश भेजने का अधिकार नहीं है।", "ଏହି ଅଭିଯାନର ଅଂଶଗ୍ରହଣକାରୀଙ୍କୁ ବାର୍ତ୍ତା ପଠାଇବାକୁ ଆପଣଙ୍କୁ ଅନୁମତି ନାହିଁ।"],
+  errLarge: ["Selection is too large. Narrow the filters and try again.", "चयन बहुत बड़ा है। फ़िल्टर सीमित करके पुनः प्रयास करें।", "ଚୟନ ଅତ୍ୟଧିକ ବଡ଼। ଫିଲ୍ଟର ସଂକୁଚିତ କରି ପୁନଃ ଚେଷ୍ଟା କରନ୍ତୁ।"],
+  errGeneric: ["Something went wrong. Nothing was sent.", "कुछ गड़बड़ हुई। कुछ भी नहीं भेजा गया।", "କିଛି ତ୍ରୁଟି ହେଲା। କିଛି ପଠାଯାଇ ନାହିଁ।"],
+  queuedOk: ["Queued. Status changes only when the provider reports it.", "कतार में डाला गया। स्थिति केवल प्रदाता की रिपोर्ट पर बदलती है।", "ଧାଡ଼ିରେ ରଖାଗଲା। ପ୍ରଦାତା ରିପୋର୍ଟ କଲେ ହିଁ ସ୍ଥିତି ବଦଳେ।"],
+  notSent: ["Not sent", "नहीं भेजा गया", "ପଠାଯାଇ ନାହିଁ"],
+  resume: ["Resume queueing", "कतार जारी रखें", "ଧାଡ଼ି ଜାରି ରଖନ୍ତୁ"]
+} as const;
+
+export type CopyKey = keyof typeof copy;
+const index: Record<ParticipantLanguage, 0 | 1 | 2> = { en: 0, hi: 1, or: 2 };
+
+export function pnText(language: ParticipantLanguage, key: CopyKey, n?: number): string {
+  const value: string = copy[key][index[language]];
+  return n === undefined ? value : value.replace("{n}", String(n));
+}

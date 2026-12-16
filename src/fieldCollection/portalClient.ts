@@ -278,6 +278,10 @@ export async function listPaginatedReviewRows(
     cursorCreatedAt?: string | null;
     cursorRowId?: string | null;
     limit?: number;
+    /** Only the rows this reviewer has claimed (parallel review). */
+    claimed?: boolean;
+    /** Only incomplete (parked) records in this user's scope. */
+    parked?: boolean;
   } = {},
   fetcher?: typeof fetch
 ): Promise<{ items: ServerReviewRowItem[]; limit: number; operationalRole: string }> {
@@ -289,7 +293,9 @@ export async function listPaginatedReviewRows(
       status: options.status === undefined ? "needs_review" : options.status,
       cursorCreatedAt: options.cursorCreatedAt ?? null,
       cursorRowId: options.cursorRowId ?? null,
-      limit: options.limit ?? 25
+      limit: options.limit ?? 25,
+      claimed: options.claimed === true,
+      parked: options.parked === true
     },
     fetcher
   );
@@ -316,6 +322,56 @@ export async function approveServerReviewRow(
       fields: params.fields,
       consent: params.consent
     },
+    fetcher
+  );
+}
+
+export type RowAttestation = {
+  rowId: string;
+  paperConsentRecorded: boolean;
+  smsConsent: boolean;
+  whatsappConsent: boolean;
+  noOngoingCommunications: boolean;
+  collectorNote: string | null;
+  attestedAt: string;
+};
+
+/** Collector records what the participant ticked on paper. The reviewer still confirms at approval. */
+export async function recordRowAttestation(
+  workspaceId: string,
+  campaignId: string,
+  params: {
+    rowId?: string;
+    sheetId?: string;
+    sheetRowIndex?: number;
+    consent: Omit<RowAttestation, "rowId" | "collectorNote" | "attestedAt">;
+    note?: string;
+  },
+  fetcher?: typeof fetch
+): Promise<{ rowId: string; recorded: boolean }> {
+  return invokeFieldCollectionFunction(
+    {
+      action: "record_row_attestation",
+      workspaceId,
+      campaignId,
+      rowId: params.rowId,
+      sheetId: params.sheetId,
+      sheetRowIndex: params.sheetRowIndex,
+      consent: params.consent,
+      note: params.note ?? null
+    },
+    fetcher
+  );
+}
+
+export async function getRowAttestations(
+  workspaceId: string,
+  campaignId: string,
+  rowIds: ReadonlyArray<string>,
+  fetcher?: typeof fetch
+): Promise<{ attestations: RowAttestation[] }> {
+  return invokeFieldCollectionFunction(
+    { action: "get_row_attestations", workspaceId, campaignId, rowIds },
     fetcher
   );
 }
@@ -457,7 +513,7 @@ export async function allocateFieldCollectionWork(
 export async function saveSheetLayoutTemplate(
   workspaceId: string,
   campaignId: string,
-  params: { templateName: string; columnMap: Record<string, string>; headerDefaults: Partial<DocumentFields> },
+  params: { templateName: string; columnMap: Record<string, string>; headerDefaults: Partial<DocumentFields>; headerSignature?: string[] },
   fetcher?: typeof fetch
 ): Promise<{ template: SheetLayoutTemplate }> {
   return invokeFieldCollectionFunction(

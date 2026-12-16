@@ -19,13 +19,13 @@ export const CAMPAIGN_ADMIN_PROVISIONING_MESSAGES = {
   upgradeAction: "Upgrade to enable Campaign Admin access.",
   alreadyInProgress: "Campaign Admin provisioning is already in progress.",
   notSaved: "Save this campaign before provisioning a Campaign Admin.",
-  invalidCredentials: "Enter a valid email and a password of at least 8 characters."
+  invalidCredentials: "Enter a valid administrator email address."
 } as const;
 
 export interface CampaignAdminProvisioningGateInput {
   isSavedCampaign: boolean;
   email: string;
-  password: string;
+
   hasCampaignAdminAccessFeature: boolean;
   provisioningInProgress: boolean;
 }
@@ -59,7 +59,7 @@ export function evaluateCampaignAdminProvisioningGate(
     return { allowed: false, reason: "plan_restricted", message: CAMPAIGN_ADMIN_PROVISIONING_MESSAGES.planRestricted };
   }
   const trimmedEmail = input.email.trim();
-  if (!trimmedEmail || !input.password || input.password.length < 8) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
     return { allowed: false, reason: "invalid_credentials", message: CAMPAIGN_ADMIN_PROVISIONING_MESSAGES.invalidCredentials };
   }
   return { allowed: true };

@@ -52,7 +52,7 @@ test("campaign certificate management is exact-admin-only", () => {
   assert.match(helper, /assignment\.resource_id = target_campaign_id/);
   assert.match(helper, /member\.role = 'campaign_admin'/);
   assert.doesNotMatch(helper, /platform_owner|workspace_admin/);
-  assert.match(campaigns, /isCampaignAdminRoute && campaignFormMode === "edit"[\s\S]*CampaignCertificateSettingsPanel/);
+  assert.match(campaigns, /canManageCampaignMedia && campaignFormMode === "edit"[\s\S]*CampaignCertificateSettingsPanel/);
 });
 
 test("controls are disabled by default and artwork controls stay hidden until enabled", () => {
@@ -321,3 +321,13 @@ test("migration is additive and does not weaken existing RLS", () => {
   assert.match(migration, /grant execute on function public\.voiceup_verify_public_certificate[\s\S]*to anon, authenticated, service_role/);
 });
 
+
+
+test("campaign media visibility uses exact server authorization", () => {
+  assert.match(campaigns, /voiceup_is_exact_campaign_admin/);
+  assert.match(campaigns, /!error && data === true/);
+  assert.match(campaigns, /authorizedMediaScope === mediaScopeKey/);
+  assert.match(campaigns, /target_workspace_id: mediaWorkspaceId/);
+  assert.match(campaigns, /target_campaign_id: mediaCampaignId/);
+  assert.match(campaigns, /target_campaign_slug: mediaCampaignSlug/);
+});

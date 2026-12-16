@@ -30,6 +30,7 @@ import { clearAccountFieldCollectionRecovery } from "../fieldCollectionRecovery"
 import { SupporterDashboardV2 } from "./SupporterDashboardV2";
 import { AccountLoginIdentifiers } from "../components/AccountLoginIdentifiers";
 import { AccountDependentReviews } from "../components/AccountDependentReviews";
+import { ParticipantProfileCompletion } from "../components/ParticipantProfileCompletion";
 import { DependentAccountDashboard } from "../components/DependentAccountDashboard";
 import { loadDependentAccountManifest, type DependentAccountManifest } from "../dependentAccounts.ts";
 
@@ -227,6 +228,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
         phone={manifest.user.phone}
       />
       {manifest.user.permanentAccountId && <AccountDependentReviews key={manifest.user.id + "-dependent-reviews"} authUserId={manifest.user.id} />}
+      <ParticipantProfileCompletion key={manifest.user.id + "-participant-profile"} manifest={manifest} />
 
       {dashboard ? (
         <SupporterDashboardV2

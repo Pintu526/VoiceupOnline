@@ -15,7 +15,7 @@ function validBody(overrides = {}) {
     applicationKey: "voiceup",
     role: "campaign_admin",
     email: "  Admin@Example.ORG ",
-    password: "correct-horse-battery-staple",
+
     assignment: {
       resourceType: "campaign",
       resourceId: "cmp-1",
@@ -45,10 +45,12 @@ test("validateProvisionRequest rejects a missing assignment resourceId", () => {
   assert.match(result.error, /resourceId/);
 });
 
-test("validateProvisionRequest rejects a short password", () => {
-  const result = validateProvisionRequest(validBody({ password: "short" }));
-  assert.equal(result.valid, false);
-  assert.match(result.error, /password/);
+test("assignment needs no password and discards legacy password input", () => {
+  for (const body of [validBody(), validBody({ password: "legacy" })]) {
+    const result = validateProvisionRequest(body);
+    assert.equal(result.valid, true);
+    assert.equal(Object.hasOwn(result.request, "password"), false);
+  }
 });
 
 test("self-assignment reuses the authenticated caller without an email or password", () => {
@@ -58,10 +60,10 @@ test("self-assignment reuses the authenticated caller without an email or passwo
   assert.equal(result.valid, true);
   assert.equal(result.valid && result.request.selfAssign, true);
   assert.equal(result.valid && result.request.email, "");
-  assert.equal(result.valid && result.request.password, "");
+  assert.equal(Object.hasOwn(result.request, "password"), false);
 });
 
-test("regular delegation still requires an email and password", () => {
+test("regular delegation still requires an email", () => {
   const missingCredentials = validateProvisionRequest(validBody({ email: undefined, password: undefined }));
   assert.equal(missingCredentials.valid, false);
   assert.match(missingCredentials.error, /email/);

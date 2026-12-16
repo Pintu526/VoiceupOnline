@@ -46,14 +46,12 @@ test("provisioning accepts whatever email is submitted -- no fixed/global email 
   const gateA = evaluateCampaignAdminProvisioningGate({
     isSavedCampaign: true,
     email: "first-admin@example.org",
-    password: "correct-horse-battery-staple",
     hasCampaignAdminAccessFeature: true,
     provisioningInProgress: false
   });
   const gateB = evaluateCampaignAdminProvisioningGate({
     isSavedCampaign: true,
     email: "second-admin@example.org",
-    password: "another-strong-password",
     hasCampaignAdminAccessFeature: true,
     provisioningInProgress: false
   });
@@ -61,7 +59,7 @@ test("provisioning accepts whatever email is submitted -- no fixed/global email 
   assert.deepEqual(gateB, { allowed: true });
 
   const appSource = readSource("../src/App.tsx");
-  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string, password: string\) \{/);
+  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string\) \{/);
   assert.match(body, /email:\s*trimmedEmail/);
   assert.doesNotMatch(body, /email:\s*["'][^"']+@[^"']+["']/);
 });
@@ -69,7 +67,7 @@ test("provisioning accepts whatever email is submitted -- no fixed/global email 
 // ── 2. Stable campaign/workspace/resource IDs are sent ──────────────────────
 test("the provisioning call sends stable campaign identity under the originating workspace context", () => {
   const appSource = readSource("../src/App.tsx");
-  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string, password: string\) \{/);
+  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string\) \{/);
   assert.match(body, /if \(!workspaceEditingContext\)/);
   assert.match(body, /workspaceId:\s*refreshContext\.workspaceId/);
   assert.match(body, /reloadRemoteState\(refreshContext\)/);
@@ -80,9 +78,9 @@ test("the provisioning call sends stable campaign identity under the originating
 // ── 3. Password is passed only to the Edge Function invocation ─────────────
 test("the raw password is never passed to a logging, audit, or persistence sink", () => {
   const appSource = readSource("../src/App.tsx");
-  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string, password: string\) \{/);
+  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string\) \{/);
   const provisionCallMatch = body.match(/await provisionWorkspaceMember\(\{[\s\S]*?\}\);/);
-  assert.ok(provisionCallMatch, "expected a provisionWorkspaceMember({...}) call");
+  assert.ok(provisionCallMatch, "expected a provisionWorkspaceMember({...}) call"); assert.doesNotMatch(provisionCallMatch[0], /\bpassword\b/);
   const gateCallMatch = body.match(/evaluateCampaignAdminProvisioningGate\(\{[\s\S]*?\}\);/);
   assert.ok(gateCallMatch, "expected an evaluateCampaignAdminProvisioningGate({...}) call");
   // `password` may only be read inside the gate-validation call and the Edge Function call
@@ -112,7 +110,7 @@ test("applyCampaignAdminProvisioningSuccess never includes a password field and 
 // ── 5. Password is not logged or returned ───────────────────────────────────
 test("provisionCampaignAdminAccount never logs the password and pure helpers never echo it back in a result", () => {
   const appSource = readSource("../src/App.tsx");
-  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string, password: string\) \{/);
+  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string\) \{/);
   assert.doesNotMatch(body, /console\.(log|info|warn|error)\([^)]*password/i);
 
   const provisioningSource = readSource("../src/utils/campaignAdminProvisioning.ts");
@@ -156,7 +154,7 @@ test("a failed REPLACEMENT attempt does not downgrade an already-working Campaig
 // ── 9. Campaign replacement updates email only after success ───────────────
 test("campaignDraft/campaigns are only updated with the new email AFTER the Edge Function call resolves", () => {
   const appSource = readSource("../src/App.tsx");
-  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string, password: string\) \{/);
+  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string\) \{/);
   const provisionCallIndex = body.indexOf("await provisionWorkspaceMember(");
   const successUpdateIndex = body.indexOf("applyCampaignAdminProvisioningSuccess(campaignDraft, trimmedEmail)");
   assert.ok(provisionCallIndex >= 0 && successUpdateIndex >= 0);
@@ -166,7 +164,7 @@ test("campaignDraft/campaigns are only updated with the new email AFTER the Edge
 // ── 10. Previous assignment replacement is delegated to the Edge Function ──
 test("the frontend never attempts its own revoke/replace logic -- it delegates entirely to the Edge Function", () => {
   const appSource = readSource("../src/App.tsx");
-  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string, password: string\) \{/);
+  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string\) \{/);
   assert.doesNotMatch(body, /revoke/i);
   assert.doesNotMatch(body, /\.from\(["']workspace_resource_members["']\)/);
 });
@@ -176,7 +174,6 @@ test("a saved legacy campaign with no adminProvisioningStatus at all can still b
   const gate = evaluateCampaignAdminProvisioningGate({
     isSavedCampaign: true,
     email: "legacy-admin@example.org",
-    password: "correct-horse-battery-staple",
     hasCampaignAdminAccessFeature: true,
     provisioningInProgress: false
   });
@@ -184,31 +181,23 @@ test("a saved legacy campaign with no adminProvisioningStatus at all can still b
 });
 
 // ── 12. Re-provisioning requires a new password ─────────────────────────────
-test("the gate rejects an empty or too-short password even for an already-provisioned campaign", () => {
-  const rejectedEmpty = evaluateCampaignAdminProvisioningGate({
+test("assignment requires a valid email but no password", () => {
+  const input = {
     isSavedCampaign: true,
     email: "admin@example.org",
-    password: "",
     hasCampaignAdminAccessFeature: true,
     provisioningInProgress: false
-  });
-  assert.equal(rejectedEmpty.allowed, false);
-  assert.equal(rejectedEmpty.allowed === false && rejectedEmpty.reason, "invalid_credentials");
-
-  const rejectedShort = evaluateCampaignAdminProvisioningGate({
-    isSavedCampaign: true,
-    email: "admin@example.org",
-    password: "short",
-    hasCampaignAdminAccessFeature: true,
-    provisioningInProgress: false
-  });
-  assert.equal(rejectedShort.allowed, false);
+  };
+  assert.equal(evaluateCampaignAdminProvisioningGate(input).allowed, true);
+  for (const email of ["", "invalid", "admin@"]) {
+    assert.equal(evaluateCampaignAdminProvisioningGate({ ...input, email }).allowed, false);
+  }
 });
 
-test("the re-provisioning password field is never pre-filled from a stored campaign value", () => {
-  const campaignsTabSource = readSource("../src/pages/app/CampaignsTab.tsx");
-  assert.match(campaignsTabSource, /\/\/ Ephemeral, local-only input[\s\S]{0,300}useState\(""\)/);
-  assert.doesNotMatch(campaignsTabSource, /campaignAdminNewPassword,\s*setCampaignAdminNewPassword\]\s*=\s*useState\(campaignDraft/);
+test("administrator assignment has no password input", () => {
+  const source = readSource("../src/pages/app/CampaignsTab.tsx");
+  assert.doesNotMatch(source, /campaignAdminNewPassword|setCampaignAdminNewPassword/);
+  assert.match(source, /Assign \/ Invite Campaign Admin/);
 });
 
 // ── 13. campaign_admin_access restriction blocks provisioning ──────────────
@@ -216,7 +205,6 @@ test("the gate rejects provisioning when campaign_admin_access is not included, 
   const gate = evaluateCampaignAdminProvisioningGate({
     isSavedCampaign: true,
     email: "admin@example.org",
-    password: "correct-horse-battery-staple",
     hasCampaignAdminAccessFeature: false,
     provisioningInProgress: false
   });
@@ -250,7 +238,6 @@ test("the gate rejects a submission while one is already in progress, before any
   const gate = evaluateCampaignAdminProvisioningGate({
     isSavedCampaign: true,
     email: "admin@example.org",
-    password: "correct-horse-battery-staple",
     hasCampaignAdminAccessFeature: true,
     provisioningInProgress: true
   });
@@ -266,7 +253,7 @@ test("the provisioning button is disabled while a submission is pending", () => 
 // ── 17. SaaS Admin session is not replaced or logged out ────────────────────
 test("provisionCampaignAdminAccount never signs in/out or mutates SaaS Admin authentication state", () => {
   const appSource = readSource("../src/App.tsx");
-  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string, password: string\) \{/);
+  const body = extractFunctionBody(appSource, /async function provisionCampaignAdminAccount\(email: string\) \{/);
   assert.doesNotMatch(body, /signInWithSupabase|signOutSupabase|setIsPlatformAdminAuthenticated|writePlatformAdminSession|clearPlatformAdminSession/);
 });
 

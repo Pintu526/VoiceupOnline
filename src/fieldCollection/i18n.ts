@@ -23,6 +23,30 @@ export interface FcTranslationPack {
   reviewHeading: string;
   commandHeading: string;
   consentLabel: string;
+  smsConsentLabel: string;
+  whatsappConsentLabel: string;
+  noCommunicationsLabel: string;
+  collectorAttestedTitle: string;
+  collectorAttestedSummary: string;
+  collectorNoteLabel: string;
+  applyCollectorAttestation: string;
+  attestationNotAuthoritative: string;
+  yes: string;
+  parkAction: string;
+  parkReasonLabel: string;
+  resumeAction: string;
+  incompleteView: string;
+  claimNext: string;
+  releaseClaims: string;
+  showFullQueue: string;
+  claimedHint: string;
+  reasonMissingName: string;
+  reasonMissingMobile: string;
+  reasonInvalidMobile: string;
+  reasonIllegible: string;
+  reasonMissingGeography: string;
+  reasonOther: string;
+  no: string;
   approveAction: string;
   bulkApproveAction: string;
   rejectAction: string;
@@ -58,6 +82,30 @@ export const FC_TRANSLATIONS: Record<FcLanguage, FcTranslationPack> = {
     reviewHeading: "Evidence-Linked Exception Review",
     commandHeading: "Operations Command & AI Advisor",
     consentLabel: "Physical signature & paper consent verified on original sheet (no digital OTP fabricated).",
+    smsConsentLabel: "Participant ticked SMS consent on the paper sheet.",
+    whatsappConsentLabel: "Participant ticked WhatsApp consent on the paper sheet.",
+    noCommunicationsLabel: "Participant declined all ongoing communications on the paper sheet.",
+    collectorAttestedTitle: "Collector attested:",
+    collectorAttestedSummary: "Paper consent {paper}; SMS {sms}; WhatsApp {whatsapp}; declined all communications {none}.",
+    collectorNoteLabel: "Collector note",
+    applyCollectorAttestation: "Copy collector attestation into my confirmation",
+    attestationNotAuthoritative: "This is the collector's statement only. Check the original sheet; your confirmation decides.",
+    yes: "Yes",
+    parkAction: "Park as incomplete (keep evidence)",
+    parkReasonLabel: "Why is it incomplete?",
+    resumeAction: "Resume (back to review queue)",
+    incompleteView: "Incomplete records",
+    claimNext: "Claim my next batch",
+    releaseClaims: "Release my claims",
+    showFullQueue: "Show full queue",
+    claimedHint: "Showing only the rows you claimed. Others cannot receive them while your claim is active.",
+    reasonMissingName: "Name missing",
+    reasonMissingMobile: "Mobile number missing",
+    reasonInvalidMobile: "Mobile number invalid",
+    reasonIllegible: "Illegible",
+    reasonMissingGeography: "Area missing",
+    reasonOther: "Other",
+    no: "No",
     approveAction: "Approve Record",
     bulkApproveAction: "Approve Selected",
     rejectAction: "Reject",
@@ -91,6 +139,30 @@ export const FC_TRANSLATIONS: Record<FcLanguage, FcTranslationPack> = {
     reviewHeading: "साक्ष्य-आधारित अपवाद समीक्षा",
     commandHeading: "ऑपरेशंस कमांड और AI सलाहकार",
     consentLabel: "मूल कागज शीट पर हस्ताक्षर और सहमति सत्यापित है (कोई डिजिटल OTP निर्मित नहीं)।",
+    smsConsentLabel: "प्रतिभागी ने कागज शीट पर SMS की सहमति दी है।",
+    whatsappConsentLabel: "प्रतिभागी ने कागज शीट पर WhatsApp की सहमति दी है।",
+    noCommunicationsLabel: "प्रतिभागी ने कागज शीट पर सभी आगामी संदेशों से मना किया है।",
+    collectorAttestedTitle: "संग्राहक का प्रमाणन:",
+    collectorAttestedSummary: "कागज सहमति {paper}; SMS {sms}; WhatsApp {whatsapp}; सभी संचार अस्वीकार {none}।",
+    collectorNoteLabel: "संग्राहक का नोट",
+    applyCollectorAttestation: "संग्राहक का प्रमाणन मेरी पुष्टि में कॉपी करें",
+    attestationNotAuthoritative: "यह केवल संग्राहक का कथन है। मूल शीट देखें; अंतिम निर्णय आपकी पुष्टि का है।",
+    yes: "हाँ",
+    parkAction: "अधूरा रखें (साक्ष्य सुरक्षित)",
+    parkReasonLabel: "यह अधूरा क्यों है?",
+    resumeAction: "फिर शुरू करें (समीक्षा कतार में वापस)",
+    incompleteView: "अधूरे रिकॉर्ड",
+    claimNext: "मेरा अगला बैच लें",
+    releaseClaims: "मेरे दावे छोड़ें",
+    showFullQueue: "पूरी कतार दिखाएँ",
+    claimedHint: "केवल वे पंक्तियाँ जो आपने ली हैं। आपका दावा सक्रिय रहने तक वे किसी और को नहीं मिलेंगी।",
+    reasonMissingName: "नाम नहीं है",
+    reasonMissingMobile: "मोबाइल नंबर नहीं है",
+    reasonInvalidMobile: "मोबाइल नंबर अमान्य",
+    reasonIllegible: "पढ़ने योग्य नहीं",
+    reasonMissingGeography: "क्षेत्र नहीं है",
+    reasonOther: "अन्य",
+    no: "नहीं",
     approveAction: "स्वीकृत करें",
     bulkApproveAction: "चयनित स्वीकृत करें",
     rejectAction: "अस्वीकृत करें",
@@ -124,6 +196,30 @@ export const FC_TRANSLATIONS: Record<FcLanguage, FcTranslationPack> = {
     reviewHeading: "ପ୍ରମାଣ-ଯୁକ୍ତ ବ୍ୟତିକ୍ରମ ସମୀକ୍ଷା",
     commandHeading: "ଅପରେସନ୍ କମାଣ୍ଡ ଓ AI ପରାମର୍ଶଦାତା",
     consentLabel: "ମୂଳ କାଗଜ ସିଟ୍‌ରେ ଦସ୍ତଖତ ଏବଂ ସମ୍ମତି ଯାଞ୍ଚ ହୋଇଛି (କୌଣସି ଡିଜିଟାଲ୍ OTP ତିଆରି ହୋଇନାହିଁ)।",
+    smsConsentLabel: "ଅଂଶଗ୍ରହଣକାରୀ କାଗଜ ସିଟ୍‌ରେ SMS ସମ୍ମତି ଦେଇଛନ୍ତି।",
+    whatsappConsentLabel: "ଅଂଶଗ୍ରହଣକାରୀ କାଗଜ ସିଟ୍‌ରେ WhatsApp ସମ୍ମତି ଦେଇଛନ୍ତି।",
+    noCommunicationsLabel: "ଅଂଶଗ୍ରହଣକାରୀ କାଗଜ ସିଟ୍‌ରେ ସମସ୍ତ ଭବିଷ୍ୟତ ବାର୍ତ୍ତା ପ୍ରତ୍ୟାଖ୍ୟାନ କରିଛନ୍ତି।",
+    collectorAttestedTitle: "ସଂଗ୍ରହକାରୀଙ୍କ ପ୍ରମାଣ:",
+    collectorAttestedSummary: "କାଗଜ ସମ୍ମତି {paper}; SMS {sms}; WhatsApp {whatsapp}; ସମସ୍ତ ଯୋଗାଯୋଗ ଅସ୍ୱୀକାର {none}।",
+    collectorNoteLabel: "ସଂଗ୍ରହକାରୀଙ୍କ ଟିପ୍ପଣୀ",
+    applyCollectorAttestation: "ସଂଗ୍ରହକାରୀଙ୍କ ପ୍ରମାଣକୁ ମୋ ନିଶ୍ଚିତକରଣରେ ନକଲ କରନ୍ତୁ",
+    attestationNotAuthoritative: "ଏହା କେବଳ ସଂଗ୍ରହକାରୀଙ୍କ ବିବୃତ୍ତି। ମୂଳ ସିଟ୍ ଦେଖନ୍ତୁ; ଆପଣଙ୍କ ନିଶ୍ଚିତକରଣ ଚୂଡ଼ାନ୍ତ।",
+    yes: "ହଁ",
+    parkAction: "ଅସମ୍ପୂର୍ଣ୍ଣ ଭାବେ ରଖନ୍ତୁ (ପ୍ରମାଣ ସୁରକ୍ଷିତ)",
+    parkReasonLabel: "ଏହା କାହିଁକି ଅସମ୍ପୂର୍ଣ୍ଣ?",
+    resumeAction: "ପୁନଃ ଆରମ୍ଭ (ସମୀକ୍ଷା ଧାଡ଼ିକୁ ଫେରାନ୍ତୁ)",
+    incompleteView: "ଅସମ୍ପୂର୍ଣ୍ଣ ରେକର୍ଡ",
+    claimNext: "ମୋର ପରବର୍ତ୍ତୀ ବ୍ୟାଚ୍ ନିଅନ୍ତୁ",
+    releaseClaims: "ମୋ ଦାବି ଛାଡ଼ନ୍ତୁ",
+    showFullQueue: "ସମ୍ପୂର୍ଣ୍ଣ ଧାଡ଼ି ଦେଖାନ୍ତୁ",
+    claimedHint: "କେବଳ ଆପଣ ନେଇଥିବା ଧାଡ଼ି। ଆପଣଙ୍କ ଦାବି ସକ୍ରିୟ ଥିବା ପର୍ଯ୍ୟନ୍ତ ଅନ୍ୟ କେହି ପାଇବେ ନାହିଁ।",
+    reasonMissingName: "ନାମ ନାହିଁ",
+    reasonMissingMobile: "ମୋବାଇଲ୍ ନମ୍ବର ନାହିଁ",
+    reasonInvalidMobile: "ମୋବାଇଲ୍ ନମ୍ବର ଅବୈଧ",
+    reasonIllegible: "ପଢ଼ିହେଉନାହିଁ",
+    reasonMissingGeography: "କ୍ଷେତ୍ର ନାହିଁ",
+    reasonOther: "ଅନ୍ୟ",
+    no: "ନାହିଁ",
     approveAction: "ଅନୁମୋଦନ କରନ୍ତୁ",
     bulkApproveAction: "ଚୟନିତ ଅନୁମୋଦନ କରନ୍ତୁ",
     rejectAction: "ପ୍ରତ୍ୟାଖ୍ୟାନ କରନ୍ତୁ",

@@ -105,6 +105,22 @@ export function classifyPaperActivationFailureMessage(
   };
 }
 
+/** Removes any query string/fragment so a one-time token never reappears in a URL after claiming. */
+export function stripPaperActivationTokenFromPath(path: string): string {
+  const cut = path.search(/[?#]/);
+  return cut === -1 ? path : path.slice(0, cut);
+}
+
+/** Removes the `confirm` parameter from the visible browser URL without reloading. Safe no-op without history. */
+export function scrubPaperActivationTokenFromBrowserUrl(win: { location: { href: string }; history?: { replaceState: (d: unknown, t: string, u: string) => void } } | undefined = typeof window === "undefined" ? undefined : window): boolean {
+  if (!win?.history) return false;
+  const url = new URL(win.location.href);
+  if (!url.searchParams.has("confirm")) return false;
+  url.searchParams.delete("confirm");
+  win.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  return true;
+}
+
 export async function executePaperActivationClaimFlow(options: {
   activationToken: string;
   campaignPath: string;
@@ -136,10 +152,11 @@ export async function executePaperActivationClaimFlow(options: {
       };
     }
 
-    options.onNavigate(options.campaignPath);
+    const safePath = stripPaperActivationTokenFromPath(options.campaignPath);
+    options.onNavigate(safePath);
     return {
       ok: true,
-      navigatedTo: options.campaignPath,
+      navigatedTo: safePath,
       supporterId: result.supporterId,
       alreadyLinked: Boolean(result.alreadyLinked)
     };

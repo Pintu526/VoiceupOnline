@@ -60,6 +60,9 @@ export interface SheetLayoutTemplate {
   version: number;
   column_map: Record<string, string>;
   header_defaults: Partial<DocumentFields>;
+  /** Printed header words of the blank form; empty for legacy templates. */
+  header_signature?: string[];
+  active?: boolean;
   created_at: string;
 }
 
@@ -70,6 +73,13 @@ export interface AdaptiveCorrectionRule {
   replacement_value: string;
   version: number;
   created_at: string;
+}
+
+/** Per-channel consent exactly as ticked on the original paper sheet. Never inferred. */
+export interface PaperChannelConsent {
+  smsConsent: boolean;
+  whatsappConsent: boolean;
+  noOngoingCommunications: boolean;
 }
 
 export interface PaperConsentAttestation {
@@ -101,6 +111,8 @@ export interface BatchApprovalResult {
 }
 
 export interface ServerReviewRowItem {
+  /** Present only in the Incomplete view: why the record was parked. */
+  followup?: { reasons: string[]; note: string | null; parkedAt: string; parkedBy: string };
   rowId: string;
   sheetId: string;
   batchId: string;
@@ -168,6 +180,8 @@ export interface StagedIngestSheet {
   layoutId?: string;
   pdfTextHint?: string;
   detectedLayout?: DetectedSheetLayout;
+  /** Which blank-form template this sheet was matched to; unknown/ambiguous means default parsing and mandatory review. */
+  layoutMatch?: { status: "recognized" | "ambiguous" | "unknown" | "no_signatures"; templateName?: string; version?: number; score: number };
 }
 
 export interface RowPersistenceSummary {

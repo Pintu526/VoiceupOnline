@@ -914,7 +914,10 @@ function App() {
     async function hydrateCampaignOperations() {
       try {
         const principal = await getCurrentAuthUser();
-        if (!principal?.id || cancelled) return;
+        if (cancelled) return;
+        if (!principal?.id) {
+          throw new Error("Campaign authentication unavailable.");
+        }
 
         const marker = readCampaignAdminSupabaseSession(
           operationalCampaignSlug
@@ -925,7 +928,10 @@ function App() {
           marker.userId !== principal.id ||
           marker.workspaceId !== campaignAdminWorkspaceId ||
           marker.resourceId !== operationalCampaignId
-        ) return;
+        ) {
+          if (cancelled) return;
+          throw new Error("Campaign authorization context changed.");
+        }
 
         const state = await loadCampaignAdminOperationalState(
           campaignAdminWorkspaceId,
@@ -944,7 +950,10 @@ function App() {
           currentMarker?.userId !== principal.id ||
           currentMarker?.workspaceId !== campaignAdminWorkspaceId ||
           currentMarker?.resourceId !== operationalCampaignId
-        ) return;
+        ) {
+          if (cancelled) return;
+          throw new Error("Campaign authorization context changed.");
+        }
 
         setSigners(state.signers);
         setScanItems(state.scanItems);

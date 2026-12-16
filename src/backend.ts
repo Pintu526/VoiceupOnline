@@ -877,7 +877,6 @@ export async function loadCampaignAdminOperationalState(
     data.state.signers.some(signer => signer.campaignId !== campaignId) ||
     !Array.isArray(data.state.scanItems) ||
     data.state.campaigns[0]?.slug?.trim().toLowerCase() !== campaignSlug.trim().toLowerCase() ||
-    data.state.organization.id !== workspaceId ||
     data.state.scanItems.some(item => item.campaignId !== campaignId) ||
     !Array.isArray(data.state.auditLogs) ||
     data.state.auditLogs.some(item => item.campaignId !== campaignId)

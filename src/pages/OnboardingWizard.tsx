@@ -137,21 +137,7 @@ interface OnboardingWizardProps {
   onComplete: (payload: OnboardingCompletionPayload) => OnboardingCompletionResult | Promise<OnboardingCompletionResult>;
 }
 
-const languageOptions = [
-  "English",
-  "Hindi",
-  "Odia",
-  "Bengali",
-  "Tamil",
-  "Telugu",
-  "Marathi",
-  "Gujarati",
-  "Spanish",
-  "French",
-  "Arabic",
-  "Portuguese",
-  "Indonesian"
-];
+
 
 const countryOptions = [
   "India",
@@ -271,16 +257,6 @@ function inferLanguage(language: string): string {
   const normalized = language.toLowerCase();
   if (normalized.startsWith("hi")) return "Hindi";
   if (normalized.startsWith("or")) return "Odia";
-  if (normalized.startsWith("bn")) return "Bengali";
-  if (normalized.startsWith("ta")) return "Tamil";
-  if (normalized.startsWith("te")) return "Telugu";
-  if (normalized.startsWith("mr")) return "Marathi";
-  if (normalized.startsWith("gu")) return "Gujarati";
-  if (normalized.startsWith("es")) return "Spanish";
-  if (normalized.startsWith("fr")) return "French";
-  if (normalized.startsWith("ar")) return "Arabic";
-  if (normalized.startsWith("pt")) return "Portuguese";
-  if (normalized.startsWith("id")) return "Indonesian";
   return "English";
 }
 
@@ -412,7 +388,7 @@ function ProvisioningSkeleton() {
 
 export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizardProps) {
   const { t } = useTranslation();
-  const { language } = useTranslation();
+  const { language, setLanguage } = useTranslation();
   const [draft, setDraft] = useState<OnboardingDraft>(() => loadDraft());
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -586,7 +562,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         if (selectedOtpChannel === "email") {
           if (!identity || identity.email !== draft.email.trim().toLowerCase()) {
             if (!isOnboardingOtpChannelAvailable(otpPolicy, "email")) {
-              throw new Error("Email verification is unavailable. Sign in with a verified account before continuing.");
+              throw new Error("Email verification is unavailable. Sign in with the matching verified email before continuing.");
             }
             setOtpMessage("");
             setStep(1);
@@ -697,7 +673,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     const challengeReady = selectedOtpChannel === "email" ? emailOtpRequested : Boolean(otpChallengeId);
     if (!challengeReady) {
       setOtpMessageStatus("error");
-      setOtpMessage(`Request a ${selectedOtpChannel === "email" ? "email" : selectedOtpChannel.toUpperCase()} code first.`);
+      setOtpMessage(`Request the ${selectedOtpChannel === "email" ? "email" : selectedOtpChannel.toUpperCase()} verification code first.`);
       return;
     }
     if (otpAttempts >= OTP_MAX_VERIFY_ATTEMPTS) {
@@ -915,7 +891,32 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
             >
               <X size={18} />
             </button>
+          <div className="onboarding-language-bar" role="group" aria-label={t("settings.language")}>
+            {([
+              { code: "en", name: "English", label: "English" },
+              { code: "hi", name: "Hindi", label: "हिन्दी" },
+              { code: "or", name: "Odia", label: "ଓଡ଼ିଆ" }
+            ] as const).map((item) => (
+              <button
+                key={item.code}
+                type="button"
+                lang={item.code}
+                aria-pressed={language === item.code}
+                disabled={isProvisioning || isVerifyingOtp || isSendingOtp}
+                onClick={() => {
+                  setLanguage(item.code);
+                  if (step === 0) {
+                    updateDraft({ language: item.name });
+                  }
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
           </header>
+
+
 
           <nav className="onboarding-progress" aria-label={t("phase3.progress")} style={{ "--onboarding-progress": (step + 1) / progressSteps.length } as import("react").CSSProperties}>
             {progressSteps.map((label, index) => (
@@ -1015,7 +1016,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     <input
                       value={draft.mobileNumber}
                       onChange={(event) => updateDraft({ mobileNumber: event.target.value })}
-                      placeholder="+91 98765 43210"
+                      placeholder="+ country code and mobile number"
                       inputMode="tel"
                       aria-invalid={Boolean(errors.mobileNumber)} aria-describedby={errors.mobileNumber ? "onboarding-error-mobileNumber" : undefined}
                     />
@@ -1035,17 +1036,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     />
                     {errors.email && <small id="onboarding-error-email" className="field-error" role="alert">{civicInkText(language, "emailError")}</small>}
                   </label>
-                  <label className="field">
-                    <span className="label">{t("phase3.language")}</span>
-                    <select
-                      value={draft.language}
-                      onChange={(event) => updateDraft({ language: event.target.value })}
-                    >
-                      {languageOptions.map((language) => (
-                        <option key={language} value={language}>{language}</option>
-                      ))}
-                    </select>
-                  </label>
+
                 </div>
 
                 <label className="field">
@@ -1069,7 +1060,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                 <div className="onboarding-actions">
                   <span><ShieldCheck size={16} /> {t("phase3.autoSave")}</span>
                   <button className="primary-button" type="submit" disabled={isVerifyingOtp || isProvisioning || !otpPolicyReady || (otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
-                    {t("phase3.continueOtp")} <Smartphone size={18} />
+                    {t("phase3.continueOtp")}
                   </button>
                 </div>
               </form>
@@ -1111,7 +1102,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                       ? `Verify account email: ${draft.email}`
                       : `Verify ${selectedOtpChannel === "sms" ? "mobile" : "WhatsApp"}: ${maskPhone(draft.mobileNumber)}`}</h3>
                     <p>{selectedOtpChannel === "email"
-                      ? "Supabase email authentication identifies the administrator and restores the workspace."
+                      ? "Verify your email to securely create or recover your campaign workspace."
                       : `${selectedOtpChannel === "sms" ? "MSG91 SMS" : "WhatsApp"} verification securely binds this session to the verified number.`}</p>
                   </div>
                 </div>

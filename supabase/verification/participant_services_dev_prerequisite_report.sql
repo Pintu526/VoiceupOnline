@@ -10,5 +10,6 @@ SELECT * FROM (VALUES
   ('20261216040000 profile completion', to_regclass('public.voiceup_participant_profile_submissions') IS NOT NULL),
   ('20261216050000 collector attestation', to_regclass('public.voiceup_fc_row_collector_attestations') IS NOT NULL),
   ('20261216065000 teams/allocation/geography/pipeline', to_regclass('public.voiceup_fc_review_leases') IS NOT NULL),
+  ('20261216090000 paper certificate status', EXISTS (SELECT 1 FROM pg_proc WHERE proname='voiceup_get_my_paper_certificate_status_v1')),
   ('20261216080000 template header signature', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='voiceup_field_collection_layout_templates' AND column_name='header_signature'))
 ) AS t(migration, present) ORDER BY 1;

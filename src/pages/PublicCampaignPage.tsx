@@ -9,7 +9,9 @@ import { campaignAvailability } from "../campaignStudio/lifecycle";
 import { IndividualAppealLetter } from "../components/IndividualAppealLetter";
 import { getIndividualAppealRecipient } from "../businessOs/individualAppeal.ts";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { scrubPaperActivationTokenFromBrowserUrl } from "../paperActivationClaim.ts";
+import { ensurePaperClaimRewards, scrubPaperActivationTokenFromBrowserUrl } from "../paperActivationClaim.ts";
+import { GsaaFieldCollectionActions } from "../components/GsaaFieldCollectionActions";
+import { GAU_SAMMAN_PREMIUM_SLUG } from "../config/publicCampaignPresentation";
 import {
   ArrowRight,
   Award,
@@ -1771,7 +1773,6 @@ export function PublicCampaignPage({
       allowedLocation={lockedLocation}
       hiddenLockedLevel={signerRestrictionLevel}
       requiredFields={requiredFields}
-      labelOverrides={copy.locationLabels}
     />
   ) : (
     <IndiaLocationFields
@@ -2098,8 +2099,10 @@ export function PublicCampaignPage({
       return;
     }
     setSubmitting(true);
+    let participationRecorded = false;
     try {
       const committed = await onSubmit(event);
+      participationRecorded = Boolean(committed);
       if (committed && enrollAccount) {
         const result = await beginUniversalSupporterEnrollment({
           ...enrollmentSnapshot,
@@ -2121,7 +2124,7 @@ export function PublicCampaignPage({
         setEnrollmentMessage(t("account.integrated.recorded"));
       }
     } catch {
-      setEnrollmentMessage(t("account.integrated.startFailed"));
+      if (participationRecorded && enrollAccount) setEnrollmentMessage(t("account.integrated.startFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -2584,6 +2587,7 @@ export function PublicCampaignPage({
               )}
               {!isGoudhanExperience && language !== "en" && <span className="original-language-notice">{t("public.originalLanguageNotice")}</span>}
               {!presentationCopy && <p className="public-summary">{heroSummary}</p>}
+              {premiumPresentation && campaign.slug === GAU_SAMMAN_PREMIUM_SLUG && (<GsaaFieldCollectionActions language={language} campaignSlug={campaign.slug} />)}
               {!premiumPresentation && (
               <div className="public-hero-actions">
                 <a className="primary-button" href="#public-sign-form" onClick={() => setParticipationMode("support")}>
@@ -2649,7 +2653,7 @@ export function PublicCampaignPage({
               <span><ShieldCheck size={16} /> {presentationCopy?.privacyRespect ?? t("public.privacyRespected")}</span>
               <span>
                 <LockKeyhole size={16} />{" "}
-                {presentationCopy?.verifiedParticipation ?? (isGoudhanExperience ? copy.verificationProtected : t("public.otpVerified"))}
+                {directParticipation ? copy.secureSigning : (presentationCopy?.verifiedParticipation ?? (isGoudhanExperience ? copy.verificationProtected : t("public.otpVerified")))}
               </span>
               <span>
                 {showNeutralAuthority ? <Landmark size={16} /> : <CheckCircle2 size={16} />}
@@ -3113,11 +3117,20 @@ export function PublicCampaignPage({
                     onClick={() => {
                       setPaperActivationBusy(true);
                       setPaperActivationNotice("");
-                      void claimPaperSupporterActivation(paperActivationToken)
-                        .then((claimed) => {
-                          setPaperActivation((curr) => curr ? { ...curr, alreadyLinked: true, status: 'claimed' } : curr);
-                          setPaperActivationNotice(claimed.requiresReSigning === false ? "Your paper supporter record is now linked to your account without signing again." : "");
-                        })
+                      void (async () => {
+                        const identity = await getCurrentSupporterIdentity();
+                        if (!identity) throw new Error("Account session unavailable. Please sign in again.");
+                        const claimed = await claimPaperSupporterActivation(paperActivationToken);
+                        if (!claimed.claimed || !claimed.supporterId || claimed.requiresReSigning ||
+                            (await getCurrentSupporterIdentity())?.id !== identity.id) {
+                          throw new Error("Account ownership could not be confirmed. Please retry.");
+                        }
+                        await ensurePaperClaimRewards(getSupporterAuthClient());
+                        if ((await getCurrentSupporterIdentity())?.id !== identity.id) throw new Error("Account changed. Please sign in again.");
+                        setPaperActivation((curr) => curr ? { ...curr, alreadyLinked: true, status: 'claimed' } : curr);
+                        setPaperActivationNotice("Your paper supporter record is now linked to your account without signing again.");
+                        setSupporterSessionRevision((value) => value + 1);
+                      })()
                         .catch((err) => {
                           setPaperActivationNotice(err instanceof Error ? err.message : "Could not link paper supporter record to this account.");
                         })
@@ -3762,16 +3775,16 @@ export function PublicCampaignPage({
                   </strong>
                 </span>
                 {publicForm.state.trim() ? (
-                  <span>{copy.locationLabels.state} <strong>{publicForm.state}</strong></span>
+                  <span>{isGlobalMode ? locationLabels.state : copy.locationLabels.state} <strong>{publicForm.state}</strong></span>
                 ) : null}
                 {publicForm.district.trim() ? (
-                  <span>{copy.locationLabels.district} <strong>{publicForm.district}</strong></span>
+                  <span>{isGlobalMode ? locationLabels.district : copy.locationLabels.district} <strong>{publicForm.district}</strong></span>
                 ) : null}
                 {publicForm.block.trim() ? (
-                  <span>{copy.locationLabels.block} <strong>{publicForm.block}</strong></span>
+                  <span>{isGlobalMode ? locationLabels.block : copy.locationLabels.block} <strong>{publicForm.block}</strong></span>
                 ) : null}
                 {publicForm.panchayat.trim() ? (
-                  <span>{copy.locationLabels.panchayat} <strong>{publicForm.panchayat}</strong></span>
+                  <span>{isGlobalMode ? locationLabels.panchayat : copy.locationLabels.panchayat} <strong>{publicForm.panchayat}</strong></span>
                 ) : null}
                 <span>
                   {copy.reviewAuthority}{" "}

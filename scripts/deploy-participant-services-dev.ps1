@@ -89,12 +89,13 @@ switch ($Step) {
     Write-Host '== Read-only: exact ledger reconciliation + prerequisite report =='
     Invoke-Psql (Join-Path $Root 'supabase\verification\participant_services_dev_ledger_reconciliation.sql')
     Invoke-Psql (Join-Path $Root 'supabase\verification\participant_services_dev_prerequisite_report.sql')
-    Write-Host 'Expect: name_drift = 0; pending_in_package = 7 (or fewer if some were applied out-of-band: then STOP and review); pending_other_authors = 0 unless you accept them being pushed.'
+    Write-Host 'Expect: name_drift = 0; baseline_applied = 7, baseline_missing = 0, pending_in_package = 5 (20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000; fewer means applied out-of-band: then STOP and review); pending_other_authors = 0 unless you accept them being pushed.'
   }
   'Verify' {
     Write-Host '== Rollback-only verification: applies all package migrations in one transaction, asserts, then ROLLBACK =='
-    Invoke-Psql (Join-Path $Root 'supabase\verification\participant_services_dev_rollback_verification.sql')
-    Write-Host 'Expect NOTICE lines: PREFLIGHT PASS, POST-CHECKS PASS, and a final ROLLBACK. Nothing is kept.'
+    Invoke-Psql (Join-Path $Root 'supabase\verification\participant_services_dev_incremental_verification.sql')
+    Write-Host 'Core incremental verification done. The shared-engine migration 20261216110000 is verified separately and only AFTER 090000 and 100000 are applied: run supabase\verification\paper_rewards_dev_verification.sql (or the _sql_editor variant) once the core migrations are in the ledger.'
+    Write-Host 'Expect NOTICE lines: BASELINE PASS, PREFLIGHT PASS, POST-CHECKS PASS, and a final ROLLBACK. Nothing is kept.'
   }
   'Plan' {
     Assert-Linked
@@ -119,7 +120,7 @@ switch ($Step) {
     $extra = $planned | Where-Object { $_ -notin $expected }
     if ($extra) { throw "Refusing: the plan includes migrations outside this package: $($extra -join ', ')." }
     Invoke-Supabase db push --linked --include-all
-    Write-Host 'Applied. Now re-run -Step Ledger: pending_in_package must be 0 and package_already_applied 7.'
+    Write-Host 'Applied. Now re-run -Step Ledger: pending_in_package must be 0 and package_already_applied 5 (baseline_applied stays 7).'
   }
   'Functions' {
     Assert-Token

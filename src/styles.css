@@ -16313,3 +16313,107 @@ button.secondary-link-button {
 @media (max-width: 520px) { .exec-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .exec-hero { padding:.75rem; } .exec-tabs button { padding-inline:.45rem; } }
 .exec-workspace button:focus-visible,.exec-workspace select:focus-visible { outline:2px solid #668bea; outline-offset:2px; }
 .boundary-controls { display:flex; flex-wrap:wrap; gap:.25rem; } .boundary-controls button { min-width:1.7rem; height:1.7rem; padding:0; border:1px solid var(--border,#b9c6d5); border-radius:.35rem; color:inherit; background:transparent; } .boundary-legend { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem; } .boundary-legend i { width:2.6rem; height:.4rem; border-radius:.25rem; background:linear-gradient(90deg,#dbeafe,#4578c7); }
+
+
+/* VOICEUP-MOBILE-ADMIN-01: responsive admin containment */
+@media (max-width: 700px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .app-shell > .main {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 8px;
+  }
+
+  .app-shell > .main > .topbar {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .app-shell > .main > .topbar .topbar-context {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell > .main > .topbar > .button-row {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    gap: 6px;
+  }
+
+  .app-shell > .main > .topbar select {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .coordinator-network,
+  .coordinator-network > .panel,
+  .coordinator-network .coordinator-view-panel {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .coordinator-network .coordinator-network-header {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .coordinator-network-header > div {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .coordinator-network-header h2 {
+    font-size: 1.25rem;
+    line-height: 1.3;
+  }
+
+  .coordinator-network-header p {
+    font-size: .875rem;
+    line-height: 1.5;
+  }
+
+  .coordinator-network .coordinator-header-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .coordinator-network .coordinator-header-actions > * {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .coordinator-network .coordinator-view-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .coordinator-network .coordinator-view-tabs button {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 8px;
+    font-size: .8rem;
+  }
+}

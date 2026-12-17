@@ -1,7 +1,7 @@
 import { EmailCodePasswordRecovery } from "../components/EmailCodePasswordRecovery";
 import { SupporterEnrollmentForm } from "../components/SupporterEnrollmentForm";
 import { readSupporterEnrollmentContinuation } from "../supporterEnrollmentContinuation.ts";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, BriefcaseBusiness, KeyRound, LockKeyhole, Mail, Megaphone, Moon, ShieldCheck, Sun, UserPlus } from "lucide-react";
 import { LanguageSwitcher } from "../i18n";
 import { useTranslation } from "../i18n/useTranslation";
@@ -33,6 +33,7 @@ import {
 } from "../accountAccess.ts";
 import {
   executePaperActivationClaimFlow,
+  ensurePaperClaimRewards,
   scrubPaperActivationTokenFromBrowserUrl,
   normalizePaperActivationLocale,
   PAPER_ACTIVATION_LOCALE_COPY
@@ -82,6 +83,7 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
   const [paperActivationClaimError, setPaperActivationClaimError] = useState("");
   const [paperActivationRetryable, setPaperActivationRetryable] = useState(false);
   const [claimingPaperActivation, setClaimingPaperActivation] = useState(false);
+  const paperClaimInFlight = useRef(false);
   const [paperActivationPendingSubject, setPaperActivationPendingSubject] = useState("");
 
   function openDestination(manifest: VoiceupAccessManifest, destination: AccessDestination) {
@@ -100,7 +102,8 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
   }
 
   async function claimAndRoutePaperActivation(subject = "") {
-    if (!campaignContext || !paperActivationToken) return;
+    if (!campaignContext || !paperActivationToken || paperClaimInFlight.current) return;
+    paperClaimInFlight.current = true;
     setClaimingPaperActivation(true);
     setPaperActivationClaimError("");
     setPaperActivationRetryable(false);
@@ -109,10 +112,17 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
     setIsError(false);
     setMessage(PAPER_ACTIVATION_LOCALE_COPY[normalizePaperActivationLocale(language)].claiming);
     try {
+      const expectedIdentity = await getCurrentSupporterIdentity();
+      if (!expectedIdentity) throw new Error("authentication_required");
       const outcome = await executePaperActivationClaimFlow({
         activationToken: paperActivationToken,
         campaignPath: getCampaignPublicPath(campaignContext),
         claimFn: claimPaperSupporterActivation,
+        afterClaim: async () => {
+          if ((await getCurrentSupporterIdentity())?.id !== expectedIdentity.id) throw new Error("authentication_required");
+          await ensurePaperClaimRewards(getSupporterAuthClient());
+          if ((await getCurrentSupporterIdentity())?.id !== expectedIdentity.id) throw new Error("authentication_required");
+        },
         onNavigate: (path) => window.location.assign(path),
         language
       });
@@ -123,7 +133,11 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
         setIsError(true);
         setMessage(errMsg);
       }
+    } catch {
+      setPaperActivationClaimError(PAPER_ACTIVATION_LOCALE_COPY[normalizePaperActivationLocale(language)].failed);
+      setPaperActivationRetryable(true);
     } finally {
+      paperClaimInFlight.current = false;
       setClaimingPaperActivation(false);
       setBusy(false);
     }
@@ -327,6 +341,9 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
       setResume(undefined);
       setMode("sign_in");
       setMessage("");
+    } catch {
+      setIsError(true);
+      setMessage(t("accountSession.signOutFailed"));
     } finally {
       setBusy(false);
     }

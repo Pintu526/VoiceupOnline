@@ -1,0 +1,76 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  getFieldCollectionDocumentDownloadUrl, listFieldCollectionDocumentsPage,
+  type FieldCollectionDocumentFilters, type FieldCollectionDocumentPage
+} from "./portalClient";
+import { collectAllPages, documentsToCsv } from "./documentsCsv";
+
+type Item = FieldCollectionDocumentPage["items"][number];
+
+// Document archive over the EXISTING source-document/sheet metadata: server keyset pagination, filters, original
+// downloads. Originals (PDF / uploaded image) are labelled apart from derived page images.
+export function DocumentArchivePanel({ workspaceId, campaignId, isAdmin, refreshKey }: {
+  workspaceId: string; campaignId: string; isAdmin: boolean; refreshKey?: unknown;
+}) {
+  const [items, setItems] = useState<Item[]>([]);
+  const [cursor, setCursor] = useState<FieldCollectionDocumentPage["nextCursor"]>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [filters, setFilters] = useState<FieldCollectionDocumentFilters>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async (reset: boolean, from: FieldCollectionDocumentPage["nextCursor"]) => {
+    setBusy(true); setError("");
+    try {
+      const page = await listFieldCollectionDocumentsPage(workspaceId, campaignId, { limit: 50, cursor: reset ? null : from, filters });
+      setItems((cur) => (reset ? page.items : [...cur, ...page.items]));
+      setHasMore(page.hasMore); setCursor(page.nextCursor);
+    } catch { setError("Could not load documents."); } finally { setBusy(false); }
+  }, [workspaceId, campaignId, filters]);
+
+  useEffect(() => { void load(true, null); }, [load, refreshKey]);
+
+  async function download(d: Item) {
+    try {
+      const { url, filename } = await getFieldCollectionDocumentDownloadUrl(workspaceId, campaignId, d.kind, d.id);
+      const a = document.createElement("a"); a.href = url; a.download = filename; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
+    } catch { setError("Download not permitted or unavailable."); }
+  }
+  async function exportCsv() {
+    setBusy(true); setError("");
+    try {
+      const { items: all, truncated } = await collectAllPages((cur) => listFieldCollectionDocumentsPage(workspaceId, campaignId, { limit: 200, cursor: cur, filters }));
+      const blob = new Blob([documentsToCsv(all)], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `field-collection-documents-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      if (truncated) setError("Export was limited to the first 50,000 documents; narrow the filters for the rest.");
+    } catch { setError("Could not export documents."); } finally { setBusy(false); }
+  }
+  const set = (k: keyof FieldCollectionDocumentFilters, v: string) => setFilters((f) => ({ ...f, [k]: v || undefined }));
+
+  return <section aria-label="Document archive" className="field-hint">
+    <h3>Documents ({items.length}{hasMore ? "+" : ""})</h3>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: "0.4rem" }}>
+      <label>Type<select value={filters.media ?? ""} onChange={(e) => set("media", e.target.value)}><option value="">All</option><option value="pdf">PDF</option><option value="image">Image</option></select></label>
+      <label>Kind<select value={filters.origin ?? ""} onChange={(e) => set("origin", e.target.value)}><option value="">All</option><option value="original">Originals</option><option value="derived_page">Derived page images</option></select></label>
+      <label>From<input type="date" value={filters.from?.slice(0, 10) ?? ""} onChange={(e) => set("from", e.target.value ? new Date(e.target.value).toISOString() : "")} /></label>
+      <label>To<input type="date" value={filters.to?.slice(0, 10) ?? ""} onChange={(e) => set("to", e.target.value ? new Date(new Date(e.target.value).getTime() + 86_400_000).toISOString() : "")} /></label>
+      <label>State<input value={filters.state ?? ""} onChange={(e) => set("state", e.target.value)} /></label>
+      <label>District<input value={filters.district ?? ""} onChange={(e) => set("district", e.target.value)} /></label>
+      <label>Batch id<input value={filters.batch ?? ""} onChange={(e) => set("batch", e.target.value.trim())} /></label>
+      {isAdmin && <label>Uploader id<input value={filters.uploader ?? ""} onChange={(e) => set("uploader", e.target.value.trim())} /></label>}
+    </div>
+    {error && <p role="alert">{error}</p>}
+    <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.35rem" }}>
+      {items.map((d) => <li key={`${d.kind}-${d.id}`} style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+        <span style={{ overflowWrap: "anywhere" }}>
+          <strong>{d.isOriginal ? (d.mediaType === "pdf" ? "Original PDF" : "Original image") : "Derived page image"}</strong> · {d.filename} · {new Date(d.createdAt).toLocaleString()}
+          {d.state ? ` · ${d.state}${d.district ? `/${d.district}` : ""}` : ""}{d.ownedByMe ? "" : " · other uploader"}
+        </span>
+        {d.isOriginal && <button type="button" className="secondary-button" onClick={() => void download(d)}>Download original</button>}
+      </li>)}
+    </ul>
+    <button type="button" className="secondary-button" disabled={busy} onClick={() => void exportCsv()}>Export CSV (current filters)</button>
+    {hasMore && <button type="button" className="secondary-button" disabled={busy} onClick={() => void load(false, cursor)}>{busy ? "Loading…" : "Load more"}</button>}
+  </section>;
+}

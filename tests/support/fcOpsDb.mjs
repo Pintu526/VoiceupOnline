@@ -43,13 +43,34 @@ export async function setupFcPrerequisites(fx) {
   await db.exec("DROP TABLE IF EXISTS public.voiceup_coordinator_geographies CASCADE");
   await db.exec(ddl("20260720020000_coordinator_network_v1.sql", "voiceup_coordinator_geographies"));
   await db.exec(extractFunction("20261215160000_fc_explicit_campaign_scope", "voiceup_fc_actor_authorization"));
+  // Shared certificate tables (owned by the certificate module): minimal stand-ins with the columns Field Collection reads.
+  await db.exec(`CREATE TABLE IF NOT EXISTS public.voiceup_campaign_certificate_settings (workspace_id text, campaign_id text, certificates_enabled boolean, artwork_url text);
+    CREATE TABLE IF NOT EXISTS public.voiceup_participation_certificates (workspace_id text, campaign_id text, supporter_id text, certificate_id text, status text)`);
+  return fx;
+}
+
+/** What hosted Development already has (Step 308): the Field Collection baseline migrations. */
+export async function setupFcBaseline(fx, { participantServices = false } = {}) {
+  await setupFcPrerequisites(fx);
+  if (participantServices) {
+    for (const f of ["20261216010000_participant_services_permission_sync.sql", "20261216020000_participant_notification_centre.sql",
+      "20261216030000_participant_delivery_outcome.sql", "20261216040000_participant_profile_completion.sql"]) await fx.db.exec(mig(f));
+  }
+  await fx.db.exec(mig("20261216050000_fc_row_collector_attestation.sql"));
+  await fx.db.exec(mig("20261216065000_fc_teams_allocation_geography_pipeline.sql"));
+  await fx.db.exec(mig("20261216080000_fc_template_header_signature.sql"));
+  return fx;
+}
+
+/** Outstanding migrations applied on top of the baseline (the incremental upgrade). */
+export async function applyFcIncremental(fx) {
+  await fx.db.exec(mig("20261216090000_fc_participant_certificate_status.sql"));
+  await fx.db.exec(mig("20261216100000_fc_scale_indexes_and_pipeline_dashboard.sql"));
   return fx;
 }
 
 export async function setupFcOps(fx) {
-  await setupFcPrerequisites(fx);
-  await fx.db.exec(mig("20261216050000_fc_row_collector_attestation.sql"));
-  await fx.db.exec(mig("20261216065000_fc_teams_allocation_geography_pipeline.sql"));
-  await fx.db.exec(mig("20261216080000_fc_template_header_signature.sql"));
+  await setupFcBaseline(fx);
+  await applyFcIncremental(fx);
   return fx;
 }

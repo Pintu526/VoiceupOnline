@@ -397,3 +397,35 @@ export function summarizeIngestProgress<T>(tracker: readonly IngestChunk<T>[]): 
     finished: pending.length === 0 && failed.length === 0
   };
 }
+
+/**
+ * Overlaps slow work (OCR + row persistence) of already-registered sheets with the upload of the next one, while
+ * registration itself stays strictly sequential (physical order is preserved). `run` waits for a free slot, `drain`
+ * waits for everything in flight. A task that throws never stops the pool: tasks handle their own errors.
+ */
+export function createBoundedTaskPool(limit: number) {
+  const max = Math.max(1, Math.min(8, Math.trunc(Number.isFinite(limit) ? limit : 1)));
+  const active = new Set<Promise<void>>();
+  return {
+    max,
+    get inFlight() { return active.size; },
+    async run(task: () => Promise<void>): Promise<void> {
+      while (active.size >= max) await Promise.race(active);
+      const p: Promise<void> = task().catch(() => undefined).finally(() => { active.delete(p); });
+      active.add(p);
+    },
+    async drain(): Promise<void> {
+      while (active.size > 0) await Promise.race(active);
+    }
+  };
+}
+
+export const OCR_CONCURRENCY_KEY = "voiceup.fc.ocrConcurrency";
+/** Default 2 parallel OCR tasks per browser; 1 restores strictly sequential behaviour. Tunable per device (1-4). */
+export function resolveOcrConcurrency(storage?: Pick<Storage, "getItem"> | null): number {
+  try {
+    const raw = Number(storage?.getItem(OCR_CONCURRENCY_KEY));
+    if (Number.isInteger(raw) && raw >= 1 && raw <= 4) return raw;
+  } catch { /* storage unavailable */ }
+  return 2;
+}

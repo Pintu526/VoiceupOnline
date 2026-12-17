@@ -51,5 +51,8 @@
     "postcss": "8.5.23",
     "source-map-js": "1.2.2",
     "dompurify": "3.5.0"
+  },
+  "optionalDependencies": {
+    "sharp": "0.34.5"
   }
 }

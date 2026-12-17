@@ -33,7 +33,7 @@ interface WorkspaceAuthorizationRenewal {
   clearTimer: (timer: number) => void;
 }
 
-const RENEWAL_LEAD_MS = 5_000;
+const RENEWAL_LEAD_MS = 15_000;
 
 /** Recheck ahead of the deadline and paint only when the proof actually expires or returns. */
 export function scheduleWorkspaceAuthorization(options: WorkspaceAuthorizationRenewal) {
@@ -90,8 +90,28 @@ export function scheduleWorkspaceAuthorization(options: WorkspaceAuthorizationRe
         syncVisibility();
         schedule();
       }
-    } catch {
-      if (!disposed) options.onRejected();
+    } catch (error) {
+      if (!disposed) {
+        const failure = error as {
+          name?: string;
+          status?: number;
+          code?: string;
+        } | null;
+
+        const retryable =
+          failure?.name === "WorkspaceSaveError" &&
+          !failure.code &&
+          [502, 503, 504].includes(failure.status ?? 0);
+
+        const remaining = options.deadline() - options.now();
+
+        if (retryable && remaining > 1000 && options.isOnline()) {
+          renewalTimer = options.setTimer(check, 1000);
+        } else {
+          clearTimers();
+          options.onRejected();
+        }
+      }
     } finally {
       inFlight = false;
     }

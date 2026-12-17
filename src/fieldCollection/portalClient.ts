@@ -106,7 +106,7 @@ export async function getFieldCollectionPortalContext(
 export async function createOrResumeFieldCollectionBatch(
   workspaceId: string,
   campaignId: string,
-  options: { captureSource?: "camera" | "upload" | "pdf" | "manual" | "mixed"; clientBatchKey?: string },
+  options: { captureSource?: "camera" | "upload" | "pdf" | "manual" | "mixed"; clientBatchKey?: string; locationReference?: Record<string, string> | null },
   fetcher?: typeof fetch
 ): Promise<{ batch: ServerFieldCollectionBatch }> {
   return invokeFieldCollectionFunction(
@@ -115,7 +115,8 @@ export async function createOrResumeFieldCollectionBatch(
       workspaceId,
       campaignId,
       captureSource: options.captureSource ?? "mixed",
-      clientBatchKey: options.clientBatchKey ?? null
+      clientBatchKey: options.clientBatchKey ?? null,
+      locationReference: options.locationReference ?? null
     },
     fetcher
   );
@@ -586,4 +587,81 @@ export async function runDurableServerWorkerTick(
     { action: "run_durable_worker_tick", workspaceId, campaignId, workerId },
     fetcher
   );
+}
+
+/**
+ * Self-registers the signed-in caller as a restricted uploader (existing "collector" role: own batches only).
+ * Succeeds only when a campaign administrator opted the campaign in and the caller has a verified email.
+ */
+export async function joinAsFieldUploader(
+  workspaceId: string,
+  campaignId: string
+): Promise<{ joined: boolean; alreadyAuthorized?: boolean; operationalRole?: string }> {
+  const cfg = getEnvConfig();
+  if (!cfg) throw new Error("Supabase configuration is unavailable for Field Collection.");
+  const client = getVoiceupSupabaseClient(cfg.url, cfg.anonKey);
+  const { data, error } = await client.rpc("voiceup_fc_join_as_uploader_v1", { p_workspace_id: workspaceId, p_campaign_id: campaignId });
+  if (error) throw new Error(error.message || "uploader_join_failed");
+  return data as { joined: boolean; alreadyAuthorized?: boolean; operationalRole?: string };
+}
+
+export interface FieldCollectionDocumentItem {
+  kind: "source_pdf" | "sheet"; id: string; filename: string; byteSize: number; sha256: string;
+  pageCount: number; batchId: string | null; createdAt: string; ownedByMe: boolean;
+}
+
+/** Own-document history (restricted uploaders see only their own; administrators see the campaign). */
+export async function listMyFieldCollectionDocuments(workspaceId: string, campaignId: string, limit = 50): Promise<FieldCollectionDocumentItem[]> {
+  const cfg = getEnvConfig();
+  if (!cfg) throw new Error("Supabase configuration is unavailable for Field Collection.");
+  const client = getVoiceupSupabaseClient(cfg.url, cfg.anonKey);
+  const { data, error } = await client.rpc("voiceup_fc_list_my_documents_v1", { p_workspace_id: workspaceId, p_campaign_id: campaignId, p_limit: limit });
+  if (error) throw new Error(error.message || "document_list_failed");
+  return (data ?? []) as FieldCollectionDocumentItem[];
+}
+
+export async function getFieldCollectionDocumentDownloadUrl(
+  workspaceId: string, campaignId: string, kind: "source_pdf" | "sheet", documentId: string, fetcher?: typeof fetch
+): Promise<{ url: string; filename: string }> {
+  return invokeFieldCollectionFunction({ action: "get_document_download_url", workspaceId, campaignId, kind, documentId }, fetcher);
+}
+
+/** Server-side public campaign resolution (published + opted-in only). Returns null when unavailable; never trusts URL ids. */
+export async function resolvePublicUploadScope(campaignSlug: string): Promise<{ workspaceId: string; campaignId: string; slug: string } | null> {
+  const cfg = getEnvConfig();
+  if (!cfg) return null;
+  const client = getVoiceupSupabaseClient(cfg.url, cfg.anonKey);
+  const { data, error } = await client.rpc("voiceup_fc_resolve_public_campaign_scope_v1", { p_slug: campaignSlug });
+  if (error || !data || typeof data !== "object") return null;
+  const d = data as { workspaceId?: string; campaignId?: string; slug?: string };
+  return d.workspaceId && d.campaignId ? { workspaceId: d.workspaceId, campaignId: d.campaignId, slug: d.slug ?? campaignSlug } : null;
+}
+
+export interface FieldCollectionDocumentPage {
+  items: Array<FieldCollectionDocumentItem & { isOriginal: boolean; mediaType: "pdf" | "image"; uploaderId?: string | null; state?: string | null; district?: string | null }>;
+  hasMore: boolean;
+  nextCursor: { createdAt: string; id: string } | null;
+}
+export interface FieldCollectionDocumentFilters {
+  media?: "pdf" | "image"; origin?: "original" | "derived_page"; from?: string; to?: string;
+  batch?: string; uploader?: string; state?: string; district?: string;
+}
+
+/** Server-side keyset pagination over the existing source-document and sheet metadata (no duplicate archive store). */
+export async function listFieldCollectionDocumentsPage(
+  workspaceId: string, campaignId: string,
+  options: { limit?: number; cursor?: { createdAt: string; id: string } | null; filters?: FieldCollectionDocumentFilters } = {}
+): Promise<FieldCollectionDocumentPage> {
+  const cfg = getEnvConfig();
+  if (!cfg) throw new Error("Supabase configuration is unavailable for Field Collection.");
+  const client = getVoiceupSupabaseClient(cfg.url, cfg.anonKey);
+  const f = options.filters ?? {};
+  const { data, error } = await client.rpc("voiceup_fc_list_documents_page_v1", {
+    p_workspace_id: workspaceId, p_campaign_id: campaignId, p_limit: options.limit ?? 50,
+    p_after_created: options.cursor?.createdAt ?? null, p_after_id: options.cursor?.id ?? null,
+    p_media: f.media ?? null, p_origin: f.origin ?? null, p_from: f.from || null, p_to: f.to || null,
+    p_batch: f.batch || null, p_uploader: f.uploader || null, p_state: f.state?.trim() || null, p_district: f.district?.trim() || null
+  });
+  if (error) throw new Error(error.message || "document_page_failed");
+  return data as FieldCollectionDocumentPage;
 }

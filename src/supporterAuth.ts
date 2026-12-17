@@ -19,6 +19,7 @@ export type SupporterAuthErrorCode =
   | "supporter_registration_failed"
   | "supporter_email_confirmation_not_enforced"
   | "supporter_login_failed"
+  | "supporter_logout_failed"
   | "supporter_email_not_confirmed"
   | "supporter_otp_request_failed"
   | "supporter_otp_verification_failed"
@@ -872,5 +873,6 @@ export async function completeSupporterMobilePasswordRecovery(
 }
 
 export async function logoutSupporter(client = getSupporterAuthClient()): Promise<void> {
-  await clearLocalSupporterSession(client);
+  const { error } = await client.auth.signOut({ scope: "local" });
+  if (error) throw new SupporterAuthError("supporter_logout_failed");
 }

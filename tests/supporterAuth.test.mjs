@@ -158,6 +158,12 @@ test("supporter logout is local to the supporter session namespace", async () =>
   assert.deepEqual(calls.signOut, [{ scope: "local" }]);
 });
 
+test("supporter logout reports a returned sign-out error", async () => {
+  const client = { auth: { signOut: async () => ({ error: new Error("sign out failed") }) } };
+  await assert.rejects(logoutSupporter(client), (error) =>
+    error instanceof SupporterAuthError && error.code === "supporter_logout_failed");
+});
+
 test("current supporter identity is accepted only from a confirmed isolated session", async () => {
   const { client } = fakeClient();
   assert.deepEqual(await getCurrentSupporterIdentity(client), {

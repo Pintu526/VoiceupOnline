@@ -4,7 +4,8 @@
 // Everything ends in ROLLBACK, so nothing persists. A failed assertion raises and aborts.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 
-const files = [
+// Already applied to hosted Development (Step 308). Never replayed by the incremental package.
+const baseline = [
   "20261216010000_participant_services_permission_sync.sql",
   "20261216020000_participant_notification_centre.sql",
   "20261216030000_participant_delivery_outcome.sql",
@@ -13,6 +14,22 @@ const files = [
   "20261216065000_fc_teams_allocation_geography_pipeline.sql",
   "20261216080000_fc_template_header_signature.sql"
 ];
+// Outstanding on top of the baseline.
+const incrementalCore = [
+  "20261216090000_fc_participant_certificate_status.sql",
+  "20261216100000_fc_scale_indexes_and_pipeline_dashboard.sql"
+];
+// Touches SHARED engines (supporter accounts, GauPoints, certificates): verified by its own file below, applied last.
+const paperRewards = "20261216110000_fc_paper_participant_rewards_and_certificates.sql";
+// Public uploader (restricted collector self-registration, per-campaign opt-in, geography enforcement, archive).
+// Independent of the core incremental pair and of paper rewards (no shared engines): can be promoted on its own.
+const publicUploader = [
+  "20261217010000_fc_public_uploader_access.sql",
+  "20261217020000_fc_public_uploader_hardening.sql"
+];
+const incremental = [...incrementalCore, paperRewards, ...publicUploader];
+// Fresh-install order (used only for the full verification file; the shared-engine migration needs the full platform schema).
+const files = [...baseline, ...incrementalCore];
 
 const stripTx = (sql) => sql.replace(/^\s*BEGIN\s*;\s*$/gim, "-- (outer transaction) BEGIN removed").replace(/^\s*COMMIT\s*;\s*$/gim, "-- (outer transaction) COMMIT removed");
 
@@ -23,7 +40,7 @@ BEGIN
   IF current_database() IS NULL THEN RAISE EXCEPTION 'no database'; END IF;
   FOREACH r IN ARRAY ARRAY[
     'voiceup_scan_supporters','voiceup_scan_review_items','voiceup_workspaces','voiceup_paper_supporter_activation_grants',
-    'voiceup_field_collection_communication_outbox','voiceup_accounts','voiceup_account_supporter_links','voiceup_account_identifiers','voiceup_field_collection_audit','workspace_resource_members','voiceup_role_assignments','voiceup_coordinators','voiceup_coordinator_campaigns','voiceup_coordinator_geographies','voiceup_field_collection_rows','voiceup_field_collection_sheets','voiceup_field_collection_batches','voiceup_field_collection_assignments','voiceup_field_collection_layout_templates'
+    'voiceup_field_collection_communication_outbox','voiceup_accounts','voiceup_account_supporter_links','voiceup_account_identifiers','voiceup_field_collection_audit','workspace_resource_members','voiceup_role_assignments','voiceup_coordinators','voiceup_coordinator_campaigns','voiceup_coordinator_geographies','voiceup_field_collection_rows','voiceup_field_collection_sheets','voiceup_field_collection_batches','voiceup_field_collection_assignments','voiceup_field_collection_layout_templates','voiceup_campaign_certificate_settings','voiceup_participation_certificates'
   ] LOOP
     IF to_regclass('public.' || r) IS NULL THEN missing := missing || r; END IF;
   END LOOP;
@@ -54,7 +71,7 @@ const AUTHENTICATED_API = ["voiceup_participant_notification_preview", "voiceup_
   "voiceup_fc_record_row_attestation_v1", "voiceup_fc_record_sheet_row_attestation_v1", "voiceup_fc_get_row_attestations_v1",
   "voiceup_fc_upsert_team_member_v1", "voiceup_fc_team_overview_v1", "voiceup_fc_claim_review_work_v1", "voiceup_fc_release_review_work_v1",
   "voiceup_fc_claimed_rows_v1", "voiceup_fc_resolve_geography_v1", "voiceup_fc_park_row_v1", "voiceup_fc_resolve_followup_v1", "voiceup_fc_pipeline_dashboard_v1",
-  "voiceup_fc_reassign_work_v1", "voiceup_fc_parked_rows_v1", "voiceup_fc_batch_reconciliation_v1"];
+  "voiceup_fc_reassign_work_v1", "voiceup_fc_parked_rows_v1", "voiceup_fc_batch_reconciliation_v1", "voiceup_get_my_paper_certificate_status_v1"];
 const TRIGGER_FUNCTIONS = ["voiceup_fc_enforce_review_lease"];
 const INTERNAL = ["voiceup_pnc_resolve", "voiceup_pnc_scope", "voiceup_pnc_scoped_supporter_ids", "voiceup_pnc_process_chunk", "voiceup_pnc_validate_selection",
   "voiceup_pnc_channel_consent", "voiceup_pp_own_supporter", "voiceup_pnc_geo_match", "voiceup_pnc_outbox_category", "voiceup_render_participant_services_message"];
@@ -94,7 +111,7 @@ BEGIN
     END LOOP;
   END LOOP;
   IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='voiceup_fc_rows_review_lease' AND tgrelid='public.voiceup_field_collection_rows'::regclass AND NOT tgisinternal) THEN
-    bad := bad || 'review lease trigger is not attached to voiceup_field_collection_rows';
+    bad := bad || 'review lease trigger is not attached to voiceup_field_collection_rows'::text;
   END IF;
   -- all nine new tables: RLS on, no direct client access
   FOREACH t IN ARRAY ${arr(TABLES)} LOOP
@@ -108,13 +125,16 @@ BEGIN
     END LOOP;
   END LOOP;
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='voiceup_field_collection_layout_templates' AND column_name='header_signature') THEN
-    bad := bad || 'layout templates lack header_signature';
+    bad := bad || 'layout templates lack header_signature'::text;
   END IF;
+  FOREACH t IN ARRAY ARRAY['voiceup_fc_rows_batch_status_idx','voiceup_fc_rows_open_queue_idx','voiceup_fc_sheets_batch_idx','voiceup_fc_followups_open_row_idx'] LOOP
+    IF to_regclass('public.' || t) IS NULL THEN bad := bad || ('missing index ' || t); END IF;
+  END LOOP;
   -- the live claim function must now resolve per-message link tokens, exactly once patched
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname='public' AND p.proname='voiceup_claim_paper_supporter_activation'
         AND pg_get_functiondef(p.oid) LIKE '%voiceup_participant_activation_link_tokens%') <> 1 THEN
-    bad := bad || 'claim function was not patched to accept per-message tokens';
+    bad := bad || 'claim function was not patched to accept per-message tokens'::text;
   END IF;
   IF array_length(bad,1) > 0 THEN RAISE EXCEPTION 'POST-CHECK FAIL: %', bad; END IF;
   RAISE NOTICE 'POST-CHECKS PASS (% service-only, % authenticated, % internal functions, % tables, % trigger functions)', ${SERVICE_ONLY.length}, ${AUTHENTICATED_API.length}, ${INTERNAL.length}, ${TABLES.length}, ${TRIGGER_FUNCTIONS.length};
@@ -132,6 +152,109 @@ if (/^\\/m.test(editorOut)) throw new Error("SQL Editor verification still conta
 writeFileSync(new URL("../supabase/verification/participant_services_dev_rollback_verification_sql_editor.sql", import.meta.url), editorOut.replace("-- GENERATED by", "-- SQL EDITOR VARIANT (no psql meta-commands). GENERATED by"));
 console.log("written", out.length, "bytes");
 
+// INCREMENTAL verification: hosted Development already has the baseline. Only the outstanding migrations run, inside a
+// transaction that is rolled back. A baseline guard fails loudly if the target is not at the expected baseline.
+const baselineGuard = `
+DO $bg$
+DECLARE bad text[] := '{}'; t text; f text;
+BEGIN
+  FOREACH t IN ARRAY ${arr(TABLES)} LOOP
+    IF to_regclass('public.' || t) IS NULL THEN bad := bad || ('baseline table missing ' || t); END IF;
+  END LOOP;
+  FOREACH f IN ARRAY ${arr(AUTHENTICATED_API.filter((x) => !incremental.some(() => false) && x !== "voiceup_get_my_paper_certificate_status_v1"))} LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=f) THEN bad := bad || ('baseline function missing ' || f); END IF;
+  END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='voiceup_fc_rows_review_lease' AND NOT tgisinternal) THEN bad := bad || 'baseline lease trigger missing'::text; END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='voiceup_field_collection_layout_templates' AND column_name='header_signature') THEN bad := bad || 'baseline header_signature missing'::text; END IF;
+  IF to_regclass('public.voiceup_campaign_certificate_settings') IS NULL OR to_regclass('public.voiceup_participation_certificates') IS NULL THEN bad := bad || 'shared certificate tables missing'::text; END IF;
+  IF array_length(bad,1) > 0 THEN RAISE EXCEPTION 'BASELINE FAIL (hosted Development is not at the expected baseline): %', bad; END IF;
+  RAISE NOTICE 'BASELINE PASS';
+END $bg$;`;
+let inc = `-- GENERATED. INCREMENTAL verification for hosted DEVELOPMENT (ravweavcfrpiykfgtmbf). Applies ONLY: ${incrementalCore.join(", ")} inside a transaction and ROLLS BACK.\n\\set ON_ERROR_STOP on\nBEGIN;\n${baselineGuard}\n`;
+for (const f of incrementalCore) inc += `\n-- ===== ${f} =====\n${stripTx(readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), "utf8"))}\n`;
+inc += `\n${post}\n-- Nothing is kept:\nROLLBACK;\n`;
+writeFileSync(new URL("../supabase/verification/participant_services_dev_incremental_verification.sql", import.meta.url), inc);
+writeFileSync(new URL("../supabase/verification/participant_services_dev_incremental_verification_sql_editor.sql", import.meta.url),
+  inc.replace(/^\\set ON_ERROR_STOP on\n/m, "").replace("-- GENERATED. INCREMENTAL", "-- SQL EDITOR VARIANT (no psql meta-commands). GENERATED. INCREMENTAL").replace(/\nROLLBACK;\n$/, "\nROLLBACK;\nSELECT 'INCREMENTAL VERIFICATION PASSED - baseline confirmed, outstanding migrations applied in a transaction, post-checks passed, rolled back (nothing persisted)' AS result;\n"));
+
+// PAPER REWARDS verification: needs the full platform schema (accounts, GauPoints, certificates). Run AFTER the core
+// incremental migrations are applied; applies 20261216110000 in a transaction and ROLLS BACK.
+const paperPost = `
+DO $pp$
+DECLARE bad text[] := '{}'; f text;
+BEGIN
+  FOREACH f IN ARRAY ARRAY['voiceup_fc_paper_apply_rewards_v1','voiceup_fc_paper_award_gaupoints_v1','voiceup_fc_paper_record_event','voiceup_fc_paper_claim_rewards_trigger','voiceup_guard_supporter_account_claim'] LOOP
+    IF (SELECT bool_or(has_function_privilege(r, p.oid, 'EXECUTE')) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace, unnest(ARRAY['anon','authenticated','service_role']) r WHERE n.nspname='public' AND p.proname=f) THEN
+      bad := bad || ('client-callable internal function ' || f); END IF;
+  END LOOP;
+  IF NOT has_function_privilege('authenticated', 'public.voiceup_fc_paper_ensure_my_rewards_v1()', 'EXECUTE') OR has_function_privilege('anon', 'public.voiceup_fc_paper_ensure_my_rewards_v1()', 'EXECUTE') THEN bad := bad || 'ensure grant wrong'::text; END IF;
+  IF NOT has_function_privilege('service_role', 'public.voiceup_fc_process_paper_rewards_v1(integer)', 'EXECUTE') OR has_function_privilege('authenticated', 'public.voiceup_fc_process_paper_rewards_v1(integer)', 'EXECUTE') THEN bad := bad || 'process grant wrong'::text; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='voiceup_fc_paper_claim_rewards' AND NOT tgisinternal) THEN bad := bad || 'claim rewards trigger missing'::text; END IF;
+  IF (SELECT is_nullable FROM information_schema.columns WHERE table_name='voiceup_supporter_accounts' AND column_name='claim_grant_id' AND table_schema='public') <> 'YES' THEN bad := bad || 'claim_grant_id still required'::text; END IF;
+  IF EXISTS (SELECT 1 FROM public.voiceup_supporter_accounts WHERE claim_grant_id IS NULL AND paper_activation_grant_id IS NULL) THEN bad := bad || 'account without provenance'::text; END IF;
+  IF array_length(bad,1) > 0 THEN RAISE EXCEPTION 'PAPER REWARDS POST-CHECK FAIL: %', bad; END IF;
+  RAISE NOTICE 'PAPER REWARDS POST-CHECKS PASS';
+END $pp$;`;
+const paperPre = `
+DO $pre$
+DECLARE bad text[] := '{}'; v text;
+BEGIN
+  FOREACH v IN ARRAY ARRAY['20261216090000','20261216100000'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM supabase_migrations.schema_migrations WHERE version = v) THEN bad := bad || ('core incremental not applied yet: ' || v); END IF;
+  END LOOP;
+  FOREACH v IN ARRAY ARRAY['voiceup_supporter_accounts','voiceup_supporter_account_claim_grants','voiceup_signing_creation_provenance','voiceup_gp_wallets','voiceup_gp_ledger','voiceup_gp_campaign_configuration','voiceup_participation_certificates','voiceup_campaign_certificate_templates','voiceup_paper_supporter_activation_grants'] LOOP
+    IF to_regclass('public.' || v) IS NULL THEN bad := bad || ('shared table missing ' || v); END IF;
+  END LOOP;
+  IF array_length(bad,1) > 0 THEN RAISE EXCEPTION 'PAPER REWARDS PREFLIGHT FAIL: %', bad; END IF;
+  RAISE NOTICE 'PAPER REWARDS PREFLIGHT PASS';
+END $pre$;`;
+const paperOut = `-- GENERATED. PAPER REWARDS verification for hosted DEVELOPMENT only. Applies ${paperRewards} in a transaction and ROLLS BACK.\n\\set ON_ERROR_STOP on\nBEGIN;\n${paperPre}\n${stripTx(readFileSync(new URL(`../supabase/migrations/${paperRewards}`, import.meta.url), "utf8"))}\n${paperPost}\nROLLBACK;\n`;
+writeFileSync(new URL("../supabase/verification/paper_rewards_dev_verification.sql", import.meta.url), paperOut);
+writeFileSync(new URL("../supabase/verification/paper_rewards_dev_verification_sql_editor.sql", import.meta.url),
+  paperOut.replace(/^\\set ON_ERROR_STOP on\n/m, "").replace(/\nROLLBACK;\n$/, "\nROLLBACK;\nSELECT 'PAPER REWARDS VERIFICATION PASSED - nothing kept' AS result;\n"));
+
+// PUBLIC UPLOADER verification: applies BOTH migrations in ONE transaction (the second depends on the first) and ROLLS BACK.
+const puPre = `
+DO $pre$
+DECLARE bad text[] := '{}'; v text;
+BEGIN
+  FOREACH v IN ARRAY ARRAY['voiceup_field_collection_assignments','voiceup_field_collection_batches','voiceup_field_collection_sheets','voiceup_field_collection_source_documents','voiceup_campaign_identity_registry','voiceup_public_campaign_index'] LOOP
+    IF to_regclass('public.' || v) IS NULL THEN bad := bad || ('required table missing ' || v); END IF;
+  END LOOP;
+  FOREACH v IN ARRAY ARRAY['voiceup_fc_actor_authorization','voiceup_organise_path_contains'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname=v) THEN bad := bad || ('required function missing ' || v); END IF;
+  END LOOP;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='voiceup_field_collection_batches' AND column_name='location_reference') THEN bad := bad || 'batches.location_reference missing'::text; END IF;
+  IF array_length(bad,1) > 0 THEN RAISE EXCEPTION 'PUBLIC UPLOADER PREFLIGHT FAIL: %', bad; END IF;
+  RAISE NOTICE 'PUBLIC UPLOADER PREFLIGHT PASS';
+END $pre$;`;
+const puPost = `
+DO $pp$
+DECLARE bad text[] := '{}';
+BEGIN
+  IF has_function_privilege('anon', 'public.voiceup_fc_join_as_uploader_v1(text,text)', 'EXECUTE') THEN bad := bad || 'anon can join'::text; END IF;
+  IF has_function_privilege('anon', 'public.voiceup_fc_list_documents_page_v1(text,text,integer,timestamptz,text,text,text,timestamptz,timestamptz,uuid,uuid,text,text)', 'EXECUTE') THEN bad := bad || 'anon can list documents'::text; END IF;
+  IF has_function_privilege('anon', 'public.voiceup_fc_authorize_document_download_v1(text,text,text,uuid)', 'EXECUTE') THEN bad := bad || 'anon can authorize downloads'::text; END IF;
+  IF has_function_privilege('anon', 'public.voiceup_fc_set_public_uploads_v1(text,text,boolean)', 'EXECUTE') THEN bad := bad || 'anon can change opt-in'::text; END IF;
+  IF NOT has_function_privilege('anon', 'public.voiceup_fc_resolve_public_campaign_scope_v1(text)', 'EXECUTE') THEN bad := bad || 'resolver not public'::text; END IF;
+  IF NOT has_function_privilege('authenticated', 'public.voiceup_fc_join_as_uploader_v1(text,text)', 'EXECUTE') THEN bad := bad || 'authenticated cannot join'::text; END IF;
+  IF has_function_privilege('authenticated', 'public.voiceup_fc_can_see_document_v1(jsonb,uuid,text[])', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.voiceup_fc_document_actor_v1(text,text)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.voiceup_fc_enforce_public_uploader_location()', 'EXECUTE') THEN bad := bad || 'internal helper client-callable'::text; END IF;
+  IF has_table_privilege('anon', 'public.voiceup_fc_public_uploader_settings', 'SELECT') OR has_table_privilege('authenticated', 'public.voiceup_fc_public_uploader_settings', 'SELECT') THEN bad := bad || 'settings table readable'::text; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='voiceup_fc_public_uploader_location' AND NOT tgisinternal) THEN bad := bad || 'geography trigger missing'::text; END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='voiceup_field_collection_assignments' AND column_name='access_source') THEN bad := bad || 'access_source missing'::text; END IF;
+  IF EXISTS (SELECT 1 FROM public.voiceup_field_collection_assignments WHERE access_source <> 'appointed') THEN bad := bad || 'unexpected non-appointed assignment before opt-in'::text; END IF;
+  IF array_length(bad,1) > 0 THEN RAISE EXCEPTION 'PUBLIC UPLOADER POST-CHECK FAIL: %', bad; END IF;
+  RAISE NOTICE 'PUBLIC UPLOADER POST-CHECKS PASS';
+END $pp$;`;
+let puOut = `-- GENERATED. PUBLIC UPLOADER verification for hosted DEVELOPMENT only. Applies ${publicUploader.join(" + ")} in ONE transaction and ROLLS BACK.\n\\set ON_ERROR_STOP on\nBEGIN;\n${puPre}\n`;
+for (const f of publicUploader) puOut += `\n-- ===== ${f} =====\n${stripTx(readFileSync(new URL(`../supabase/migrations/${f}`, import.meta.url), "utf8"))}\n`;
+puOut += `\n${puPost}\nROLLBACK;\n`;
+writeFileSync(new URL("../supabase/verification/public_uploader_dev_verification.sql", import.meta.url), puOut);
+writeFileSync(new URL("../supabase/verification/public_uploader_dev_verification_sql_editor.sql", import.meta.url),
+  puOut.replace(/^\\set ON_ERROR_STOP on\n/m, "").replace(/\nROLLBACK;\n$/, "\nROLLBACK;\nSELECT 'PUBLIC UPLOADER VERIFICATION PASSED - nothing kept' AS result;\n"));
+
 // Read-only prerequisite report: tells you which earlier migrations are ALREADY present in the target database,
 // so nothing is replayed blindly. Run it first against Development; it changes nothing.
 const prereq = `-- GENERATED. READ-ONLY. Run against DEVELOPMENT first. Shows which prerequisites are already deployed.
@@ -146,6 +269,7 @@ SELECT * FROM (VALUES
   ('20261216040000 profile completion', to_regclass('public.voiceup_participant_profile_submissions') IS NOT NULL),
   ('20261216050000 collector attestation', to_regclass('public.voiceup_fc_row_collector_attestations') IS NOT NULL),
   ('20261216065000 teams/allocation/geography/pipeline', to_regclass('public.voiceup_fc_review_leases') IS NOT NULL),
+  ('20261216090000 paper certificate status', EXISTS (SELECT 1 FROM pg_proc WHERE proname='voiceup_get_my_paper_certificate_status_v1')),
   ('20261216080000 template header signature', EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='voiceup_field_collection_layout_templates' AND column_name='header_signature'))
 ) AS t(migration, present) ORDER BY 1;
 `;
@@ -154,22 +278,24 @@ console.log("written prerequisite report");
 
 // Exact migration-ledger reconciliation (READ-ONLY). Compares EVERY local migration file with the target's
 // supabase_migrations.schema_migrations so nothing is replayed blindly and nothing is pushed by accident.
-const MINE = new Set(files.map((f) => f.split("_")[0]));
+const MINE = new Set(incremental.map((f) => f.split("_")[0]));
+const BASE = new Set(baseline.map((f) => f.split("_")[0]));
 const local = readdirSync(new URL("../supabase/migrations/", import.meta.url))
   .filter((f) => /^\d+_.+\.sql$/.test(f)).sort()
-  .map((f) => ({ version: f.split("_")[0], name: f.slice(f.indexOf("_") + 1, -4), mine: MINE.has(f.split("_")[0]) }));
+  .map((f) => ({ version: f.split("_")[0], name: f.slice(f.indexOf("_") + 1, -4), mine: MINE.has(f.split("_")[0]), base: BASE.has(f.split("_")[0]) }));
 const dupVersions = local.filter((m, i) => local.findIndex((x) => x.version === m.version) !== i).map((m) => m.version);
 if (dupVersions.length) throw new Error(`Duplicate local migration versions: ${dupVersions.join(", ")}`);
 const q = (x) => x.replace(/'/g, "''");
-const ledgerCte = `WITH local_files(version, name, in_package) AS (VALUES
-${local.map((m) => `  ('${m.version}', '${q(m.name)}', ${m.mine})`).join(",\n")}
+const ledgerCte = `WITH local_files(version, name, in_package, is_baseline) AS (VALUES
+${local.map((m) => `  ('${m.version}', '${q(m.name)}', ${m.mine}, ${m.base})`).join(",\n")}
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (
-  SELECT COALESCE(l.version, r.version) AS version, l.name AS local_name, r.name AS ledger_name, COALESCE(l.in_package, false) AS in_package,
+  SELECT COALESCE(l.version, r.version) AS version, l.name AS local_name, r.name AS ledger_name, COALESCE(l.in_package, false) AS in_package, COALESCE(l.is_baseline, false) AS is_baseline,
     CASE
       WHEN l.version IS NOT NULL AND r.version IS NOT NULL AND l.name = r.name THEN 'applied'
       WHEN l.version IS NOT NULL AND r.version IS NOT NULL THEN 'NAME_DRIFT (same version, different name)'
+      WHEN l.version IS NOT NULL AND l.is_baseline THEN 'BASELINE MISSING FROM LEDGER (expected already applied; do NOT replay - investigate)'
       WHEN l.version IS NOT NULL THEN CASE WHEN l.in_package THEN 'PENDING (in this package)' ELSE 'PENDING (NOT in this package: another author; db push would apply it)' END
       ELSE 'LEDGER ONLY (no local file)'
     END AS state
@@ -180,7 +306,9 @@ const summarySelect = `SELECT
   count(*) FILTER (WHERE state LIKE 'PENDING (NOT%') AS pending_other_authors,
   count(*) FILTER (WHERE state LIKE 'NAME_DRIFT%') AS name_drift,
   count(*) FILTER (WHERE state LIKE 'LEDGER ONLY%') AS ledger_only,
-  count(*) FILTER (WHERE in_package AND state = 'applied') AS package_already_applied
+  count(*) FILTER (WHERE in_package AND state = 'applied') AS package_already_applied,
+  count(*) FILTER (WHERE state LIKE 'BASELINE MISSING%') AS baseline_missing,
+  count(*) FILTER (WHERE is_baseline AND state = 'applied') AS baseline_applied
 FROM joined`;
 const detailSelect = `SELECT version, local_name, ledger_name, state FROM joined
 WHERE state <> 'applied' OR version >= '20261215000000'
@@ -204,7 +332,9 @@ SELECT 0 AS ord, 'SUMMARY' AS kind,
     'pending_other_authors=' || count(*) FILTER (WHERE state LIKE 'PENDING (NOT%'),
     'name_drift=' || count(*) FILTER (WHERE state LIKE 'NAME_DRIFT%'),
     'ledger_only=' || count(*) FILTER (WHERE state LIKE 'LEDGER ONLY%'),
-    'package_already_applied=' || count(*) FILTER (WHERE in_package AND state = 'applied')) AS version,
+    'package_already_applied=' || count(*) FILTER (WHERE in_package AND state = 'applied'),
+    'baseline_missing=' || count(*) FILTER (WHERE state LIKE 'BASELINE MISSING%'),
+    'baseline_applied=' || count(*) FILTER (WHERE is_baseline AND state = 'applied')) AS version,
   NULL::text AS local_name, NULL::text AS ledger_name, NULL::text AS state
 FROM joined
 UNION ALL
@@ -215,5 +345,5 @@ ORDER BY ord, version;
 writeFileSync(new URL("../supabase/verification/participant_services_dev_ledger_reconciliation_sql_editor.sql", import.meta.url), ledgerEditor);
 writeFileSync(new URL("../supabase/verification/participant_services_dev_ledger_reconciliation.sql", import.meta.url), ledger);
 writeFileSync(new URL("../supabase/verification/participant_services_package_versions.json", import.meta.url),
-  JSON.stringify({ project: "ravweavcfrpiykfgtmbf", migrations: files.map((f) => ({ version: f.split("_")[0], file: f })) }, null, 2) + "\n");
+  JSON.stringify({ project: "ravweavcfrpiykfgtmbf", migrations: incremental.map((f) => ({ version: f.split("_")[0], file: f })), baselineApplied: baseline.map((f) => ({ version: f.split("_")[0], file: f })) }, null, 2) + "\n");
 console.log("written ledger reconciliation and package manifest");

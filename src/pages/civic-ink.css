@@ -468,3 +468,32 @@ body:has(.onboarding-backdrop) {
     min-height: 44px;
   }
 }
+
+/* Keep controls reachable when translated copy wraps or the viewport is short. */
+.civic-ink-onboarding .onboarding-topbar > button { min-inline-size: 44px; }
+.civic-ink-onboarding .onboarding-language-bar button { min-block-size: 44px; }
+.civic-ink-onboarding .onboarding-content { overflow-x: hidden; }
+.civic-ink-onboarding :is(.onboarding-actions, .otp-provider-card) { flex-wrap: wrap; }
+.civic-ink-onboarding :is(.onboarding-actions, .otp-provider-card) > * { min-inline-size: 0; max-inline-size: 100%; }
+.civic-ink-onboarding :is(.primary-button, .secondary-button) { white-space: normal; }
+@media (max-width: 720px) {
+  .civic-ink-onboarding .onboarding-progress span { align-items: flex-start; }
+  .civic-ink-onboarding .otp-provider-card > button { inline-size: 100%; }
+}
+
+/* Supporter account: keep the primary dashboard and navigation in view. */
+.account-supporter-v2-shell { padding: clamp(.75rem, 2vw, 1.5rem); }
+.account-supporter-v2-shell .account-supporter-v2-header { margin-bottom: .75rem; }
+.account-supporter-v2-shell :is(.account-header, .account-header-actions, .account-supporter-v2, .account-supporter-v2-nav-shell) { min-inline-size: 0; }
+.account-supporter-v2-shell .account-header-actions { flex-wrap: wrap; }
+.account-supporter-v2-shell .account-identity { min-inline-size: 0; overflow-wrap: anywhere; }
+.account-supporter-v2-shell .account-supporter-v2-campaign-context { margin-top: .5rem; }
+.account-supporter-v2-shell .account-supporter-v2-nav { overscroll-behavior-inline: contain; }
+.account-supporter-v2-shell .account-supporter-v2-nav button { min-inline-size: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .account-supporter-v2-shell .account-header { flex-direction: row; flex-wrap: wrap; align-items: center; gap: .6rem; }
+  .account-supporter-v2-shell .account-header-actions { width: 100%; gap: .5rem; }
+  .account-supporter-v2-shell .account-supporter-v2-hero { padding: 1rem !important; gap: .75rem !important; }
+  .account-supporter-v2-shell .account-supporter-v2-welcome { flex-basis: 100% !important; }
+  .account-supporter-v2-shell .account-supporter-v2-nav { grid-template-columns: repeat(6, minmax(6rem, 1fr)); }
+}

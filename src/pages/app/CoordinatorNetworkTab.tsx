@@ -152,7 +152,12 @@ function geographyInputFor(
   const byId = new Map(geographies.map((item) => [item.id, item]));
   let current = byId.get(geographyId);
   if (current?.locationReference) values.locationReference = current.locationReference;
+  const visited = new Set<string>();
   while (current) {
+    if (visited.has(current.id)) {
+      throw new Error("Invalid circular geography hierarchy.");
+    }
+    visited.add(current.id);
     values[current.level] = current.name;
     current = current.parentId ? byId.get(current.parentId) : undefined;
   }
@@ -329,6 +334,26 @@ export function CoordinatorNetworkTab({
   );
   const filteredCoordinators = useMemo(() => {
     if (!snapshot) return [];
+
+    const geographyById = new Map(
+      snapshot.geographies.map((item) => [item.id, item])
+    );
+
+    function matchesGeography(geographyId: string): boolean {
+      if (geographyFilter === "all") return true;
+
+      const visited = new Set<string>();
+      let currentId: string | undefined = geographyId;
+
+      while (currentId && !visited.has(currentId)) {
+        if (currentId === geographyFilter) return true;
+        visited.add(currentId);
+        currentId = geographyById.get(currentId)?.parentId ?? undefined;
+      }
+
+      return false;
+    }
+
     return snapshot.coordinators.filter((coordinator) => {
       const geography = coordinatorGeographyLabel(coordinator, snapshot.geographies);
       const linkedCampaigns = campaignIdsByCoordinator.get(coordinator.id) ?? [];
@@ -336,7 +361,7 @@ export function CoordinatorNetworkTab({
         && (roleFilter === "all" || coordinator.role === roleFilter)
         && (statusFilter === "all" || coordinator.status === statusFilter)
         && (campaignFilter === "all" || linkedCampaigns.includes(campaignFilter))
-        && (geographyFilter === "all" || coordinator.geographyId === geographyFilter);
+        && matchesGeography(coordinator.geographyId);
     });
   }, [campaignFilter, campaignIdsByCoordinator, geographyFilter, roleFilter, search, snapshot, statusFilter]);
 

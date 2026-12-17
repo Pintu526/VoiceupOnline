@@ -1,8 +1,10 @@
 import { existsSync } from "node:fs";
+import { normalizeIndicDigits } from "../documentIntelligence/consensus.ts";
 import path from "node:path";
 import {
   rasterizePdfToSheetImages,
   reconcileOcrRowCandidates,
+  type ReconciledSheetConsensus,
   type OcrPassResultInput
 } from "../documentIntelligence/index.ts";
 import { verifyEvidenceBlobIntegrity } from "./evidenceIntegrity.ts";
@@ -28,6 +30,8 @@ export interface UnattendedEdgeWorkerConfig {
   fetcher?: typeof fetch;
   signal?: AbortSignal;
   ocrRecognizerOverride?: (imageBytes: Buffer, languages: string[]) => Promise<{ text: string; confidence: number }>;
+  /** Row/column segmentation with independent name, mobile and serial cell OCR (needs the optional `sharp` package; otherwise whole-page OCR is used). */
+  cellOcr?: { enabled?: boolean; nameLanguage?: string; expectedRowCount?: number | null; headerBands?: number };
   onProgress?: (progress: QueueWorkerProgress) => void;
 }
 
@@ -55,6 +59,93 @@ function isPdfBytes(bytes: Uint8Array, filename?: string): boolean {
   return Boolean(filename && /\.pdf$/i.test(filename));
 }
 
+function editDistanceAtMost2(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i += 1) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const tmp = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = tmp;
+    }
+  }
+  return prev[b.length];
+}
+
+/**
+ * Pair the multilingual page text with the English numeric read line by line (same page, same order) and correct
+ * a mobile only when the multilingual read is already within edit distance 2 of the numeric read. Returns null
+ * (nothing repaired, nothing guessed) when the two reads do not contain the same number of mobile-bearing lines or
+ * any pair disagrees by more than 2 characters - i.e. whenever pairing could attach a number to the wrong person.
+ */
+export function repairMobilesFromNumericPass(
+  primaryRaw: string,
+  numericText: string
+): { text: string; repairedCount: number } | null {
+  const numeric = numericText.split(/\r?\n/).map((l) => l.trim().match(/(\d{10})$/)?.[1]).filter((v): v is string => Boolean(v));
+  const lines = String(primaryRaw ?? "").split(/\r?\n/);
+  const runRe = /(\d[\d -]{3,}\d)\s*$/;
+  const dataIdx = lines.map((l, i) => (runRe.test(normalizeIndicDigits(l)) ? i : -1)).filter((i) => i >= 0);
+  if (!dataIdx.length || dataIdx.length !== numeric.length) return null;
+  let repairedCount = 0;
+  const out = [...lines];
+  for (let k = 0; k < dataIdx.length; k += 1) {
+    const normalized = normalizeIndicDigits(lines[dataIdx[k]]);
+    const m = normalized.match(runRe)!;
+    const digits = m[1].replace(/\D/g, "");
+    if (digits === numeric[k]) continue;
+    if (editDistanceAtMost2(digits, numeric[k]) > 2) return null;
+    out[dataIdx[k]] = normalized.slice(0, m.index) + numeric[k];
+    repairedCount += 1;
+  }
+  return { text: out.join("\n"), repairedCount };
+}
+
+/**
+ * Measured on 20-row printed sheets: Odia names read by a single pass were wrong on ~23% of rows and NONE of those
+ * rows were flagged, so they could be approved unreviewed. A name written in a non-Latin script that rests on one
+ * OCR read is therefore always routed to human review (and so is any row missing name or mobile). Nothing is
+ * rewritten; the extracted value, confidence and original evidence are preserved, only the review gate changes.
+ */
+export function flagSingleReadNonLatinNames<T extends { rows: Array<{ fields: { name?: string; mobile?: string }; sourcePasses: string[]; needsHumanReview: boolean; reviewReasons: string[] }>; needsReviewCount: number }>(consensus: T): T {
+  let added = 0;
+  for (const row of consensus.rows) {
+    const reasons: string[] = [];
+    const name = String(row.fields?.name ?? "");
+    const independentReads = new Set((row.sourcePasses ?? []).map((p) => String(p).replace(/:numeric-repaired$/, ""))).size;
+    if (/[\u0900-\u097F\u0B00-\u0B7F]/.test(name) && independentReads < 2) reasons.push("single_ocr_read_non_latin_name");
+    if (!name.trim()) reasons.push("name_missing");
+    if (!String(row.fields?.mobile ?? "").trim()) reasons.push("mobile_missing");
+    if (!reasons.length) continue;
+    if (!row.needsHumanReview) { row.needsHumanReview = true; added += 1; }
+    for (const r of reasons) if (!row.reviewReasons.includes(r)) row.reviewReasons.push(r);
+  }
+  consensus.needsReviewCount += added;
+  return consensus;
+}
+
+/**
+ * Reduce an English-engine page read to "<serial> <mobile>" lines. Used for the supplemental numeric pass so that
+ * Latin-script mis-reads of Hindi/Odia names can never reach the name field. Lines without a plausible
+ * 10-digit Indian mobile are dropped; a disagreement with the multilingual pass becomes a consensus conflict
+ * (manual review), never an automatic approval.
+ */
+export function extractNumericOnlyText(raw: string): string {
+  const out: string[] = [];
+  for (const line of String(raw ?? "").split(/\r?\n/)) {
+    const m = line.match(/(?:\+?91[\s-]?)?([6-9]\d[\d\s-]{8,12})/);
+    if (!m) continue;
+    const mobile = m[1].replace(/\D/g, "");
+    if (mobile.length !== 10) continue;
+    const before = line.slice(0, m.index ?? 0);
+    const serial = before.match(/^\s*(\d{1,3})(?=[\s).:|-])/);
+    out.push(`${serial ? `${serial[1]} ` : ""}${mobile}`);
+  }
+  return out.join("\n");
+}
+
 /**
  * Execute free/open-source Tesseract.js OCR in Node (non-browser) with EN/HI/OR support,
  * optional air-gapped local tessdata directory, and English fallback.
@@ -66,6 +157,8 @@ export async function runNodeTesseractOcr(
     languages?: string[];
     tessdataDir?: string;
     workerTimeoutMs?: number;
+    /** default true: extra English pass so numeric fields (mobile) are read reliably next to Hindi/Odia text */
+    supplementalDigitPass?: boolean;
     recognizerOverride?: (imageBytes: Buffer, languages: string[]) => Promise<{ text: string; confidence: number }>;
   } = {}
 ): Promise<OcrPassResultInput[]> {
@@ -155,6 +248,29 @@ export async function runNodeTesseractOcr(
     if (primaryPass) passes.push(primaryPass);
   } catch (err) {
     primaryError = err instanceof Error ? err : new Error(String(err));
+  }
+
+  // Measured on real Tesseract output (printed Hindi sheets): the multilingual pass read only 30% of mobile
+  // numbers exactly, while an English-only pass read 100%. Numeric fields are therefore taken from an extra
+  // English pass whenever a non-Latin pack is in the primary pass; consensus merges the two field by field.
+  const needsDigitPass = primaryLangs.some((l) => l !== "eng") && passes.length > 0;
+  if (needsDigitPass && options.supplementalDigitPass !== false) {
+    try {
+      const digitPass = await runLanguagePass(["eng"], "tesseract-node-eng-digits");
+      const numericOnly = digitPass ? extractNumericOnlyText(digitPass.rawText) : "";
+      const repaired = numericOnly ? repairMobilesFromNumericPass(passes[0].rawText, numericOnly) : null;
+      // The multilingual page text is the only text pass: the numeric pass may only correct a mobile that the
+      // multilingual pass already read approximately (edit distance <= 2). It can never add a name, a row or a
+      // mobile for a line that had no digits. Repaired reads get a reduced confidence and a distinct variant id.
+      if (repaired && repaired.repairedCount > 0) {
+        passes[0] = {
+          ...passes[0],
+          variantId: "numeric-repaired",
+          rawText: repaired.text,
+          engineConfidence: Math.min(passes[0].engineConfidence, 0.75)
+        };
+      }
+    } catch { /* the multilingual pass already succeeded; the supplement is best-effort */ }
   }
 
   if (passes.length === 0) {
@@ -364,17 +480,35 @@ export async function runUnattendedOcrWorkerBatch(
         ocrBuffers.push(rawBytes);
       }
 
-      const allPasses: OcrPassResultInput[] = [];
+      const pageResults: ReconciledSheetConsensus[] = [];
       for (const buf of ocrBuffers) {
+        if (config.cellOcr?.enabled !== false && !config.ocrRecognizerOverride) {
+          // Dynamic import keeps sharp/tesseract out of any browser bundle; null = sharp unavailable or sheet not segmentable.
+          const { ocrSheetByCells } = await import("./cellOcrPipeline.ts");
+          const cells = await ocrSheetByCells(buf, {
+            tessdataDir: config.tessdataDir,
+            nameLanguage: config.cellOcr?.nameLanguage ?? "hin+ori+eng",
+            expectedRowCount: config.cellOcr?.expectedRowCount ?? (job.sheet as { last_expected_row_count?: number | null } | undefined)?.last_expected_row_count ?? null,
+            headerBands: config.cellOcr?.headerBands
+          }).catch(() => null);
+          if (cells && cells.rows.length > 0) { pageResults.push(cells); continue; }
+        }
         const passes = await runNodeTesseractOcr(buf, {
           languages: ["eng", "hin", "ori"],
           tessdataDir: config.tessdataDir,
           recognizerOverride: config.ocrRecognizerOverride
         });
-        allPasses.push(...passes);
+        pageResults.push(reconcileOcrRowCandidates(passes));
       }
-
-      return reconcileOcrRowCandidates(allPasses);
+      const merged: ReconciledSheetConsensus = pageResults.length === 1 ? pageResults[0] : {
+        rows: pageResults.flatMap((r) => r.rows).map((r, i) => ({ ...r, sheetRowIndex: i })),
+        missingSerialNumbers: pageResults.flatMap((r) => r.missingSerialNumbers),
+        conflictCount: pageResults.reduce((a, r) => a + r.conflictCount, 0),
+        needsReviewCount: pageResults.reduce((a, r) => a + r.needsReviewCount, 0),
+        averageConfidence: pageResults.length ? pageResults.reduce((a, r) => a + r.averageConfidence, 0) / pageResults.length : 0,
+        providerIdsUsed: [...new Set(pageResults.flatMap((r) => r.providerIdsUsed))]
+      };
+      return flagSingleReadNonLatinNames(merged);
     },
     saveRows: (job, rows) => transport.saveJobRows(job.job_id, rows)
   });

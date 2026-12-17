@@ -9,6 +9,10 @@ export interface FieldCollectionRoute {
   invalid: boolean;
   initialWorkspaceId?: string;
   initialCampaignId?: string;
+  /** Homepage entry intent; a UI hint only, never an authorization. */
+  intent?: "scan" | "upload" | "forms";
+  /** Public campaign slug, used only to label/route sign-in context. */
+  campaignSlug?: string;
 }
 
 // Deep-link values select a requested scope; they never grant authorization.
@@ -24,7 +28,11 @@ export function resolveFieldCollectionRoute(pathname: string, search = ""): Fiel
     || Boolean(workspaceId) !== Boolean(campaignId) || !validId(workspaceId) || !validId(campaignId)) {
     return { invalid: true };
   }
-  return { invalid: false, ...(workspaceId ? { initialWorkspaceId: workspaceId, initialCampaignId: campaignId } : {}) };
+  const rawSlug = params.get("campaignSlug") ?? "";
+  const slug = /^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/.test(rawSlug) ? rawSlug : undefined;
+  const rawIntent = params.get("intent");
+  const intent = rawIntent === "scan" || rawIntent === "upload" || rawIntent === "forms" ? rawIntent : undefined;
+  return { invalid: false, ...(workspaceId ? { initialWorkspaceId: workspaceId, initialCampaignId: campaignId } : {}), ...(intent ? { intent } : {}), ...(slug ? { campaignSlug: slug } : {}) };
 }
 
 export interface PublicCampaignRouteLocation {

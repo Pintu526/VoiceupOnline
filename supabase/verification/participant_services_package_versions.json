@@ -2,6 +2,28 @@
   "project": "ravweavcfrpiykfgtmbf",
   "migrations": [
     {
+      "version": "20261216090000",
+      "file": "20261216090000_fc_participant_certificate_status.sql"
+    },
+    {
+      "version": "20261216100000",
+      "file": "20261216100000_fc_scale_indexes_and_pipeline_dashboard.sql"
+    },
+    {
+      "version": "20261216110000",
+      "file": "20261216110000_fc_paper_participant_rewards_and_certificates.sql"
+    },
+    {
+      "version": "20261217010000",
+      "file": "20261217010000_fc_public_uploader_access.sql"
+    },
+    {
+      "version": "20261217020000",
+      "file": "20261217020000_fc_public_uploader_hardening.sql"
+    }
+  ],
+  "baselineApplied": [
+    {
       "version": "20261216010000",
       "file": "20261216010000_participant_services_permission_sync.sql"
     },

@@ -1179,6 +1179,24 @@ Deno.serve(async (req) => {
       return jsonResponse(data);
     }
 
+    // Authorized original download: the SQL contract decides visibility (own / jurisdiction / admin); the URL is short-lived.
+    if (action === "get_document_download_url") {
+      const kind = typeof body.kind === "string" ? body.kind.trim() : "";
+      const documentId = typeof body.documentId === "string" ? body.documentId.trim() : "";
+      if ((kind !== "source_pdf" && kind !== "sheet") || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(documentId)) {
+        return jsonResponse({ code: "fc_invalid_document_request" }, 400);
+      }
+      const { data: allowed, error: allowErr } = await callerClient.rpc("voiceup_fc_authorize_document_download_v1", {
+        p_workspace_id: workspaceId, p_campaign_id: campaignId, p_kind: kind, p_id: documentId
+      });
+      if (allowErr || !allowed?.path) return jsonResponse({ code: "document_download_forbidden" }, 403);
+      const { data: signed, error: signErr } = await admin.storage
+        .from("campaign-private")
+        .createSignedUrl(String(allowed.path), 120, { download: String(allowed.filename ?? "document") });
+      if (signErr || !signed?.signedUrl) return jsonResponse({ code: "fc_download_unavailable" }, 500);
+      return jsonResponse({ url: signed.signedUrl, filename: allowed.filename, expiresInSeconds: 120 });
+    }
+
     return jsonResponse({ code: "unsupported_action", error: `Unsupported action: ${action}` }, 400);
   } catch (error) {
     if (error instanceof Response) return error;

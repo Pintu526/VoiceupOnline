@@ -63,8 +63,8 @@ function simulatedRenewal() {
 
 test('background authorization renews for five minutes without remounting the workspace',async()=>{
  const f=simulatedRenewal();
- for(let i=0;i<12;i++){
-  const at=25000+25500*i;
+ for(let i=0;i<20;i++){
+  const at=15000+15500*i;
   await f.advance(at);
   assert.equal(f.requests.length,i+1);
   assert.equal(f.requests[i].at,at);
@@ -115,5 +115,48 @@ test('an unchanged near server expiry does not create a rapid renewal loop',asyn
  await f.advance(30000);
  assert.equal(f.requests.length,2);
  assert.deepEqual(f.counts(),[1,0]);
+ f.scheduler.dispose();
+});
+
+
+test('temporary gateway failure retries without hiding authorized workspace',async()=>{
+ const f=simulatedRenewal();
+ await f.advance(15000);
+ f.requests[0].reject(Object.assign(
+   new Error('Temporary gateway failure'),
+   {name:'WorkspaceSaveError',status:503}
+ ));
+ await Promise.resolve();
+ assert.deepEqual(f.counts(),[0,0]);
+ await f.advance(16000);
+ assert.equal(f.requests.length,2);
+ f.approve(1);
+ await Promise.resolve();
+ assert.deepEqual(f.counts(),[0,0]);
+ f.scheduler.dispose();
+});
+
+test('authorization denial never enters temporary retry path',async()=>{
+ const f=simulatedRenewal();
+ await f.advance(15000);
+ f.requests[0].reject(Object.assign(
+   new Error('Forbidden'),
+   {name:'WorkspaceSaveError',status:403}
+ ));
+ await Promise.resolve();
+ assert.deepEqual(f.counts(),[0,1]);
+ f.scheduler.dispose();
+});
+
+test('temporary failures cannot extend the authorization deadline',async()=>{
+ const f=simulatedRenewal();
+ await f.advance(15000);
+ await f.advance(29500);
+ f.requests[0].reject(Object.assign(
+   new Error('Gateway timeout'),
+   {name:'WorkspaceSaveError',status:504}
+ ));
+ await Promise.resolve();
+ assert.deepEqual(f.counts(),[0,1]);
  f.scheduler.dispose();
 });

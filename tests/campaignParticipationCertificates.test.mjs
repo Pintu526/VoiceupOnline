@@ -324,7 +324,10 @@ test("migration is additive and does not weaken existing RLS", () => {
 
 
 test("campaign media visibility uses exact server authorization", () => {
-  assert.match(campaigns, /voiceup_is_exact_campaign_admin/);
+  assert.match(campaigns, /voiceup_can_manage_campaign_media/);
+  const mediaAuthorization = readFileSync(new URL("../supabase/migrations/20261216070000_campaign_media_management_authorization.sql", import.meta.url), "utf8");
+  assert.match(mediaAuthorization, /voiceup_is_exact_campaign_admin/);
+  assert.match(mediaAuthorization, /target_user_id = auth.uid\(\)/);
   assert.match(campaigns, /!error && data === true/);
   assert.match(campaigns, /authorizedMediaScope === mediaScopeKey/);
   assert.match(campaigns, /target_workspace_id: mediaWorkspaceId/);

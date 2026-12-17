@@ -48,6 +48,8 @@ function compactLocation(location: Record<string, string>): string {
 
 export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPageProps) {
   const { t } = useTranslation();
+  const translationRef = useRef(t);
+  translationRef.current = t;
   const manageIdentifiers = new URLSearchParams(window.location.search).get("manage") === "identifiers";
   const [manifest, setManifest] = useState<VoiceupAccessManifest | null>(null);
   const [dashboard, setDashboard] = useState<SupporterDashboardModel | null>(null);
@@ -72,7 +74,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
       if (signingOut.current) return;
       if (logoutObserved.current) {
         setLoading(false);
-        setMessage(t("account.dashboard.sessionExpired"));
+        setMessage(translationRef.current("account.dashboard.sessionExpired"));
         return;
       }
       try {
@@ -118,14 +120,14 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
         setDependentManifest(null);
         if (error instanceof AccountAccessError) {
           if (error.code === "authentication_required" || error.code === "email_confirmation_required") {
-            setMessage(t("account.dashboard.sessionExpired"));
+            setMessage(translationRef.current("account.dashboard.sessionExpired"));
           } else if (error.code === "supporter_dashboard_not_authorized") {
-            setMessage(t("account.dashboard.unauthorized"));
+            setMessage(translationRef.current("account.dashboard.unauthorized"));
           } else {
-            setMessage(t("account.dashboard.unavailable"));
+            setMessage(translationRef.current("account.dashboard.unavailable"));
           }
         } else {
-          setMessage(t("account.dashboard.unavailable"));
+          setMessage(translationRef.current("account.dashboard.unavailable"));
         }
       } finally {
         if (current()) setLoading(false);
@@ -143,7 +145,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
     });
     window.addEventListener("focus", load);
     return () => { active = false; accountGeneration.current += 1; unsubscribe(); window.removeEventListener("focus", load); };
-  }, [supporterAccountId, t, reload, manageIdentifiers]);
+  }, [supporterAccountId, reload, manageIdentifiers]);
 
   const destinations = useMemo(() => manifest ? getAuthorizedDestinations(manifest) : [], [manifest]);
   const supporterLocation = dashboard ? compactLocation(dashboard.supporter.location) : "";
@@ -220,6 +222,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
         </div>
       </header>
 
+      {!dashboard && (<>
       <AccountLoginIdentifiers
         key={manifest.user.id}
         authUserId={manifest.user.id}
@@ -229,6 +232,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
       />
       {manifest.user.permanentAccountId && <AccountDependentReviews key={manifest.user.id + "-dependent-reviews"} authUserId={manifest.user.id} />}
       <ParticipantProfileCompletion key={manifest.user.id + "-participant-profile"} manifest={manifest} />
+      </>)}
 
       {dashboard ? (
         <SupporterDashboardV2
@@ -265,6 +269,17 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
           )}
         </section>
       )}
+      {dashboard && (<>
+      <AccountLoginIdentifiers
+        key={manifest.user.id}
+        authUserId={manifest.user.id}
+        permanentAccountId={manifest.user.permanentAccountId}
+        email={manifest.user.email}
+        phone={manifest.user.phone}
+      />
+      {manifest.user.permanentAccountId && <AccountDependentReviews key={manifest.user.id + "-dependent-reviews"} authUserId={manifest.user.id} />}
+      <ParticipantProfileCompletion key={manifest.user.id + "-participant-profile"} manifest={manifest} />
+      </>)}
     </main>
   );
 }

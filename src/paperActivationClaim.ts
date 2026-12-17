@@ -126,6 +126,7 @@ export async function executePaperActivationClaimFlow(options: {
   campaignPath: string;
   claimFn: (token: string) => Promise<PaperSupporterActivationClaimResult>;
   onNavigate: (path: string) => void;
+  afterClaim?: () => Promise<void>;
   language?: string | null;
 }): Promise<PaperActivationClaimOutcome> {
   const locale = normalizePaperActivationLocale(options.language);
@@ -152,6 +153,7 @@ export async function executePaperActivationClaimFlow(options: {
       };
     }
 
+    if (options.afterClaim) await options.afterClaim();
     const safePath = stripPaperActivationTokenFromPath(options.campaignPath);
     options.onNavigate(safePath);
     return {
@@ -169,5 +171,16 @@ export async function executePaperActivationClaimFlow(options: {
       ok: false,
       ...classified
     };
+  }
+}
+
+/** Best-effort retry of server-owned paper rewards after an authenticated claim.
+ * The response is a processed count, not proof that points or certificates were issued. */
+export async function ensurePaperClaimRewards(client: { rpc: (name: string) => PromiseLike<{ error: unknown | null }> }): Promise<boolean> {
+  try {
+    const { error } = await client.rpc("voiceup_fc_paper_ensure_my_rewards_v1");
+    return !error;
+  } catch {
+    return false;
   }
 }

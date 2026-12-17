@@ -92,3 +92,13 @@ export function sanitizeVoiceupLoginReturnPath(value: string | null | undefined)
     return "/login";
   }
 }
+
+/** Return to the same public campaign after OAuth, retaining only a valid referral. */
+export function getCampaignOAuthReturnPath(context: CampaignAuthContext, rawSearch: string): string {
+  if (!isCampaignAuthContext(context)) return "/";
+  const path = `/c/${encodeURIComponent(normalizeCampaignSlug(context.campaignSlug))}`;
+  const values = new URLSearchParams(rawSearch).getAll("ref");
+  if (values.length !== 1) return path;
+  const referral = values[0].trim().replace(/\s+/g, "").toUpperCase();
+  return /^VU-[A-Z0-9]{6,64}$/.test(referral) ? `${path}?ref=${encodeURIComponent(referral)}` : path;
+}

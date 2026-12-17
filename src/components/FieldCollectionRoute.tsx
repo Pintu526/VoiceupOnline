@@ -4,13 +4,29 @@ import { getCurrentSupporterIdentity, logoutSupporter } from "../supporterAuth.t
 import { subscribeWorkspaceEditingContextInvalidation } from "../backend";
 import { clearAccountFieldCollectionRecovery } from "../fieldCollectionRecovery";
 import type { FieldCollectionRoute as RequestedRoute } from "../utils/routing";
+import { GuestLocalPreparation } from "../fieldCollection/GuestLocalPreparation";
+import { resolvePublicUploadScope } from "../fieldCollection/portalClient";
 
 const Portal = lazy(() => import("../fieldCollection/FieldCollectionPortal.tsx")
   .then(module => ({ default: module.FieldCollectionPortal })));
 
 // Core-owned route boundary. URL scope is a request; the FC server remains the
 // authority for assignments, geography, capture, review and approval permissions.
-export function FieldCollectionRoute({ route }: { route: RequestedRoute }) {
+export function FieldCollectionRoute({ route: requested }: { route: RequestedRoute }) {
+  // Homepage entry: the workspace/campaign come from SERVER-SIDE resolution of the public slug (published + opted in),
+  // never from URL ids. Without a resolvable slug the legacy explicit-scope behaviour is unchanged.
+  const slugEntry = Boolean(requested.intent && requested.campaignSlug);
+  const [resolved, setResolved] = useState<{ workspaceId: string; campaignId: string } | null | undefined>(slugEntry ? undefined : null);
+  useEffect(() => {
+    if (!slugEntry || !requested.campaignSlug) return;
+    let live = true;
+    void resolvePublicUploadScope(requested.campaignSlug).then((r) => { if (live) setResolved(r); }).catch(() => { if (live) setResolved(null); });
+    return () => { live = false; };
+  }, [slugEntry, requested.campaignSlug]);
+  const route: RequestedRoute = slugEntry
+    ? { invalid: false, intent: requested.intent, campaignSlug: requested.campaignSlug,
+        ...(resolved ? { initialWorkspaceId: resolved.workspaceId, initialCampaignId: resolved.campaignId } : {}) }
+    : requested;
   const { t } = useTranslation();
   const [principal, setPrincipal] = useState<string | null>();
   const [generation, setGeneration] = useState(0);
@@ -79,10 +95,14 @@ export function FieldCollectionRoute({ route }: { route: RequestedRoute }) {
         : principal === undefined
           ? <p role="status">{t("fieldCollectionAccess.checking")}</p>
           : !principal
-            ? <section><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.signInRequired")}</p></section>
-            : <Suspense fallback={<p role="status">{t("fieldCollectionAccess.checking")}</p>}>
+            ? (route.intent ? <GuestLocalPreparation route={route} scopeResolved={resolved !== undefined} /> : <section><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.signInRequired")}</p></section>)
+            : slugEntry && resolved === undefined
+              ? <p role="status">{t("fieldCollectionAccess.checking")}</p>
+              : slugEntry && resolved === null
+                ? <section role="alert"><h1>{t("fieldCollectionAccess.title")}</h1><p>Public document upload is not enabled for this campaign.</p><a href="/field-collection">{t("fieldCollectionAccess.chooseCampaign")}</a></section>
+                : <Suspense fallback={<p role="status">{t("fieldCollectionAccess.checking")}</p>}>
               <Portal key={JSON.stringify([principal, generation, route.initialWorkspaceId ?? null, route.initialCampaignId ?? null])} initialWorkspaceId={route.initialWorkspaceId}
-                initialCampaignId={route.initialCampaignId} onSignOut={signOut} />
+                initialCampaignId={route.initialCampaignId} initialCampaignSlug={route.campaignSlug} onSignOut={signOut} />
             </Suspense>}
   </main>;
 }

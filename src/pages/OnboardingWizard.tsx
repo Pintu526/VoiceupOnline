@@ -887,7 +887,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
               onClick={onClose}
               disabled={isProvisioning || isVerifyingOtp}
               aria-label={t("phase3.close")}
-              title="Close onboarding"
+              title={t("phase3.close")}
             >
               <X size={18} />
             </button>
@@ -935,14 +935,14 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
             {step === 0 && (
               <form className="onboarding-form" onSubmit={submitBasics}>
                 {!otpPolicyReady && (
-                  <p role="status">{otpMessage || "Loading verification policy..."}</p>
+                  <p role="status">{otpMessage || civicInkText(language, "loadingPolicy")}</p>
                 )}
                 {otpPolicyReady && otpPolicy.verificationRequired && availableOtpChannels.length === 0 && (
-                  <p role="alert">Registration is temporarily unavailable. No verification channel is operational.</p>
+                  <p role="alert">{civicInkText(language, "noVerificationChannel")}</p>
                 )}
                 {otpPolicyReady && availableOtpChannels.length > 1 && (
                   <label className="field">
-                    <span className="label">Choose verification channel</span>
+                    <span className="label">{civicInkText(language, "chooseChannel")}</span>
                     <select
                       value={selectedOtpChannel}
                       onChange={(event) => {
@@ -1012,11 +1012,11 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     {errors.businessName && <small id="onboarding-error-businessName" className="field-error" role="alert">{civicInkText(language, "businessNameError")}</small>}
                   </label>
                   <label className="field">
-                    <span className="label">{selectedOtpChannel === "email" ? "Mobile number (optional)" : "Mobile number (required)"}</span>
+                    <span className="label">{civicInkText(language, selectedOtpChannel === "email" ? "mobileOptional" : "mobileRequired")}</span>
                     <input
                       value={draft.mobileNumber}
                       onChange={(event) => updateDraft({ mobileNumber: event.target.value })}
-                      placeholder="+ country code and mobile number"
+                      placeholder={civicInkText(language, "mobilePlaceholder")}
                       inputMode="tel"
                       aria-invalid={Boolean(errors.mobileNumber)} aria-describedby={errors.mobileNumber ? "onboarding-error-mobileNumber" : undefined}
                     />
@@ -1026,7 +1026,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
                 <div className="onboarding-two">
                   <label className="field">
-                    <span className="label">Email address (required)</span>
+                    <span className="label">{civicInkText(language, "emailRequired")}</span>
                     <input
                       value={draft.email}
                       onChange={(event) => updateDraft({ email: event.target.value })}
@@ -1099,10 +1099,10 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   <div>
                     <span className="eyebrow">{t("phase3.passwordless")}</span>
                     <h3>{selectedOtpChannel === "email"
-                      ? `Verify account email: ${draft.email}`
-                      : `Verify ${selectedOtpChannel === "sms" ? "mobile" : "WhatsApp"}: ${maskPhone(draft.mobileNumber)}`}</h3>
+                      ? `${civicInkText(language, "verifyEmail")}: ${draft.email}`
+                      : `${civicInkText(language, selectedOtpChannel === "sms" ? "verifyMobile" : "verifyWhatsapp")}: ${maskPhone(draft.mobileNumber)}`}</h3>
                     <p>{selectedOtpChannel === "email"
-                      ? "Verify your email to securely create or recover your campaign workspace."
+                      ? civicInkText(language, "verifyEmailHint")
                       : `${selectedOtpChannel === "sms" ? "MSG91 SMS" : "WhatsApp"} verification securely binds this session to the verified number.`}</p>
                   </div>
                 </div>
@@ -1113,7 +1113,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                       ? "VoiceUp account verification"
                       : selectedOtpChannel === "sms" ? "MSG91 SMS verification" : "WhatsApp verification"}</strong>
                     <span>{selectedOtpChannel === "email"
-                      ? (emailOtpRequested ? "Code requested. Check your email and enter the 8-digit code below." : "Click Send code to request your 8-digit email verification code.")
+                      ? civicInkText(language, emailOtpRequested ? "codeRequested" : "requestEmailCode")
                       : `We will send one code by ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"}.`}</span>
                   </div>
                   <button
@@ -1164,7 +1164,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     onClick={verifyOtp}
                     disabled={isVerifyingOtp || isSendingOtp || isProvisioning || !(selectedOtpChannel === "email" ? emailOtpRequested : otpChallengeId) || !isOnboardingOtpInputComplete(otpInput, otpInputPolicy)}
                   >
-                    {selectedOtpChannel === "email" ? "Verify email & continue" : t("phase3.verifyPublish")} <Sparkles size={18} />
+                    {selectedOtpChannel === "email" ? civicInkText(language, "verifyEmailContinue") : t("phase3.verifyPublish")} <Sparkles size={18} />
                   </button>
                 </div>
               </section>

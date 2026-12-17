@@ -160,3 +160,73 @@ Development package (nothing executed against any database): `scripts/deploy-par
 Known limits: lease enforcement also blocks other legitimate non-owner writes to a leased row's status/fields (e.g. a scoped coordinator's bulk close) until the lease expires or is released; campaign-wide supervisors are exempt. "Regional" is still path depth. Team member entry uses sign-in UUID.
 
 Environment issue: a zero-byte `.git/index.lock` (2026-12-16 06:43 UTC) is left from a timed-out `git mv`. Not removed (removal was blocked by the automatic safety check); no git commands were run afterwards.
+
+## Increment 4 - hosted baseline correction, scale, OCR throughput (2026-12-16)
+
+**Hosted Development baseline (already applied, never re-applied, never edited):** 20261216010000, 020000, 030000, 040000, 050000, 065000, 080000. `20261216065000` restored byte-for-byte from HEAD.
+
+**Outstanding incremental package (only these two):**
+- `20261216090000_fc_participant_certificate_status.sql` - read-only `voiceup_get_my_paper_certificate_status_v1()` (never issues certificates).
+- `20261216100000_fc_scale_indexes_and_pipeline_dashboard.sql` - 4 indexes + single-pass `voiceup_fc_pipeline_dashboard_v1`.
+
+**Verification:** `supabase/verification/participant_services_dev_incremental_verification.sql` (+ `_sql_editor.sql`) has a baseline guard, applies only the two, post-checks, ROLLBACK. Ledger reconciliation expects baseline_applied=7, pending_in_package=2. `deploy-participant-services-dev.ps1` Verify/Plan/Apply use these; push plan is refused if it contains anything outside the manifest. Not executed against hosted Development.
+
+**service_role fix:** 10 internal helpers + lease trigger function now revoked from service_role (regression: `pncServiceRoleGrants`).
+
+**Measured, 300,000 rows (native PostgreSQL, local VM):** deployed baseline claim 2197 ms / reconciliation 9081 ms / dashboard 9313 ms -> after incremental upgrade 6 ms / 12 ms / 1481 ms; dashboard output identical; leases and data preserved (`fcIncrementalUpgrade`, `fcCustomerScaleNative`).
+
+**OCR:** no server-side OCR engine exists. The durable worker tick only persists `preExtractedRows` supplied in the job payload (<=5 jobs/tick, dequeue <=25, <=50 leases per campaign, after 2 attempts routes to manual, 15 s retry). OCR runs in the browser. Change: upload/registration stays sequential and ordered, OCR + row persistence runs in a bounded pool (default 2, `localStorage voiceup.fc.ocrConcurrency` 1-4). Simulated pool timing (20 ms upload, 80 ms OCR, 30 sheets): 12.3 / 24.1 / 34.6 sheets/s at concurrency 1/2/3 (`fcOcrThroughput`). Real handwriting OCR throughput NOT measured.
+**Remaining OCR bottlenecks:** browser CPU/memory on low-end phones; no server OCR (needs a paid or self-hosted worker - outside zero-spend scope); worker tick cap; bulk jobs can drain to manual review quickly without a browser worker online.
+
+## Permanent completion register FC-P01..FC-P24 (2026-12-16 18:30)
+Status key: L = local test evidence, H = hosted Development acceptance pending, B = browser/Cloudflare acceptance pending. Nothing below is marked complete on code presence.
+
+| ID | Existing implementation | Confirmed defect -> actual correction | Local evidence | Hosted / Browser |
+|---|---|---|---|---|
+| P01 incremental deployment | 7 baseline migrations applied (Step 308) | 065000 had been edited -> restored to HEAD; new incremental 090000 + 100000; ps1 Verify uses incremental file, plan guard | L: pncVerificationScript, fcDeploymentPackage, fcIncrementalUpgrade | H pending (nothing run on hosted) |
+| P02 hosted functions/indexes/permissions | RPCs, RLS, grants | service_role could call 10 internal helpers -> revoked; 4 indexes (100000) | L: pncServiceRoleGrants, post-checks in verification SQL | H pending |
+| P03 bulk folder / multipage PDF | ingest chunk tracker, folder/PDF intake | OCR ran strictly sequentially -> bounded pool (default 2, 1-4) | L: fcBulkIngestion, fcOcrThroughput (SIMULATED timing only) | B pending |
+| P04 handwritten OCR accuracy | Tesseract EN/HI/OR (browser + unattended Node worker) | Hindi mobile read 30-42% (multilingual pass) -> numeric repair pass (see below) | L: printed-synthetic only. **Handwritten accuracy NOT MEASURED** (needs customer specimens) | H/B pending |
+| P05 real OCR throughput/memory | unattended worker reports CPU/RAM | none measured before | L (Node, printed, 2 CPUs): 30.3 sheets/min @1 worker 202 MB; 38.7 @2 workers 322 MB. Browser throughput/memory NOT MEASURED | B pending |
+| P06 blank-form teaching / template recognition | formTemplateRecognition, header signature (080000) | - | L: formTemplateRecognition tests | B pending |
+| P07 geographic allocation | canonical geography, batch assignment (065000) | - | L: fcTeamsAllocationDatabase | H pending |
+| P08 collectors + concurrent reviewers | leases, SKIP LOCKED claim | claim 2.2 s @300k rows -> 6-17 ms (indexes) | L: fcClaimNativeConcurrency (native PG), fcCustomerScaleNative | H pending |
+| P09 parked/incomplete/resume/retry | followups, parked list, resume | - | L: fcTeamsAllocationDatabase, fcOpsWiring | B pending |
+| P10 reassignment + lease recovery | reassign RPC, lease trigger | lease deleted before enforcement -> reordered | L: fcTeamsAllocationDatabase, fcIncrementalUpgrade | H pending |
+| P11 duplicate prevention / batch approval | duplicate intelligence, idempotent approval | - | L: existing duplicate/approval tests | H pending |
+| P12 consent + collector attribution | row attestation (050000) | - | L: fcTeamsAllocationDatabase | H pending |
+| P13 sheet-to-record reconciliation | reconciliation RPC | 9.1 s @300k -> 12 ms (indexes) | L: fcCustomerScaleNative, fcIncrementalUpgrade (output identical) | H pending |
+| P14 notification centre | PNC (020000-040000), delivery DISABLED | - | L: pnc* tests, pncNativeConcurrency | H: controlled test delivery NOT authorised |
+| P15 secure activation / auto login | claim RPC (token hash, ownership checks, recognized-account reuse) | auto session + Google OAuth owned by VS Code Codex (shared auth) | L: existing activation tests | H/B pending |
+| P16 GauPoints | wallet/ledger/queue engine (online signers) | **BLOCKER**: wallets FK -> voiceup_supporter_accounts (needs auth user + claim_grant_id NOT NULL); award RPC reads workspace `signers` JSON; paper participants have neither -> see Lifecycle blocker | none possible without shared-schema decision | pending |
+| P17 paper certificate | issuance only for online supporters; read-only status RPC (090000) | same blocker as P16 | L: fcParticipantCertificateStatus | pending |
+| P18 prefilled profile | profile completion (040000) | - | L: pnc profile tests | B pending (profile UI owned by Codex) |
+| P19 Organise/Plan integration | path containment authorization | - | L: fcTeamsAllocationDatabase | H pending |
+| P20 Command Center metrics | pipeline dashboard RPC | 9.3 s @300k -> 1.35-1.48 s (single pass) | L: fcCustomerScaleNative | B pending |
+| P21 premium UI | PipelineDashboard, portal, mobile review | - | tsc clean; NOT visually verified | B pending |
+| P22 EN/HI/OR | pipelineCopy, i18n, PNC copy | - | L: copy key parity tests | B pending |
+| P23 customer scan acceptance on Cloudflare | - | - | NOT TESTED | needs real customer scans on https://voiceup-staging.pages.dev |
+| P24 full regression | whole suite | - | last full run: only 2 failures, not mine (foundationF03, campaign media visibility) | pending final run |
+
+### OCR correction (2026-12-16)
+- Existing unattended worker is reused: `scripts/fc-unattended-ocr-worker.mjs` -> `runUnattendedOcrWorkerBatch` -> edge worker transport (`get_queue_backpressure_status`, lease/heartbeat/complete/fail with retry, evidence SHA-256 + size verification, `persistOcrConsensusWithZeroRowProtection`, SIGINT release). It runs on any operator/customer PC (Node + free tessdata; INR 0). The edge `run_durable_worker_tick` does not OCR; it expects this worker (or the browser) to supply rows.
+- Regression found by measurement: adding a full English pass degraded Hindi names. Replaced by `repairMobilesFromNumericPass`: line-paired, edit distance <= 2, refuses on any count mismatch or larger disagreement, never adds a name, row or mobile; repaired text uses variant `numeric-repaired`, confidence capped 0.75. Original images and consensus conflict/needs-review flags are untouched, so uncertain mobiles still go to human review; nothing is auto-approved.
+- Real-engine, real-consensus results, PRINTED SYNTHETIC sheets (40 rows/language; not handwriting): Hindi mobile 42.5% -> 77.5%, Hindi name 65% -> 87.5%; English 100/100 and Odia 100/67.5 unchanged. Cost ~ +40% wall time per sheet. Odia names 67.5% remain a gap (printed!). Tests: `tests/fcOcrNumericPass.test.mjs` (5).
+- Benchmarks preserved: `scripts/fc-ocr-benchmark-render.py`, `scripts/fc-ocr-real-benchmark.mjs`, `scripts/fc-ocr-consensus-benchmark.mjs`.
+- Scratch files to EXCLUDE from commits/packages: `scripts/.dbg.mjs`, `scripts/.dbg2.mjs`, `.digit-tmp.mjs`.
+
+### Lifecycle blocker (P15-P18, shared schema decision needed)
+Verified facts: `voiceup_gp_wallets` -> FK `voiceup_supporter_accounts(workspace_id,campaign_id,supporter_id)`; `voiceup_supporter_accounts.auth_user_id` and `.claim_grant_id` are NOT NULL (claim grant = online claim system); `voiceup_gp_award_verified_signing` and the certificate issuer require a matching entry in workspace `data->signers` plus `publicParticipationIdempotency`. The paper claim creates `voiceup_account_supporter_links` only.
+Proposed (needs approval; not applied): incremental migration that (1) lets a verified paper claim create the `voiceup_supporter_accounts` row for the claimant (claim_grant_id made nullable ONLY for rows with a paper activation grant reference column), (2) adds `voiceup_gp_award_verified_paper_participation` that reuses the same wallet/ledger/configuration/idempotent event key, with eligibility = approved row + verified claim + collected date >= `awards_enabled_at` (no retroactive points unless the campaign config says so), (3) calls the existing certificate issuer's checks through a paper-eligibility branch, (4) is invoked from the claim path via the existing `voiceup_gp_award_queue`. Online behaviour unchanged. Google OAuth/session: VS Code Codex (shared auth); Field Collection requires only that the claim RPC is called with the authenticated session.
+
+### Increment 5 - 20-row benchmark, Odia, paper lifecycle (2026-12-16 evening)
+20-row printed-synthetic sheets (60 rows/language, real tesseract.js + real consensus, Node, 2 CPUs): English pairs 100%, silent errors 0. Hindi: rows detected 58%, names 85%, mobiles 43%, pairs 38%, ~12 of 20 rows need human fixing; numeric repair did not engage (line counts differ -> refuses by design). Odia: mobiles 100%, names 77%, pairs 77%, 14 wrong rows with NO review flag. Corrections: `flagSingleReadNonLatinNames` routes single-read non-Latin names and rows missing name/mobile to human review (values preserved). Odia investigation (tesseract CLI, same models): 2x image upscale lifts Odia names 76.7% -> 95%, 3x drops back to 76.7%, psm 3/4 equal, psm 6 no gain; Hindi unaffected (CLI 100%). NOT implemented: the Node worker has no image library; options are a free library (e.g. sharp) or PDF render scale. Needs operator decision. Browser pipeline preprocessing only down-scales (MAX_DOCUMENT_IMAGE_DIMENSION) and should be tested with a 2x upscale for Odia.
+
+### Increment 6 - cell-level segmentation OCR (2026-12-16 night)
+New: `src/fieldCollection/rowSegmentation.ts` (browser-safe pure geometry: Otsu ink map, ruling-line removal incl. rotation halo, row bands, columns, skew estimate, expected/detected/missing/extra/merged/split reconciliation) and `cellOcrPipeline.ts` (Node-only; optional `sharp` 0.34.5, pinned in optionalDependencies + lockfile incl. win32-x64 binaries; loaded dynamically, never in the browser bundle). Per row band, name / mobile / serial cells are OCR'd independently (mobile = English digit-whitelist worker), geometry decides association (not OCR line counts). Odia name cells are upscaled 2x only when the text is < 70 px high, with a second read at the other scale; non-Latin names must be >= 0.9 confidence or two agreeing reads, else flagged. Sheets with missing/extra/merged/split rows flag every row. Wired into the unattended worker (falls back to whole-page OCR when sharp is absent or the sheet is not segmentable; skipped when a recognizer override is set). Original scan bytes are never modified; cell crops are transient.
+Benchmark (20 rows/sheet, 60 rows/language, PRINTED SYNTHETIC, Node, 2 CPUs; scripts/fc-ocr-cell-benchmark.mjs):
+- Clean: English 100% pairs; Hindi 100% (was 38%); Odia 76.7% (was 77% page OCR but 14 unflagged wrong -> now 0 unflagged, 15/60 rows flagged = ~5 reviewer touches per 20). Missing rows 0, extra rows 0, wrong associations 0, wrong-without-flag 0.
+- Scan-degraded (0.5 deg rotation, blur, noise, JPEG q70): English 100%, Hindi 96.7% (2.3 touches/20), Odia 15% pairs but 53/60 flagged, 0 unflagged wrong (effectively manual entry for degraded Odia - open defect).
+- Throughput 5.5-10k correct pairs/hour on 2 shared CPUs (noisy VM), 250-300 MB peak; ~3x slower than page OCR on clean sheets by design (cell calls).
+- Handwriting NOT measured; thresholds (0.9 for non-Latin names) are calibrated on printed text only.
+Paper lifecycle verified: native PostgreSQL, 24 parallel connections, 6 participants -> exactly 6 accounts, 6 rewards (3000 points), 6 certificates, 0 failed events (tests/fcPaperLifecycleNative.test.mjs). Scratch files to exclude: scripts/.dbg.mjs, .dbg2.mjs, .dbg3.mjs, .digit-tmp.mjs.

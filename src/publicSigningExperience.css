@@ -3349,3 +3349,13 @@ html[lang="or"] .public-campaign-v2[data-premium-presentation="premium-national"
   .public-campaign-v2[data-premium-presentation="premium-national"] .gsaa-growth-promotions { order: 5; }
   .public-campaign-v2[data-premium-presentation="premium-national"] .public-gau-closing { order: 6; }
 }
+
+/* Let the document scroll once rather than nesting a signing-panel scrollbar. */
+@media (min-width: 1101px) {
+  .public-campaign-v2[data-premium-presentation="premium-national"] > .public-campaign-v2-signing-panel > .panel {
+    position: static;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+}

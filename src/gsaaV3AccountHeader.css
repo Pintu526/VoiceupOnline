@@ -500,3 +500,18 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Keep the two header controls in separate grid cells on narrow screens. */
+@media (max-width: 480px) {
+  .gsaa-v3-fixed-header .public-page-language-toolbar > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .gsaa-v3-fixed-header .public-page-language-toolbar .public-campaign-sign-in {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+}

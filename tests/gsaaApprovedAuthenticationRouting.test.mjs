@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { getCampaignOAuthReturnPath } from "../src/campaignAuthContext.ts";
 
 function read(relativePath) {
   return readFileSync(new URL(relativePath, import.meta.url), "utf8");
@@ -16,7 +17,7 @@ test("approved Google authentication is campaign-contextual account auth without
   const googleFlow = inlineAuth.slice(googleStart, googleEnd);
 
   assert.match(googleFlow, /signInWithOAuth\(\{[\s\S]*provider:\s*"google"/);
-  assert.match(googleFlow, /redirectTo:[\s\S]*\/c\/\$\{encodeURIComponent\(context\.campaignSlug/);
+  assert.match(googleFlow, /redirectTo:[\s\S]*getCampaignOAuthReturnPath\(context, window.location.search\)/);
   assert.doesNotMatch(googleFlow, /requestSupporterEmailOtp|verifySupporterEmailOtp/);
 });
 
@@ -67,4 +68,13 @@ test("the approved routing update adds neither SMS auth nor a second signing eng
   assert.doesNotMatch(`${inlineAuth}\n${claimPanel}`, /signInWithPhone|smsOtp|requestSms|verifySms/);
   assert.doesNotMatch(claimPanel, /insert\s+into|update\s+public\.|voiceup_workspace_members|voiceup_coordinators/i);
   assert.match(publicPage, /const signingSteps:[\s\S]*"phone"[\s\S]*"otp"[\s\S]*"profile"[\s\S]*"address"[\s\S]*"review"[\s\S]*"done"/);
+});
+
+
+test("OAuth return preserves only a valid, unambiguous campaign referral", () => {
+  const context = { campaignId: "id-1", campaignSlug: "my-campaign" };
+  assert.equal(getCampaignOAuthReturnPath(context, "?ref=vu-abc123&ignored=value"), "/c/my-campaign?ref=VU-ABC123");
+  assert.equal(getCampaignOAuthReturnPath(context, "?ref=VU-ABC123&ref=VU-DEF456"), "/c/my-campaign");
+  assert.equal(getCampaignOAuthReturnPath(context, "?ref=https://evil.test"), "/c/my-campaign");
+  assert.equal(getCampaignOAuthReturnPath({ ...context, campaignSlug: "../evil" }, ""), "/");
 });

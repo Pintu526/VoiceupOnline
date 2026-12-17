@@ -14,6 +14,7 @@ import {
 } from "../accountAccess.ts";
 import {
   getCampaignLoginPath,
+  getCampaignOAuthReturnPath,
   type CampaignAuthContext
 } from "../campaignAuthContext.ts";
 import { useTranslation } from "../i18n/useTranslation";
@@ -95,7 +96,7 @@ export function CampaignInlineAuthPanel({
       const client = getSupporterAuthClient();
       const { error } = await client.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: new URL(`/c/${encodeURIComponent(context.campaignSlug.trim().toLowerCase())}`, window.location.origin).href }
+        options: { redirectTo: new URL(getCampaignOAuthReturnPath(context, window.location.search), window.location.origin).href }
       });
       if (error) throw error;
     } catch {
@@ -307,6 +308,9 @@ export function CampaignInlineAuthPanel({
       setOtpSent(false);
       setCreatingAccount(false);
       setMessage("");
+    } catch {
+      setIsError(true);
+      setMessage(t("accountSession.signOutFailed"));
     } finally {
       setBusy(false);
     }

@@ -154,3 +154,74 @@
    - Reconcile any newly supplied Foundation (`F04–F12`) or Field Collection (`FC15–FC20`) detailed specifications once provided by owner/ChatGPT, updating this register immediately as each requirement closes.
 3. **Production promotion prerequisites (never execute without explicit authorization):**
    - Clean Git commit -> query live `supabase_migrations.schema_migrations` on `ravweavcfrpiykfgtmbf` -> ordered migration apply -> execute all pgTAP suites (`supabase/tests/*.sql`) + `tests/manual/cp1-*-postgres.mjs` / `cp2-functional-postgres.mjs` + convert the `8` skipped Dev DB tests to PASS -> deploy Edge Functions & Vercel Dev preview -> pass `scripts/release-guard/validate-development.mjs` -> owner go-live approval.
+
+### Foundation authentication increment — 2026-12-16
+
+| Requirement | Finding and resolution | Evidence / remaining verification |
+|---|---|---|
+| AUTH-12, AUTH-19 | Supporter logout ignored a returned provider error, allowing account-switch flows to claim success. Logout now rejects on that error; login and inline account switching show the existing localized failure message. | `supporterAuth.test.mjs`, `campaignInlineAuthRace.test.mjs` pass. Browser and real provider failure / account-switch acceptance pending. |
+| FND-03 | Foundation F03 regressions rerun without source changes. | `foundationF03.test.mjs`, `foundationF03Corrections.test.mjs` pass; live provisioning acceptance pending. |
+| FND-04 | Media visibility regression expected a retired client RPC name. Test now checks the current server wrapper and its exact-admin and authenticated-principal checks. No authorization was changed. | `campaignParticipationCertificates.test.mjs` passes; deployed database and browser acceptance pending. |
+
+Authentication scenarios beyond the checks above remain open, including live provider, role, mobile, multilingual and browser acceptance. The earlier onboarding copy/layout changes also require browser and native-language review.
+
+### Foundation authentication and profile increment 2 — 2026-12-16
+
+| Requirement | Finding / implementation | Evidence and remaining acceptance |
+|---|---|---|
+| AUTH-01, AUTH-14, AUTH-15, PS-07, SP-12 | Inline campaign Google redirect discarded the referral query. The callback path now retains one normalized valid referral and rejects invalid or duplicate values. Existing OAuth and account-linking contracts remain unchanged. | `gsaaApprovedAuthenticationRouting.test.mjs` includes valid, invalid and duplicate referral cases. Live Google callback, provider linking, redirect allowlist and referral attribution pending. |
+| AUTH-02, AUTH-03, AUTH-05, AUTH-11, AUTH-16, AUTH-17, AUTH-20, AUTH-24 | Existing password, OTP, mobile-only identity, persistent client configuration and role ownership contracts exercised by focused tests; no provider or policy configuration changed. | `supporterAuth`, `universalIdentityPackageA`, `voiceupSupabaseClient`, `accountAccessExperience`, `campaignInlineAuthRace`: automated evidence only; real provider, refresh, role and cross-account browser acceptance pending. |
+| AUTH-12, AUTH-19 | Account-switch error is marked as an error on login and inline auth when logout fails. | `supporterAuth` and inline routing tests pass; real failed logout and recovery acceptance pending. |
+| AUTH-13, SP-05 | Language selection changed the translation function and restarted account authorization and dashboard loading. The existing request uses the current translator without language-triggered reload; auth change, logout and focus revalidation remain. | Source correction and account access tests; browser switching and revoked-access verification pending. |
+| SP-01–04, SP-14 | Existing account management and participation forms appeared above the supporter dashboard. Dashboard now appears first; responsive header, hero, wrapping and navigation spacing tightened. Forms and certificate / GauPoints panels remain available. | `gsaaSupporterGrowthExperience` and account ownership tests pass; desktop/mobile visual, certificate and rewards runtime acceptance pending. |
+
+Operator browser acceptance: on localhost and the authorized non-production Cloudflare host, open a campaign with a valid `?ref=VU-...`, start Google sign-in from the campaign and verify the returned URL retains the referral and signing remains available; repeat with a new Google user and an existing account without creating duplicate ownership. Test password and email OTP (correct, incorrect, expired and resend), refresh and reopen the browser, then sign out and switch accounts including a simulated provider failure. Verify supporter, coordinator and authorized administrator destinations and deny cross-account access. At 360, 390, 768 and 1440 pixels in EN/HI/OR, inspect login and the supporter dashboard, navigation, certificate download/share and existing GauPoints balance/history; switch languages and confirm no repeated full-page load. No live provider, browser or deployment acceptance is claimed here.
+
+### Field Collection completion register FC-P01 to FC-P24 — 2026-12-16 (append-only section; Field Collection owner)
+
+Evidence classes: L = local test evidence; H = hosted Development acceptance pending; B = browser/Cloudflare acceptance pending. Nothing is marked complete on code presence. Detailed per-item notes: `docs/FC-PARTICIPANT-COMMUNICATION-HANDOVER.md`.
+
+| ID | Requirement | Status | Local evidence | Pending |
+|---|---|---|---|---|
+| FC-P01 | Incremental migration deployment readiness | Package = 20261216090000, 20261216100000, 20261216110000 on top of 7 applied; 065000 restored; guarded ps1 + incremental verification | L: fcDeploymentPackage, pncVerificationScript, fcIncrementalUpgrade | H |
+| FC-P02 | Hosted functions, indexes, permissions | 4 scale indexes; service_role revokes; paper reward internals revoked from all client roles | L: pncServiceRoleGrants, fcPaperParticipantLifecycle | H |
+| FC-P03 | Bulk folder / multipage PDF | Chunk tracker, ordered upload, bounded OCR pool (default 2) | L: fcBulkIngestion, fcOcrThroughput (simulated timing only) | B |
+| FC-P04 | Real handwritten OCR accuracy | NOT MEASURED. Printed-synthetic only: English 20-row pairs 100%; Hindi 38%; Odia 77% (23% of Odia rows wrong AND unflagged before the new review gate) | L: scripts/fc-ocr-*-benchmark; fcOcrNumericPass | customer handwritten specimens |
+| FC-P05 | Real OCR throughput / memory | Node, 2 CPUs: 20-row sheets, single worker ~17.8k correct pairs/hour (English-weighted mix), peak 196 MB; numeric-repair adds ~65% wall time and did not help at 20 rows. Browser NOT MEASURED | L (printed) | B |
+| FC-P06 | Blank-form teaching, template recognition | Existing; header signature (080000) | L: formTemplateRecognition | B |
+| FC-P07 | Geographic allocation, mixed locations | Existing (065000) | L: fcTeamsAllocationDatabase | H |
+| FC-P08 | Multiple collectors, concurrent reviewers | Existing; claim 2.2 s -> 6-17 ms @300k rows | L: fcClaimNativeConcurrency, fcCustomerScaleNative | H |
+| FC-P09 | Parked/incomplete/resume/retry | Existing | L: fcTeamsAllocationDatabase | B |
+| FC-P10 | Reassignment, lease recovery | Existing; lease-order defect fixed | L: fcTeamsAllocationDatabase | H |
+| FC-P11 | Duplicate prevention, batch approval | Existing | L: existing suites | H |
+| FC-P12 | Consent, collector attribution | Existing (050000) | L: fcTeamsAllocationDatabase | H |
+| FC-P13 | Physical-to-digital reconciliation | 9.1 s -> 12 ms @300k | L: fcCustomerScaleNative, fcIncrementalUpgrade | H |
+| FC-P14 | Notification centre | Existing; delivery DISABLED; no bulk sends | L: pnc* | controlled delivery not authorised |
+| FC-P15 | Secure activation + automatic login | Claim RPC existing; session/Google OAuth owned by VS Code Codex | L: claim tests | H/B; Codex |
+| FC-P16 | GauPoints for paper participants | Migration 110000: same wallet/ledger/config/event kind, evidence from approved+verified+activated scan supporter; idempotent; one participation reward per account; not retroactive before awards_enabled_at (recorded, never silent). No signup/activation/profile-completion reward rule exists in configuration, so none is invented | L: fcPaperParticipantLifecycle (6) | H |
+| FC-P17 | Paper certificate issue/download/share | Existing issuer extended with paper-provenance branch (same tables, audit, verification, revocation); issued automatically at claim, retry via ensure RPC | L: fcPaperParticipantLifecycle; fcParticipantCertificateStatus | H/B |
+| FC-P18 | Prefilled profile, missing info only | Existing profile completion (040000); presentation owned by Codex | L: pnc profile tests | B; Codex |
+| FC-P19 | Organise/Plan integration | Existing | L: fcTeamsAllocationDatabase | H |
+| FC-P20 | Command Center metrics | Dashboard 9.3 s -> 1.4 s @300k | L: fcCustomerScaleNative | B |
+| FC-P21 | Premium desktop/mobile UI | Not visually verified | tsc clean | B |
+| FC-P22 | EN/HI/OR | Copy keys present | L: key parity | B |
+| FC-P23 | Customer scan acceptance on Cloudflare | NOT TESTED | - | needs real scans |
+| FC-P24 | Regression / integration readiness | Targeted suites pass; full run pending | see above | full run |
+
+Shared-engine change (needs hosted acceptance and Codex awareness): `20261216110000_fc_paper_participant_rewards_and_certificates.sql` makes `voiceup_supporter_accounts.claim_grant_id` nullable with explicit `paper_activation_grant_id` provenance (CHECK: one of the two), extends `voiceup_guard_supporter_account_claim()` (online rule unchanged), extends `voiceup_issue_owned_participation_certificate()`, adds trigger `voiceup_fc_paper_claim_rewards` on activation-grant claim, `voiceup_fc_paper_ensure_my_rewards_v1()` (authenticated) and `voiceup_fc_process_paper_rewards_v1()` (service_role). Codex integration needed (not edited by Field Collection): after a successful claim the profile should call `voiceup_fc_paper_ensure_my_rewards_v1()` once (idempotent) and then read existing wallet/certificate endpoints.
+
+### Foundation public signing and paper integration increment 3 — 2026-12-16
+
+| Requirement | Local implementation / finding | Evidence and remaining acceptance |
+|---|---|---|
+| PS-01–02 | Separated premium mobile account/language controls into grid cells; changed premium desktop signing panel to document scrolling rather than nested panel scrolling. | Source/build only; browser widths and keyboard/scroll acceptance pending. |
+| PS-03 | Direct signing no longer displays the generic “OTP verified” trust label. | `publicCampaignPresentation` and verification combination tests pass; visual copy acceptance pending. |
+| PS-04 | Removed India-specific label overrides from global location fields and review uses global hierarchy labels. | Source/build verified; global labels are generic rather than country-specific and still require EN/HI/OR and browser review. |
+| PS-05–06, AUTH-07 | Distinguished a failure before recorded participation from an enrollment-start failure in the local message path. Enrollment service intentionally masks delivery errors; no source evidence establishes the reported incident's cause. | `cp1IntegratedActivation` and Universal Identity tests pass; real activation delivery, session and claim need non-production provider/browser verification. Defect remains open. |
+| PS-07–09, AUTH-15, AUTH-17 | Existing signing verification combinations, consent, referral and identity checks retained; reject unconfirmed paper claim before projecting success. | `universalIdentityPackageA`, `publicSigningConsentEnforcement`, `gsaaApprovedAuthenticationRouting`, `paperActivationTokenUrlHygiene` pass; live cross-account/referral acceptance pending. |
+| FC paper integration, SP-06–09 | After a confirmed authenticated paper claim, invoke `voiceup_fc_paper_ensure_my_rewards_v1` once per claim attempt with principal checks; unavailable RPC does not block claim. Public flow reloads its account projection, login flow navigates to refresh. Existing profile and wallet/certificate components retained. | `paperActivationTokenUrlHygiene`, `campaignParticipationCertificates`, `gauPointRemoteAndUi`, `gauPointLedger` pass locally. Migration 20261216110000 is Claude-owned and not deployed or altered here. RPC returns only processed count, not per-item outcomes: actual wallet and certificate data, live issuance, idempotency and display require deployed integration testing. |
+| SP-01–05, SP-13–14 | Prior increment's compact profile remains in place. | No additional visual acceptance; screen-size, language, profile-prefill and loading checks remain open. |
+
+Claude coordination: integration uses the current 20261216110000 SQL contract visible in the shared workspace; no direct inter-agent communication or migration edits occurred. Confirm the contract and deployed migration state before end-to-end testing. No client claim is made that processing produced points or a certificate.
+
+Update 2026-12-16 night (Field Collection): FC-P04/P05 - cell-level segmentation OCR added (optional `sharp` 0.34.5, Node worker only). 20-row printed-synthetic, clean: Hindi pairs 38% -> 100%, Odia 77% with 0 unflagged wrong rows (was 14), 0 missing/extra rows; scan-degraded: Hindi 96.7%, Odia 15% (all flagged). Handwritten accuracy and browser throughput remain NOT MEASURED; sharp on Windows operator PCs NOT TESTED (lockfile carries win32-x64 binaries). FC-P16/P17 - concurrent paper claims verified on native PostgreSQL (6 participants x 4 parallel connections: 1 account, 1 reward, 1 certificate each). Deployment sequence for 20261216090000 -> 100000 -> 110000 documented in docs/FC-SHARED-DEPENDENCIES.md; hosted acceptance pending.

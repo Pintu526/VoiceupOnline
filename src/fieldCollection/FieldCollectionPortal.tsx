@@ -15,6 +15,10 @@ import {
   Upload
 } from "lucide-react";
 import { DocumentCamera } from "../documentCamera/DocumentCamera.tsx";
+import { SessionCollectionGeography } from "./SessionCollectionGeography";
+import { PreparedDocumentsPanel } from "./PreparedDocumentsPanel";
+import { DocumentArchivePanel } from "./DocumentArchivePanel";
+import { geographyBatchKey, type CollectionGeography } from "./collectionGeography";
 import {
   analyzeDocumentImageQuality,
   generateOcrImageVariants,
@@ -45,6 +49,8 @@ import { getFcTranslations, type FcLanguage } from "./i18n.ts";
 import { verifyEvidenceBlobIntegrity } from "./evidenceIntegrity.ts";
 import {
   createIngestTracker,
+  createBoundedTaskPool,
+  resolveOcrConcurrency,
   ingestChunksToRun,
   markIngestChunk,
   summarizeIngestProgress,
@@ -72,6 +78,7 @@ import {
   claimProcessingJobs,
   completeProcessingJob,
   createOrResumeFieldCollectionBatch,
+  joinAsFieldUploader,
   failProcessingJob,
   getFieldCollectionPortalContext,
   heartbeatProcessingJob,
@@ -117,6 +124,8 @@ export type FieldCollectionPortalTab =
 export interface FieldCollectionPortalProps {
   initialWorkspaceId?: string;
   initialCampaignId?: string;
+  /** Public campaign slug (label only; scope authority stays server-side). */
+  initialCampaignSlug?: string;
   initialTab?: FieldCollectionPortalTab;
   initialThemeMode?: "light" | "dark";
   initialLanguage?: FcLanguage;
@@ -182,6 +191,7 @@ const PORTAL_SCOPED_STYLES = `
 export function FieldCollectionPortal({
   initialWorkspaceId,
   initialCampaignId,
+  initialCampaignSlug,
   initialTab = "capture",
   initialThemeMode = "light",
   initialLanguage,
@@ -318,7 +328,14 @@ export function FieldCollectionPortal({
       }
       if (!selectedScope) setSelectedScope(target);
 
-      const ctx = await getFieldCollectionPortalContext(target.workspaceId, target.campaignId);
+      let ctx = await getFieldCollectionPortalContext(target.workspaceId, target.campaignId);
+      if (!ctx.authorization.authorized && ctx.authorization.reason === "operational_role_required" && initialWorkspaceId && initialCampaignId) {
+        // Not an operator of this campaign: try restricted self-registration (server-gated per campaign + verified email).
+        try {
+          await joinAsFieldUploader(target.workspaceId, target.campaignId);
+          ctx = await getFieldCollectionPortalContext(target.workspaceId, target.campaignId);
+        } catch { /* keep the original denial */ }
+      }
       setAuthorization(ctx.authorization);
       setBatches(ctx.recentBatches);
       setActiveQueueDepth(ctx.activeQueueDepth);
@@ -368,12 +385,26 @@ export function FieldCollectionPortal({
     return "";
   }
 
+  // Collection geography: captured once per session with the canonical location components, bound to uploader +
+  // workspace + campaign. A different geography selects/creates a different batch (see ensureBatchId).
+  const [sessionGeo, setSessionGeo] = useState<CollectionGeography | null>(null);
+  const activeBatchKeyRef = useRef<string | null>(null);
+  const isRestrictedUploader = authorization?.authorized === true && (authorization.operationalRole === "collector" || authorization.operationalRole === "volunteer");
+  const uploaderKey = authorization?.actorUserId ?? authorization?.accountId ?? "unknown";
+  const geoLabel = sessionGeo ? (sessionGeo.locationClass === "unknown_historical" ? "historical location unknown" : `${sessionGeo.block}, ${sessionGeo.district}, ${sessionGeo.state}`) : "";
+
   async function ensureBatchId(captureSource: "camera" | "upload" | "pdf" | "manual" | "mixed"): Promise<string> {
-    if (activeBatchId) return activeBatchId;
     if (!selectedScope) throw new Error("Select a campaign first.");
+    if (isRestrictedUploader && !sessionGeo) throw new Error("Complete the collection location first.");
+    // Administrators/coordinators without a session geography keep the existing single-active-batch behaviour.
+    const batchKey = sessionGeo ? geographyBatchKey(uploaderKey, sessionGeo) : null;
+    if (activeBatchId && (batchKey === null || activeBatchKeyRef.current === batchKey)) return activeBatchId;
     const { batch } = await createOrResumeFieldCollectionBatch(selectedScope.workspaceId, selectedScope.campaignId, {
-      captureSource
+      captureSource,
+      clientBatchKey: batchKey ?? undefined,
+      locationReference: sessionGeo ? { ...sessionGeo } : null
     });
+    activeBatchKeyRef.current = batchKey;
     setActiveBatchId(batch.batch_id);
     setBatches((prev) => [batch, ...prev.filter((b) => b.batch_id !== batch.batch_id)]);
     return batch.batch_id;
@@ -570,6 +601,7 @@ export function FieldCollectionPortal({
       let persistedRowsTotal = 0;
       const uploadedPdfMeta = new Map<string, { documentId: string; privateStoragePath: string }>();
 
+      const ocrPool = createBoundedTaskPool(resolveOcrConcurrency(typeof window !== "undefined" ? window.localStorage : null));
       for (const sheet of queued) {
         try {
           let resolvedOriginalDocId = sheet.originalDocumentId;
@@ -669,42 +701,57 @@ export function FieldCollectionPortal({
             }
           }
 
-          const consensus = await runConsensusOcrOnSheet(blobToUpload, sheet.quality, sheet.pdfTextHint);
-          const serverSheetId = reg.sheet?.sheet_id;
-          if (serverSheetId) sheetBatchRef.current.set(serverSheetId, batchId);
-          let outcomeStatus: "ocr_ready" | "needs_manual_transcription" = consensus.rows.length > 0 ? "ocr_ready" : "needs_manual_transcription";
-          let outcomeError: string | undefined = consensus.rows.length === 0
-            ? "OCR extracted 0 rows; original evidence preserved for manual transcription or retry."
-            : undefined;
+          const ocrBlob = blobToUpload;
+          const ocrDocId = resolvedOriginalDocId;
+          const ocrDocPath = resolvedOriginalPath;
+          await ocrPool.run(async () => {
+            try {
+              const consensus = await runConsensusOcrOnSheet(ocrBlob, sheet.quality, sheet.pdfTextHint);
+              const serverSheetId = reg.sheet?.sheet_id;
+              if (serverSheetId) sheetBatchRef.current.set(serverSheetId, batchId);
+              let outcomeStatus: "ocr_ready" | "needs_manual_transcription" = consensus.rows.length > 0 ? "ocr_ready" : "needs_manual_transcription";
+              let outcomeError: string | undefined = consensus.rows.length === 0
+                ? "OCR extracted 0 rows; original evidence preserved for manual transcription or retry."
+                : undefined;
 
-          if (serverSheetId) {
-            const persisted = await persistOcrConsensusWithZeroRowProtection(consensus, (rowsPayload) =>
-              saveReconciledSheetRows(selectedScope.workspaceId, selectedScope.campaignId, batchId, serverSheetId, rowsPayload)
-            );
-            outcomeStatus = persisted.status;
-            outcomeError = persisted.error;
-            persistedRowsTotal += persisted.extractedRows;
-          }
+              if (serverSheetId) {
+                const persisted = await persistOcrConsensusWithZeroRowProtection(consensus, (rowsPayload) =>
+                  saveReconciledSheetRows(selectedScope.workspaceId, selectedScope.campaignId, batchId, serverSheetId, rowsPayload)
+                );
+                outcomeStatus = persisted.status;
+                outcomeError = persisted.error;
+                persistedRowsTotal += persisted.extractedRows;
+              }
 
+              setStagedSheets((prev) =>
+                prev.map((item) =>
+                  item.localSheetId === sheet.localSheetId
+                    ? {
+                        ...item,
+                        status: outcomeStatus,
+                        manualRecoveryRequired: outcomeStatus === "needs_manual_transcription",
+                        error: outcomeError,
+                        originalDocumentId: ocrDocId,
+                        originalDocumentStoragePath: ocrDocPath,
+                        serverSheetId,
+                        reconciledRows: consensus.rows,
+                        missingSerialNumbers: consensus.missingSerialNumbers,
+                        detectedLayout: consensus.layout,
+                        layoutMatch: consensus.layoutMatch
+                      }
+                    : item
+                )
+              );
+            } catch (sheetErr) {
           setStagedSheets((prev) =>
-            prev.map((item) =>
-              item.localSheetId === sheet.localSheetId
-                ? {
-                    ...item,
-                    status: outcomeStatus,
-                    manualRecoveryRequired: outcomeStatus === "needs_manual_transcription",
-                    error: outcomeError,
-                    originalDocumentId: resolvedOriginalDocId,
-                    originalDocumentStoragePath: resolvedOriginalPath,
-                    serverSheetId,
-                    reconciledRows: consensus.rows,
-                    missingSerialNumbers: consensus.missingSerialNumbers,
-                    detectedLayout: consensus.layout,
-                    layoutMatch: consensus.layoutMatch
-                  }
-                : item
-            )
-          );
+              prev.map((item) =>
+                item.localSheetId === sheet.localSheetId
+                  ? { ...item, status: "failed", error: sheetErr instanceof Error ? sheetErr.message : "Upload failed" }
+                  : item
+              )
+            );
+            }
+          });
         } catch (sheetErr) {
           setStagedSheets((prev) =>
             prev.map((item) =>
@@ -716,6 +763,7 @@ export function FieldCollectionPortal({
         }
       }
 
+      await ocrPool.drain();
       setStatusMessage(
         `Uploaded ${uploaded} sheet(s), extracted ${persistedRowsTotal} row(s)${serverDup ? `, blocked ${serverDup} duplicate(s)` : ""}.`
       );
@@ -1531,6 +1579,17 @@ export function FieldCollectionPortal({
       {activeTab === "capture" && (
         <div className="panel page-stack">
           <h2>{copy.captureHeading}</h2>
+          {selectedScope && authorization?.authorized && (
+            <SessionCollectionGeography userKey={uploaderKey} workspaceId={selectedScope.workspaceId} campaignId={selectedScope.campaignId}
+              campaignSlug={(campaigns.find((c) => c.campaignId === selectedScope.campaignId) as { slug?: string } | undefined)?.slug ?? initialCampaignSlug ?? selectedScope.campaignId}
+              required={isRestrictedUploader} onChange={setSessionGeo} />
+          )}
+          {selectedScope && authorization?.canCapture && (
+            <PreparedDocumentsPanel scope={selectedScope} accountLabel={authorization.accountId ?? authorization.actorUserId ?? "this account"}
+              destinationLabel={`${initialCampaignSlug ?? selectedScope.campaignId}`} geographyReady={Boolean(sessionGeo) || !isRestrictedUploader}
+              geographyLabel={geoLabel} stagedSheets={stagedSheets} busy={busy}
+              onStage={(files) => handleIngestFiles(files.map((file) => ({ file, sourceKind: "upload" as const }))).then(() => undefined)} />
+          )}
           <p className="field-hint">
             Capture 20–30 physical signature sheets back-to-back with real-time framing, blur, glare, skew, auto-capture, and SHA-256 duplicate checks.
           </p>
@@ -1607,6 +1666,10 @@ export function FieldCollectionPortal({
               }}
             />
           </label>
+          {selectedScope && authorization?.authorized && (
+            <DocumentArchivePanel workspaceId={selectedScope.workspaceId} campaignId={selectedScope.campaignId}
+              isAdmin={authorization.operationalRole === "campaign_admin"} refreshKey={stagedSheets.filter((x) => x.status === "uploaded").length} />
+          )}
           {skippedIngestFiles.length > 0 && (
             <div role="status" className="field-hint">
               <strong>{skippedIngestFiles.length} file(s) were not ingested</strong> (unsupported, empty, hidden or over 50 MB):{" "}

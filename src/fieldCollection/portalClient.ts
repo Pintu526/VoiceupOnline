@@ -1,3 +1,4 @@
+import { registrationQuality, storageOutcome, type SheetStorageConfirmation } from "./storageLifecycle.ts";
 import { getVoiceupSupabaseClient } from "../voiceupSupabaseClient.ts";
 import type { DocumentFields } from "../documentIntelligence/index.ts";
 import type {
@@ -36,6 +37,15 @@ export interface RegisterSheetResponse {
   signedToken?: string;
   objectPath?: string;
   sheet?: { sheet_id: string };
+  confirmation?: SheetStorageConfirmation;
+}
+
+export async function confirmStoredSheet(workspaceId: string, campaignId: string, sheetId: string, requestOcr: boolean, fetcher: typeof fetch = fetch): Promise<SheetStorageConfirmation> {
+  const result = await invokeFieldCollectionFunction<SheetStorageConfirmation>(
+    { action: "confirm_sheet_upload", workspaceId, campaignId, sheetId, requestOcr }, fetcher
+  );
+  storageOutcome(result, sheetId, requestOcr);
+  return result;
 }
 
 function getEnvConfig(): { url: string; anonKey: string } | null {
@@ -163,6 +173,10 @@ export async function uploadOriginalPdfToPrivateStorage(
     throw new Error("Original PDF source document registration failed.");
   }
 
+  if (!reg.signedUploadUrl && !(reg.alreadyStored && reg.uploadVerified)) {
+    throw new Error("PDF storage is not confirmed.");
+  }
+
   if (reg.signedUploadUrl) {
     const putRes = await fetcher(reg.signedUploadUrl, {
       method: "PUT",
@@ -172,7 +186,7 @@ export async function uploadOriginalPdfToPrivateStorage(
     if (!putRes.ok) {
       throw new Error(`Original PDF private upload failed (${putRes.status}).`);
     }
-    await invokeFieldCollectionFunction<{ confirmed: boolean }>(
+    const confirmation = await invokeFieldCollectionFunction<{ confirmed: boolean }>(
       {
         action: "confirm_source_document_upload",
         workspaceId,
@@ -181,6 +195,10 @@ export async function uploadOriginalPdfToPrivateStorage(
       },
       fetcher
     );
+
+    if (confirmation.confirmed !== true) {
+      throw new Error("PDF storage confirmation failed. Retry the upload.");
+    }
   }
 
   return {
@@ -210,7 +228,8 @@ export async function uploadSheetToPrivateStorage(
     blob: Blob;
     quality: unknown;
   },
-  fetcher: typeof fetch = fetch
+  fetcher: typeof fetch = fetch,
+  requestOcr: boolean = true
 ): Promise<RegisterSheetResponse> {
   const reg = await invokeFieldCollectionFunction<RegisterSheetResponse>(
     {
@@ -228,26 +247,41 @@ export async function uploadSheetToPrivateStorage(
       originalDocumentSha256: sheet.sourcePdfSha256,
       fileSha256: sheet.fileSha256,
       byteSize: sheet.byteSize,
-      quality: sheet.quality
+      quality: registrationQuality(sheet.quality)
     },
     fetcher
   );
 
-  if (!reg.accepted || !reg.signedUploadUrl) {
+  if (!reg.accepted) {
     return reg;
   }
 
-  const putRes = await fetcher(reg.signedUploadUrl, {
-    method: "PUT",
-    headers: {
-      "Content-Type": sheet.blob.type || "image/jpeg"
-    },
-    body: sheet.blob
-  });
-  if (!putRes.ok) {
-    throw new Error(`Private evidence upload failed (${putRes.status}).`);
+  const sheetId = reg.sheet?.sheet_id;
+
+  if (!sheetId) {
+    throw new Error("Sheet registration did not return an identifier.");
   }
-  return reg;
+
+  if (reg.signedUploadUrl) {
+    if (sheet.blob.size === 0 || sheet.blob.size !== sheet.byteSize) {
+      throw new Error("Original image binary is missing or incomplete.");
+    }
+
+    const putRes = await fetcher(reg.signedUploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": sheet.blob.type || "image/jpeg"
+      },
+      body: sheet.blob
+    });
+
+    if (!putRes.ok) {
+      throw new Error(`Private evidence upload failed (${putRes.status}).`);
+    }
+  }
+
+  const confirmation = await confirmStoredSheet(workspaceId, campaignId, sheetId, requestOcr, fetcher);
+  return { ...reg, confirmation };
 }
 
 export async function saveReconciledSheetRows(

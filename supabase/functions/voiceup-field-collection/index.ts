@@ -383,9 +383,42 @@ Deno.serve(async (req) => {
         return jsonResponse(regResult, regResult?.duplicateImage ? 409 : 429);
       }
 
+      const targetPath = String(regResult?.sheet?.private_storage_path ?? "");
+      const expectedPrefix = `${sanitizePathSegment(workspaceId)}/${sanitizePathSegment(campaignId)}/batches/`;
+
+      if (!targetPath.startsWith(expectedPrefix)
+          || targetPath.split("/").some(segment => segment === "." || segment === "..")) {
+        return jsonResponse({ code: "fc_invalid_storage_path" }, 400);
+      }
+
+      if (regResult?.resumedUpload === true) {
+        const { data: confirmation, error: confirmErr } = await callerClient.rpc(
+          "voiceup_fc_confirm_sheet_upload_v1",
+          {
+            p_workspace_id: workspaceId,
+            p_campaign_id: campaignId,
+            p_sheet_id: regResult.sheet.sheet_id,
+            p_request_ocr: false
+          }
+        );
+
+        if (confirmErr) {
+          return jsonResponse({ code: "fc_sheet_confirm_failed", error: confirmErr.message }, 400);
+        }
+
+        if (confirmation?.confirmed === true) {
+          return jsonResponse({
+            ...regResult,
+            uploadVerified: true,
+            signedUploadUrl: null,
+            objectPath: targetPath
+          });
+        }
+      }
+
       const { data: signedUpload, error: signErr } = await admin.storage
         .from("campaign-private")
-        .createSignedUploadUrl(objectPath);
+        .createSignedUploadUrl(targetPath);
       if (signErr || !signedUpload?.signedUrl) {
         return jsonResponse({ code: "fc_signed_upload_failed", error: signErr?.message ?? "Unable to issue private upload URL." }, 500);
       }
@@ -394,8 +427,40 @@ Deno.serve(async (req) => {
         ...regResult,
         signedUploadUrl: signedUpload.signedUrl,
         signedToken: signedUpload.token,
-        objectPath
+        objectPath: targetPath
       });
+    }
+
+
+    if (action === "confirm_sheet_upload") {
+      if (!authContext.canCapture) {
+        return jsonResponse({ code: "fc_capture_forbidden" }, 403);
+      }
+
+      const sheetId = String(body.sheetId ?? "").trim();
+
+      if (!sheetId) {
+        return jsonResponse({ code: "fc_invalid_sheet_id" }, 400);
+      }
+
+      const { data: confirmation, error: confirmErr } = await callerClient.rpc(
+        "voiceup_fc_confirm_sheet_upload_v1",
+        {
+          p_workspace_id: workspaceId,
+          p_campaign_id: campaignId,
+          p_sheet_id: sheetId,
+          p_request_ocr: body.requestOcr === true
+        }
+      );
+
+      if (confirmErr) {
+        return jsonResponse({
+          code: "fc_sheet_confirm_failed",
+          error: confirmErr.message
+        }, 400);
+      }
+
+      return jsonResponse(confirmation);
     }
 
     if (action === "list_review_rows") {

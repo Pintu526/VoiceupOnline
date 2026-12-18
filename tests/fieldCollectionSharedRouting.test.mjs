@@ -70,6 +70,8 @@ function boundary({identity=async()=>({id:'one'}),purge=async()=>{},logout=async
     if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:identity,logoutSupporter:logout};
     if(name.endsWith('/backend'))return{subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);}};
     if(name.includes('fieldCollectionRecovery'))return{clearAccountFieldCollectionRecovery:purge};
+    if(name.includes('GuestLocalPreparation'))return{GuestLocalPreparation:'guest-preparation'};
+    if(name.includes('fieldCollection/portalClient'))return{resolvePublicUploadScope:async()=>null};
     throw Error(`Unexpected dependency ${name}`);
   }});
   vm.runInContext(code,c);

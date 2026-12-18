@@ -584,7 +584,7 @@ export function FieldCollectionPortal({
     }
   }
 
-  async function processAndUploadQueuedSheets() {
+  async function processAndUploadQueuedSheets(requestOcr = true) {
     if (!selectedScope) return;
     const queued = stagedSheets.filter((s) => s.status === "queued" || s.status === "failed");
     if (!queued.length) {
@@ -598,7 +598,10 @@ export function FieldCollectionPortal({
       const batchId = await ensureBatchId("mixed");
       let uploaded = 0;
       let serverDup = 0;
+      let failures = 0;
       let persistedRowsTotal = 0;
+      let deferred = 0;
+      let retryAfter = 0;
       const uploadedPdfMeta = new Map<string, { documentId: string; privateStoragePath: string }>();
 
       const ocrPool = createBoundedTaskPool(resolveOcrConcurrency(typeof window !== "undefined" ? window.localStorage : null));
@@ -669,9 +672,10 @@ export function FieldCollectionPortal({
             ...sheet,
             originalDocumentId: resolvedOriginalDocId,
             blob: blobToUpload
-          });
+          }, fetch, requestOcr);
 
           if (!reg.accepted) {
+            failures += 1;
             serverDup += reg.duplicateImage ? 1 : 0;
             setStagedSheets((prev) =>
               prev.map((item) =>
@@ -699,6 +703,32 @@ export function FieldCollectionPortal({
                 updatedAt: new Date().toISOString()
               });
             }
+          }
+
+          if (!requestOcr || reg.confirmation?.ocrScheduled !== true) {
+            if (requestOcr) { deferred += 1; retryAfter = Math.max(retryAfter, reg.confirmation?.retryAfterSeconds ?? 30); }
+            const serverSheetId = reg.sheet?.sheet_id;
+
+            if (serverSheetId) {
+              sheetBatchRef.current.set(serverSheetId, batchId);
+            }
+
+            setStagedSheets((prev) =>
+              prev.map((item) =>
+                item.localSheetId === sheet.localSheetId
+                  ? {
+                      ...item,
+                      status: "uploaded",
+                      error: requestOcr ? copy.extractionDeferred.replace("{seconds}", String(reg.confirmation?.retryAfterSeconds ?? 30)) : undefined,
+                      originalDocumentId: resolvedOriginalDocId,
+                      originalDocumentStoragePath: resolvedOriginalPath,
+                      serverSheetId
+                    }
+                  : item
+              )
+            );
+
+            continue;
           }
 
           const ocrBlob = blobToUpload;
@@ -743,20 +773,22 @@ export function FieldCollectionPortal({
                 )
               );
             } catch (sheetErr) {
+          failures += 1;
           setStagedSheets((prev) =>
               prev.map((item) =>
                 item.localSheetId === sheet.localSheetId
-                  ? { ...item, status: "failed", error: sheetErr instanceof Error ? sheetErr.message : "Upload failed" }
+                  ? { ...item, serverSheetId: reg.sheet?.sheet_id, status: "failed", error: sheetErr instanceof Error && sheetErr.message === "fc_storage_confirmation_failed" ? copy.storageFailed : sheetErr instanceof Error ? sheetErr.message : copy.storageFailed }
                   : item
               )
             );
             }
           });
         } catch (sheetErr) {
+          failures += 1;
           setStagedSheets((prev) =>
             prev.map((item) =>
               item.localSheetId === sheet.localSheetId
-                ? { ...item, status: "failed", error: sheetErr instanceof Error ? sheetErr.message : "Upload failed" }
+                ? { ...item, status: "failed", error: sheetErr instanceof Error && sheetErr.message === "fc_storage_confirmation_failed" ? copy.storageFailed : sheetErr instanceof Error ? sheetErr.message : copy.storageFailed }
                 : item
             )
           );
@@ -764,8 +796,13 @@ export function FieldCollectionPortal({
       }
 
       await ocrPool.drain();
+      if (failures) setErrorMessage(copy.storageFailed);
       setStatusMessage(
-        `Uploaded ${uploaded} sheet(s), extracted ${persistedRowsTotal} row(s)${serverDup ? `, blocked ${serverDup} duplicate(s)` : ""}.`
+        uploaded === 0 ? "" : requestOcr && deferred > 0
+          ? copy.extractionDeferred.replace("{seconds}", String(retryAfter))
+          : requestOcr
+          ? `Uploaded ${uploaded} sheet(s), extracted ${persistedRowsTotal} row(s)${serverDup ? `, blocked ${serverDup} duplicate(s)` : ""}.`
+          : copy.savedWithoutOcr
       );
       await loadAuthorizedPortal();
     } catch (err) {
@@ -1242,7 +1279,7 @@ export function FieldCollectionPortal({
           new Set(knownShaSet)
         );
         const sheet = prepared[0];
-        const reg = await uploadSheetToPrivateStorage(selectedScope.workspaceId, selectedScope.campaignId, batchId, sheet);
+        const reg = await uploadSheetToPrivateStorage(selectedScope.workspaceId, selectedScope.campaignId, batchId, sheet, fetch, false);
         if (reg.accepted && reg.sheet?.sheet_id) {
           targetSheetId = reg.sheet.sheet_id;
         } else {
@@ -1611,14 +1648,23 @@ export function FieldCollectionPortal({
             >
               <Camera size={16} /> {copy.quickCaptureCta}
             </button>
+                        <button
+              type="button"
+              className="primary-button"
+              style={{ minHeight: "44px" }}
+              disabled={busy || !stagedSheets.some((s) => s.status === "queued" || s.status === "failed")}
+              onClick={() => void processAndUploadQueuedSheets(false)}
+            >
+              {copy.saveDocuments}
+            </button>
             <button
               type="button"
               className="secondary-button"
               style={{ minHeight: "44px" }}
-              disabled={busy || !stagedSheets.some((s) => s.status === "queued")}
-              onClick={() => void processAndUploadQueuedSheets()}
+              disabled={busy || !stagedSheets.some((s) => s.status === "queued" || s.status === "failed")}
+              onClick={() => void processAndUploadQueuedSheets(true)}
             >
-              Upload &amp; Extract ({stagedSheets.filter((s) => s.status === "queued").length})
+              {copy.extractSignatures} ({stagedSheets.filter((s) => s.status === "queued" || s.status === "failed").length})
             </button>
           </div>
           {cameraOpen && (
@@ -1667,8 +1713,22 @@ export function FieldCollectionPortal({
             />
           </label>
           {selectedScope && authorization?.authorized && (
-            <DocumentArchivePanel workspaceId={selectedScope.workspaceId} campaignId={selectedScope.campaignId}
-              isAdmin={authorization.operationalRole === "campaign_admin"} refreshKey={stagedSheets.filter((x) => x.status === "uploaded").length} />
+            <details style={{ marginTop: "0.75rem" }}>
+              <summary style={{ cursor: "pointer", fontWeight: 600, padding: "0.75rem 0" }}>
+                {language === "hi"
+                  ? "अपलोड किए गए दस्तावेज़ देखें"
+                  : language === "or"
+                    ? "ଅପଲୋଡ୍ ହୋଇଥିବା ଦଲିଲ ଦେଖନ୍ତୁ"
+                    : "View Uploaded Documents"}
+              </summary>
+              <DocumentArchivePanel
+                workspaceId={selectedScope.workspaceId}
+                campaignId={selectedScope.campaignId}
+                isAdmin={authorization.operationalRole === "campaign_admin"}
+                copy={copy}
+                refreshKey={stagedSheets.filter((x) => x.status === "uploaded").length}
+              />
+            </details>
           )}
           {skippedIngestFiles.length > 0 && (
             <div role="status" className="field-hint">
@@ -1694,14 +1754,23 @@ export function FieldCollectionPortal({
             );
           })()}
           <div className="button-row">
-            <button
+                        <button
               type="button"
               className="primary-button"
               style={{ minHeight: "44px" }}
               disabled={busy || !stagedSheets.some((s) => s.status === "queued" || s.status === "failed")}
-              onClick={() => void processAndUploadQueuedSheets()}
+              onClick={() => void processAndUploadQueuedSheets(false)}
             >
-              Start Resumable Upload + Multi-Pass Consensus OCR
+              {copy.saveDocuments}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              style={{ minHeight: "44px" }}
+              disabled={busy || !stagedSheets.some((s) => s.status === "queued" || s.status === "failed")}
+              onClick={() => void processAndUploadQueuedSheets(true)}
+            >
+              {copy.extractSignatures}
             </button>
           </div>
           {stagedSheets.length > 0 && (

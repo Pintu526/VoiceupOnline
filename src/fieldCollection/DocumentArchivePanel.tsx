@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  getFieldCollectionDocumentDownloadUrl, listFieldCollectionDocumentsPage,
+  confirmStoredSheet, getFieldCollectionDocumentDownloadUrl, listFieldCollectionDocumentsPage,
   type FieldCollectionDocumentFilters, type FieldCollectionDocumentPage
 } from "./portalClient";
+import { storageOutcome } from "./storageLifecycle";
+import type { FcTranslationPack } from "./i18n";
 import { collectAllPages, documentsToCsv } from "./documentsCsv";
 
 type Item = FieldCollectionDocumentPage["items"][number];
 
 // Document archive over the EXISTING source-document/sheet metadata: server keyset pagination, filters, original
 // downloads. Originals (PDF / uploaded image) are labelled apart from derived page images.
-export function DocumentArchivePanel({ workspaceId, campaignId, isAdmin, refreshKey }: {
-  workspaceId: string; campaignId: string; isAdmin: boolean; refreshKey?: unknown;
+export function DocumentArchivePanel({ workspaceId, campaignId, isAdmin, refreshKey, copy }: {
+  workspaceId: string; campaignId: string; isAdmin: boolean; refreshKey?: unknown; copy: FcTranslationPack;
 }) {
   const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<FieldCollectionDocumentPage["nextCursor"]>(null);
@@ -18,6 +20,7 @@ export function DocumentArchivePanel({ workspaceId, campaignId, isAdmin, refresh
   const [filters, setFilters] = useState<FieldCollectionDocumentFilters>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
 
   const load = useCallback(async (reset: boolean, from: FieldCollectionDocumentPage["nextCursor"]) => {
     setBusy(true); setError("");
@@ -35,6 +38,14 @@ export function DocumentArchivePanel({ workspaceId, campaignId, isAdmin, refresh
       const { url, filename } = await getFieldCollectionDocumentDownloadUrl(workspaceId, campaignId, d.kind, d.id);
       const a = document.createElement("a"); a.href = url; a.download = filename; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
     } catch { setError("Download not permitted or unavailable."); }
+  }
+  async function extract(d: Item) {
+    setBusy(true); setError(""); setStatus("");
+    try {
+      const result = await confirmStoredSheet(workspaceId, campaignId, d.id, true);
+      const outcome = storageOutcome(result, d.id, true);
+      setStatus(outcome === "deferred" ? copy.extractionDeferred.replace("{seconds}", String(result.retryAfterSeconds ?? 30)) : outcome === "admitted" ? copy.extractionAdmitted : copy.extractionExisting);
+    } catch { setError(copy.extractionFailed); } finally { setBusy(false); }
   }
   async function exportCsv() {
     setBusy(true); setError("");
@@ -61,12 +72,14 @@ export function DocumentArchivePanel({ workspaceId, campaignId, isAdmin, refresh
       {isAdmin && <label>Uploader id<input value={filters.uploader ?? ""} onChange={(e) => set("uploader", e.target.value.trim())} /></label>}
     </div>
     {error && <p role="alert">{error}</p>}
+    {status && <p role="status">{status}</p>}
     <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.35rem" }}>
       {items.map((d) => <li key={`${d.kind}-${d.id}`} style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
         <span style={{ overflowWrap: "anywhere" }}>
           <strong>{d.isOriginal ? (d.mediaType === "pdf" ? "Original PDF" : "Original image") : "Derived page image"}</strong> · {d.filename} · {new Date(d.createdAt).toLocaleString()}
           {d.state ? ` · ${d.state}${d.district ? `/${d.district}` : ""}` : ""}{d.ownedByMe ? "" : " · other uploader"}
         </span>
+        {d.kind === "sheet" && <button type="button" className="secondary-button" disabled={busy} onClick={() => void extract(d)}>{copy.extractStored}</button>}
         {d.isOriginal && <button type="button" className="secondary-button" onClick={() => void download(d)}>Download original</button>}
       </li>)}
     </ul>

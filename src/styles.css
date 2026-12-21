@@ -3745,6 +3745,24 @@ textarea {
   color: var(--success);
 }
 
+.voiceup-story-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin: 12px 12px 0 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(25, 114, 120, 0.28);
+  background: rgba(25, 114, 120, 0.1);
+  color: var(--primary-dark, #0f4c5c);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
 .voiceup-story-notice {
   margin: 12px 0 0;
   padding: 9px 12px;

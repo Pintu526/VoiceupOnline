@@ -45,19 +45,23 @@ import { DependentAccountRegistration } from "../components/DependentAccountRegi
 type LoginMode = "sign_in" | "register";
 type SignInMethod = "password" | "email_otp";
 
-function safeLoginMessage(error: unknown, t: (key: string) => string): string {
+function safeLoginMessageKey(error: unknown): string {
   if (error instanceof SupporterAuthError) {
-    if (error.code === "supporter_email_not_confirmed") return t("account.login.confirmEmail");
-    if (error.code === "supporter_email_confirmation_not_enforced") return t("account.login.configurationError");
-    if (error.code === "supporter_registration_failed") return t("account.login.registrationFailed");
-    if (error.code === "supporter_otp_request_failed") return t("account.login.otpRequestFailed");
-    if (error.code === "supporter_otp_verification_failed") return t("account.login.otpVerificationFailed");
+    if (error.code === "supporter_email_not_confirmed") return "account.login.confirmEmail";
+    if (error.code === "supporter_email_confirmation_not_enforced") return "account.login.configurationError";
+    if (error.code === "supporter_registration_failed") return "account.login.registrationFailed";
+    if (error.code === "supporter_otp_request_failed") return "account.login.otpRequestFailed";
+    if (error.code === "supporter_otp_verification_failed") return "account.login.otpVerificationFailed";
   }
   if (error instanceof AccountAccessError) {
-    if (error.code === "email_confirmation_required") return t("account.login.confirmEmail");
-    return t("account.login.accessUnavailable");
+    if (error.code === "email_confirmation_required") return "account.login.confirmEmail";
+    return "account.login.accessUnavailable";
   }
-  return t("account.login.failed");
+  return "account.login.failed";
+}
+
+function safeLoginMessage(error: unknown, t: (key: string) => string): string {
+  return t(safeLoginMessageKey(error));
 }
 
 export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "dark"; onToggleTheme?: () => void } = {}) {
@@ -77,7 +81,20 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
   const [recovering, setRecovering] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageKey, setMessageKey] = useState("");
   const [isError, setIsError] = useState(false);
+
+  function showLocalizedMessage(key: string) {
+    setMessageKey(key);
+    setMessage(t(key));
+  }
+
+  function clearMessage() {
+    setMessageKey("");
+    setMessage("");
+  }
+
+  const displayMessage = messageKey ? t(messageKey) : message;
   const [authenticatedManifest, setAuthenticatedManifest] = useState<VoiceupAccessManifest | null>(null);
   const [campaignAccessMissing, setCampaignAccessMissing] = useState(false);
   const [paperActivationClaimError, setPaperActivationClaimError] = useState("");
@@ -257,14 +274,14 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
         if (!otpSent) {
           await requestSupporterIdentifierOtp(email, returnPath);
           setOtpSent(true);
-          setMessage(t("account.login.otpSent"));
+          showLocalizedMessage("account.login.otpSent");
           return;
         }
-        setMessage(t("account.login.verifyingOtp"));
+        showLocalizedMessage("account.login.verifyingOtp");
         identity = await verifySupporterIdentifierOtp(email, otp);
         setOtp("");
       } else {
-        setMessage(t("account.login.checking"));
+        showLocalizedMessage("account.login.checking");
         identity = await loginSupporterWithIdentifier(email, password);
         setPassword("");
       }
@@ -275,7 +292,7 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
     } catch (error) {
       setPassword("");
       setIsError(true);
-      setMessage(safeLoginMessage(error, t));
+      showLocalizedMessage(safeLoginMessageKey(error));
     } finally {
       setBusy(false);
     }
@@ -291,7 +308,7 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
       if (error) throw error;
     } catch {
       setIsError(true);
-      setMessage(t("account.enrollment.googleFailed"));
+      showLocalizedMessage("account.enrollment.googleFailed");
     } finally {
       setBusy(false);
     }
@@ -300,12 +317,12 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
   async function recoverPassword() {
     if (!email.trim()) {
       setIsError(true);
-      setMessage(t("account.login.enterEmail"));
+      showLocalizedMessage("account.login.enterEmail");
       return;
     }
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(email.trim())) {
       setIsError(true);
-      setMessage("Password recovery is securely disabled for contact-free dependent accounts.");
+      showLocalizedMessage("account.login.dependentRecoveryDisabled");
       return;
     }
     setBusy(true);
@@ -314,10 +331,10 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
       if (email.includes("@")) await requestSupporterPasswordRecovery(email);
       else await requestSupporterMobilePasswordRecovery(email);
       setRecovering(true);
-      setMessage("");
+      clearMessage();
     } catch {
       setIsError(true);
-      setMessage(t("account.login.recoveryFailed"));
+      showLocalizedMessage("account.login.recoveryFailed");
     } finally {
       setBusy(false);
     }
@@ -340,10 +357,10 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
       setRecovering(false);
       setResume(undefined);
       setMode("sign_in");
-      setMessage("");
+      clearMessage();
     } catch {
       setIsError(true);
-      setMessage(t("accountSession.signOutFailed"));
+      showLocalizedMessage("accountSession.signOutFailed");
     } finally {
       setBusy(false);
     }
@@ -454,14 +471,14 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
           ) : (
             <>
                 <div className="account-login-tabs" role="tablist" aria-label={t("account.login.mode")}>
-                  <button type="button" role="tab" disabled={busy} aria-selected={mode === "sign_in"} onClick={() => { if (resume) void switchAccount(); else { setMode("sign_in"); setOtp(""); setOtpSent(false); setMessage(""); } }}>{t("account.login.signIn")}</button>
-                  <button type="button" role="tab" disabled={busy} aria-selected={mode === "register"} onClick={() => { setMode("register"); setRecovering(false); setPassword(""); setMessage(""); setOtpSent(false); }}>{t("account.login.create")}</button>
+                  <button type="button" role="tab" disabled={busy} aria-selected={mode === "sign_in"} onClick={() => { if (resume) void switchAccount(); else { setMode("sign_in"); setOtp(""); setOtpSent(false); clearMessage(); } }}>{t("account.login.signIn")}</button>
+                  <button type="button" role="tab" disabled={busy} aria-selected={mode === "register"} onClick={() => { setMode("register"); setRecovering(false); setPassword(""); clearMessage(); setOtpSent(false); }}>{t("account.login.create")}</button>
                 </div>
-              {mode === "register" ? <SupporterEnrollmentForm returnPath={returnPath} resume={resume} onAuthenticated={finishAuthentication} /> : recovering ? <EmailCodePasswordRecovery email={email.trim()} onClose={() => { setRecovering(false); setMessage(""); }} /> : <>
+              {mode === "register" ? <SupporterEnrollmentForm returnPath={returnPath} resume={resume} onAuthenticated={finishAuthentication} /> : recovering ? <EmailCodePasswordRecovery email={email.trim()} onClose={() => { setRecovering(false); clearMessage(); }} /> : <>
               <button className="secondary-button" type="button" disabled={busy} onClick={() => void continueWithGoogle()}>{t("account.enrollment.google")}</button>
               <div className="account-login-methods" role="group" aria-label={t("account.login.signInMethod")}>
-                  <button type="button" aria-pressed={signInMethod === "password"} onClick={() => { setSignInMethod("password"); setOtpSent(false); setMessage(""); }}><KeyRound size={16} /> {t("account.login.passwordMethod")}</button>
-                  <button type="button" aria-pressed={signInMethod === "email_otp"} onClick={() => { setSignInMethod("email_otp"); setMessage(""); setPassword(""); }}><Mail size={16} /> {t("account.enrollment.codeMethod")}</button>
+                  <button type="button" aria-pressed={signInMethod === "password"} onClick={() => { setSignInMethod("password"); setOtpSent(false); clearMessage(); }}><KeyRound size={16} /> {t("account.login.passwordMethod")}</button>
+                  <button type="button" aria-pressed={signInMethod === "email_otp"} onClick={() => { setSignInMethod("email_otp"); clearMessage(); setPassword(""); }}><Mail size={16} /> {t("account.enrollment.codeMethod")}</button>
               </div>
               <form className="form-stack login-form" onSubmit={signIn} aria-busy={busy}>
                 <label className="field" htmlFor="voiceup-account-email">
@@ -495,12 +512,12 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
                   {!busy && <ArrowRight size={17} />}
                 </button>
                 {signInMethod === "email_otp" && otpSent && (
-                  <button className="secondary-button" type="button" disabled={busy} onClick={() => { setOtpSent(false); setOtp(""); setMessage(""); }}>{t("account.enrollment.resendCode")}</button>
+                  <button className="secondary-button" type="button" disabled={busy} onClick={() => { setOtpSent(false); setOtp(""); clearMessage(); }}>{t("account.enrollment.resendCode")}</button>
                 )}
                 {signInMethod === "password" && (
                   <button className="secondary-button" type="button" disabled={busy} onClick={() => void recoverPassword()}>{t("account.login.forgotPassword")}</button>
                 )}
-                {message && <p className={isError ? "error-message" : "info-message"} role="status" aria-live="polite">{message}</p>}
+                {displayMessage && <p className={isError ? "error-message" : "info-message"} role="status" aria-live="polite">{displayMessage}</p>}
               </form>
               </>}
               <a className="secondary-link-button" href={campaignContext ? campaignPath : "/"}>{campaignContext ? t("account.login.returnCampaign") : t("account.login.back")}</a>

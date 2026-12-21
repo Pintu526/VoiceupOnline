@@ -2640,7 +2640,7 @@
       "exploreBusinessOs": "Business OS को समझें"
     },
     "signIn": {
-      "title": "Sign In",
+      "title": "साइन इन",
       "workspaceAdmin": "VoiceUp Admin",
       "platformAdmin": "Platform Admin",
       "mobileAria": "Business OS साइन-इन विकल्प",
@@ -2686,8 +2686,8 @@
       },
       "actions": {
         "explore": "जानें",
-        "organize": "PLAN",
-        "organizeWithTeam": "PLAN",
+        "organize": "योजना",
+        "organizeWithTeam": "योजना",
         "act": "कार्रवाई करें",
         "actWithStartFree": "कार्रवाई करें - मुफ़्त शुरू करें",
         "startFree": "मुफ़्त शुरू करें",
@@ -4367,7 +4367,8 @@
       "noAccess": "खाता मान्य है, लेकिन अभी कोई समर्थक प्रोफ़ाइल या अधिकृत कार्यक्षेत्र जुड़ा नहीं है।",
       "enterEmail": "पहले मान्य ईमेल दर्ज करें।",
       "recoverySent": "यदि खाता मौजूद है, तो पासवर्ड रिकवरी ईमेल भेजा गया है।",
-      "recoveryFailed": "पासवर्ड रिकवरी शुरू नहीं हो सकी।"
+      "recoveryFailed": "पासवर्ड रिकवरी शुरू नहीं हो सकी।",
+      "dependentRecoveryDisabled": "संपर्क-रहित आश्रित खातों के लिए पासवर्ड रिकवरी सुरक्षित रूप से अक्षम है।"
     },
     "dashboard": {
       "loading": "आपका अधिकृत कार्यक्षेत्र लोड हो रहा है...",

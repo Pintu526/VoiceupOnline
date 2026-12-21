@@ -4367,7 +4367,8 @@
       "noAccess": "Your account is valid but has no linked supporter profile or authorized workspace yet.",
       "enterEmail": "Enter a valid email address first.",
       "recoverySent": "If the account exists, a password recovery email has been sent.",
-      "recoveryFailed": "Password recovery could not be started."
+      "recoveryFailed": "Password recovery could not be started.",
+      "dependentRecoveryDisabled": "Password recovery is securely disabled for contact-free dependent accounts."
     },
     "dashboard": {
       "portal": {

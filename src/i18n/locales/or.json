@@ -2640,7 +2640,7 @@
       "exploreBusinessOs": "Business OS ଅନୁସନ୍ଧାନ କରନ୍ତୁ"
     },
     "signIn": {
-      "title": "Sign In",
+      "title": "ସାଇନ୍ ଇନ୍",
       "workspaceAdmin": "VoiceUp Admin",
       "platformAdmin": "Platform Admin",
       "mobileAria": "Business OS ସାଇନ୍-ଇନ୍ ବିକଳ୍ପ",
@@ -2686,8 +2686,8 @@
       },
       "actions": {
         "explore": "ଅନ୍ୱେଷଣ କରନ୍ତୁ",
-        "organize": "PLAN",
-        "organizeWithTeam": "PLAN",
+        "organize": "ଯୋଜନା",
+        "organizeWithTeam": "ଯୋଜନା",
         "act": "କାର୍ଯ୍ୟ କରନ୍ତୁ",
         "actWithStartFree": "କାର୍ଯ୍ୟ କରନ୍ତୁ - ମାଗଣାରେ ଆରମ୍ଭ କରନ୍ତୁ",
         "startFree": "ମାଗଣାରେ ଆରମ୍ଭ କରନ୍ତୁ",
@@ -4367,7 +4367,8 @@
       "noAccess": "ଖାତା ବୈଧ, କିନ୍ତୁ କୌଣସି ସମର୍ଥକ ପ୍ରୋଫାଇଲ୍ କିମ୍ବା ଅନୁମୋଦିତ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ଯୋଡ଼ା ନାହିଁ।",
       "enterEmail": "ପ୍ରଥମେ ବୈଧ ଇମେଲ୍ ଦିଅନ୍ତୁ।",
       "recoverySent": "ଖାତା ଥିଲେ ପାସୱାର୍ଡ ପୁନରୁଦ୍ଧାର ଇମେଲ୍ ପଠାଗଲା।",
-      "recoveryFailed": "ପାସୱାର୍ଡ ପୁନରୁଦ୍ଧାର ଆରମ୍ଭ ହୋଇପାରିଲା ନାହିଁ।"
+      "recoveryFailed": "ପାସୱାର୍ଡ ପୁନରୁଦ୍ଧାର ଆରମ୍ଭ ହୋଇପାରିଲା ନାହିଁ।",
+      "dependentRecoveryDisabled": "ଯୋଗାଯୋଗ-ମୁକ୍ତ ନିର୍ଭରଶୀଳ ଖାତାଗୁଡ଼ିକ ପାଇଁ ପାସୱାର୍ଡ ପୁନରୁଦ୍ଧାର ସୁରକ୍ଷିତ ଭାବରେ ବନ୍ଦ ଅଛି।"
     },
     "dashboard": {
       "loading": "ଆପଣଙ୍କ ଅନୁମୋଦିତ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ଲୋଡ୍ ହେଉଛି...",

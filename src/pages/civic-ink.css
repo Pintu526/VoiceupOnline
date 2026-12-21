@@ -141,6 +141,27 @@
 
 /* FND-ONB-COMPACT: responsive onboarding layout */
 
+/* FND-DEF-04: keep landing Sign In menu visible and viewport-safe on mobile */
+@media (max-width: 720px) {
+  .civic-ink-home .landing-signin-menu {
+    display: block;
+    position: relative;
+    width: 100%;
+  }
+
+  .civic-ink-home .landing-signin-trigger {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .civic-ink-home .landing-signin-dropdown {
+    left: 0;
+    right: 0;
+    min-width: 0;
+    width: 100%;
+  }
+}
+
 .onboarding-shell.civic-ink-onboarding {
   box-sizing: border-box;
   max-height: calc(100dvh - 36px);

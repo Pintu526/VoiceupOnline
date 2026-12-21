@@ -184,7 +184,11 @@ export function MarketingHomePage({
       ? t("landing.saas.status.platform")
       : t(`landing.saas.status.${application.status}`),
     highlights: [1, 2, 3, 4]
-      .map((index) => t(`landing.saas.apps.${application.key}.highlights.${index}`))
+      .map((index) => {
+        const key = `landing.saas.apps.${application.key}.highlights.${index}`;
+        const value = t(key);
+        return value && value !== key ? value : "";
+      })
       .filter(Boolean)
   }));
 

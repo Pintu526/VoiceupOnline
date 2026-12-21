@@ -44,7 +44,7 @@ export function DependentAccountRegistration({ invitationToken }: { invitationTo
     <p>{t("dependentRegistration.privacy")}</p>
     <label className="field" htmlFor="dependent-chosen-id"><span className="label">{t("dependentRegistration.chosenId")}</span>
       <input id="dependent-chosen-id" type="text" autoComplete="username" required minLength={4} maxLength={32}
-        pattern="[A-Za-z][A-Za-z0-9._-]{3,31}" disabled={busy} value={chosenId}
+        pattern="[A-Za-z][A-Za-z0-9._\-]{3,31}" disabled={busy} value={chosenId}
         onChange={event => setChosenId(event.target.value)} />
     </label>
     <label className="field" htmlFor="dependent-password"><span className="label">{t("dependentRegistration.password")}</span>

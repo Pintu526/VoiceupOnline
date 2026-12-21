@@ -408,7 +408,7 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
             <span className="login-lock-icon" aria-hidden="true">
               {mode === "sign_in" && !dependentInvitation ? <LockKeyhole size={20} /> : <UserPlus size={20} />}
             </span>
-            <div><span className="eyebrow">{t("account.login.secureAccess")}</span><h2>{dependentInvitation ? "Create dependent account" : t(mode === "sign_in" ? "account.login.signIn" : "account.login.create")}</h2></div>
+            <div><span className="eyebrow">{t("account.login.secureAccess")}</span><h2>{t(dependentInvitation ? "dependentRegistration.title" : mode === "sign_in" ? "account.login.signIn" : "account.login.create")}</h2></div>
           </div>
 
           {campaignContext && paperActivationToken && (claimingPaperActivation || paperActivationClaimError) ? (

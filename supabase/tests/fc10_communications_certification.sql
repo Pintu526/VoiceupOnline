@@ -44,9 +44,9 @@ BEGIN
     (v_u_other, '00000000-0000-0000-0000-000000000000', 'other@cert.invalid', now(), 'authenticated', 'authenticated', '{}'::jsonb, '{}'::jsonb, now(), now())
   ON CONFLICT (id) DO NOTHING;
 
-  INSERT INTO public.voiceup_workspaces (id, name, data)
+  INSERT INTO public.voiceup_workspaces (id, data)
   VALUES (
-    v_ws, 'Cert Workspace',
+    v_ws,
     jsonb_build_object('organization', jsonb_build_object('id', v_ws, 'name', 'Cert Workspace'),
       'campaigns', jsonb_build_array(jsonb_build_object(
       'id', v_camp, 'slug', 'cert-camp', 'title', 'Cert Campaign', 'country', 'India', 'status', 'Published', 'consentText', 'I support cert',

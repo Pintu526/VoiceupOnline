@@ -432,7 +432,7 @@ function TeamGatewayView({
         <button type="button" className="secondary-link-button" onClick={() => onOpenActGateway("campaign")}>
           {t("landing.gateways.team.goToAct")}
         </button>
-        <button type="button" className="secondary-link-button" onClick={onBackToLanding}>
+        <button type="button" className="secondary-link-button" onClick={() => onOpenApplicationDetail("campaign")}>
           {t("landing.gateways.team.backToCampaign")}
         </button>
       </div>

@@ -2849,78 +2849,78 @@
       },
       "workflowAria": "Application workflow",
       "plan": {
-        "categoriesAria": "Campaign planning categories",
+        "categoriesAria": "अभियान योजना श्रेणियाँ",
         "sections": {
           "basics": {
-            "title": "Campaign Basics",
+            "title": "अभियान की मूल बातें",
             "items": {
-              "1": "Name",
-              "2": "Purpose",
-              "3": "Campaign type",
-              "4": "Target outcome"
+              "1": "नाम",
+              "2": "उद्देश्य",
+              "3": "अभियान का प्रकार",
+              "4": "लक्षित परिणाम"
             }
           },
           "team": {
-            "title": "Team and Organization",
+            "title": "टीम और संगठन",
             "items": {
-              "1": "Campaign admin",
-              "2": "Coordinators",
-              "3": "Volunteers",
-              "4": "Role hierarchy"
+              "1": "अभियान एडमिन",
+              "2": "समन्वयक",
+              "3": "स्वयंसेवक",
+              "4": "भूमिका पदानुक्रम"
             }
           },
           "budget": {
-            "title": "Budget and Fundraising",
+            "title": "बजट और धन संग्रह",
             "items": {
-              "1": "Planned budget",
-              "2": "Fundraising goal",
-              "3": "Expense categories",
-              "4": "Transparency approach"
+              "1": "नियोजित बजट",
+              "2": "धन संग्रह लक्ष्य",
+              "3": "व्यय श्रेणियाँ",
+              "4": "पारदर्शिता दृष्टिकोण"
             }
           },
           "coverage": {
-            "title": "Location and Coverage",
+            "title": "स्थान और कवरेज",
             "items": {
-              "1": "Country",
-              "2": "State",
-              "3": "District",
-              "4": "Online and offline reach"
+              "1": "देश",
+              "2": "राज्य",
+              "3": "ज़िला",
+              "4": "ऑनलाइन और ऑफ़लाइन पहुँच"
             }
           },
           "timeline": {
-            "title": "Timeline and Milestones",
+            "title": "समयसीमा और मील के पत्थर",
             "items": {
-              "1": "Start date",
-              "2": "Target date",
-              "3": "Signature milestones",
-              "4": "Public events"
+              "1": "आरंभ तिथि",
+              "2": "लक्षित तिथि",
+              "3": "हस्ताक्षर मील के पत्थर",
+              "4": "सार्वजनिक कार्यक्रम"
             }
           },
           "subscription": {
-            "title": "Subscription and Features",
+            "title": "सदस्यता और सुविधाएँ",
             "items": {
-              "1": "Trial or plan status",
-              "2": "Available features",
-              "3": "Upgrade requirements",
-              "4": "Entitlement notice"
+              "1": "ट्रायल या प्लान स्थिति",
+              "2": "उपलब्ध सुविधाएँ",
+              "3": "अपग्रेड आवश्यकताएँ",
+              "4": "अधिकार सूचना"
             }
           },
           "communication": {
-            "title": "Communication and Growth",
+            "title": "संचार और विकास",
             "items": {
-              "1": "WhatsApp and SMS",
-              "2": "Social sharing",
-              "3": "Referral",
-              "4": "Volunteer outreach"
+              "1": "WhatsApp और SMS",
+              "2": "सोशल शेयरिंग",
+              "3": "रेफ़रल",
+              "4": "स्वयंसेवक संपर्क"
             }
           },
           "evidence": {
-            "title": "Evidence and Reporting",
+            "title": "साक्ष्य और रिपोर्टिंग",
             "items": {
-              "1": "Images and videos",
-              "2": "Paper signatures",
-              "3": "Expense reporting",
-              "4": "Progress reporting"
+              "1": "छवियाँ और वीडियो",
+              "2": "कागज़ी हस्ताक्षर",
+              "3": "व्यय रिपोर्टिंग",
+              "4": "प्रगति रिपोर्टिंग"
             }
           }
         }

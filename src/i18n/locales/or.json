@@ -2849,78 +2849,78 @@
       },
       "workflowAria": "Application workflow",
       "plan": {
-        "categoriesAria": "Campaign planning categories",
+        "categoriesAria": "ଅଭିଯାନ ଯୋଜନା ବର୍ଗଗୁଡ଼ିକ",
         "sections": {
           "basics": {
-            "title": "Campaign Basics",
+            "title": "ଅଭିଯାନ ମୂଳ ତଥ୍ୟ",
             "items": {
-              "1": "Name",
-              "2": "Purpose",
-              "3": "Campaign type",
-              "4": "Target outcome"
+              "1": "ନାମ",
+              "2": "ଉଦ୍ଦେଶ୍ୟ",
+              "3": "ଅଭିଯାନ ପ୍ରକାର",
+              "4": "ଲକ୍ଷ୍ୟ ଫଳାଫଳ"
             }
           },
           "team": {
-            "title": "Team and Organization",
+            "title": "ଦଳ ଏବଂ ସଂଗଠନ",
             "items": {
-              "1": "Campaign admin",
-              "2": "Coordinators",
-              "3": "Volunteers",
-              "4": "Role hierarchy"
+              "1": "ଅଭିଯାନ ଆଡମିନ୍",
+              "2": "ସମନ୍ୱୟକାରୀ",
+              "3": "ସ୍ୱେଚ୍ଛାସେବୀ",
+              "4": "ଭୂମିକା କ୍ରମ"
             }
           },
           "budget": {
-            "title": "Budget and Fundraising",
+            "title": "ବଜେଟ୍ ଏବଂ ପାଣ୍ଠି ସଂଗ୍ରହ",
             "items": {
-              "1": "Planned budget",
-              "2": "Fundraising goal",
-              "3": "Expense categories",
-              "4": "Transparency approach"
+              "1": "ଯୋଜନାବଦ୍ଧ ବଜେଟ୍",
+              "2": "ପାଣ୍ଠି ସଂଗ୍ରହ ଲକ୍ଷ୍ୟ",
+              "3": "ଖର୍ଚ୍ଚ ବର୍ଗ",
+              "4": "ସ୍ୱଚ୍ଛତା ପଦ୍ଧତି"
             }
           },
           "coverage": {
-            "title": "Location and Coverage",
+            "title": "ସ୍ଥାନ ଏବଂ କଭରେଜ୍",
             "items": {
-              "1": "Country",
-              "2": "State",
-              "3": "District",
-              "4": "Online and offline reach"
+              "1": "ଦେଶ",
+              "2": "ରାଜ୍ୟ",
+              "3": "ଜିଲ୍ଲା",
+              "4": "ଅନଲାଇନ୍ ଏବଂ ଅଫଲାଇନ୍ ପହଞ୍ଚ"
             }
           },
           "timeline": {
-            "title": "Timeline and Milestones",
+            "title": "ସମୟସୀମା ଏବଂ ମାଇଲଖୁଣ୍ଟ",
             "items": {
-              "1": "Start date",
-              "2": "Target date",
-              "3": "Signature milestones",
-              "4": "Public events"
+              "1": "ଆରମ୍ଭ ତାରିଖ",
+              "2": "ଲକ୍ଷ୍ୟ ତାରିଖ",
+              "3": "ହସ୍ତାକ୍ଷର ମାଇଲଖୁଣ୍ଟ",
+              "4": "ସାର୍ବଜନୀନ କାର୍ଯ୍ୟକ୍ରମ"
             }
           },
           "subscription": {
-            "title": "Subscription and Features",
+            "title": "ସଦସ୍ୟତା ଏବଂ ସୁବିଧା",
             "items": {
-              "1": "Trial or plan status",
-              "2": "Available features",
-              "3": "Upgrade requirements",
-              "4": "Entitlement notice"
+              "1": "ଟ୍ରାଏଲ୍ କିମ୍ବା ପ୍ଲାନ୍ ସ୍ଥିତି",
+              "2": "ଉପଲବ୍ଧ ସୁବିଧା",
+              "3": "ଅପଗ୍ରେଡ୍ ଆବଶ୍ୟକତା",
+              "4": "ଅଧିକାର ସୂଚନା"
             }
           },
           "communication": {
-            "title": "Communication and Growth",
+            "title": "ଯୋଗାଯୋଗ ଏବଂ ଅଭିବୃଦ୍ଧି",
             "items": {
-              "1": "WhatsApp and SMS",
-              "2": "Social sharing",
-              "3": "Referral",
-              "4": "Volunteer outreach"
+              "1": "WhatsApp ଏବଂ SMS",
+              "2": "ସୋସିଆଲ୍ ସେୟାରିଂ",
+              "3": "ରେଫରାଲ୍",
+              "4": "ସ୍ୱେଚ୍ଛାସେବୀ ସଂଯୋଗ"
             }
           },
           "evidence": {
-            "title": "Evidence and Reporting",
+            "title": "ପ୍ରମାଣ ଏବଂ ରିପୋର୍ଟିଂ",
             "items": {
-              "1": "Images and videos",
-              "2": "Paper signatures",
-              "3": "Expense reporting",
-              "4": "Progress reporting"
+              "1": "ଛବି ଏବଂ ଭିଡିଓ",
+              "2": "କାଗଜ ହସ୍ତାକ୍ଷର",
+              "3": "ଖର୍ଚ୍ଚ ରିପୋର୍ଟିଂ",
+              "4": "ଅଗ୍ରଗତି ରିପୋର୍ଟିଂ"
             }
           }
         }

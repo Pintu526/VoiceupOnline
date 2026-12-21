@@ -141,6 +141,29 @@
 
 /* FND-ONB-COMPACT: responsive onboarding layout */
 
+/* C2-DEF-01: prevent mid-word breaks inside CampaignOS mobile header */
+.civic-ink-campaignos .campaignos-nav {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.civic-ink-campaignos .campaignos-nav :is(.campaignos-brand, .campaignos-brand strong, .campaignos-brand small, .campaignos-nav-actions a, select, option, button) {
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .civic-ink-campaignos .campaignos-nav {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px 16px;
+  }
+
+  .civic-ink-campaignos .campaignos-nav-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}
+
 /* FND-DEF-04: keep landing Sign In menu visible and viewport-safe on mobile */
 @media (max-width: 720px) {
   .civic-ink-home .landing-signin-menu {

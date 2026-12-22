@@ -235,7 +235,15 @@ export function createParticipantNotificationClient(rpc: RpcCaller, workspaceId:
     /** Existing FC10 RPC. Returns masked destinations only. */
     async history(): Promise<HistoryItem[]> {
       const result = await call<{ items?: HistoryItem[] }>("voiceup_list_field_collection_communications", {});
-      return (result.items ?? []).filter((item) => item.templateKey.startsWith("participant_services_"));
+      return (result.items ?? []).filter((item) => {
+        const raw = item as unknown as { templateKey?: unknown; template_key?: unknown } | null;
+        const key = typeof raw?.templateKey === "string"
+          ? raw.templateKey
+          : typeof raw?.template_key === "string"
+            ? raw.template_key
+            : "";
+        return key.startsWith("participant_services_");
+      });
     },
     /** Existing FC10 RPC. Re-validates consent, policy and provider readiness server-side. */
     retry: (outboxId: string) =>

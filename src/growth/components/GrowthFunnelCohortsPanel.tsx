@@ -53,7 +53,7 @@ export function GrowthFunnelCohortsPanel({ campaignSigners }: GrowthFunnelCohort
   }, [campaignSigners]);
 
   return (
-    <div className="page-stack">
+    <div className="page-stack" style={{ minWidth: 0, maxWidth: "100%", overflowX: "hidden" }}>
       <Panel title="Deterministic Acquisition &amp; Verification Funnel" icon={<BarChart3 size={18} />}>
         <p className="field-hint">
           Computed strictly from authoritative campaign participation records (zero synthetic projections or paid analytics SaaS).
@@ -77,7 +77,7 @@ export function GrowthFunnelCohortsPanel({ campaignSigners }: GrowthFunnelCohort
         {cohorts.length === 0 ? (
           <p className="field-hint">No participation records available for cohort breakdown yet.</p>
         ) : (
-          <div className="table-scroll">
+          <div className="table-scroll" style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
             <table className="data-table">
               <thead><tr><th>Cohort (ISO Week)</th><th>Total</th><th>Verified</th><th>Paper Scans</th><th>Referral-Attributed</th><th>Verification %</th></tr></thead>
               <tbody>

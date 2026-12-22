@@ -36,6 +36,8 @@ export interface ServiceContract extends VersionedContract {
   requiredEntitlements: readonly string[];
   effects: readonly ("read" | "write" | "notify" | "charge")[];
   dataScope: "workspace" | "installation";
+  /** Configuration fields the public runtime may see (ENG-IR-010). Everything not listed stays server-side. */
+  publicConfiguration?: readonly string[];
 }
 
 export interface CapabilityContract extends VersionedContract {
@@ -45,6 +47,8 @@ export interface CapabilityContract extends VersionedContract {
   dependencies: readonly ContractKey[];
   services: readonly ContractKey[];
   configuration: ObjectSchema;
+  /** Configuration fields the public runtime may see (ENG-IR-010). Everything not listed stays server-side. */
+  publicConfiguration?: readonly string[];
 }
 
 export interface ComponentContract extends VersionedContract {
@@ -88,4 +92,13 @@ export interface Blueprint {
       bindings?: Record<string, ContractKey>;
     }[];
   }[];
+  /** Role-action bindings (specification section 13, "access"). Optional for backward compatibility. */
+  access?: { roles: AccessRole[] };
+}
+
+export interface AccessRole {
+  key: string;
+  labelKey: string;
+  /** Actions granted; each must be a core Engine action or an action required by a pinned service. */
+  permissions: string[];
 }

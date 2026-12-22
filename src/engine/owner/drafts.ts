@@ -122,14 +122,20 @@ export function prepareBlueprint(draft: BusinessDraft, locale: Locale, edits: Pr
       } });
     }
   }
+  // Role definitions only: they grant nobody anything until an administrator assigns a membership (ENG-IR-009).
+  const portals = ["customer", ...(type.offerings.includes("product") ? ["seller"] : []),
+    ...(type.offerings.includes("service") ? ["provider"] : [])] as ("customer" | "seller" | "provider")[];
+  const roleLabels = { customer: "roleCustomer", seller: "roleSeller", provider: "roleProvider" } as const;
   const services = [...new Set(pins.flatMap((key) => registry.capabilities.get(key)?.services ?? []))];
   return {
     schemaVersion: "engine.config/v1", key: `draft-${draft.id}`, applicationType: draft.model, defaultLocale: locale,
     locales: { [locale]: { "catalog.title": labels(type.offerings.length ? "offerings" : "resources"),
-      "booking.request": labels("requestBooking") } },
+      "booking.request": labels("requestBooking"),
+      ...Object.fromEntries(portals.map((portal) => [`role.${portal}`, labels(roleLabels[portal])])) } },
     capabilities: pins.map((key) => ({ key, configuration: {} })),
     services: services.map((key) => ({ key, configuration: {} })),
-    pages: [{ slug: "catalog", titleKey: "catalog.title", components }]
+    pages: [{ slug: "catalog", titleKey: "catalog.title", components }],
+    access: { roles: portals.map((portal) => ({ key: portal, labelKey: `role.${portal}`, permissions: [`engine.portal.${portal}.access`] })) }
   };
 }
 

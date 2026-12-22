@@ -10,6 +10,9 @@ import { availableModels, isModel, makeExperience, type BusinessDraft } from "./
 import { createDraftGate, deleteDraft, draftStorageKey, DraftConflict, readDrafts, type SavedDraft } from "./draftStore";
 import { modelHelp, modelIcon, modelLabel } from "./modelCopy";
 import { engineRoute } from "./routes";
+import { LiveApplications } from "./LiveApplications";
+import { deleteAccountDraft, mergeDrafts, saveAccountDraft } from "./accountDrafts";
+import { useOwnerAccount, type OwnerAccount } from "./useOwnerAccount";
 import "../../businessOs/design/tokens.css";
 import "../ui/studio.css";
 import "./owner.css";
@@ -110,20 +113,37 @@ function Home({ locale, t }: { locale: Locale; t: OwnerTranslate }) {
   );
 }
 
-function Applications({ drafts, setDrafts, saved, t }: {
-  drafts: SavedDraft[]; setDrafts: (drafts: SavedDraft[]) => void; saved: boolean; t: OwnerTranslate;
+type ListedDraft = ReturnType<typeof mergeDrafts>[number];
+
+function Applications({ drafts, account, setDrafts, saved, locale, t }: {
+  drafts: ListedDraft[]; account: OwnerAccount; setDrafts: (drafts: SavedDraft[]) => void; saved: boolean; locale: Locale; t: OwnerTranslate;
 }) {
-  const [result, setResult] = useState<"deleted" | "storageError" | "deleteConflict">();
-  const [pendingDelete, setPendingDelete] = useState<SavedDraft>();
+  const [result, setResult] = useState<"deleted" | "storageError" | "deleteConflict" | "movedToAccount">();
+  const [pendingDelete, setPendingDelete] = useState<ListedDraft>();
   const [deleting, setDeleting] = useState(false);
   const launch = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  async function moveToAccount(draft: ListedDraft) {
+    if (!account.platform) return;
+    setDeleting(true);
+    try {
+      await saveAccountDraft(account.platform, draft, null);
+      // The browser copy is removed only after the account copy is confirmed.
+      setDrafts(await deleteDraft(localStorage, createDraftGate(navigator.locks), draft.id, draft.revision));
+      await account.refresh();
+      setResult("movedToAccount");
+    } catch (failure) { setResult(failure instanceof DraftConflict ? "deleteConflict" : "storageError"); }
+    finally { setDeleting(false); }
+  }
   return (
     <main className="eo-guide eo-wide" id="engine-content">
       <div className="eo-page-title">
-        <div><h1 ref={heading} tabIndex={-1}>{t("apps")}</h1><p className="eo-lede">{t("localOnly")}</p></div>
+        <div><h1 ref={heading} tabIndex={-1}>{t("apps")}</h1>
+          <p className="eo-lede">{t(account.status === "on" ? "accountDrafts" : account.status === "checking" ? "accountChecking" : "localOnly")}</p></div>
         <a className="vu-button" data-variant="primary" href="/engine/create"><Plus size={18} aria-hidden="true" />{t("create")}</a>
       </div>
+      {account.status === "error" && <p role="alert">{t("accountUnavailable")}</p>}
+      {account.unreadable.length > 0 && <p role="alert">{t("accountUnreadable")} {account.unreadable.join(", ")}</p>}
       {result === "storageError" || result === "deleteConflict" ? <>
         <p role="alert">{t(result)}</p><Button variant="outline" onClick={() => location.reload()}>{t("refresh")}</Button>
       </>
@@ -133,12 +153,17 @@ function Applications({ drafts, setDrafts, saved, t }: {
           {drafts.map((draft) => {
             const path = `/engine/apps/${draft.id}`;
             const Icon = modelIcon(draft.model);
+            const status = draft.origin === "account"
+              ? (draft.latestVersion ? `${t("publishedVersion")} v${draft.latestVersion}` : t("draft"))
+              : t("browserOnly");
             return <li key={draft.id}>
               <div className="eo-draft-icon"><Icon size={22} aria-hidden="true" /></div>
-              <div className="eo-draft-summary"><h2>{draft.name}</h2><span>{modelLabel(draft.model, t)} · {t("draft")}</span></div>
+              <div className="eo-draft-summary"><h2>{draft.name}</h2><span>{modelLabel(draft.model, t)} · {status}</span></div>
               <div className="eo-draft-actions">
                 <a className="vu-button" data-variant="outline" href={`${path}/preview`}>{t("preview")}</a>
                 <a className="vu-button" href={`${path}/edit`}>{t("edit")}</a>
+                {draft.origin === "browser" && account.status === "on" &&
+                  <Button disabled={deleting} onClick={() => void moveToAccount(draft)}>{t("moveToAccount")}</Button>}
                 <Button disabled={deleting} onClick={(event) => {
                   launch.current = event.currentTarget;
                   setPendingDelete(draft);
@@ -148,13 +173,19 @@ function Applications({ drafts, setDrafts, saved, t }: {
           })}
         </ul>
       )}
-      {pendingDelete && <ConfirmAction title={t("remove")} message={`${pendingDelete.name} · ${t("confirmDelete")}`}
+      <LiveApplications drafts={drafts} locale={locale} t={t} />
+      {pendingDelete && <ConfirmAction title={t("remove")} message={`${pendingDelete.name} · ${t(pendingDelete.origin === "account" ? "confirmDeleteAccount" : "confirmDelete")}`}
         confirmLabel={t("remove")} t={t} cancelTarget={launch.current} fallback={heading.current}
         onDismiss={() => setPendingDelete(undefined)} onConfirm={() => {
           setDeleting(true);
           void (async () => {
             try {
-              setDrafts(await deleteDraft(localStorage, createDraftGate(navigator.locks), pendingDelete.id, pendingDelete.revision));
+              if (pendingDelete.origin === "account" && account.platform) {
+                await deleteAccountDraft(account.platform, pendingDelete.id, pendingDelete.revision);
+                await account.refresh();
+              } else {
+                setDrafts(await deleteDraft(localStorage, createDraftGate(navigator.locks), pendingDelete.id, pendingDelete.revision));
+              }
               setResult("deleted");
             } catch (failure) { setResult(failure instanceof DraftConflict ? "deleteConflict" : "storageError"); }
             finally { setDeleting(false); }
@@ -183,8 +214,12 @@ export default function OwnerApplication() {
     return () => window.removeEventListener("storage", refresh);
   }, [route.view]);
   const t = translateOwner(locale);
+  const account = useOwnerAccount();
   const requestedModel = search.get("model");
-  const draft = "id" in route ? stored.drafts.find(({ id }) => id === route.id) : undefined;
+  const listed = mergeDrafts(account.drafts, stored.drafts);
+  const draft = "id" in route ? listed.find(({ id }) => id === route.id) : undefined;
+  // Account drafts load asynchronously; an edit link must not show "missing" before they arrive.
+  const waiting = "id" in route && !draft && account.status === "checking";
   useEffect(() => {
     document.documentElement.lang = locale;
     const url = new URL(location.href);
@@ -204,11 +239,16 @@ export default function OwnerApplication() {
   }
   else if (route.view === "create" || (route.view === "edit" && draft)) {
     content = <Suspense fallback={<main className="eo-guide" id="engine-content"><p role="status">{t("loadingGuide")}</p></main>}>
-      <CreateApplication initial={draft} preferredModel={isModel(requestedModel) ? requestedModel : undefined} locale={locale} t={t} />
+      <CreateApplication initial={draft} preferredModel={isModel(requestedModel) ? requestedModel : undefined} locale={locale} t={t}
+        save={account.status === "on" && account.platform && draft?.origin !== "browser"
+          ? (next, expected) => saveAccountDraft(account.platform!, next, expected) : undefined}
+        accountSaving={account.status === "on" && draft?.origin !== "browser"} />
     </Suspense>;
+  } else if (waiting) {
+    content = <main className="eo-guide" id="engine-content"><p role="status">{t("accountChecking")}</p></main>;
   } else if (route.view === "apps" && !stored.failed) {
-    content = <Applications drafts={stored.drafts} setDrafts={(drafts) => setStored({ drafts, failed: false })}
-      saved={search.get("saved") === "1"} t={t} />;
+    content = <Applications drafts={listed} account={account} setDrafts={(drafts) => setStored({ drafts, failed: false })}
+      saved={search.get("saved") === "1"} locale={locale} t={t} />;
   } else if (draft && route.view === "preview") {
     const path = `/engine/apps/${draft.id}`;
     content = <main className="eo-guide eo-wide" id="engine-content">

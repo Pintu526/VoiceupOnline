@@ -66,6 +66,7 @@ export async function setupFcBaseline(fx, { participantServices = false } = {}) 
 export async function applyFcIncremental(fx) {
   await fx.db.exec(mig("20261216090000_fc_participant_certificate_status.sql"));
   await fx.db.exec(mig("20261216100000_fc_scale_indexes_and_pipeline_dashboard.sql"));
+  await fx.db.exec(mig("20261222150000_fc_dashboard_single_scan.sql"));
   return fx;
 }
 

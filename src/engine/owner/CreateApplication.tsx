@@ -23,8 +23,11 @@ const styleNames: Record<ProfileKey, OwnerKey> = {
 const stages = ["ideaStep", "featuresStep", "detailsStep", "preview"] as const;
 const blank: BusinessForm = { idea: "", name: "", model: "product", catalogue: true, bookings: false, offerings: "" };
 
-export function CreateApplication({ initial, preferredModel, locale, t }: {
+export function CreateApplication({ initial, preferredModel, locale, t, save, accountSaving = false }: {
   initial?: SavedDraft; preferredModel?: BusinessModel; locale: Locale; t: OwnerTranslate;
+  /** Saves to the account (R2) when given; otherwise the draft is saved in this browser. */
+  save?: (draft: BusinessDraft, expected: number | null) => Promise<SavedDraft>;
+  accountSaving?: boolean;
 }) {
   const key = guideKey(initial?.id, preferredModel);
   const start: GuideSession = {
@@ -137,7 +140,9 @@ export function CreateApplication({ initial, preferredModel, locale, t }: {
     try {
       const fresh = copy || !initial;
       const next = fresh ? { ...draft, id: crypto.randomUUID() } : draft;
-      await saveDraft(localStorage, createDraftGate(navigator.locks), next, fresh ? null : guide.baseRevision ?? 0);
+      const expected = fresh ? null : guide.baseRevision ?? 0;
+      if (save) await save(next, expected);
+      else await saveDraft(localStorage, createDraftGate(navigator.locks), next, expected);
       clearProgress();
       committed.current = true;
       location.assign("/engine/apps?saved=1");
@@ -257,6 +262,7 @@ export function CreateApplication({ initial, preferredModel, locale, t }: {
           </Button>
         </div>
         {used && <p className="eo-guide-note">{t(canRecover ? "resumeHelp" : "resumeUnavailable")}</p>}
+        <p className="eo-footnote">{t(accountSaving ? "savesToAccount" : "savesToBrowser")}</p>
       </form>
       {resetOpen && <ConfirmAction title={t("resetGuide")} message={t("confirmReset")} confirmLabel={t("resetGuide")}
         t={t} cancelTarget={resetTrigger.current} fallback={heading.current}

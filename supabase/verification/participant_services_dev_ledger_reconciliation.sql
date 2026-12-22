@@ -1,5 +1,5 @@
 -- GENERATED. READ-ONLY. DEVELOPMENT ONLY. Exact reconciliation of local migration files against the target ledger.
--- Local files: 133. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
+-- Local files: 147. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
 WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20260716', 'campaign_admin_secure_storage_auth_pilot', false, false),
   ('20260717', 'storage_policy_consolidation', false, false),
@@ -133,7 +133,21 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261216100000', 'fc_scale_indexes_and_pipeline_dashboard', true, false),
   ('20261216110000', 'fc_paper_participant_rewards_and_certificates', true, false),
   ('20261217010000', 'fc_public_uploader_access', true, false),
-  ('20261217020000', 'fc_public_uploader_hardening', true, false)
+  ('20261217020000', 'fc_public_uploader_hardening', true, false),
+  ('20261218010000', 'fc_document_storage_lifecycle', false, false),
+  ('20261219010000', 'engine_platform_foundation', false, false),
+  ('20261219010100', 'engine_registry_seed', false, false),
+  ('20261221090000', 'engine_runtime_contracts_etag', false, false),
+  ('20261221110000', 'engine_owner_drafts_runtime_cache', false, false),
+  ('20261221130000', 'engine_review_corrections', false, false),
+  ('20261222010000', 'engine_activation_acknowledgement', false, false),
+  ('20261222030000', 'engine_part_b_corrections', false, false),
+  ('20261222090000', 'fix_dependent_identity_provider_id', false, false),
+  ('20261222091500', 'fix_dependent_deferred_email_confirm', false, false),
+  ('20261222104500', 'align_screen_otp_email_required_fields', false, false),
+  ('20261222110000', 'engine_part_c_corrections', false, false),
+  ('20261222130000', 'engine_final_corrections', false, false),
+  ('20261222150000', 'fc_dashboard_single_scan', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (
@@ -284,7 +298,21 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261216100000', 'fc_scale_indexes_and_pipeline_dashboard', true, false),
   ('20261216110000', 'fc_paper_participant_rewards_and_certificates', true, false),
   ('20261217010000', 'fc_public_uploader_access', true, false),
-  ('20261217020000', 'fc_public_uploader_hardening', true, false)
+  ('20261217020000', 'fc_public_uploader_hardening', true, false),
+  ('20261218010000', 'fc_document_storage_lifecycle', false, false),
+  ('20261219010000', 'engine_platform_foundation', false, false),
+  ('20261219010100', 'engine_registry_seed', false, false),
+  ('20261221090000', 'engine_runtime_contracts_etag', false, false),
+  ('20261221110000', 'engine_owner_drafts_runtime_cache', false, false),
+  ('20261221130000', 'engine_review_corrections', false, false),
+  ('20261222010000', 'engine_activation_acknowledgement', false, false),
+  ('20261222030000', 'engine_part_b_corrections', false, false),
+  ('20261222090000', 'fix_dependent_identity_provider_id', false, false),
+  ('20261222091500', 'fix_dependent_deferred_email_confirm', false, false),
+  ('20261222104500', 'align_screen_otp_email_required_fields', false, false),
+  ('20261222110000', 'engine_part_c_corrections', false, false),
+  ('20261222130000', 'engine_final_corrections', false, false),
+  ('20261222150000', 'fc_dashboard_single_scan', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (

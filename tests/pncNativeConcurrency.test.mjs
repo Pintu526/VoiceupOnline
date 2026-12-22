@@ -3,15 +3,10 @@
 // Nothing here touches Supabase or any network database; the cluster is a throwaway temp directory.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { nativeAvailable, startNative } from "./support/nativePg.mjs";
 import { buildFixture } from "./support/pncDbFixture.mjs";
 
-const dir = process.env.NATIVE_PG_DIR;
-const have = dir && existsSync(join(dir, "node_modules", "embedded-postgres")) && existsSync(join(dir, "node_modules", "pg"));
-const skip = have ? false : "Native PostgreSQL not available (set NATIVE_PG_DIR). Concurrent redemption NOT verified natively.";
+const skip = nativeAvailable ? false : "Native PostgreSQL not available (set NATIVE_PG_DIR). Concurrent redemption NOT verified natively.";
 
 const WS = "w1", C1 = "c1";
 const ADMIN = "00000000-0000-0000-0000-0000000000a1";
@@ -20,19 +15,9 @@ const STRANGER = "00000000-0000-0000-0000-0000000000b8";
 const SVC = "00000000-0000-0000-0000-0000000000f0";
 
 test("concurrent redemption of multiple tokens: one link, one claim event, strangers refused", { skip, timeout: 120000 }, async () => {
-  const load = (m) => import(pathToFileURL(join(dir, "node_modules", m, "dist", "index.js")).href).catch(() => import(pathToFileURL(join(dir, "node_modules", m, "lib", "index.js")).href));
-  const EmbeddedPostgres = (await import(pathToFileURL(join(dir, "node_modules", "embedded-postgres", "dist", "index.js")).href)).default;
-  const pgMod = await import(pathToFileURL(join(dir, "node_modules", "pg", "lib", "index.js")).href);
-  const { Client } = pgMod.default ?? pgMod;
-  const dataDir = mkdtempSync(join(tmpdir(), "pnc-native-"));
-  const port = 54000 + Math.floor(Math.random() * 900);
-  const server = new EmbeddedPostgres({ databaseDir: dataDir, user: "postgres", password: "pw", port, persistent: false });
-  await server.initialise();
-  await server.start();
-  const connect = async () => { const c = new Client({ host: "127.0.0.1", port, user: "postgres", password: "pw", database: "postgres" }); await c.connect(); return c; };
-  const clients = [];
+  const { connect, stop } = await startNative({ prefix: "pnc-native-" });
   try {
-    const admin = await connect(); clients.push(admin);
+    const admin = await connect();
     const db = { exec: (sql) => admin.query(sql), query: async (sql, params) => admin.query(sql, params) };
     const fx = await buildFixture(db);
     const q = (sql, params) => fx.sql(sql, params);
@@ -57,7 +42,7 @@ test("concurrent redemption of multiple tokens: one link, one claim event, stran
     const attempts = [];
     for (let i = 0; i < 4; i++) for (const t of tokens) { attempts.push([OWNER, t]); attempts.push([STRANGER, t]); }
     const conns = [];
-    for (let i = 0; i < attempts.length; i++) { const c = await connect(); clients.push(c); conns.push(c); await c.query("SET ROLE authenticated"); await c.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [attempts[i][0]]); }
+    for (let i = 0; i < attempts.length; i++) { const c = await connect(); conns.push(c); await c.query("SET ROLE authenticated"); await c.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [attempts[i][0]]); }
     const results = await Promise.allSettled(attempts.map(([, t], i) => conns[i].query("SELECT public.voiceup_claim_paper_supporter_activation($1) r", [t])));
     const outcome = results.map((r, i) => ({ who: attempts[i][0], ok: r.status === "fulfilled", msg: r.status === "rejected" ? String(r.reason.message) : "" }));
     const ownerOk = outcome.filter((o) => o.who === OWNER);
@@ -70,8 +55,6 @@ test("concurrent redemption of multiple tokens: one link, one claim event, stran
     assert.equal((await q("SELECT status FROM voiceup_paper_supporter_activation_grants WHERE supporter_id='S9'"))[0].status, "claimed");
 
   } finally {
-    for (const c of clients) await c.end().catch(() => {});
-    await server.stop().catch(() => {});
-    rmSync(dataDir, { recursive: true, force: true });
+    await stop();
   }
 });

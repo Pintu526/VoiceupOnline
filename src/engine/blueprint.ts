@@ -23,8 +23,39 @@ const configShape = shell({
       labelKey: { schema: text(96), optional: true },
       bindings: { schema: record(32), optional: true }
     }), 32) }
-  }), 32) }
+  }), 32) },
+  access: { schema: shell({
+    roles: { schema: list(shell({
+      key: { schema: text(48) },
+      labelKey: { schema: text(96) },
+      permissions: { schema: list(text(96), 64) }
+    }), 32) }
+  }), optional: true }
 });
+
+/** Actions every installation supports, independent of pinned capabilities. */
+export const CORE_ACTIONS = Object.freeze([
+  "engine.installation.read",
+  "engine.installation.manage",
+  "engine.members.read",
+  "engine.members.manage",
+  // Portal admission (ENG-IR-009): each portal has its own permission; reading an installation opens none of them.
+  "engine.portal.customer.access",
+  "engine.portal.seller.access",
+  "engine.portal.provider.access"
+] as const);
+/** System role held by an installation's administrators; it cannot be redefined by configuration. */
+export const INSTALLATION_ADMIN_ROLE = "installation-admin";
+const actionPattern = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+$/;
+
+/** Actions grantable by roles of a configuration: core actions plus those required by its pinned services. */
+export function allowedActions(registry: EngineRegistry, servicePins: Iterable<string>): string[] {
+  const actions = new Set<string>(CORE_ACTIONS);
+  for (const key of servicePins) {
+    for (const action of registry.services.get(key)?.requiredActions ?? []) actions.add(action);
+  }
+  return [...actions].sort();
+}
 
 export type BlueprintResult =
   | { ok: false; issues: ValidationIssue[] }
@@ -123,6 +154,26 @@ export function compileBlueprint(input: unknown, registry: EngineRegistry, limit
       }
     });
   });
+  if (blueprint.access !== undefined) {
+    const allowed = new Set(allowedActions(registry, servicePins));
+    const roleKeys = new Set<string>();
+    blueprint.access.roles.forEach((role, index) => {
+      const path = `$.access.roles[${index}]`;
+      if (!identifier.test(role.key)) issue(issues, `${path}.key`, "Invalid role key.");
+      else if (role.key === INSTALLATION_ADMIN_ROLE) issue(issues, `${path}.key`, "The installation administrator role is reserved.");
+      if (roleKeys.has(role.key)) issue(issues, `${path}.key`, "Duplicate role key.", "duplicate");
+      roleKeys.add(role.key);
+      validateMessage(role.labelKey, `${path}.labelKey`);
+      const granted = new Set<string>();
+      role.permissions.forEach((action, actionIndex) => {
+        const actionPath = `${path}.permissions[${actionIndex}]`;
+        if (!actionPattern.test(action)) issue(issues, actionPath, "Invalid action name.");
+        else if (!allowed.has(action)) issue(issues, actionPath, `Action ${action} is not provided by a pinned service.`, "dependency");
+        if (granted.has(action)) issue(issues, actionPath, "Duplicate permission.", "duplicate");
+        granted.add(action);
+      });
+    });
+  }
   if (issues.length) return { ok: false, issues };
   const canonical = canonicalJson(input as Json);
   return { ok: true, blueprint: JSON.parse(canonical) as Blueprint, readiness, canonicalJson: canonical };

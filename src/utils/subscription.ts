@@ -162,7 +162,7 @@ export function getMonthlySignerCount(signers: Signer[]): number {
 
 export function getMonthlyScanCount(scanItems: ScanReviewItem[]): number {
   const monthKey = new Date().toISOString().slice(0, 7);
-  return scanItems.filter((item) => item.createdAt.slice(0, 7) === monthKey).length;
+  return scanItems.filter((item) => typeof item.createdAt === "string" && item.createdAt.slice(0, 7) === monthKey).length;
 }
 
 export function getSubscriptionBlockReason(organization: Organization): string {

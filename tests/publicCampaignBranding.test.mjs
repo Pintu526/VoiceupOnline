@@ -33,7 +33,7 @@ test("public branding uses organization metadata when available", () => {
 test("hero presentation and public flows retain their existing sources", () => {
   assert.match(page, /backgroundPosition: campaign\.heroImagePosition/);
   assert.match(page, /backgroundSize: `\$\{campaign\.heroImageZoom\}%`/);
-  assert.match(page, /campaign\.campaignVideoUrl\.trim\(\)/);
+  assert.match(page, /\(campaign\.campaignVideoUrl \?\? ""\)\.trim\(\)/);
   assert.match(page, /<IndiaLocationFields/);
   assert.match(page, /onSubmit/);
 });

@@ -1,0 +1,230 @@
+{
+ "schema": "engine.requirement-taxonomy/v1",
+ "note": "Every register ID and every competitive record family maps to exactly one domain (checked by tests).",
+ "domains": [
+  {
+   "id": "D01",
+   "name": "Platform foundation",
+   "families": [
+    "platform.lifecycle",
+    "platform.domains",
+    "quality.isolation",
+    "quality.upgrade",
+    "quality.compatibility"
+   ]
+  },
+  {
+   "id": "D02",
+   "name": "Product commerce",
+   "families": [
+    "commerce.catalog",
+    "commerce.inventory",
+    "commerce.fulfilment",
+    "commerce.search",
+    "commerce.sellers"
+   ]
+  },
+  {
+   "id": "D03",
+   "name": "Service commerce",
+   "families": [
+    "services.booking"
+   ]
+  },
+  {
+   "id": "D04",
+   "name": "Hybrid commerce",
+   "families": [
+    "commerce.hybrid"
+   ]
+  },
+  {
+   "id": "D05",
+   "name": "Financial management",
+   "families": [
+    "finance.payments",
+    "finance.pricing",
+    "finance.documents",
+    "quality.finance"
+   ]
+  },
+  {
+   "id": "D06",
+   "name": "Business transactions",
+   "families": [
+    "commerce.transactions",
+    "commerce.orders",
+    "platform.workflow"
+   ]
+  },
+  {
+   "id": "D07",
+   "name": "Identity and governance",
+   "families": [
+    "identity.onboarding",
+    "identity.authentication",
+    "platform.access",
+    "platform.operations"
+   ]
+  },
+  {
+   "id": "D08",
+   "name": "Application manufacturing",
+   "families": [
+    "ai.manufacturing",
+    "manufacturing.templates",
+    "platform.security",
+    "quality.ai-cost"
+   ]
+  },
+  {
+   "id": "D09",
+   "name": "No-code customization",
+   "families": [
+    "nocode.data",
+    "nocode.presentation"
+   ]
+  },
+  {
+   "id": "D10",
+   "name": "Growth and engagement",
+   "families": [
+    "growth.advertising",
+    "growth.referral",
+    "growth.notifications",
+    "engagement.messaging",
+    "engagement.reviews"
+   ]
+  },
+  {
+   "id": "D11",
+   "name": "Integration and portability",
+   "families": [
+    "integration.connectors",
+    "integration.api",
+    "integration.agents",
+    "platform.portability",
+    "quality.recovery",
+    "quality.api",
+    "quality.extensibility"
+   ]
+  },
+  {
+   "id": "D12",
+   "name": "Enterprise quality",
+   "families": [
+    "quality.performance",
+    "quality.accessibility",
+    "quality.cost",
+    "quality.fair-use",
+    "quality.quotas",
+    "quality.observability",
+    "quality.localization",
+    "quality.white-label",
+    "quality.reliability"
+   ]
+  }
+ ],
+ "registerMap": {
+  "ENG-02": "D01",
+  "ENG-03": "D01",
+  "ENG-05–12": "D08",
+  "ENG-13": "D08",
+  "ENG-14": "D01",
+  "ENG-14b": "D09",
+  "ENG-15": "D01",
+  "ENG-15b": "D11",
+  "ENG-16": "D07",
+  "ENG-17–19": "D06",
+  "ENG-20": "D08",
+  "ENG-21": "D12",
+  "ENG-24": "D08",
+  "QA-01": "D08",
+  "QA-02": "D01",
+  "QA-03": "D07",
+  "QA-04": "D01",
+  "QA-05": "D02",
+  "QA-06": "D02",
+  "QA-07": "D03",
+  "QA-08": "D01",
+  "QA-09": "D08",
+  "QA-10": "D01",
+  "GD-01": "D01",
+  "GD-02": "D02",
+  "GD-03": "D02",
+  "GD-04": "D05",
+  "GD-05": "D02",
+  "GD-06": "D10",
+  "GD-07": "D10",
+  "GD-08": "D05",
+  "GD-09": "D01",
+  "GD-10": "D12",
+  "GD-11": "D02",
+  "AR-01": "D08",
+  "AR-02": "D01",
+  "AR-03": "D01",
+  "AR-04": "D12",
+  "AR-05": "D01",
+  "TW-001": "D07",
+  "TW-002": "D07",
+  "TW-003": "D09",
+  "TW-004": "D09",
+  "TW-005": "D03",
+  "TW-006": "D03",
+  "TW-007": "D08",
+  "TW-008": "D03",
+  "TW-009": "D03",
+  "TW-010": "D07",
+  "TW-011": "D07",
+  "TW-012": "D03",
+  "TW-013": "D03",
+  "TW-014": "D03",
+  "TW-015": "D03",
+  "TW-016": "D03",
+  "TW-017": "D03",
+  "TW-018": "D10",
+  "TW-019": "D03",
+  "TW-020": "D03",
+  "TW-021": "D10",
+  "TW-022": "D03",
+  "TW-023": "D03",
+  "TW-024": "D06",
+  "TW-025": "D05",
+  "TW-026": "D05",
+  "TW-027": "D05",
+  "TW-028": "D07",
+  "TW-029": "D12",
+  "TW-030": "D10",
+  "TW-031": "D10",
+  "TW-032": "D08",
+  "TW-033": "D08",
+  "TW-034": "D12",
+  "TW-035": "D01",
+  "TW-036": "D03",
+  "TW-037": "D10",
+  "TW-038": "D07",
+  "TW-039": "D09",
+  "TW-040": "D08",
+  "TW-041": "D01",
+  "TW-042": "D01",
+  "TW-043": "D07",
+  "TW-044": "D12",
+  "TW-045": "D12",
+  "RI-01": "D08",
+  "RI-02": "D08",
+  "RI-03": "D08",
+  "RI-04": "D08",
+  "RI-05": "D08",
+  "RI-06": "D08",
+  "RI-07": "D08",
+  "RI-08": "D08",
+  "RI-09": "D08",
+  "RI-10": "D08",
+  "RI-11": "D08",
+  "RI-12": "D08",
+  "RI-13": "D08",
+  "RI-14": "D08",
+  "RI-15": "D08",
+  "RI-16": "D08"
+ }
+}

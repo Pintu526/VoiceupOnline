@@ -18,7 +18,78 @@ export function IndividualAppealLetter({ recipient, campaignTitle, appeal, suppo
   const [includeName, setIncludeName] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState("");
+  const [archiveBusy, setArchiveBusy] = useState(false);
+  const [archiveMessage, setArchiveMessage] = useState("");
+  const [archivedDocs, setArchivedDocs] = useState<Array<{
+    id: string;
+    documentVersion: number;
+    mimeType: string;
+    locale: string;
+    sha256Hash: string;
+    storagePath: string;
+    accessibilityNote: string;
+    createdAt: string;
+  }>>([]);
   const letter = buildIndividualAppealLetter({ recipient, campaignTitle, appeal: text, includedName: includeName ? supporterName : undefined });
+
+  async function archiveCopy(kind: "pdf" | "txt") {
+    if (!ownership || !text.trim() || archiveBusy) return;
+    setArchiveBusy(true);
+    setArchiveMessage("");
+    try {
+      const { manageIndividualAppeal } = await import("../businessOs/individualAppealConsent.ts");
+      const history = await manageIndividualAppeal(ownership, { action: "list" });
+      const active = history.find(item => !item.withdrawnAt);
+      if (!active) {
+        setArchiveMessage("Record your letter consent first before archiving to your private vault.");
+        return;
+      }
+      const { archiveAppealDocument, listArchivedAppealDocuments } = await import("../businessOs/appealDocumentClient.ts");
+      let blob: Blob;
+      let mimeType: "application/pdf" | "text/plain;charset=utf-8";
+      if (kind === "pdf") {
+        const { renderIndividualAppealPdfBlob } = await import("../businessOs/individualAppealPdf.ts");
+        blob = await renderIndividualAppealPdfBlob({
+          recipient,
+          campaignTitle,
+          appeal: text,
+          includedName: includeName ? supporterName : undefined,
+          language: language ?? "en",
+          heading: tr("pdfHeading"),
+          subjectPrefix: tr("pdfSubjectPrefix"),
+          disclaimer: tr("pdfDisclaimer")
+        });
+        mimeType = "application/pdf";
+      } else {
+        blob = new Blob([letter], { type: "text/plain;charset=utf-8" });
+        mimeType = "text/plain;charset=utf-8";
+      }
+      await archiveAppealDocument({
+        appealId: active.id,
+        blob,
+        mimeType,
+        locale: (language ?? "en") as "en" | "hi" | "or",
+        isCanvasRasterized: kind === "pdf"
+      });
+      const updated = await listArchivedAppealDocuments(active.id);
+      setArchivedDocs(updated);
+      setArchiveMessage(`Archived ${kind.toUpperCase()} v${updated[0]?.documentVersion ?? 1} privately (SHA-256 verified).`);
+    } catch (err) {
+      setArchiveMessage(err instanceof Error ? `Private archive unavailable (${err.message}).` : "Private archive unavailable.");
+    } finally {
+      setArchiveBusy(false);
+    }
+  }
+
+  async function openArchived(storagePath: string) {
+    try {
+      const { createSignedAppealDownloadUrl } = await import("../businessOs/appealDocumentClient.ts");
+      const signed = await createSignedAppealDownloadUrl(storagePath, 120);
+      window.open(signed, "_blank", "noopener,noreferrer");
+    } catch {
+      setArchiveMessage("Signed download URL unavailable. Sign in as the document owner and retry.");
+    }
+  }
 
   function download() {
     if (!text.trim()) return;
@@ -81,6 +152,34 @@ export function IndividualAppealLetter({ recipient, campaignTitle, appeal, suppo
       </div>
       {pdfError && <p role="alert">{pdfError}</p>}
       <p className="field-hint">{tr("pdfDisclaimer")}</p>
+      {ownership && (
+        <div className="form-stack">
+          <div className="button-row" style={{ flexWrap: "wrap", gap: 6 }}>
+            <button type="button" className="secondary-button" disabled={!text.trim() || archiveBusy} onClick={() => void archiveCopy("pdf")}>
+              Archive PDF privately
+            </button>
+            <button type="button" className="secondary-button" disabled={!text.trim() || archiveBusy} onClick={() => void archiveCopy("txt")}>
+              Archive UTF-8 text privately
+            </button>
+          </div>
+          {archiveMessage && <p role="status" className="field-hint">{archiveMessage}</p>}
+          {archivedDocs.length > 0 && (
+            <ul className="form-stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {archivedDocs.map((doc) => (
+                <li key={doc.id} className="panel" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div>
+                    <strong>v{doc.documentVersion} · {doc.mimeType === "application/pdf" ? "PDF" : "UTF-8 TXT"} ({doc.locale.toUpperCase()})</strong>
+                    <small style={{ display: "block" }}>SHA-256: <code>{doc.sha256Hash.slice(0, 12)}…</code> · {doc.accessibilityNote}</small>
+                  </div>
+                  <button type="button" className="secondary-button" onClick={() => void openArchived(doc.storagePath)}>
+                    Signed download
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {ownership && <IndividualAppealConsent scope={ownership} review={{
         recipientId: ownership.recipientId, recipient, campaignTitle: campaignTitle.trim(), appeal: text.trim(),
         includedName: includeName ? supporterName.trim() : undefined, locale: language,

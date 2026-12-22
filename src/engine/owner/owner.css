@@ -196,3 +196,9 @@ body:has(> #root > .engine-owner) { margin: 0; }
   background: var(--vu-surface); color: var(--vu-text); border: 1px solid var(--vu-control);
   border-radius: var(--vu-radius-control); padding: .35rem;
 }
+.eo-live { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--vu-border, #e3e3e8); }
+.eo-publish { display: grid; gap: .9rem; max-width: 34rem; margin-top: 1rem; }
+.eo-publish label { display: grid; gap: .35rem; font-weight: 600; }
+.eo-publish select, .eo-publish input { min-height: 2.75rem; font: inherit; }
+.eo-address { display: flex; align-items: center; gap: .25rem; font-weight: 400; }
+.eo-address input { flex: 1; }

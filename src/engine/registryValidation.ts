@@ -98,6 +98,31 @@ function schema(definition: unknown, path: string, depth = 0, objectOnly = false
   }
 }
 
+const sensitiveName = /secret|token|password|passwd|credential|private|api[._-]?key/i;
+
+/** A public field must have a closed schema (no free-form record) and no credential-like name at any depth. */
+function publicSchema(definition: unknown, path: string): void {
+  if (!isRecord(definition)) return;
+  if (definition.type === "record") invalid(path, "Free-form records cannot be public configuration.");
+  if (definition.type === "list") publicSchema(definition.items, path);
+  if (definition.type === "object" && isRecord(definition.fields)) {
+    for (const [key, field] of Object.entries(definition.fields)) {
+      if (sensitiveName.test(key)) invalid(`${path}.${key}`, "Sensitive fields cannot be public configuration.");
+      publicSchema((field as { schema?: unknown }).schema, `${path}.${key}`);
+    }
+  }
+}
+
+function publicConfiguration(contract: Record<string, unknown>, path: string) {
+  if (!hasOwn(contract, "publicConfiguration")) return;
+  const fields = (contract.configuration as { fields: Record<string, { schema: unknown }> }).fields;
+  strings(contract.publicConfiguration, `${path}.publicConfiguration`, (name) => hasOwn(fields, name));
+  for (const name of contract.publicConfiguration as string[]) {
+    if (sensitiveName.test(name)) invalid(`${path}.publicConfiguration`, `Sensitive field ${name} cannot be public.`);
+    publicSchema(fields[name].schema, `${path}.publicConfiguration.${name}`);
+  }
+}
+
 export function validateRegistryShape(input: unknown): asserts input is EngineContracts {
   const contracts = record(input, "$", ["applicationTypes", "services", "capabilities", "components"]);
   const key = (value: unknown, path: string) => {
@@ -120,7 +145,7 @@ export function validateRegistryShape(input: unknown): asserts input is EngineCo
     const service = record(entry, path, [
       "key", "description", "readiness", "configuration", "input", "output",
       "requiredActions", "requiredEntitlements", "effects", "dataScope"
-    ]);
+    ], ["publicConfiguration"]);
     versioned(service, path);
     member(service.readiness, readiness, `${path}.readiness`);
     member(service.dataScope, scopes, `${path}.dataScope`);
@@ -128,12 +153,13 @@ export function validateRegistryShape(input: unknown): asserts input is EngineCo
     strings(service.requiredEntitlements, `${path}.requiredEntitlements`, identified);
     strings(service.effects, `${path}.effects`, (item) => effects.includes(item));
     for (const field of ["configuration", "input", "output"]) schema(service[field], `${path}.${field}`, 0, true);
+    publicConfiguration(service, path);
   });
   array(contracts.capabilities, "$.capabilities").forEach((entry, index) => {
     const path = `$.capabilities[${index}]`;
     const capability = record(entry, path, [
       "key", "description", "readiness", "applicationTypes", "dependencies", "services", "configuration"
-    ], ["requiredOfferings"]);
+    ], ["requiredOfferings", "publicConfiguration"]);
     versioned(capability, path);
     member(capability.readiness, readiness, `${path}.readiness`);
     strings(capability.applicationTypes, `${path}.applicationTypes`, identified, 1);
@@ -143,6 +169,7 @@ export function validateRegistryShape(input: unknown): asserts input is EngineCo
     strings(capability.dependencies, `${path}.dependencies`, boundedText);
     strings(capability.services, `${path}.services`, boundedText);
     schema(capability.configuration, `${path}.configuration`, 0, true);
+    publicConfiguration(capability, path);
   });
   array(contracts.components, "$.components").forEach((entry, index) => {
     const path = `$.components[${index}]`;

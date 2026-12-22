@@ -1,0 +1,2333 @@
+[
+ {
+  "id": "CX-01",
+  "title": "Operator approval of new or changed listings before they become visible to buyers",
+  "family": "commerce.catalog",
+  "subfamily": "moderation",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Operator can require approval for new listings before publication",
+    "source": "https://sharetribe.com/docs/concepts"
+   }
+  ],
+  "businessOs": "Supporter media moderation queue (R14 reuse column)",
+  "engine": "Draft/publish exists for application DNA only, not for listings",
+  "reuse": "Reuse the moderation queue and the R4 state machine for listing states",
+  "gap": "No listing entity or listing moderation",
+  "improvement": "Listing states draft > pending_review > published | rejected with reason; per-installation setting",
+  "capabilities": [
+   "family:commerce.catalog@1.0.0",
+   "family:platform.workflow@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-10"
+  ],
+  "acceptance": [
+   "With approval enabled, a seller's new listing is invisible to anonymous and buyer roles until an operator approves it",
+   "Rejection records reason, actor and time; the seller sees the reason",
+   "With approval disabled, listings publish immediately",
+   "An unapproved listing cannot be added to a cart (server check)"
+  ],
+  "evidence": [],
+  "workPackage": "R6"
+ },
+ {
+  "id": "CX-02",
+  "title": "Price negotiation and request-for-quote transactions between buyer and seller",
+  "family": "commerce.transactions",
+  "subfamily": "negotiation",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "could",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Default processes include price negotiation",
+    "source": "https://www.sharetribe.com/features/transaction-engine"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "None",
+  "reuse": "R4 state machine with offer/counter-offer transitions; R7 order created from accepted quote",
+  "gap": "No quote or negotiation flow",
+  "improvement": "Quote entity with expiry, counter-offers, acceptance that converts to an order at the agreed price",
+  "capabilities": [
+   "family:commerce.quotes@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-15"
+  ],
+  "acceptance": [
+   "A buyer requests a quote; the seller counters; the buyer accepts; an order is created at the accepted price",
+   "Expired quotes cannot be accepted",
+   "Every transition is audited with actor and price"
+  ],
+  "evidence": [],
+  "workPackage": "R7"
+ },
+ {
+  "id": "CX-03",
+  "title": "Bookings with more than one seat per time slot",
+  "family": "services.booking",
+  "subfamily": "capacity",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Bookings can have one or multiple seats per time slot",
+    "source": "https://sharetribe.com/docs/operator-guides/features"
+   },
+   {
+    "competitor": "Arcadier",
+    "evidence": "C",
+    "note": "Service booking template with calendar scheduler",
+    "source": "https://www.trustradius.com/products/arcadier"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "booking.requests@1.1.0 contract is preview-only",
+  "reuse": "R10 capacity holds generalise capacity 1 (QA-07) to capacity N",
+  "gap": "No booking tables; capacity model not built",
+  "improvement": "Slot capacity N with concurrent hold and confirm; waitlist optional",
+  "capabilities": [
+   "family:services.booking@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-20"
+  ],
+  "acceptance": [
+   "With capacity 3, three concurrent bookings succeed and the fourth is refused (native concurrency test)",
+   "Cancelling releases exactly one seat",
+   "Capacity 1 behaves as QA-07"
+  ],
+  "evidence": [],
+  "workPackage": "R10"
+ },
+ {
+  "id": "CX-04",
+  "title": "Audited operator impersonation for support, with the user's consent and a visible banner",
+  "family": "platform.operations",
+  "subfamily": "support",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "could",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Operator 'Login as User' feature",
+    "source": "https://sharetribe.com/docs/concepts"
+   }
+  ],
+  "businessOs": "Administrative login session and admission functions",
+  "engine": "Installation memberships and audit log (FW3)",
+  "reuse": "Reuse engine.audit and administrative admission; no shared credentials",
+  "gap": "No impersonation",
+  "improvement": "Time-limited read-only support session with consent, banner and audit; no payment or password actions",
+  "capabilities": [
+   "family:platform.support@1.0.0"
+  ],
+  "dependsOn": [
+   "NF-06"
+  ],
+  "acceptance": [
+   "A session starts only after the user consents and ends after at most 30 minutes",
+   "Every page shows an impersonation banner",
+   "Payment, payout and credential actions are refused during the session",
+   "Start, end and every write are audited"
+  ],
+  "evidence": [],
+  "workPackage": "R3"
+ },
+ {
+  "id": "CX-05",
+  "title": "Seller identity and business verification (KYC/KYB) through the payment provider's hosted onboarding",
+  "family": "finance.payments",
+  "subfamily": "seller-onboarding",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Mirakl",
+    "evidence": "T",
+    "note": "Sellers complete KYC through the Adyen connector's hosted onboarding",
+    "source": "https://docs.adyen.com/plugins/mirakl/onboard-sellers.json"
+   },
+   {
+    "competitor": "Mirakl",
+    "evidence": "T",
+    "note": "Mollie connector onboards sellers and tracks status",
+    "source": "https://docs.mollie.com/docs/mollie-for-mirakl"
+   }
+  ],
+  "businessOs": "Role application and approval workflow; document intelligence",
+  "engine": "None",
+  "reuse": "Reuse role approval workflow for marketplace approval; delegate identity checks to the provider",
+  "gap": "No payment provider adapter",
+  "improvement": "Provider-hosted onboarding link per seller; payouts blocked until verified status arrives by webhook",
+  "capabilities": [
+   "family:finance.payments@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-16"
+  ],
+  "acceptance": [
+   "A seller cannot receive payouts until the provider reports verified",
+   "Webhook status changes are idempotent and audited",
+   "No identity documents are stored by VoiceUp when the provider holds them"
+  ],
+  "evidence": [],
+  "workPackage": "R8"
+ },
+ {
+  "id": "CX-06",
+  "title": "Bulk catalogue import with data-quality validation and a downloadable error report",
+  "family": "commerce.catalog",
+  "subfamily": "import",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Mirakl",
+    "evidence": "T",
+    "note": "Product and offer import by template, CSV or API",
+    "source": "https://www.mirakl.com/products/marketplace-platform"
+   },
+   {
+    "competitor": "Marketplacer",
+    "evidence": "C",
+    "note": "Bulk transformation and enrichment tools",
+    "source": "https://marketplacer.com/marketplace-software/"
+   }
+  ],
+  "businessOs": "Bulk import (R6 reuse column)",
+  "engine": "Kernel schema validation",
+  "reuse": "Reuse existing bulk import and kernel validators per entity definition (R3)",
+  "gap": "No catalogue entities",
+  "improvement": "CSV/XLSX import validated row by row against entity definitions; partial acceptance with error report",
+  "capabilities": [
+   "family:commerce.catalog@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-10"
+  ],
+  "acceptance": [
+   "A 1,000-row file with 10 invalid rows imports 990 rows and reports the 10 with row, column and reason",
+   "Re-importing the same file is idempotent",
+   "Import respects seller scope: a seller cannot import into another seller's catalogue"
+  ],
+  "evidence": [],
+  "workPackage": "R6"
+ },
+ {
+  "id": "CX-07",
+  "title": "Buyer-seller messaging per order or booking",
+  "family": "engagement.messaging",
+  "subfamily": "conversations",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Medusa",
+    "evidence": "C",
+    "note": "Real-time buyer-seller messaging in the marketplace starter",
+    "source": "https://medusajs.com/marketplace/"
+   },
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Free messaging transaction process",
+    "source": "https://www.sharetribe.com/features/transaction-engine"
+   }
+  ],
+  "businessOs": "Notification outbox, leases and scheduler",
+  "engine": "None",
+  "reuse": "Reuse the notification outbox for delivery; messages scoped to the order or booking",
+  "gap": "No messaging",
+  "improvement": "Conversation per order/booking visible only to its parties and operators; abuse reporting",
+  "capabilities": [
+   "family:engagement.messaging@1.0.0"
+  ],
+  "dependsOn": [
+   "NF-06"
+  ],
+  "acceptance": [
+   "Only the buyer, the seller and authorised operators can read a conversation (isolation probe)",
+   "New messages notify through the outbox",
+   "Messages are retained per the installation's retention setting"
+  ],
+  "evidence": [],
+  "workPackage": "R13"
+ },
+ {
+  "id": "CX-08",
+  "title": "Export of an application's configuration and its data in documented open formats",
+  "family": "platform.portability",
+  "subfamily": "export",
+  "kind": "non-functional",
+  "origin": "competitive",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Lovable",
+    "evidence": "D",
+    "note": "Lovable Cloud data can be exported",
+    "source": "https://docs.lovable.dev/integrations/supabase"
+   },
+   {
+    "competitor": "Medusa",
+    "evidence": "C",
+    "note": "Open-source; data stays with the operator",
+    "source": "https://medusajs.com/marketplace/"
+   }
+  ],
+  "businessOs": "Recovery receipts (R20 reuse column)",
+  "engine": "Immutable releases (DNA JSON) per version",
+  "reuse": "Reuse release DNA as the configuration export; add data export per entity",
+  "gap": "No export",
+  "improvement": "Owner-triggered export: DNA of every release, entity data as CSV/JSON, media manifest; signed download",
+  "capabilities": [
+   "family:platform.portability@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "An installation administrator exports configuration and data; another installation's data is never included",
+   "Re-importing the export into a sandbox installation reproduces the application",
+   "Export is audited"
+  ],
+  "evidence": [],
+  "workPackage": "R20"
+ },
+ {
+  "id": "CX-09",
+  "title": "Connector that adds Engine marketplace capabilities to an existing commerce front end",
+  "family": "integration.connectors",
+  "subfamily": "commerce-frontends",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "could",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Marketplacer",
+    "evidence": "C",
+    "note": "Connectors for Adobe Commerce, Salesforce Commerce Cloud, Shopify, commercetools",
+    "source": "https://marketplacer.com/marketplace-software/"
+   },
+   {
+    "competitor": "Salesforce",
+    "evidence": "D",
+    "note": "Marketplace Integration Toolkit cartridges for B2C Commerce storefronts",
+    "source": "https://developer.salesforce.com/docs/commerce/marketplace/guide"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "None",
+  "reuse": "Engine public API (NF-11) as the connector surface",
+  "gap": "No external API contract",
+  "improvement": "Versioned REST API and webhooks sufficient for a storefront connector",
+  "capabilities": [
+   "family:integration.api@1.0.0"
+  ],
+  "dependsOn": [
+   "NF-11"
+  ],
+  "acceptance": [
+   "A reference connector lists offers and places an order through the public API only",
+   "API keys are installation-scoped"
+  ],
+  "evidence": [],
+  "workPackage": "R21"
+ },
+ {
+  "id": "CX-10",
+  "title": "Listings and offers for products and services from multiple sellers in one installation",
+  "family": "commerce.catalog",
+  "subfamily": "offers",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Goudhan handover",
+   "reference": "GD-02"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Rental, service or product listings",
+    "source": "https://sharetribe.com/docs/operator-guides/features"
+   },
+   {
+    "competitor": "Vendure",
+    "evidence": "D",
+    "note": "Multiple sellers may sell the same product; price per channel",
+    "source": "https://docs.vendure.io/current/core/how-to/multi-vendor-marketplaces.md"
+   },
+   {
+    "competitor": "Mirakl",
+    "evidence": "C",
+    "note": "Catalogue and offer onboarding",
+    "source": "https://www.mirakl.com/products/marketplace-platform"
+   }
+  ],
+  "businessOs": "Location schema (R6 reuse column)",
+  "engine": "Offerable-item model planned (EXECUTION_PLAN section 2)",
+  "reuse": "One offerable item (variant or service definition) offered by many sellers",
+  "gap": "Catalogue tables not built (ENG-14b)",
+  "improvement": "Offerable items, offers per seller with price and stock or capacity",
+  "capabilities": [
+   "family:commerce.catalog@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Two sellers offer the same variant with different prices (QA-05)",
+   "A seller edits only its own offers (isolation probe)"
+  ],
+  "evidence": [],
+  "workPackage": "R6"
+ },
+ {
+  "id": "CX-11",
+  "title": "Seller and provider public profiles acting as storefronts with their listings and reviews",
+  "family": "commerce.sellers",
+  "subfamily": "storefront",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Supplier profiles double as public storefronts",
+    "source": "https://sharetribe.com/docs/operator-guides/features"
+   },
+   {
+    "competitor": "Salesforce",
+    "evidence": "D",
+    "note": "Seller pages storefront component",
+    "source": "https://developer.salesforce.com/docs/commerce/marketplace"
+   }
+  ],
+  "businessOs": "Identity and profile",
+  "engine": "Runtime seller area exists without content",
+  "reuse": "Runtime public area renders a seller page from entity metadata",
+  "gap": "No seller profile entity",
+  "improvement": "Seller profile page with listings, rating summary and policies",
+  "capabilities": [
+   "family:commerce.sellers@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Seller page lists only that seller's published offers",
+   "Profile changes by the seller are reflected after publication"
+  ],
+  "evidence": [],
+  "workPackage": "R6"
+ },
+ {
+  "id": "CX-12",
+  "title": "Weekly availability schedule and booking by hour, day or night",
+  "family": "services.booking",
+  "subfamily": "availability",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "TopicWise handover",
+   "reference": "TW-016, TW-023"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Weekly availability; hourly, daily or nightly bookings",
+    "source": "https://sharetribe.com/docs/operator-guides/features"
+   },
+   {
+    "competitor": "Odoo",
+    "evidence": "T",
+    "note": "Website appointment booking depends on the Appointments app",
+    "source": "https://apps.odoo.com/apps/modules/18.0/ts_website_appointment"
+   }
+  ],
+  "businessOs": "SLA rules (R4 reuse column)",
+  "engine": "None",
+  "reuse": "Shared calendar model for providers and resources",
+  "gap": "No scheduling tables",
+  "improvement": "Availability templates, exceptions, time-zone-correct slots",
+  "capabilities": [
+   "family:services.booking@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Slots honour the provider's time zone and daylight-saving rules",
+   "Exceptions block booking"
+  ],
+  "evidence": [],
+  "workPackage": "R10"
+ },
+ {
+  "id": "CX-13",
+  "title": "Inventory with single-item and multi-item stock and reservation at checkout",
+  "family": "commerce.inventory",
+  "subfamily": "stock",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine specification",
+   "reference": "QA-06"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "One-item and multiple-item inventory",
+    "source": "https://sharetribe.com/docs/operator-guides/features"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "None",
+  "reuse": "Transactional reservation shared with booking capacity holds",
+  "gap": "No stock tables",
+  "improvement": "Stock per offer with reservation, release on timeout, decrement on payment",
+  "capabilities": [
+   "family:commerce.inventory@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Concurrent last-unit checkout: exactly one succeeds (QA-06)",
+   "Expired reservations release stock"
+  ],
+  "evidence": [],
+  "workPackage": "R6"
+ },
+ {
+  "id": "CX-14",
+  "title": "Delivery options per listing: pickup, shipping or both, with fees",
+  "family": "commerce.fulfilment",
+  "subfamily": "delivery",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Suppliers choose pickup, shipping or both and define fees",
+    "source": "https://sharetribe.com/docs/operator-guides/features"
+   }
+  ],
+  "businessOs": "Geography schema",
+  "engine": "None",
+  "reuse": "Reuse location schema for pickup points and zones",
+  "gap": "No fulfilment entities",
+  "improvement": "Delivery methods per offer, zone fees, pickup locations",
+  "capabilities": [
+   "family:commerce.fulfilment@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Checkout offers only the methods the offer allows",
+   "Shipping fee computed per zone and shown before payment"
+  ],
+  "evidence": [],
+  "workPackage": "R9"
+ },
+ {
+  "id": "CX-15",
+  "title": "Configurable transaction processes (state machines) shared by orders, bookings and negotiations",
+  "family": "platform.workflow",
+  "subfamily": "state-machines",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine specification",
+   "reference": "ENG-17-19"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Transaction processes defined by transitions; several processes in use simultaneously",
+    "source": "https://sharetribe.com/docs/concepts/transaction-process"
+   }
+  ],
+  "businessOs": "Role approval workflow, SLA rules",
+  "engine": "None",
+  "reuse": "One shared state machine engine (EXECUTION_PLAN section 6)",
+  "gap": "No shared state machine",
+  "improvement": "Versioned process definitions with allowlisted transitions, actors and actions",
+  "capabilities": [
+   "family:platform.workflow@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "An illegal transition is refused by the database",
+   "Process versions are immutable; running transactions keep their version"
+  ],
+  "evidence": [],
+  "workPackage": "R4"
+ },
+ {
+  "id": "CX-16",
+  "title": "Split payments, commissions and automated seller payouts with reconciliation",
+  "family": "finance.payments",
+  "subfamily": "payouts",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Goudhan handover",
+   "reference": "GD-04"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Medusa",
+    "evidence": "C",
+    "note": "Automatic split payments and payouts; commissions",
+    "source": "https://medusajs.com/marketplace/"
+   },
+   {
+    "competitor": "Marketplacer",
+    "evidence": "C",
+    "note": "Automated payouts and reconciliation",
+    "source": "https://marketplacer.com/marketplace-software/"
+   }
+  ],
+  "businessOs": "GauPoints ledger and award queue (R5)",
+  "engine": "None",
+  "reuse": "Value ledger (R5) as the single source of balances",
+  "gap": "No payment adapter or ledger postings",
+  "improvement": "Provider-independent adapter, idempotent webhooks, commission rules, payout schedule, reconciliation report",
+  "capabilities": [
+   "family:finance.payments@1.0.0",
+   "family:finance.ledger@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Ledger balances equal provider settlement totals for a test period",
+   "Duplicate webhooks do not double-post"
+  ],
+  "evidence": [],
+  "workPackage": "R8"
+ },
+ {
+  "id": "CX-17",
+  "title": "Per-seller order splitting from one customer checkout",
+  "family": "commerce.orders",
+  "subfamily": "split",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine execution plan",
+   "reference": "R7"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Vendure",
+    "evidence": "D",
+    "note": "Customer order split into seller orders",
+    "source": "https://docs.vendure.io/current/core/how-to/multi-vendor-marketplaces.md"
+   },
+   {
+    "competitor": "Salesforce",
+    "evidence": "D",
+    "note": "Checkout splits cart and order per seller",
+    "source": "https://developer.salesforce.com/docs/commerce/marketplace/guide"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "None",
+  "reuse": "Order set with child seller orders",
+  "gap": "No order tables",
+  "improvement": "One payment, child orders per seller, independent fulfilment and refunds",
+  "capabilities": [
+   "family:commerce.orders@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A cart with items from two sellers creates one order set and two seller orders",
+   "A refund on one seller order does not change the other"
+  ],
+  "evidence": [],
+  "workPackage": "R7"
+ },
+ {
+  "id": "CX-18",
+  "title": "Ratings and reviews after a completed transaction",
+  "family": "engagement.reviews",
+  "subfamily": "ratings",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "TopicWise handover",
+   "reference": "TW-018"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Reviews",
+    "source": "https://sharetribe.com/docs/concepts"
+   },
+   {
+    "competitor": "Medusa",
+    "evidence": "C",
+    "note": "Vendor profiles and reviews",
+    "source": "https://medusajs.com/marketplace/"
+   }
+  ],
+  "businessOs": "Supporter media moderation",
+  "engine": "None",
+  "reuse": "Reuse moderation for review abuse",
+  "gap": "No reviews",
+  "improvement": "Reviews only by parties to a completed transaction; moderation; aggregate rating",
+  "capabilities": [
+   "family:engagement.reviews@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Only a buyer with a completed order or booking can review it, once",
+   "Moderated reviews are hidden but audited"
+  ],
+  "evidence": [],
+  "workPackage": "R14"
+ },
+ {
+  "id": "CX-19",
+  "title": "Search with keyword, category, location and availability filters",
+  "family": "commerce.search",
+  "subfamily": "discovery",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "TopicWise handover",
+   "reference": "TW-013-017"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Listing search with filters; map-and-listings layout",
+    "source": "https://sharetribe.com/docs/operator-guides/features"
+   },
+   {
+    "competitor": "Arcadier",
+    "evidence": "T",
+    "note": "Map-based and keyword search",
+    "source": "https://www.trustradius.com/products/arcadier"
+   }
+  ],
+  "businessOs": "Location schema",
+  "engine": "Runtime renders configured pages only",
+  "reuse": "Postgres full-text and geography first (zero added cost)",
+  "gap": "No search",
+  "improvement": "Search over published offers with filters and distance",
+  "capabilities": [
+   "family:commerce.search@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Search returns only published offers of this installation",
+   "p75 search response under 500 ms for 10,000 offers (NF-01)"
+  ],
+  "evidence": [],
+  "workPackage": "R6"
+ },
+ {
+  "id": "CX-20",
+  "title": "Booking cancellation and refund policies",
+  "family": "services.booking",
+  "subfamily": "cancellation",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "TopicWise handover",
+   "reference": "TW-024"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Booking processes include cancelling and refund",
+    "source": "https://sharetribe.com/docs/concepts/transaction-process"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "None",
+  "reuse": "State machine (CX-15) plus ledger (R5)",
+  "gap": "No bookings",
+  "improvement": "Policy per service: free until N hours, partial refund after",
+  "capabilities": [
+   "family:services.booking@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-15"
+  ],
+  "acceptance": [
+   "Refund amount follows the policy in force at booking time",
+   "Cancellation releases capacity"
+  ],
+  "evidence": [],
+  "workPackage": "R10"
+ },
+ {
+  "id": "CX-21",
+  "title": "Dropshipping: supplier fulfils orders placed on the marketplace or retailer",
+  "family": "commerce.fulfilment",
+  "subfamily": "dropship",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Goudhan handover",
+   "reference": "GD-05"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Shopify",
+    "evidence": "D",
+    "note": "Collective: supplier receives and fulfils retailer orders",
+    "source": "https://help.shopify.com/en/manual/online-sales-channels/shopify-collective/suppliers/index"
+   },
+   {
+    "competitor": "Mirakl",
+    "evidence": "C",
+    "note": "Marketplace and dropship from one platform",
+    "source": "https://www.mirakl.com/products/marketplace-platform"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "None",
+  "reuse": "Order routing rule to supplier with status sync",
+  "gap": "No fulfilment",
+  "improvement": "Supplier routing, cost price, status propagation",
+  "capabilities": [
+   "family:commerce.fulfilment@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A dropship order reaches the supplier with cost price; fulfilment status updates the customer order"
+  ],
+  "evidence": [],
+  "workPackage": "R9"
+ },
+ {
+  "id": "CX-22",
+  "title": "Seller portal for catalogue, orders and customer service",
+  "family": "commerce.sellers",
+  "subfamily": "portal",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "PARTIALLY IMPLEMENTED",
+  "source": {
+   "document": "Goudhan handover",
+   "reference": "GD-02"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Salesforce",
+    "evidence": "D",
+    "note": "Seller portal with catalogue, order management and customer service",
+    "source": "https://developer.salesforce.com/docs/commerce/marketplace"
+   },
+   {
+    "competitor": "Medusa",
+    "evidence": "D",
+    "note": "Vendor admins manage their products and orders",
+    "source": "https://docs.medusajs.com/resources/recipes/marketplace/examples/vendors/index.html.md"
+   }
+  ],
+  "businessOs": "Business OS design system",
+  "engine": "Runtime seller and provider areas with database admission (R1)",
+  "reuse": "Areas exist; R3 generated administration fills them",
+  "gap": "Seller area has no tools",
+  "improvement": "Generated seller screens from entity metadata (R3)",
+  "capabilities": [
+   "family:commerce.sellers@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A seller sees and edits only its own catalogue and orders",
+   "Operator sees all sellers in its installation only"
+  ],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineRuntimeOwnerJourney: native journey (area admission)"
+   }
+  ],
+  "workPackage": "R6"
+ },
+ {
+  "id": "CX-23",
+  "title": "Seller API for integrating external catalogue and order systems",
+  "family": "integration.api",
+  "subfamily": "seller-api",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Salesforce",
+    "evidence": "D",
+    "note": "Marketplace Seller Integration API (REST, rate limited)",
+    "source": "https://developer.salesforce.com/docs/commerce/marketplace/references"
+   },
+   {
+    "competitor": "Mirakl",
+    "evidence": "T",
+    "note": "API import of products and offers",
+    "source": "https://www.mirakl.com/products/marketplace-platform"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "Platform client and Edge Function (owner only)",
+  "reuse": "Same command layer exposed with installation-scoped keys",
+  "gap": "No public API",
+  "improvement": "Versioned seller API with scoped keys and rate limits",
+  "capabilities": [
+   "family:integration.api@1.0.0"
+  ],
+  "dependsOn": [
+   "NF-11"
+  ],
+  "acceptance": [
+   "A seller key cannot read another seller's data",
+   "Requests over the rate limit get 429"
+  ],
+  "evidence": [],
+  "workPackage": "R21"
+ },
+ {
+  "id": "CX-24",
+  "title": "AI generation of an application from a plain-language brief",
+  "family": "ai.manufacturing",
+  "subfamily": "brief-to-app",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine specification",
+   "reference": "ENG-20"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Lovable",
+    "evidence": "D",
+    "note": "Prompt builds tables, auth and features on Supabase",
+    "source": "https://docs.lovable.dev/integrations/supabase"
+   },
+   {
+    "competitor": "Replit",
+    "evidence": "D",
+    "note": "Agent builds an app from a prompt and publishes it",
+    "source": "https://docs.replit.com/build/your-first-app"
+   },
+   {
+    "competitor": "Base44",
+    "evidence": "D",
+    "note": "AI builds design, databases, user management and hosting",
+    "source": "https://docs.base44.com/developers/backend/overview/features.md"
+   }
+  ],
+  "businessOs": "Document intelligence providers, mock provider",
+  "engine": "Owner guided creation and preview (P1.3R2)",
+  "reuse": "AI proposes DNA from certified capabilities only; no generated code",
+  "gap": "No AI gateway",
+  "improvement": "Brief to validated DNA with coverage report (RI) and fallback when AI is unavailable",
+  "capabilities": [
+   "family:ai.gateway@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Same brief twice gives the same DNA when the model output is the same (deterministic compilation)",
+   "Unsupported requirements appear as gaps, never silently dropped",
+   "Works without AI using guided creation"
+  ],
+  "evidence": [],
+  "workPackage": "R17"
+ },
+ {
+  "id": "CX-25",
+  "title": "Security scan of a manufactured application before publication",
+  "family": "platform.security",
+  "subfamily": "pre-publish-scan",
+  "kind": "non-functional",
+  "origin": "competitive",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Base44",
+    "evidence": "D",
+    "note": "Security scan for open data, misplaced credentials and login gaps before publishing",
+    "source": "https://docs.base44.com/Setting-up-your-app/security-overview"
+   },
+   {
+    "competitor": "Bubble",
+    "evidence": "D",
+    "note": "Privacy rules checker",
+    "source": "https://manual.bubble.io/help-guides/data/the-database/protecting-data-with-privacy-rules"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "Database-enforced isolation (FW3) and publish checks",
+  "reuse": "Extend publish checks with generated isolation probes",
+  "gap": "No per-application scan report",
+  "improvement": "Publish refuses on failed generated probes; report stored with the release",
+  "capabilities": [
+   "family:platform.certification@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Publishing runs generated anonymous, wrong-tenant and escalation probes and stores the result",
+   "A failing probe blocks production publication"
+  ],
+  "evidence": [],
+  "workPackage": "R21"
+ },
+ {
+  "id": "CX-26",
+  "title": "Preview, staging and published versions with rollback",
+  "family": "platform.lifecycle",
+  "subfamily": "environments",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NATIVE VERIFIED",
+  "source": {
+   "document": "Engine specification",
+   "reference": "QA-08"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Replit",
+    "evidence": "D",
+    "note": "Preview versus published app; checkpoints and rollbacks",
+    "source": "https://docs.replit.com/build/your-first-app"
+   },
+   {
+    "competitor": "Base44",
+    "evidence": "D",
+    "note": "Test data separate from live data",
+    "source": "https://docs.base44.com/developers/backend/overview/features.md"
+   }
+  ],
+  "businessOs": "Release guard",
+  "engine": "Immutable releases, preview installations, audited upgrade and rollback (FW2, R2)",
+  "reuse": "Already built",
+  "gap": "Browser acceptance pending",
+  "improvement": "Hosted Development and staging verification",
+  "capabilities": [
+   "family:platform.lifecycle@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Rollback to a previous version restores its exact configuration and rendering (native)",
+   "Every change is in the deployment history"
+  ],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineRuntimeOwnerJourney: native journey (upgrade and rollback)"
+   }
+  ],
+  "workPackage": "R2"
+ },
+ {
+  "id": "CX-27",
+  "title": "Custom domains and subdomains per application with automatic HTTPS",
+  "family": "platform.domains",
+  "subfamily": "hosting",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "should",
+  "status": "PARTIALLY IMPLEMENTED",
+  "source": {
+   "document": "Engine specification",
+   "reference": "ENG-03"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Replit",
+    "evidence": "D",
+    "note": "Buy, connect and manage a custom domain",
+    "source": "https://docs.replit.com/_llms/en/features/features.txt"
+   },
+   {
+    "competitor": "Base44",
+    "evidence": "D",
+    "note": "Deploy with automatic HTTPS",
+    "source": "https://docs.base44.com/developers/backend/overview/features.md"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "Verified installation domains; host resolution in router (AR-05)",
+  "reuse": "Hosting provider custom hostname feature",
+  "gap": "Hosting rewrite not configured",
+  "improvement": "Wildcard subdomain and custom hostname onboarding",
+  "capabilities": [
+   "family:platform.domains@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A verified host serves only its installation",
+   "An unverified host gets 404"
+  ],
+  "evidence": [
+   {
+    "kind": "test",
+    "ref": "R1 shell routing"
+   }
+  ],
+  "workPackage": "R1"
+ },
+ {
+  "id": "CX-28",
+  "title": "Multi-currency and region-specific pricing and tax",
+  "family": "finance.pricing",
+  "subfamily": "regional",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Goudhan handover",
+   "reference": "GD-08"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Mirakl",
+    "evidence": "C",
+    "note": "Multi-currency and multi-region support",
+    "source": "https://www.mirakl.com/products/marketplace-platform"
+   },
+   {
+    "competitor": "Vendure",
+    "evidence": "D",
+    "note": "Channel-specific currency, tax and shipping defaults",
+    "source": "https://docs.vendure.io/current/core/core-concepts/channels.md"
+   }
+  ],
+  "businessOs": "Geographic scope grants",
+  "engine": "Geographic scope prefixes in memberships (FW3)",
+  "reuse": "Regional administrators set price rules within their scope",
+  "gap": "No price or tax rules",
+  "improvement": "Price rules by region and currency; tax rules by geography",
+  "capabilities": [
+   "family:finance.pricing@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A regional administrator changes prices only within its region",
+   "Displayed price includes the region's tax rule"
+  ],
+  "evidence": [],
+  "workPackage": "R6"
+ },
+ {
+  "id": "CX-29",
+  "title": "Advertising: sponsored listings and retail media",
+  "family": "growth.advertising",
+  "subfamily": "sponsored",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "could",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine execution plan",
+   "reference": "R14"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Mirakl",
+    "evidence": "C",
+    "note": "Mirakl Ads built into the marketplace platform",
+    "source": "https://www.mirakl.com/products/marketplace-platform"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "None",
+  "reuse": "R14 media and CMS",
+  "gap": "No advertising",
+  "improvement": "Sponsored placement with clear labelling and budget",
+  "capabilities": [
+   "family:growth.advertising@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Sponsored items are labelled",
+   "Spend never exceeds the advertiser's budget"
+  ],
+  "evidence": [],
+  "workPackage": "R14"
+ },
+ {
+  "id": "CX-30",
+  "title": "Workspace-level role-based and field-level data permissions configurable without code",
+  "family": "platform.access",
+  "subfamily": "permissions",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "PARTIALLY IMPLEMENTED",
+  "source": {
+   "document": "Engine specification",
+   "reference": "ENG-16"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Power Apps",
+    "evidence": "D",
+    "note": "Table permissions associated to web roles; column permissions",
+    "source": "https://learn.microsoft.com/power-pages/security/table-permissions"
+   },
+   {
+    "competitor": "Base44",
+    "evidence": "D",
+    "note": "Per-data-type visibility rules",
+    "source": "https://docs.base44.com/Setting-up-your-app/security-overview"
+   }
+  ],
+  "businessOs": "Governance and application admin assignments",
+  "engine": "Role permissions in DNA, scope paths, deny-by-default (FW3)",
+  "reuse": "Extend DNA access group to entity and field level (R3)",
+  "gap": "Entity and field permissions not built",
+  "improvement": "Field-level read/write per role on generated entities",
+  "capabilities": [
+   "family:platform.access@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A role without field read permission never receives that field from any API",
+   "Anonymous access is explicit and flagged in the coverage report"
+  ],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "enginePlatformNative FW3"
+   }
+  ],
+  "workPackage": "R3"
+ },
+ {
+  "id": "CX-31",
+  "title": "One checkout containing both products and service bookings",
+  "family": "commerce.hybrid",
+  "subfamily": "checkout",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine specification",
+   "reference": "hybrid marketplace (CateringHub benchmark, requirements missing)"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Several listing types and transaction processes in one marketplace",
+    "source": "https://sharetribe.com/docs/concepts/transaction-process"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "Hybrid application types in the kernel registry",
+  "reuse": "Order set (CX-17) with booking lines that hold capacity (CX-12)",
+  "gap": "No orders or bookings",
+  "improvement": "Cart lines of kind product or booking; one payment; per-line fulfilment or attendance",
+  "capabilities": [
+   "family:commerce.orders@1.0.0",
+   "family:services.booking@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-17",
+   "CX-12"
+  ],
+  "acceptance": [
+   "A cart with one product and one booking pays once and creates one seller order and one booking",
+   "Cancelling the booking line refunds only that line by its policy"
+  ],
+  "evidence": [],
+  "workPackage": "R7"
+ },
+ {
+  "id": "CX-32",
+  "title": "Bundles that combine a product with a service (for example product plus installation)",
+  "family": "commerce.hybrid",
+  "subfamily": "bundles",
+  "kind": "functional",
+  "origin": "proposed",
+  "priority": "could",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine execution plan",
+   "reference": "Section 2 offerable item"
+  },
+  "competitorEvidence": [],
+  "businessOs": "None found in this review",
+  "engine": "None",
+  "reuse": "Offerable-item model groups variants and service definitions",
+  "gap": "No bundles",
+  "improvement": "Bundle offer with component lines, single price, separate fulfilment and booking",
+  "capabilities": [
+   "family:commerce.catalog@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-31"
+  ],
+  "acceptance": [
+   "Buying a bundle reserves stock for the product and capacity for the service atomically"
+  ],
+  "evidence": [],
+  "workPackage": "R7"
+ },
+ {
+  "id": "CX-33",
+  "title": "Seller and provider onboarding application with document review and approval",
+  "family": "identity.onboarding",
+  "subfamily": "seller-approval",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "TopicWise handover",
+   "reference": "TW-010, TW-011"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Salesforce",
+    "evidence": "D",
+    "note": "Operator app manages third-party sellers; seller portal on Experience Cloud",
+    "source": "https://developer.salesforce.com/docs/commerce/marketplace"
+   }
+  ],
+  "businessOs": "Role applications and approvals; document intelligence",
+  "engine": "Memberships granted by installation administrators (FW3)",
+  "reuse": "Reuse the Business OS role application workflow per installation",
+  "gap": "No installation-level application form",
+  "improvement": "Application form from entity metadata, review queue, grant membership on approval",
+  "capabilities": [
+   "family:identity.onboarding@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Approval grants exactly the requested role within the reviewer's scope (no escalation)",
+   "Rejection is audited with a reason"
+  ],
+  "evidence": [],
+  "workPackage": "R10"
+ },
+ {
+  "id": "CX-34",
+  "title": "Buyer sign-in with email and social providers",
+  "family": "identity.authentication",
+  "subfamily": "buyer-login",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "PARTIALLY IMPLEMENTED",
+  "source": {
+   "document": "TopicWise handover",
+   "reference": "TW-001, TW-038"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Base44",
+    "evidence": "D",
+    "note": "Built-in login, social auth and session handling",
+    "source": "https://docs.base44.com/developers/home.md"
+   }
+  ],
+  "businessOs": "Supabase authentication with existing VoiceUp login",
+  "engine": "Runtime areas ask for a session",
+  "reuse": "Reuse VoiceUp authentication; no second identity store",
+  "gap": "Runtime links to the VoiceUp login page; no installation-branded sign-in",
+  "improvement": "Installation-branded sign-in page using the same identity",
+  "capabilities": [
+   "family:identity.authentication@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A buyer signs in on /engine/<slug>/account without leaving the application's branding",
+   "The same account works across installations, each with its own memberships"
+  ],
+  "evidence": [
+   {
+    "kind": "test",
+    "ref": "R1 shell routing"
+   }
+  ],
+  "workPackage": "R1"
+ },
+ {
+  "id": "CX-35",
+  "title": "Custom fields on listings and profiles without code",
+  "family": "nocode.data",
+  "subfamily": "custom-fields",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine specification",
+   "reference": "ENG-14b"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Custom listing fields",
+    "source": "https://sharetribe.com/docs/operator-guides/features"
+   },
+   {
+    "competitor": "Power Apps",
+    "evidence": "D",
+    "note": "Dataverse tables exposed through table and column permissions",
+    "source": "https://learn.microsoft.com/power-pages/security/table-permissions"
+   }
+  ],
+  "businessOs": "Governance contracts",
+  "engine": "Kernel schema validation of props",
+  "reuse": "Entity and attribute definitions (R3) validated by the kernel",
+  "gap": "No entity definitions",
+  "improvement": "Owner adds typed fields; forms, tables and filters generated",
+  "capabilities": [
+   "family:nocode.entities@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A new field appears in seller forms, buyer detail pages and search filters without a deployment",
+   "Field types are validated server-side"
+  ],
+  "evidence": [],
+  "workPackage": "R3"
+ },
+ {
+  "id": "CX-36",
+  "title": "Visual editing of pages and layouts without code",
+  "family": "nocode.presentation",
+  "subfamily": "visual-editor",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine execution plan",
+   "reference": "R16"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Arcadier",
+    "evidence": "T",
+    "note": "Drag and drop, real-time editing (listing)",
+    "source": "https://sourceforge.net/software/product/Arcadier"
+   },
+   {
+    "competitor": "Replit",
+    "evidence": "D",
+    "note": "Build from a design template",
+    "source": "https://docs.replit.com/llms.txt"
+   }
+  ],
+  "businessOs": "engine/ui Studio, Canvas, property inspector",
+  "engine": "Studio preview with property edits",
+  "reuse": "Studio on R3 entities, saving to DNA presentation group",
+  "gap": "Studio edits are not persisted to releases",
+  "improvement": "Persist Studio edits to the owner draft and DNA",
+  "capabilities": [
+   "family:nocode.presentation@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A Studio change survives reload, publishes as a new release and can be rolled back"
+  ],
+  "evidence": [],
+  "workPackage": "R16"
+ },
+ {
+  "id": "CX-37",
+  "title": "Referral programme with configurable rewards",
+  "family": "growth.referral",
+  "subfamily": "referrals",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Goudhan handover",
+   "reference": "GD-06, GD-07"
+  },
+  "competitorEvidence": [],
+  "businessOs": "voiceup_gp referral and redemption",
+  "engine": "None",
+  "reuse": "Installation-scoped referral graph reusing GauPoints rules",
+  "gap": "Not built for installations",
+  "improvement": "Referral links, attribution, reward rules, fraud limits; MLM disabled until legal approval",
+  "capabilities": [
+   "family:growth.referral@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A reward is granted once per qualifying referred transaction",
+   "MLM settings cannot be enabled without a recorded legal approval"
+  ],
+  "evidence": [],
+  "workPackage": "R12"
+ },
+ {
+  "id": "CX-38",
+  "title": "Transactional email, SMS and WhatsApp templates per installation and event",
+  "family": "growth.notifications",
+  "subfamily": "templates",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine execution plan",
+   "reference": "R13"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Sharetribe",
+    "evidence": "D",
+    "note": "Transactional email templates per transaction process",
+    "source": "https://github.com/sharetribe/example-processes"
+   }
+  ],
+  "businessOs": "Notification outbox, leases and scheduler",
+  "engine": "None",
+  "reuse": "Event registry with per-installation templates",
+  "gap": "No installation templates",
+  "improvement": "Templates per event and locale; paid channels gated by NF-04",
+  "capabilities": [
+   "family:growth.notifications@1.0.0"
+  ],
+  "dependsOn": [
+   "NF-04"
+  ],
+  "acceptance": [
+   "Each transaction transition can send a localized template",
+   "No paid channel sends without an approval record"
+  ],
+  "evidence": [],
+  "workPackage": "R13"
+ },
+ {
+  "id": "CX-39",
+  "title": "Agent and tool access through a documented machine interface under the same authorization",
+  "family": "integration.agents",
+  "subfamily": "mcp",
+  "kind": "functional",
+  "origin": "competitive",
+  "priority": "could",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Competitive evidence review 21 Dec 2026",
+   "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Base44",
+    "evidence": "D",
+    "note": "MCP servers for building and managing backend projects and searching docs",
+    "source": "https://docs.base44.com/developers"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "Edge Function commands re-check authorization",
+  "reuse": "Expose the public API (NF-11) to AI tools with scoped keys",
+  "gap": "No public API",
+  "improvement": "Scoped, audited, rate-limited agent access; no production change without human approval",
+  "capabilities": [
+   "family:integration.api@1.0.0"
+  ],
+  "dependsOn": [
+   "NF-11"
+  ],
+  "acceptance": [
+   "An agent key can never exceed its owner's permissions",
+   "Every agent action is audited"
+  ],
+  "evidence": [],
+  "workPackage": "R21"
+ },
+ {
+  "id": "CX-40",
+  "title": "Returns and refunds for product orders",
+  "family": "commerce.transactions",
+  "subfamily": "returns",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Engine execution plan",
+   "reference": "R7"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Shopify",
+    "evidence": "D",
+    "note": "Collective return requests to suppliers",
+    "source": "https://help.shopify.com/cs/manual/online-sales-channels/shopify-collective/retailers/managing-collective-orders"
+   },
+   {
+    "competitor": "Marketplacer",
+    "evidence": "C",
+    "note": "Flexible refunds and returns",
+    "source": "https://marketplacer.com/marketplace-software/"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "None",
+  "reuse": "State machine (CX-15) and ledger (R5)",
+  "gap": "No orders",
+  "improvement": "Return request, approval, label or pickup, refund through the ledger",
+  "capabilities": [
+   "family:commerce.orders@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-15",
+   "CX-16"
+  ],
+  "acceptance": [
+   "A refund posts balanced ledger entries and never exceeds the amount paid",
+   "Return windows follow the seller policy"
+  ],
+  "evidence": [],
+  "workPackage": "R7"
+ },
+ {
+  "id": "CX-41",
+  "title": "Invoices and tax documents per order",
+  "family": "finance.documents",
+  "subfamily": "invoices",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "should",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Goudhan handover",
+   "reference": "GD-08"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Arcadier",
+    "evidence": "T",
+    "note": "Invoices listed among features",
+    "source": "https://sourceforge.net/software/product/Arcadier"
+   }
+  ],
+  "businessOs": "jsPDF document generation in the frontend",
+  "engine": "None",
+  "reuse": "Server-side numbered invoices from ledger postings",
+  "gap": "No invoices",
+  "improvement": "Sequential invoice numbers per seller, tax breakdown, PDF download",
+  "capabilities": [
+   "family:finance.documents@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-16"
+  ],
+  "acceptance": [
+   "Invoice numbers are gap-free per seller",
+   "Totals equal ledger postings"
+  ],
+  "evidence": [],
+  "workPackage": "R8"
+ },
+ {
+  "id": "CX-42",
+  "title": "Industry templates as manufacturing starting points",
+  "family": "manufacturing.templates",
+  "subfamily": "industry",
+  "kind": "functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "PARTIALLY IMPLEMENTED",
+  "source": {
+   "document": "Engine execution plan",
+   "reference": "R15, R22"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Arcadier",
+    "evidence": "C",
+    "note": "Templates for product, service, rental or B2B marketplaces",
+    "source": "https://www.arcadier.com/create-your-own-marketplace"
+   },
+   {
+    "competitor": "Replit",
+    "evidence": "D",
+    "note": "Build and publish from a template",
+    "source": "https://docs.replit.com/llms.txt"
+   }
+  ],
+  "businessOs": "Business OS design tokens",
+  "engine": "Manufacturing profiles and industry presentation (src/engine/manufacturingProfiles.ts)",
+  "reuse": "Profiles become certified templates of DNA plus requirement sets",
+  "gap": "Templates are previews, not certified compositions",
+  "improvement": "Certified template = DNA + requirement set + certification evidence",
+  "capabilities": [
+   "family:manufacturing.templates@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Starting from a template produces a valid, publishable DNA in one step",
+   "Template requirement sets appear in the coverage report"
+  ],
+  "evidence": [],
+  "workPackage": "R15"
+ },
+ {
+  "id": "NF-01",
+  "title": "Runtime and owner performance budget",
+  "family": "quality.performance",
+  "subfamily": "performance",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "PARTIALLY IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Vite build, design tokens",
+  "engine": "ETag and Cache-Control on projection (AR-04, native verified)",
+  "reuse": "See improvement",
+  "gap": "No measurement harness",
+  "improvement": "Lighthouse CI on staging, server timing from database",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Public runtime page: p75 Largest Contentful Paint <= 2.5 s and Interaction to Next Paint <= 200 ms on a mid-range mobile profile (4G throttling) for a 20-item catalogue",
+   "Runtime projection: p95 server time <= 150 ms; repeat visit revalidates with ETag (304)",
+   "Owner publish-and-install: p95 <= 2 s server time",
+   "Measured in CI on every runtime change; regressions over 10% fail"
+  ],
+  "evidence": [],
+  "workPackage": "R15"
+ },
+ {
+  "id": "NF-02",
+  "title": "Accessibility of runtime and owner console",
+  "family": "quality.accessibility",
+  "subfamily": "accessibility",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "PARTIALLY IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Accessible Business OS primitives",
+  "engine": "Landmarks, skip link, aria-current, role=status/alert used",
+  "reuse": "See improvement",
+  "gap": "No audit",
+  "improvement": "axe in browser acceptance; manual audit before R24",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Automated: zero axe-core violations (WCAG 2.2 A and AA rules) on every runtime area and owner screen in CI; automated checks find only a subset of WCAG failures and never by themselves establish conformance",
+   "Manual: keyboard-only, screen reader (NVDA and VoiceOver), 200% zoom and reflow at 320 px for publish, runtime areas, rollback and upgrade confirmation",
+   "A WCAG 2.2 AA conformance statement is made only after a full manual audit of every success criterion; until then the label is 'automated checks pass'"
+  ],
+  "evidence": [],
+  "workPackage": "R19"
+ },
+ {
+  "id": "NF-03",
+  "title": "AI token budget per manufactured application",
+  "family": "quality.ai-cost",
+  "subfamily": "ai-cost",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Document intelligence providers",
+  "engine": "No AI calls in Engine today",
+  "reuse": "See improvement",
+  "gap": "Not measured",
+  "improvement": "Gateway meter per installation; deterministic compilation after AI proposal",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Brief-to-DNA uses <= 20,000 input+output tokens per application on the reference briefs (median), <= 40,000 at p95",
+   "Per-installation monthly AI token cap; the gateway refuses calls beyond it and manufacturing continues without AI",
+   "Token counts recorded with the manufacturing timing evidence; deterministic compilation never calls AI"
+  ],
+  "evidence": [],
+  "workPackage": "R17"
+ },
+ {
+  "id": "NF-04",
+  "title": "Spending controls: no paid service activates without approval",
+  "family": "quality.cost",
+  "subfamily": "cost",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Entitlements, trial expiry",
+  "engine": "None",
+  "reuse": "See improvement",
+  "gap": "No approval records or caps",
+  "improvement": "Provider activation table with approval and cap; metering",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Every paid provider (SMS, WhatsApp, AI, payments, domains) is disabled until an owner approval record with monthly cap and currency exists",
+   "Usage over 80% of cap alerts the owner; at 100% the provider is suspended for that installation and queued work waits",
+   "Monthly cost report per installation; test-mode providers never incur cost"
+  ],
+  "evidence": [],
+  "workPackage": "R20"
+ },
+ {
+  "id": "NF-05",
+  "title": "Backward compatibility: old releases keep rendering and behaving after upgrades",
+  "family": "quality.compatibility",
+  "subfamily": "compatibility",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NATIVE VERIFIED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Release guard",
+  "engine": "Release contracts in runtime projection, upgrade impact analysis, confirmation gate, audited rollback",
+  "reuse": "See improvement",
+  "gap": "Browser verification pending",
+  "improvement": "Previous-release render test in staging acceptance",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Every active installation renders with the contracts its release pinned (projection carries them)",
+   "A registry or frontend upgrade never changes a pinned release; verified by rendering previous releases in CI",
+   "Breaking upgrades require explicit confirmation with impact report; rollback restores the previous release exactly"
+  ],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineRuntimeOwnerJourney: AR-03, AR-04, rollback"
+   }
+  ],
+  "workPackage": "R1"
+ },
+ {
+  "id": "NF-17",
+  "title": "Reliability: availability and recovery objectives for runtime and owner console",
+  "family": "quality.reliability",
+  "subfamily": "reliability",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "PARTIALLY IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Release guard, recovery receipts",
+  "engine": "Idempotent provisioning, expected revisions, release reuse (native verified)",
+  "reuse": "See improvement",
+  "gap": "No availability measurement or drill",
+  "improvement": "Health checks and drill (R20)",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Runtime projection availability >= 99.5% monthly on staging measurement before Production; error budget tracked",
+   "Recovery point objective <= 24 h and recovery time objective <= 4 h, proved by a restore drill",
+   "Owner commands are idempotent or optimistic so retries never duplicate (drafts, publish, provisioning)"
+  ],
+  "evidence": [],
+  "workPackage": "R20"
+ },
+ {
+  "id": "NF-06",
+  "title": "Tenant isolation across every Engine table and function",
+  "family": "quality.isolation",
+  "subfamily": "isolation",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NATIVE VERIFIED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Bubble",
+    "evidence": "D",
+    "note": "Isolation depends on privacy rules the builder configures",
+    "source": "https://manual.bubble.io/help-guides/data/the-database/protecting-data-with-privacy-rules"
+   }
+  ],
+  "businessOs": "Workspace tenancy",
+  "engine": "FW3 native verified",
+  "reuse": "See improvement",
+  "gap": "Marketplace tables not built",
+  "improvement": "Extend generated probes to every new table",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "No direct table access for anon, authenticated or platform admin (132-case matrix)",
+   "Every installation-scoped function denies another installation's member (generated list)",
+   "Isolation matrix re-run on staging before R24"
+  ],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "enginePlatformNative FW3"
+   }
+  ],
+  "workPackage": "R23"
+ },
+ {
+  "id": "NF-07",
+  "title": "Noisy-neighbour protection",
+  "family": "quality.fair-use",
+  "subfamily": "fair-use",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [
+   {
+    "competitor": "Salesforce",
+    "evidence": "D",
+    "note": "Seller API requests are rate limited",
+    "source": "https://developer.salesforce.com/docs/commerce/marketplace/references"
+   }
+  ],
+  "businessOs": "None found in this review",
+  "engine": "None",
+  "reuse": "See improvement",
+  "gap": "No rate limiting",
+  "improvement": "Rate limiting at Edge Function and database statement timeouts per role",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Per-installation request rate limits on runtime and commands (429 above limit)",
+   "One installation's bulk import cannot raise another installation's p95 above budget in a load test"
+  ],
+  "evidence": [],
+  "workPackage": "R20"
+ },
+ {
+  "id": "NF-08",
+  "title": "Tenant-specific quotas",
+  "family": "quality.quotas",
+  "subfamily": "quotas",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Entitlements (src/entitlements)",
+  "engine": "None",
+  "reuse": "See improvement",
+  "gap": "No quotas",
+  "improvement": "Entitlements per installation plan (R11)",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Plan defines limits (installations, offers, storage, messages); exceeding a limit is refused with a stable error",
+   "Quota usage visible to the installation administrator"
+  ],
+  "evidence": [],
+  "workPackage": "R11"
+ },
+ {
+  "id": "NF-09",
+  "title": "Data portability and recovery",
+  "family": "quality.recovery",
+  "subfamily": "recovery",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Recovery receipts",
+  "engine": "Immutable releases",
+  "reuse": "See improvement",
+  "gap": "No drill",
+  "improvement": "Restore drill and export",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [
+   "CX-08"
+  ],
+  "acceptance": [
+   "Point-in-time recovery drill restores Development within the documented RPO/RTO",
+   "Per-installation export (CX-08) and re-import into a sandbox",
+   "Recovery receipt recorded"
+  ],
+  "evidence": [],
+  "workPackage": "R20"
+ },
+ {
+  "id": "NF-10",
+  "title": "API versioning",
+  "family": "quality.api",
+  "subfamily": "api",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "None found in this review",
+  "engine": "DNA schemaVersion engine.config/v1; versioned contracts",
+  "reuse": "See improvement",
+  "gap": "No public API yet",
+  "improvement": "Versioned routes and contract tests",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Every public endpoint carries a version; a version is supported for at least 12 months after its successor",
+   "Breaking changes only in a new version; contract tests per version"
+  ],
+  "evidence": [],
+  "workPackage": "R21"
+ },
+ {
+  "id": "NF-11",
+  "title": "Public API and webhooks for extensibility without forks",
+  "family": "quality.extensibility",
+  "subfamily": "extensibility",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "None found in this review",
+  "engine": "Registry of versioned contracts; no forks",
+  "reuse": "See improvement",
+  "gap": "No public API",
+  "improvement": "Installation-scoped API keys and webhooks",
+  "capabilities": [
+   "family:integration.api@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Customer-specific behaviour is configuration, a versioned capability or an external integration; zero application-specific branches in source (checked by a test)",
+   "Webhooks signed and retried with idempotency keys"
+  ],
+  "evidence": [],
+  "workPackage": "R21"
+ },
+ {
+  "id": "NF-12",
+  "title": "Observability",
+  "family": "quality.observability",
+  "subfamily": "observability",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Release guard health views",
+  "engine": "Stable error codes; audit table",
+  "reuse": "See improvement",
+  "gap": "No metrics",
+  "improvement": "Structured logs and health views",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Every command and runtime call logs correlation ID, installation, duration and outcome, without secrets",
+   "Error rate and p95 dashboards per installation",
+   "Alerts on error-rate spikes"
+  ],
+  "evidence": [],
+  "workPackage": "R20"
+ },
+ {
+  "id": "NF-13",
+  "title": "Financial integrity",
+  "family": "quality.finance",
+  "subfamily": "finance",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "GauPoints ledger",
+  "engine": "None",
+  "reuse": "See improvement",
+  "gap": "No money ledger",
+  "improvement": "R5/R8",
+  "capabilities": [
+   "family:finance.ledger@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Double-entry ledger: every posting balances; daily reconciliation against provider reports with zero unexplained differences",
+   "Idempotent payment and webhook handling (duplicate delivery test)",
+   "No balance mutation outside ledger functions"
+  ],
+  "evidence": [],
+  "workPackage": "R8"
+ },
+ {
+  "id": "NF-14",
+  "title": "Upgrade safety for platform migrations",
+  "family": "quality.upgrade",
+  "subfamily": "upgrade",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "SOURCE VERIFIED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Release guard, ledger reconciliation",
+  "engine": "Forward migration mechanism and hash pin (21 Dec)",
+  "reuse": "See improvement",
+  "gap": "Staging rehearsal pending",
+  "improvement": "Continue the pattern",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Historical migrations are immutable (hash-pinned test); corrections are forward migrations with rollback scripts",
+   "Each migration applies in one transaction with ledger row and replay refusal",
+   "Staging upgrade rehearsal before Production"
+  ],
+  "evidence": [
+   {
+    "kind": "test",
+    "ref": "engineDeployScript: forward migrations"
+   }
+  ],
+  "workPackage": "R24"
+ },
+ {
+  "id": "NF-15",
+  "title": "Multi-language support for runtime and owner console",
+  "family": "quality.localization",
+  "subfamily": "localization",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "PARTIALLY IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "i18n en/hi/or",
+  "engine": "Owner and runtime chrome trilingual; DNA locales",
+  "reuse": "See improvement",
+  "gap": "Content translation workflow missing",
+  "improvement": "R19 content translation",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "Runtime chrome and owner console in English, Hindi and Odia; application content in every locale the DNA declares",
+   "Missing translation falls back to the application's default locale"
+  ],
+  "evidence": [],
+  "workPackage": "R19"
+ },
+ {
+  "id": "NF-16",
+  "title": "White-label and reseller architecture",
+  "family": "quality.white-label",
+  "subfamily": "white-label",
+  "kind": "non-functional",
+  "origin": "confirmed",
+  "priority": "must",
+  "status": "NOT IMPLEMENTED",
+  "source": {
+   "document": "Owner strategic review 21 Dec 2026",
+   "reference": "Section 5 (non-functional)"
+  },
+  "competitorEvidence": [],
+  "businessOs": "Workspaces",
+  "engine": "Installations per workspace",
+  "reuse": "See improvement",
+  "gap": "No reseller tier",
+  "improvement": "Reseller workspace hierarchy with scoped administration",
+  "capabilities": [
+   "family:platform.operations@1.0.0"
+  ],
+  "dependsOn": [],
+  "acceptance": [
+   "A reseller tenant manufactures and manages applications for its own customers without seeing other resellers",
+   "Each application can hide VoiceUp branding when its plan allows"
+  ],
+  "evidence": [],
+  "workPackage": "R11"
+ }
+]

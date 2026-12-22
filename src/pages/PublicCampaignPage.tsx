@@ -7,6 +7,7 @@ import {
 } from "../backend";
 import { campaignAvailability } from "../campaignStudio/lifecycle";
 import { IndividualAppealLetter } from "../components/IndividualAppealLetter";
+import { CitizenReminderPreferencesPanel } from "../components/CitizenReminderPreferencesPanel";
 import { getIndividualAppealRecipient } from "../businessOs/individualAppeal.ts";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ensurePaperClaimRewards, scrubPaperActivationTokenFromBrowserUrl } from "../paperActivationClaim.ts";
@@ -1363,6 +1364,13 @@ export function PublicCampaignPage({
   const individualAppealRecipient = isBackendConfigured && lastSignedSigner
     ? getIndividualAppealRecipient(authorities, lastSignedSigner, campaign.id)
     : null;
+  const reminderWorkspaceId = organization?.id || "";
+  const reminderPreferences = reminderWorkspaceId ? (
+    <details className="public-consent-group">
+      <summary>Manage opt-in campaign reminder preferences</summary>
+      <CitizenReminderPreferencesPanel workspaceId={reminderWorkspaceId} campaignId={campaign.id} />
+    </details>
+  ) : null;
   const individualAppeal = individualAppealRecipient && lastSignedSigner && (
     <IndividualAppealLetter
       key={JSON.stringify([campaign.id, lastSignedSigner.id, individualAppealRecipient])}
@@ -4021,6 +4029,7 @@ export function PublicCampaignPage({
               )}
 
               {individualAppeal}
+              {reminderPreferences}
               <section className="public-post-sign-next" aria-labelledby="public-campaign-journey-heading">
                 <div className="public-section-heading">
                   <span className="eyebrow">{t("public.success.journeyReadyTitle")}</span>

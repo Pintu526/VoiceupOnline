@@ -527,10 +527,10 @@ test("R2. movement narrative, updates, and media use configured campaign fields 
   assert.match(publicPageSource, /body: displayCampaign\.description/);
   assert.match(publicPageSource, /body: displayCampaign\.appealContent/);
   assert.match(publicPageSource, /body: displayCampaign\.socialShareText \|\| displayCampaign\.appealContent/);
-  assert.match(publicPageSource, /campaign\.participantUpdateMessage\.trim\(\)/);
+  assert.match(publicPageSource, /\(campaign\.participantUpdateMessage \?\? ""\)\.trim\(\)/);
   assert.match(publicPageSource, /campaignUpdates\.length > 0/);
   assert.match(publicPageSource, /t\("public\.movement\.noUpdates"\)/);
-  assert.match(publicPageSource, /displayCampaign\.heroImage \|\| campaign\.campaignVideoUrl\.trim\(\)/);
+  assert.match(publicPageSource, /displayCampaign\.heroImage \|\| \(campaign\.campaignVideoUrl \?\? ""\)\.trim\(\)/);
   assert.match(publicPageSource, /https:\/\/www\.youtube-nocookie\.com\/embed/);
   assert.match(publicPageSource, /t\("public\.movement\.noMedia"\)/);
   assert.doesNotMatch(publicPageSource, /campaignUpdates\s*=\s*\[[\s\S]*new Date\(/);
@@ -539,7 +539,7 @@ test("R2. movement narrative, updates, and media use configured campaign fields 
 test("R3. movement trust and FAQs disclose only configured information", () => {
   assert.match(publicPageSource, /campaignConfiguredAuthority[\s\S]*movementTrustItems/);
   assert.match(publicPageSource, /organization\?\.name\.trim\(\)/);
-  assert.match(publicPageSource, /displayCampaign\.consentText\.trim\(\)/);
+  assert.match(publicPageSource, /\(displayCampaign\.consentText \?\? ""\)\.trim\(\)/);
   assert.match(publicPageSource, /\(campaign\.adminEmail \?\? ""\)\.trim\(\)/);
   assert.match(publicPageSource, /movementFaqItems\.map/);
   assert.match(publicPageSource, /faqSubmissionPending/);

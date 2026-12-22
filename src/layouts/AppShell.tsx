@@ -697,6 +697,29 @@ export function AppShell({
     (campaign) => Boolean(campaign.archivedAt)
   );
 
+  function isBlockedByDeploymentReadiness(tab: Tab): boolean {
+    if (tab === "scans") return campaignEntitlements.features.field_collection === true && !canUseFieldCollection;
+    if (tab === "growth") {
+      return campaignEntitlements.features[GROWTH_FEATURE_FLAGS.growthEngine as FeatureKey] === true && !canOpenGrowthModule;
+    }
+    if (tab === "act") return !canPreviewDeferredCampaignOperations();
+    return false;
+  }
+
+  function getLockedTabNotice(tab: Tab): { title: string; description: string } {
+    if (isBlockedByDeploymentReadiness(tab)) {
+      const label = tab === "scans" ? "Field Collection" : tab === "growth" ? "Growth" : "Act";
+      return {
+        title: "Module disabled in this deployment",
+        description: `Your ${organization.plan} plan includes ${label}, but this deployment has disabled it via environment readiness configuration (not a subscription restriction).`
+      };
+    }
+    return {
+      title: "Upgrade plan required",
+      description: getLockedTabMessage(tab)
+    };
+  }
+
   function getLockedTabMessage(tab: Tab): string {
     const messages: Partial<Record<Tab, string>> = {
       command: t("settings.shell.locks.command"),
@@ -792,10 +815,7 @@ export function AppShell({
       return;
     }
     if (!canAccessWorkspaceTab(tab)) {
-      setOperationNotice({
-        title: t("settings.shell.upgradeRequired"),
-        description: getLockedTabMessage(tab)
-      });
+      setOperationNotice(getLockedTabNotice(tab));
       setActiveTab("dashboard");
       return;
     }
@@ -814,10 +834,7 @@ export function AppShell({
 
   useEffect(() => {
     if (!canAccessWorkspaceTab(activeTab)) {
-      setOperationNotice({
-        title: "Upgrade plan required",
-        description: getLockedTabMessage(activeTab)
-      });
+      setOperationNotice(getLockedTabNotice(activeTab));
       setActiveTab("dashboard");
     }
   }, [activeTab, canAccessPlatformAdmin, organization.enabledFeatureKeys, organization.plan, setActiveTab]);

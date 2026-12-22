@@ -75,6 +75,8 @@ const MovementCrmTab = lazy(() =>
 );
 const PlanHubTab = lazy(() => import("../pages/app/PlanHubTab").then((module) => ({ default: module.PlanHubTab })));
 const ActHubTab = lazy(() => import("../pages/app/ActHubTab").then((module) => ({ default: module.ActHubTab })));
+const FundModuleTab = lazy(() => import("../pages/app/FundModuleTab").then((module) => ({ default: module.FundModuleTab })));
+const ProveModuleTab = lazy(() => import("../pages/app/ProveModuleTab").then((module) => ({ default: module.ProveModuleTab })));
 const CoordinatorNetworkTab = lazy(() =>
   import("../pages/app/CoordinatorNetworkTab").then((module) => ({ default: module.CoordinatorNetworkTab }))
 );
@@ -1907,27 +1909,20 @@ export function AppShell({
           )}
 
           {activeTab === "fund" && (
-            <VbossModulePlaceholder
-              moduleName={t("framework.fund.title")}
-              purpose={t("framework.fund.purpose")}
-              sections={[
-                { name: t("framework.fund.budget"), purpose: t("framework.fund.budgetPurpose"), connected: t("framework.fund.connected"), future: t("framework.fund.budgetFuture") },
-                { name: t("framework.fund.contributions"), purpose: t("framework.fund.contributionsPurpose"), connected: t("framework.fund.connected"), future: t("framework.fund.contributionsFuture") },
-                { name: t("framework.fund.reconciliation"), purpose: t("framework.fund.reconciliationPurpose"), connected: t("framework.fund.connected"), future: t("framework.fund.reconciliationFuture") }
-              ]}
-            />
+            <Suspense fallback={<ModuleSkeleton label="Loading Fund Operations" />}>
+              <FundModuleTab organization={organization} activeCampaign={activeCampaign} />
+            </Suspense>
           )}
 
           {activeTab === "prove" && (
-            <VbossModulePlaceholder
-              moduleName={t("framework.prove.title")}
-              purpose={t("framework.prove.purpose")}
-              sections={[
-                { name: t("framework.prove.evidence"), purpose: t("framework.prove.evidencePurpose"), connected: t("framework.prove.connected"), future: t("framework.prove.evidenceFuture") },
-                { name: t("framework.prove.timeline"), purpose: t("framework.prove.timelinePurpose"), connected: t("framework.prove.connected"), future: t("framework.prove.timelineFuture") },
-                { name: t("framework.prove.audit"), purpose: t("framework.prove.auditPurpose"), connected: t("framework.prove.connected"), future: t("framework.prove.auditFuture") }
-              ]}
-            />
+            <Suspense fallback={<ModuleSkeleton label="Loading Evidence & Audit" />}>
+              <ProveModuleTab
+                activeCampaign={activeCampaign}
+                signers={signers}
+                scanItems={scanItems}
+                auditLogs={auditLogs}
+              />
+            </Suspense>
           )}
 
           {activeTab === "growth" && canOpenGrowthModule && (

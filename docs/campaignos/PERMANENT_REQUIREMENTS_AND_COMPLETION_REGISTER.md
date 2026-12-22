@@ -355,6 +355,23 @@ Synthetic Development QA environment provisioned on Supabase `ravweavcfrpiykfgtm
 - **Priority 3 — `C1-DEF-04`:** No speculative auth migrations made; remains `BLOCKED` pending Postgres error behind GoTrue `error_id: 01a29b38-21b0-7e7d-9be7-ea59a7af2a16` from Supabase Dashboard Auth Logs (`ravweavcfrpiykfgtmbf`).
 - **Priority 5 — Release Sync:** Vercel Development `voiceup-development-dpzvgmv4x-debasish1.vercel.app` (`6205deb`) **`● Ready`** (22s); protected `voiceup-online` Preview canceled. Temporary staged QA credentials deleted.
 
+### Actual Implementation & Live Verification — 2026-12-22 (append-only)
+
+- **`ACT-DEF-06` (`CLOSED` pending deploy verify) — Self-Hosted Zero-Cost Browser OCR + Minimal CSP:**
+  - Copied pinned **Apache-2.0** `tesseract.js@7.0.0` worker (`worker.min.js` + license), `tesseract.js-core@7.0.0` LSTM/SIMD WASM + license, and `tessdata_fast` tag `4.1.0` (`eng`, `hin`, `ori`, gzipped `3.97 MB` total) into `public/ocr/` with SHA-256 inventory in `public/ocr/PROVENANCE.md`.
+  - Updated `src/documentIntelligence/providers/tesseract.ts` (`SELF_HOSTED_TESSERACT_OPTIONS`: `workerPath: "/ocr/worker.min.js"`, `corePath: "/ocr/core"`, `langPath: "/ocr/lang"`, `gzip: true`, `workerBlobURL: false`) with explicit `confidenceNote` distinguishing engine confidence from verified field accuracy.
+  - Updated strict CSP consistently in `vercel.json` and new `public/_headers` (Cloudflare Pages): added **only** `'wasm-unsafe-eval'` to `script-src` and `worker-src 'self' blob:` — no `unsafe-eval`, no wildcards, no external CDN origins.
+  - **Air-gapped offline test (`eng+hin+ori` from `public/ocr/lang`, zero network):** **PASS** (`initMs: 780`, `ocrMs: 1094`, `confidence: 40`, `rssMb: 101`, INR 0).
+- **Genuine Simultaneous Dual-Operator HTTP Approval Races (live Dev GoTrue + PostgREST, `platform_admin` + `campaign_admin` JWTs against `ws-qa-e2e-20261222`):**
+  - Same canonical phone race: **PASS** (`a: approval_completed`, `b: exact_phone_duplicate_blocked`, `approvedCount: 1`, `dupBlockedCount: 1`).
+  - Distinct phone race: **PASS** (`bothRetained: true`, distinct supporter UUIDs `8617b330-...` & `b0de2d8b-...`, zero lost updates).
+- **Live Plan Write-Transaction E2E (`ws-qa-e2e-20261222`):**
+  - Seeded active Khordha `voiceup_role_assignments` (`a1b2c3d4-0000-4000-8000-202612220001`), created `QA Khordha Field Drive 2026` (`target: 250`, `2026-12-22`–`2027-01-31`) via `voiceup_save_campaign_plan_work` (`200`), updated progress to `40` (`200`), verified persisted **`revision: 2`**, **`loc: "Khordha"`**.
+- **Fund & Prove Business OS Modules Implemented (replacing `Coming Soon` placeholders in `src/layouts/AppShell.tsx`):**
+  - `src/pages/app/FundModuleTab.tsx`: budget lines, offline/manual contributions & expenditure ledger, reconciliation checkboxes, CSV export, live `donationEnabled` status; explicit disclosure (`Manual offline ledger only · No online payment processed · KYC/payment gateway restrictions preserved · browser-local persistence until server ledger migration`).
+  - `src/pages/app/ProveModuleTab.tsx`: live evidence summary from `signers` (`screen_otp`, phone ownership, paper scans), searchable chronological Activity Timeline merging `auditLogs` + supporter events, and authorized Audit CSV export (zero PII / no unmasked phones).
+- **`C1-DEF-04`:** Kept registered as `BLOCKED` pending Postgres error line behind GoTrue `error_id: 01a29b38-21b0-7e7d-9be7-ea59a7af2a16` in Supabase Dashboard Auth Logs (`ravweavcfrpiykfgtmbf`). No speculative auth changes.
+
 **Authenticated Matrix & Live Browser Evidence Summary (2026-12-22):**
 - **6-Role Authenticated GoTrue JWT & RLS Matrix (`ravweavcfrpiykfgtmbf`):** **17/21 PASS** (4 remaining are expected strict fail-closed role boundaries: `cp2_delegation_admin_required` for `campaign_admin`, admin-only coordinator network for regional/campaign coordinators, cursor validation for `voiceup_campaign_studio_editor_history`). Cross-tenant isolation confirmed: supporter and `campaign_admin` denied access to `workspace-dev-gau-samman-1787233579545`, `voiceup_workspaces` direct table returns `403`, CP2 features/Organise network/Plan work/Field Collection dashboard all return `200` for authorized roles and `403` for unauthorized roles.
 - **Foundation C1 (Authenticated Browser):** **PASS** for ordinary password login, wrong-password error, `/account` reload persistence, `/admin` fail-closed denial for supporter, logout/session-expiry guard, and account switching (`0` console errors, `0` HTTP `>= 400`). Dependent account Edge live E2E **BLOCKED** by `C1-DEF-04`.

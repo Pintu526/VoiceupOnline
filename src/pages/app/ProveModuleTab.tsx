@@ -239,7 +239,7 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
       {error && <div className="error-message" role="alert">{error}</div>}
       {notice && <div className="success-message" role="status">{notice}</div>}
 
-      <div className="metrics-grid">
+      <div className="metric-grid">
         <MetricCard icon={<ShieldCheck size={18} />} label="Verified Participation" value={metrics.verified} detail={`${metrics.total} total supporter records`} />
         <MetricCard icon={<FileCheck2 size={18} />} label="Evidence Registry (Verified)" value={serverState?.summary.verifiedEvidenceCount ?? 0} detail={`${serverState?.summary.reportedEvidenceCount ?? 0} reported · ${serverState?.summary.unverifiedEvidenceCount ?? 0} unverified`} />
         <MetricCard icon={<Flag size={18} />} label="Milestones &amp; Outcomes" value={serverState?.summary.milestoneCount ?? 0} detail={`Paper approved: ${metrics.paperApproved} · Pending: ${metrics.paperPending}`} />

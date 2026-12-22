@@ -246,30 +246,34 @@ export function FundModuleTab({ organization, activeCampaign }: FundModuleTabPro
       {error && <div className="error-message" role="alert">{error}</div>}
       {notice && <div className="success-message" role="status">{notice}</div>}
 
-      <div className="metrics-grid">
+      <div className="metric-grid">
         <MetricCard
           icon={<Wallet size={18} />}
           label="Planned Budget (INR)"
-          value={s ? Math.round(paiseToInr(s.plannedBudgetPaise)) : 0}
-          detail={`${formatInrFromPaise(s?.plannedBudgetPaise ?? 0)} · ${serverState?.budgets.length ?? 0} active lines`}
+          value={paiseToInr(s?.plannedBudgetPaise ?? 0)}
+          displayValue={formatInrFromPaise(s?.plannedBudgetPaise ?? 0)}
+          detail={`${serverState?.budgets.length ?? 0} active lines`}
         />
         <MetricCard
           icon={<Receipt size={18} />}
           label="Recorded Contributions (INR)"
-          value={s ? Math.round(paiseToInr(s.contributionsPaise)) : 0}
-          detail={`${formatInrFromPaise(s?.contributionsPaise ?? 0)} · Online: ${activeCampaign?.donationEnabled ? "Enabled" : "Disabled"}`}
+          value={paiseToInr(s?.contributionsPaise ?? 0)}
+          displayValue={formatInrFromPaise(s?.contributionsPaise ?? 0)}
+          detail={`Online: ${activeCampaign?.donationEnabled ? "Enabled" : "Disabled"}`}
         />
         <MetricCard
           icon={<Scale size={18} />}
           label="Recorded Expenditure (INR)"
-          value={s ? Math.round(paiseToInr(s.expenditurePaise)) : 0}
-          detail={`${formatInrFromPaise(s?.expenditurePaise ?? 0)} · Remaining: ${formatInrFromPaise(s?.budgetVariancePaise ?? 0)}`}
+          value={paiseToInr(s?.expenditurePaise ?? 0)}
+          displayValue={formatInrFromPaise(s?.expenditurePaise ?? 0)}
+          detail={`Remaining: ${formatInrFromPaise(s?.budgetVariancePaise ?? 0)}`}
         />
         <MetricCard
           icon={<CheckCircle2 size={18} />}
           label="Net Balance (INR)"
-          value={s ? Math.round(paiseToInr(s.netBalancePaise)) : 0}
-          detail={`${formatInrFromPaise(s?.netBalancePaise ?? 0)} · ${s?.reconciledCount ?? 0} / ${s?.activeEntryCount ?? 0} reconciled`}
+          value={paiseToInr(s?.netBalancePaise ?? 0)}
+          displayValue={formatInrFromPaise(s?.netBalancePaise ?? 0)}
+          detail={`${s?.reconciledCount ?? 0} / ${s?.activeEntryCount ?? 0} reconciled`}
         />
       </div>
 

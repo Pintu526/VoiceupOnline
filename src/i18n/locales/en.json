@@ -4757,6 +4757,9 @@
   "individualAppeal": {
     "olderHistory": "Load older records",
     "downloadPdf": "Download Appeal PDF",
+    "pdfHeading": "VOICEUP — INDIVIDUAL CITIZEN APPEAL",
+    "pdfSubjectPrefix": "Subject:",
+    "pdfError": "PDF could not be generated with the required fonts. Please download the UTF-8 text copy instead.",
     "pdfDisclaimer": "Generated from supporter-reviewed text via VoiceUp. Contains no official seal or unverified signature.",
     "loadHistory": "Load my letter consent history",
     "historyUnavailable": "Letter history is unavailable. Sign in with the account that owns this participation and try again.",

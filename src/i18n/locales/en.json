@@ -2455,6 +2455,7 @@
     "sendOtp": "Send OTP",
     "phoneCheckFailed": "We could not check this number securely. Your details are still here; retry before continuing.",
     "retryPhoneCheck": "Retry number check",
+    "retry": "Try again",
     "verificationRecoveryTitle": "Verification needs to be renewed",
     "verificationRecoveryHelp": "Your entered details are preserved. Verify again before submitting.",
     "verifyAgain": "Verify again",

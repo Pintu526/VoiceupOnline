@@ -163,7 +163,7 @@ export function EngagementTab({
   ] as const;
   const previewMessage = broadcastMessage || activeTemplate.message;
   const selectedProviderCount = selectedChannels.length;
-  const campaignReferralCode = `ADMIN-${activeCampaign.slug.toUpperCase().slice(0, 8)}`;
+  const campaignReferralCode = `ADMIN-${(activeCampaign.slug || "CAMPAIGN").toUpperCase().slice(0, 8)}`;
   const campaignReferralUrl = getCampaignReferralUrl(organization, activeCampaign, campaignReferralCode);
   const referralShareMessages = getConfiguredGrowthShareMessages({
     campaign: activeCampaign,

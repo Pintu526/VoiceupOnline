@@ -326,17 +326,17 @@ export function startOfToday(): Date {
 }
 
 export function renderCampaignMessage(
-  template: string,
+  template: string | undefined,
   campaign: Campaign,
   metrics: ReturnType<typeof getCampaignMetrics>
 ): string {
-  return template
-    .split("{{campaign}}").join(campaign.title)
-    .split("{{url}}").join(campaign.shareUrl)
-    .split("{{verified}}").join(metrics.verified.toLocaleString())
-    .split("{{total}}").join(metrics.total.toLocaleString())
-    .split("{{goal}}").join(campaign.goal.toLocaleString())
-    .split("{{progress}}").join(`${metrics.progress}%`);
+  return (template ?? "")
+    .split("{{campaign}}").join(campaign.title ?? "")
+    .split("{{url}}").join(campaign.shareUrl ?? "")
+    .split("{{verified}}").join((metrics.verified ?? 0).toLocaleString())
+    .split("{{total}}").join((metrics.total ?? 0).toLocaleString())
+    .split("{{goal}}").join((campaign.goal ?? 0).toLocaleString())
+    .split("{{progress}}").join(`${metrics.progress ?? 0}%`);
 }
 
 export function createRemoteState(state: VoiceupRemoteState): VoiceupRemoteState {

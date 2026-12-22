@@ -16,13 +16,15 @@ function relativeTime(iso: string, t: (key: string) => string): string {
 }
 
 function getActionTone(action: AuditLogEntry["action"]) {
-  if (action.includes("deleted") || action.includes("archived")) return "warning";
-  if (action.includes("published") || action.includes("created") || action.includes("saved")) return "success";
+  const safe = String(action ?? "");
+  if (safe.includes("deleted") || safe.includes("archived")) return "warning";
+  if (safe.includes("published") || safe.includes("created") || safe.includes("saved")) return "success";
   return "neutral";
 }
 
 function getActionLabel(action: AuditLogEntry["action"]) {
-  return action
+  const safe = String(action ?? "event");
+  return safe
     .split(".")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
@@ -37,11 +39,12 @@ export function ActivityTab({ auditLogs }: ActivityTabProps) {
   const sortedLogs = [...auditLogs].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
-  const safetyEvents = sortedLogs.filter(
-    (entry) => entry.action.includes("deleted") || entry.action.includes("archived")
-  ).length;
-  const campaignEvents = sortedLogs.filter((entry) => entry.action.startsWith("campaign.")).length;
-  const locationEvents = sortedLogs.filter((entry) => entry.action.startsWith("location.")).length;
+  const safetyEvents = sortedLogs.filter((entry) => {
+    const safe = String(entry.action ?? "");
+    return safe.includes("deleted") || safe.includes("archived");
+  }).length;
+  const campaignEvents = sortedLogs.filter((entry) => String(entry.action ?? "").startsWith("campaign.")).length;
+  const locationEvents = sortedLogs.filter((entry) => String(entry.action ?? "").startsWith("location.")).length;
 
   return (
     <section className="page-stack">
@@ -86,7 +89,7 @@ export function ActivityTab({ auditLogs }: ActivityTabProps) {
                     <span>{entry.actor}</span>
                     {entry.campaignId && <span>{t("workspace.activity.campaign")} {entry.campaignId}</span>}
                     {entry.metadata &&
-                      Object.entries(entry.metadata).slice(0, 3).map(([key, value]) => (
+                      Object.entries(entry.metadata ?? {}).slice(0, 3).map(([key, value]) => (
                         <span key={key}>{key}: {String(value)}</span>
                       ))}
                   </div>

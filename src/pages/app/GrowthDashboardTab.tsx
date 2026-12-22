@@ -21,6 +21,7 @@ import { useGrowth } from "../../growth/hooks/useGrowth";
 import { Panel } from "../../ui/Panel";
 import { MetricCard } from "../../ui/MetricCard";
 import { CampaignEngagementHub } from "../../growth/components/engagement";
+import { GrowthFunnelCohortsPanel } from "../../growth/components/GrowthFunnelCohortsPanel";
 import { buildGrowthEngagementHubViewModel } from "../../growth/viewModels/engagementViewModel";
 import { buildMerchantDashboardModel } from "../../growth/merchant";
 import { buildRewardCenterModel } from "../../growth/rewards";
@@ -199,6 +200,7 @@ function GrowthDashboardContent({
   return (
     <section className="page-stack growth-dashboard">
       <CampaignEngagementHub viewModel={engagementViewModel} />
+      <GrowthFunnelCohortsPanel campaignSigners={campaignSigners} />
       {getGauPointsClient() && activeCampaignId && (
         <GauPointsAdminPanel
           client={getGauPointsClient()!}

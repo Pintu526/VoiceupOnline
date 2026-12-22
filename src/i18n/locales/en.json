@@ -4760,7 +4760,7 @@
     "pdfHeading": "VOICEUP — INDIVIDUAL CITIZEN APPEAL",
     "pdfSubjectPrefix": "Subject:",
     "pdfError": "PDF could not be generated with the required fonts. Please download the UTF-8 text copy instead.",
-    "pdfDisclaimer": "Generated from supporter-reviewed text via VoiceUp. Contains no official seal or unverified signature.",
+    "pdfDisclaimer": "Generated from supporter-reviewed text via VoiceUp. Contains no official seal or unverified signature. Note: PDF pages are canvas-rendered for accurate Indic script shaping, which limits text selection and screen-reader searchability; use the UTF-8 text download for accessible, searchable text.",
     "loadHistory": "Load my letter consent history",
     "historyUnavailable": "Letter history is unavailable. Sign in with the account that owns this participation and try again.",
     "consentV1": "I consent to saving this reviewed letter, its recipient and any name I included. I will submit it myself and can withdraw consent for future use.",

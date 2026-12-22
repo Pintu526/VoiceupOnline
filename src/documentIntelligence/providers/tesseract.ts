@@ -18,6 +18,18 @@ export function isBrowserRuntime(): boolean {
   return typeof window !== "undefined" && typeof document !== "undefined";
 }
 
+function scoreExtractedText(raw: string): number {
+  const compact = raw.replace(/\s+/g, "");
+  const phoneRuns = (raw.match(/\d{6,}/g) ?? []).length;
+  return compact.length + phoneRuns * 80;
+}
+
+function shouldRetryTablePsm(raw: string): boolean {
+  const compactLen = raw.replace(/\s+/g, "").length;
+  const hasPhoneRun = /\d{6,}/.test(raw);
+  return compactLen < 160 || !hasPhoneRun;
+}
+
 export const tesseractOcrProvider: OcrProvider = {
   id: "tesseract-js",
   displayName: "Tesseract.js (self-hosted)",
@@ -29,12 +41,27 @@ export const tesseractOcrProvider: OcrProvider = {
       : {};
     const worker = await createWorker(language, 1, options);
     try {
-      const result = await worker.recognize(input.image);
+      let best = await worker.recognize(input.image);
+      let usedPsm = "3";
+
+      // Default Tesseract PSM 3 can silently discard ruled table cells on bordered
+      // signature sheets while reporting high confidence on just the header line.
+      // Retry with PSM 4 (single column of variable-size rows) on the same warm worker.
+      if (shouldRetryTablePsm(best.data.text ?? "")) {
+        await worker.setParameters({ tessedit_pageseg_mode: "4" as never });
+        const retry = await worker.recognize(input.image);
+        if (scoreExtractedText(retry.data.text ?? "") > scoreExtractedText(best.data.text ?? "")) {
+          best = retry;
+          usedPsm = "4";
+        }
+      }
+
       return {
-        rawText: result.data.text ?? "",
-        confidence: typeof result.data.confidence === "number" ? result.data.confidence : null,
+        rawText: best.data.text ?? "",
+        confidence: typeof best.data.confidence === "number" ? best.data.confidence : null,
         providerDiagnostics: {
           language,
+          pageSegMode: usedPsm,
           assetSource: isBrowserRuntime() ? "self-hosted:/ocr" : "node-default",
           confidenceNote: "OCR engine confidence reflects character certainty, not verified field accuracy."
         }

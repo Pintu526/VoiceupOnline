@@ -560,7 +560,35 @@ export function EngagementTab({
               >
                 X / Twitter
               </a>
+              <a
+                className="secondary-link-button"
+                href={`mailto:?subject=${encodeURIComponent(campaign.title)}&body=${encodeURIComponent(effectiveMessage)}`}
+                onClick={trackReferralShare}
+              >
+                Email
+              </a>
+              <a
+                className="secondary-link-button"
+                href={`https://t.me/share/url?url=${encodeURIComponent(publicUrl)}&text=${encodeURIComponent(referralShareMessages.social)}`}
+                target="_blank"
+                rel="noreferrer"
+                onClick={trackReferralShare}
+              >
+                Telegram
+              </a>
+              <a
+                className="secondary-link-button"
+                href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(publicUrl)}`}
+                target="_blank"
+                rel="noreferrer"
+                onClick={trackReferralShare}
+              >
+                LinkedIn
+              </a>
             </div>
+            <p className="field-hint" style={{ marginTop: 10 }}>
+              Channel status (INR 0 mode): user-initiated share links do <strong>not</strong> confirm delivery. Automated email, SMS, WhatsApp API, and IVR remain disabled unless authorized provider credentials are enabled.
+            </p>
           </div>
 
           <div className="engagement-card">

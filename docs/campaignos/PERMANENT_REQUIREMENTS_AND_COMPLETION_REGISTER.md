@@ -372,6 +372,24 @@ Synthetic Development QA environment provisioned on Supabase `ravweavcfrpiykfgtm
   - `src/pages/app/ProveModuleTab.tsx`: live evidence summary from `signers` (`screen_otp`, phone ownership, paper scans), searchable chronological Activity Timeline merging `auditLogs` + supporter events, and authorized Audit CSV export (zero PII / no unmasked phones).
 - **`C1-DEF-04`:** Kept registered as `BLOCKED` pending Postgres error line behind GoTrue `error_id: 01a29b38-21b0-7e7d-9be7-ea59a7af2a16` in Supabase Dashboard Auth Logs (`ravweavcfrpiykfgtmbf`). No speculative auth changes.
 
+### P0 Consolidated CampaignOS Checkpoint — 2026-12-22 (append-only)
+
+- **Deployed `voiceup-authority-discovery` to Development (`ravweavcfrpiykfgtmbf`):** Script size `91 kB`, `ACTIVE`; verified `OPTIONS 200` (`ACAO=*`) and unauthenticated `POST 401` (fail-closed). Strictly gated to `platform_owner`/`workspace_admin` + `voiceup_validate_persisted_location_reference_v1`. (`voiceup-administrative-context` has 0 callers in `src/` and was intentionally left undeployed; `voiceup-auth-email` remains gated pending Dashboard Auth Hook secret.)
+- **`APPEAL-PDF-01` — Personalized Individual Appeal PDF (`src/components/IndividualAppealLetter.tsx`):** Upgraded from `.txt`-only download to dual **Download Appeal PDF** (lazy `jspdf`, institutional header, recipient office block, subject, supporter-reviewed body, optional opted-in name, non-fabrication disclaimer footer) + existing **UTF-8 `.txt`** download. Added EN/HI/OR `individualAppeal.downloadPdf` and `individualAppeal.pdfDisclaimer` keys. *Tracked enhancement:* embed Indic TTF fonts (Devanagari/Odia) into `jspdf` so HI/OR appeal PDFs shape native glyphs identically to English.
+- **Verified Live Dev Workspaces (intact, zero customer modification):**
+  - GSAA: `workspace-dev-gau-samman-1787233579545` / `gau-samman-ahvaan-abhiyan` (`Goudhan.com`, `Enterprise`, `Active`, `Published`, `18` signers, `1` authority).
+  - Existing Odisha draft: `workspace-1795578093247-25f9da76d520` / `odisha-cow-slaughter-prevention-act-2024` (`Gomata Seva Forum`, `Free Trial`, `Trial`, `Paused`, `0` signers, `0` authorities).
+  - Isolated QA workspace: `ws-qa-e2e-20261222` / `qa-e2e-voiceup-20261222` (`VoiceUp QA Synthetic Org`, `Enterprise`, `Active`, `Published`, `5` signers).
+- **84-file Engine Protection Boundary:** Strictly preserved — zero Engine/shared files touched, staged, or built for deploy.
+- **Remaining P0/P1 Gaps (honest inventory, no fabricated completion):**
+  - `C1-DEF-04` (`BLOCKED`): Needs exact Postgres error line behind GoTrue `error_id: 01a29b38-21b0-7e7d-9be7-ea59a7af2a16` in Supabase Dashboard Auth Logs (`ravweavcfrpiykfgtmbf`).
+  - `C1-AUTH-HOOK` (`OPEN`): `voiceup-auth-email` Dashboard Auth Hook secret & delivery enablement.
+  - `APPEAL-PDF-02` (`OPEN`): Server-side private storage, retrieval, and email-attachment pipeline for personalized appeal PDFs + Indic font shaping in `jspdf`.
+  - `COMMS-MULTICHANNEL` (`OPEN`): 7 notification/outbox tables & `voiceup-notification-*` / `voiceup-participant-delivery-worker` are live on Dev, but real WhatsApp, SMS, IVR, Facebook, X/Twitter, and automated daily citizen reminders require approved zero-cost/sandbox provider configs and explicit owner authorization (no real messages sent to public authorities).
+  - `ACT-OCR-CORPUS` (`NOT MEASURED`): Printed/handwritten real-sheet ground-truth accuracy corpus benchmark (`sharp` optional cell-segmenter not installed).
+  - `FUND-SERVER-PERSISTENCE` (`P1 OPEN`): Replace browser-local storage in `FundModuleTab.tsx` with coordinated server ledger migration (`> 20261222150000`) + competitive/WOW UX design acceptance across Fund, Prove, and Grow.
+  - `DEV-ROOT-ARTIFACT` (`LOW`): Untracked root `eng.traineddata` (outside 84 protected files) pending explicit cleanup.
+
 **Authenticated Matrix & Live Browser Evidence Summary (2026-12-22):**
 - **6-Role Authenticated GoTrue JWT & RLS Matrix (`ravweavcfrpiykfgtmbf`):** **17/21 PASS** (4 remaining are expected strict fail-closed role boundaries: `cp2_delegation_admin_required` for `campaign_admin`, admin-only coordinator network for regional/campaign coordinators, cursor validation for `voiceup_campaign_studio_editor_history`). Cross-tenant isolation confirmed: supporter and `campaign_admin` denied access to `workspace-dev-gau-samman-1787233579545`, `voiceup_workspaces` direct table returns `403`, CP2 features/Organise network/Plan work/Field Collection dashboard all return `200` for authorized roles and `403` for unauthorized roles.
 - **Foundation C1 (Authenticated Browser):** **PASS** for ordinary password login, wrong-password error, `/account` reload persistence, `/admin` fail-closed denial for supporter, logout/session-expiry guard, and account switching (`0` console errors, `0` HTTP `>= 400`). Dependent account Edge live E2E **BLOCKED** by `C1-DEF-04`.

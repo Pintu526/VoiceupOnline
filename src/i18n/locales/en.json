@@ -4756,6 +4756,8 @@
   },
   "individualAppeal": {
     "olderHistory": "Load older records",
+    "downloadPdf": "Download Appeal PDF",
+    "pdfDisclaimer": "Generated from supporter-reviewed text via VoiceUp. Contains no official seal or unverified signature.",
     "loadHistory": "Load my letter consent history",
     "historyUnavailable": "Letter history is unavailable. Sign in with the account that owns this participation and try again.",
     "consentV1": "I consent to saving this reviewed letter, its recipient and any name I included. I will submit it myself and can withdraw consent for future use.",

@@ -4013,8 +4013,8 @@ function App() {
       address: "",
       phone: "",
       category: activeCampaign.category,
-      locationKeyword: activeCampaign.location.split(" ")[0] ?? "",
-      postalPrefix: activeCampaign.postalCode.slice(0, 3),
+      locationKeyword: (activeCampaign.location ?? "").split(" ")[0] ?? "",
+      postalPrefix: (activeCampaign.postalCode ?? "").slice(0, 3),
       email: "authority@example.gov",
       submissionMethod: "Email",
       confidence: 70

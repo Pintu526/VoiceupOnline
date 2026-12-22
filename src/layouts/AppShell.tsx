@@ -1473,7 +1473,7 @@ export function AppShell({
           <div className="sidebar-card">
             <span className="eyebrow">{t("campaignAdmin.shell.currentPlan")}</span>
             <strong>{organization.plan}</strong>
-            <small>{organization.monthlySignatureLimit.toLocaleString()} {t("campaignAdmin.shell.signaturesPerMonth")}</small>
+            <small>{(Number.isFinite(organization.monthlySignatureLimit) ? organization.monthlySignatureLimit : 0).toLocaleString()} {t("campaignAdmin.shell.signaturesPerMonth")}</small>
             <small>{backendMessage}</small>
           </div>
         </aside>

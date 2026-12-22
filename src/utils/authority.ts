@@ -81,8 +81,8 @@ export function getAppealAuthority(
     address: isIndiaDetailed ? "District Collector Office" : "Local authority office",
     phone: "",
     category: "Any",
-    locationKeyword: campaign.district,
-    postalPrefix: campaign.postalCode.slice(0, 3),
+    locationKeyword: campaign.district ?? "",
+    postalPrefix: (campaign.postalCode ?? "").slice(0, 3),
     email: isIndiaDetailed ? "Configure official district collector contact" : "Configure local authority contact",
     submissionMethod: "Email",
     confidence: 100

@@ -288,10 +288,11 @@ function formatParticipationRequestGeography(request: PublicParticipationRequest
   ].filter(Boolean).join(", ");
 }
 
-function getYouTubeEmbedUrl(value: string): string {
-  if (!value.trim()) return "";
+function getYouTubeEmbedUrl(value?: string): string {
+  const safeValue = value ?? "";
+  if (!safeValue.trim()) return "";
   try {
-    const url = new URL(value);
+    const url = new URL(safeValue);
     const hostname = url.hostname.toLowerCase().replace(/^www\./, "");
     const videoId =
       hostname === "youtu.be"
@@ -1497,7 +1498,7 @@ export function PublicCampaignPage({
     .replace("{total}", String(activeSigningSteps.length))
     .replace("{step}", currentStepLabel);
   const heroSummary =
-    displayCampaign.description.trim() ||
+    (displayCampaign.description ?? "").trim() ||
     t("public.defaultCampaignSummary").replace("{campaign}", displayCampaign.title);
   const signedAtValues = campaignSigners
     .map((signer) => signer.signedAt?.trim())
@@ -1508,7 +1509,7 @@ export function PublicCampaignPage({
     { ...displayCampaign, shareUrl: publicUrl },
     metrics
   );
-  const campaignUpdates = campaign.participantUpdateMessage.trim()
+  const campaignUpdates = (campaign.participantUpdateMessage ?? "").trim()
     ? [
         isGoudhanExperience
           ? localizedGoudhanUpdate
@@ -1520,9 +1521,9 @@ export function PublicCampaignPage({
       ]
     : [];
   const youtubeEmbedUrl = getYouTubeEmbedUrl(campaign.campaignVideoUrl);
-  const configuredCampaignMedia = Boolean(displayCampaign.heroImage || campaign.campaignVideoUrl.trim());
+  const configuredCampaignMedia = Boolean(displayCampaign.heroImage || (campaign.campaignVideoUrl ?? "").trim());
   const hasCampaignMedia = premiumPresentation
-    ? Boolean(campaignSupportingArtwork || campaign.campaignVideoUrl.trim())
+    ? Boolean(campaignSupportingArtwork || (campaign.campaignVideoUrl ?? "").trim())
     : configuredCampaignMedia;
   const premiumVisibleMetrics = premiumPresentation && presentationCopy
     ? getVisiblePublicMetrics([
@@ -1638,11 +1639,11 @@ export function PublicCampaignPage({
           href: undefined
         }
       : null,
-    displayCampaign.consentText.trim()
+    (displayCampaign.consentText ?? "").trim()
       ? {
           icon: <ShieldCheck size={20} />,
           label: t("public.movement.transparency"),
-          value: displayCampaign.consentText.trim(),
+          value: (displayCampaign.consentText ?? "").trim(),
           href: undefined
         }
       : null,
@@ -2931,7 +2932,7 @@ export function PublicCampaignPage({
                       allowFullScreen
                     />
                   </div>
-                ) : campaign.campaignVideoUrl.trim() ? (
+                ) : (campaign.campaignVideoUrl ?? "").trim() ? (
                   <a
                     className="secondary-link-button movement-media-link"
                     href={campaign.campaignVideoUrl}

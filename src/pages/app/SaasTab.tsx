@@ -529,7 +529,7 @@ export function SaasTab({
             <div className="workspace-card">
               <UsersRound size={22} />
               <span className="eyebrow">{t("workspace.teamMembers")}</span>
-              <strong>{organization.seats.toLocaleString()} {t("workspace.seatCapacity")}</strong>
+              <strong>{(organization.seats ?? 0).toLocaleString()} {t("workspace.seatCapacity")}</strong>
               <p>{t("workspace.teamHelp")}</p>
             </div>
             <div className="workspace-card">
@@ -595,7 +595,7 @@ export function SaasTab({
             <article className="workspace-management-card">
               <UsersRound size={22} />
               <span className="eyebrow">{t("workspace.teamMembers")}</span>
-              <strong>{organization.seats.toLocaleString()} {t("workspace.seatCapacity")}</strong>
+              <strong>{(organization.seats ?? 0).toLocaleString()} {t("workspace.seatCapacity")}</strong>
               <p>{t("workspace.memberActionsHelp")}</p>
               <div className="workspace-chip-row">
                 <span>{t("workspace.roles.owner")}</span>
@@ -707,12 +707,12 @@ export function SaasTab({
             <UsageCard
               label={t("settings.usage.monthlySigners")}
               value={`${getMonthlySignerCount(signers).toLocaleString()} / ${getEffectiveSignatureLimit(organization).toLocaleString()}`}
-              detail={`${t("settings.usage.base")} ${organization.monthlySignatureLimit.toLocaleString()} + ${t("settings.usage.extra")} ${(organization.bonusSignatureCredits ?? 0).toLocaleString()}`}
+              detail={`${t("settings.usage.base")} ${(organization.monthlySignatureLimit ?? 0).toLocaleString()} + ${t("settings.usage.extra")} ${(organization.bonusSignatureCredits ?? 0).toLocaleString()}`}
             />
             <UsageCard
               label={t("settings.usage.monthlyScans")}
               value={`${getMonthlyScanCount(scanItems).toLocaleString()} / ${getEffectiveScanLimit(organization).toLocaleString()}`}
-              detail={`${t("settings.usage.base")} ${organization.monthlyScanLimit.toLocaleString()} + ${t("settings.usage.extra")} ${(organization.bonusScanCredits ?? 0).toLocaleString()}`}
+              detail={`${t("settings.usage.base")} ${(organization.monthlyScanLimit ?? 0).toLocaleString()} + ${t("settings.usage.extra")} ${(organization.bonusScanCredits ?? 0).toLocaleString()}`}
             />
             <UsageCard
               label={t("settings.usage.messageCredits")}
@@ -1473,8 +1473,8 @@ export function SaasTab({
                 features={[
                   `${formatPlanLimit(plan.campaignLimit)} ${t(plan.campaignLimit === 1 ? "settings.plans.campaign" : "settings.plans.campaigns")}`,
                   `${formatPlanLimit(plan.supporterLimit)} ${t("settings.plans.supporterLimit")}`,
-                  `${plan.monthlySignatureLimit.toLocaleString()} ${t("settings.plans.signaturesMonth")}`,
-                  `${plan.monthlyMessageLimit.toLocaleString()} ${t("settings.plans.messagesMonth")}`,
+                  `${(plan.monthlySignatureLimit ?? 0).toLocaleString()} ${t("settings.plans.signaturesMonth")}`,
+                  `${(plan.monthlyMessageLimit ?? 0).toLocaleString()} ${t("settings.plans.messagesMonth")}`,
                   t(plan.voiceupBranding ? "settings.plans.voiceupBranding" : "settings.plans.customBrandingAvailable"),
                   t(plan.providerReadyIntegrations ? "settings.plans.integrationsAvailable" : "settings.plans.upgradeIntegrations"),
                   ...plan.features

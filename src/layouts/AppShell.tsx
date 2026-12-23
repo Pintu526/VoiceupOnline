@@ -1961,6 +1961,7 @@ export function AppShell({
           {activeTab === "scans" && canUseFieldCollection && (
             <Suspense fallback={<ModuleSkeleton label="Loading Field Collection" />}>
               <ScansTab
+                organizationLock={organization.locationGovernance?.lockLevel}
                 key={activeCampaign?.id ?? "no-campaign"}
                 activeCampaign={activeCampaign}
                 scanItems={scanItems}

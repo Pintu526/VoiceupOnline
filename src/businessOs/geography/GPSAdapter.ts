@@ -19,7 +19,7 @@ export class BrowserGPSAdapter implements GPSAdapter {
           accuracyMeters: position.coords.accuracy,
           capturedAt: new Date(position.timestamp || Date.now()).toISOString()
         }),
-        () => reject(new Error("Location permission was denied or the position could not be determined.")),
+        (error) => reject(new Error(error.code === 1 ? "denied" : error.code === 3 ? "timeout" : "unavailable")),
         {
           enableHighAccuracy: options.enableHighAccuracy ?? false,
           timeout: options.timeoutMs ?? 10_000,

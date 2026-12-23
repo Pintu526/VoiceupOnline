@@ -1731,6 +1731,7 @@ export function PublicCampaignPage({
     typeof navigator !== "undefined" && typeof navigator.share === "function";
   const locationFields = isGoudhanExperience ? (
     <IndiaLocationFields
+      smart={{scope:campaign.id,lang:language,purpose:"residential"}}
       idPrefix="public-signer-location"
       values={{ ...publicLocationForm, address: publicForm.address, country: "India" }}
       onChange={(values) => setPublicForm((current) =>
@@ -1785,6 +1786,7 @@ export function PublicCampaignPage({
     />
   ) : (
     <IndiaLocationFields
+      smart={{scope:campaign.id,lang:language,purpose:"residential"}}
       idPrefix="public-signer-location"
       values={{ ...restrictedPublicForm, address: publicForm.address }}
       onChange={(values) => setPublicForm((current) =>

@@ -74,6 +74,7 @@ test("only authorized Location closure consumers import the persistence contract
     "src/pages/app/MovementCrmTab.tsx",
     "src/pages/app/ReportsTab.tsx",
     "src/pages/app/SaasTab.tsx",
+    "src/pages/app/ScansTab.tsx",
     "src/pdfExports.ts",
     "src/types.ts",
     "src/utils/authority.ts",

@@ -73,7 +73,10 @@ export function usePublicCampaignLocationCatalog(
     }
 
     const timer = window.setTimeout(() => void loadCatalog(), 250);
+    const reconnect=()=>{if(!cancelled)void loadCatalog()};
+    window.addEventListener("online",reconnect);
     return () => {
+      window.removeEventListener("online",reconnect);
       cancelled = true;
       window.clearTimeout(timer);
     };

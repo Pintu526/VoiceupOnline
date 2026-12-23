@@ -1,3 +1,6 @@
+import { PaperLocation } from "../../fieldCollection/PaperLocation";
+import { paperTargets } from "../../businessOs/location/smart/model";
+import { assignDocumentedResidence } from "../../businessOs/location/persistence/paperLocation";
 import {
   Camera,
   CheckCircle2,
@@ -117,6 +120,7 @@ import {
 } from "../../fieldCollection/csvSupporterImport";
 
 interface ScansTabProps {
+  organizationLock?: string;
   activeCampaign: Campaign | undefined;
   scanItems: ScanReviewItem[];
   campaignSigners: Signer[];
@@ -166,6 +170,7 @@ function getFieldConfidence(field: GuidedReviewField, value: string) {
 }
 
 export function ScansTab({
+  organizationLock,
   activeCampaign,
   scanItems,
   campaignSigners,
@@ -864,8 +869,25 @@ export function ScansTab({
   }
 
   function renderReviewMetadata(item: ScanReviewItem) {
+    const scope=getActiveRecoveryScope();
+    const locked=(id:string)=>approvalLockRef.current.isScanLocked(id)||approvingScanItemIds.has(id);
+    const eligible=reviewQueueItems.filter(row=>row.locationReference?.verificationState!=="canonical_verified" &&
+      row.parsedSigner.locationReference?.verificationState!=="canonical_verified");
+    const editable=scope && !isBatchApproving && !locked(item.id) && eligible.includes(item) &&
+      (organizationLock??"none")==="none" && (activeCampaign?.signerLocationRestrictionLevel??"none")==="none" &&
+      activeCampaign?.geographyMode!=="global" && (!activeCampaign?.country || activeCampaign.country==="India");
+
     return (
       <fieldset disabled={approvingScanItemIds.has(item.id)}>
+        {editable && scope && <PaperLocation key={csvScope+item.id} lang={language}
+          scope={[scope.workspaceId,scope.accountKey,scope.campaignId]} count={paperTargets(eligible,item,true,locked).length}
+          apply={(capture,bulk)=>{
+            const ids=new Set(paperTargets(eligible,item,bulk,locked).map(row=>row.id));
+            ids.forEach(id=>dirtyDraftIdsRef.current.add(id));
+            setScanItems(current=>current.map(row=>ids.has(row.id)&&row.campaignId===item.campaignId&&
+              (!bulk||row.sourceBatchId===item.sourceBatchId)&&!locked(row.id)?assignDocumentedResidence(row,capture):row));
+          }}/>}
+
         <div className="form-grid compact mobile-capture-metadata">
           <Field label={t("scans.capture.batchId")}>
             <input value={item.sourceBatchId ?? ""} onChange={(event) => updateScanMetadata(item.id, { sourceBatchId: event.target.value })} />

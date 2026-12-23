@@ -1,0 +1,36 @@
+export type Lang = "en"|"hi"|"or";
+const phrases = {
+  title:["Smart location","स्मार्ट स्थान","ସ୍ମାର୍ଟ ସ୍ଥାନ"],
+  physical:["Current physical location","वर्तमान भौतिक स्थान","ବର୍ତ୍ତମାନର ସ୍ଥାନ"],
+  residential:["Residential address","निवास का पता","ଘର ଠିକଣା"],
+  collection:["Collection location","संग्रह स्थान","ସଂଗ୍ରହ ସ୍ଥାନ"],
+  event:["Event location","कार्यक्रम स्थल","କାର୍ଯ୍ୟକ୍ରମ ସ୍ଥାନ"],
+  jurisdiction:["Administrative jurisdiction","प्रशासनिक क्षेत्र","ପ୍ରଶାସନିକ କ୍ଷେତ୍ର"],
+  gps:["Use My Current Location","मेरा वर्तमान स्थान इस्तेमाल करें","ମୋ ବର୍ତ୍ତମାନ ସ୍ଥାନ ବ୍ୟବହାର କରନ୍ତୁ"],
+  privacy:["One reading, processed on this device. Check the district before applying it. GPS never changes access.","इस डिवाइस पर एक बार स्थान जाँचें। लागू करने से पहले जिला जाँचें। GPS से अधिकार नहीं बदलते।","ଏହି ଉପକରଣରେ ଥରେ ସ୍ଥାନ ଯାଞ୍ଚ ହେବ। ଲାଗୁ କରିବା ପୂର୍ବରୁ ଜିଲ୍ଲା ଯାଞ୍ଚ କରନ୍ତୁ। GPS ଅଧିକାର ବଦଳାଏ ନାହିଁ।"],
+  search:["Village, locality, city, district, PIN or administrative name","गाँव, इलाका, शहर, जिला, पिन या प्रशासनिक नाम","ଗାଁ, ଅଞ୍ଚଳ, ସହର, ଜିଲ୍ଲା, ପିନ୍ କିମ୍ବା ପ୍ରଶାସନିକ ନାମ"],
+  map:["Choose or adjust a pin on the map","नक्शे पर पिन चुनें या बदलें","ମାନଚିତ୍ରରେ ପିନ୍ ବାଛନ୍ତୁ କିମ୍ବା ବଦଳାନ୍ତୁ"],
+  manual:["Choose manually","हाथ से चुनें","ନିଜେ ବାଛନ୍ତୁ"],
+  pending:["Finding location…","स्थान खोज रहे हैं…","ସ୍ଥାନ ଖୋଜାଯାଉଛି…"],
+  denied:["Permission denied. Choose manually.","अनुमति नहीं मिली। हाथ से चुनें।","ଅନୁମତି ମିଳିଲା ନାହିଁ। ନିଜେ ବାଛନ୍ତୁ।"],
+  timeout:["GPS timed out. Retry or select manually.","GPS का समय समाप्त। पुनः प्रयास करें या हाथ से चुनें।","GPS ସମୟ ସରିଗଲା। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ କିମ୍ବା ନିଜେ ବାଛନ୍ତୁ।"],
+  poor:["Low accuracy. Retry or adjust the pin.","सटीकता कम है। पुनः प्रयास करें या पिन बदलें।","ସଠିକତା କମ୍। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ କିମ୍ବା ପିନ୍ ବଦଳାନ୍ତୁ।"],
+  offline:["Waiting for connection. Keep this tab open or choose manually.","कनेक्शन की प्रतीक्षा है। टैब खुला रखें या हाथ से चुनें।","ସଂଯୋଗ ଅପେକ୍ଷାରେ। ଟ୍ୟାବ୍ ଖୋଲା ରଖନ୍ତୁ କିମ୍ବା ନିଜେ ବାଛନ୍ତୁ।"],
+  unavailable:["Unavailable. Retry or select manually.","उपलब्ध नहीं। फिर प्रयास करें या हाथ से चुनें।","ଉପଲବ୍ଧ ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ କିମ୍ବା ନିଜେ ବାଛନ୍ତୁ।"],
+  none:["No matching place in this catalogue. Use manual selection.","सूची में मेल नहीं मिला। हाथ से चुनें।","ତାଲିକାରେ ମେଳ ମିଳିଲା ନାହିଁ। ନିଜେ ବାଛନ୍ତୁ।"],
+  many:["Multiple matches. Check the full path.","कई परिणाम हैं। पूरा विवरण जाँचें।","ଏକାଧିକ ମେଳ। ସମ୍ପୂର୍ଣ୍ଣ ଠିକଣା ଯାଞ୍ଚ କରନ୍ତୁ।"],
+  confirm:["Confirm for","पुष्टि करें","ନିଶ୍ଚିତ କରନ୍ତୁ"],
+  confirmed:["Confirmed","पुष्टि हुई","ନିଶ୍ଚିତ ହେଲା"],
+  saved:["Saved in this session","इस सत्र में सहेजे गए","ଏହି ସତ୍ରରେ ସଞ୍ଚିତ"],
+  recent:["Recent","हाल के","ସାମ୍ପ୍ରତିକ"],
+  save:["Save","सहेजें","ସଞ୍ଚୟ"],
+  clear:["Clear","हटाएँ","ହଟାନ୍ତୁ"],
+  default:["Default","डिफ़ॉल्ट","ଡିଫଲ୍ଟ"],
+  batch:["Apply to all unlocked reviews in this batch only if the same residence is documented on every sheet. Existing location fields will be replaced.","केवल सभी पन्नों पर एक ही निवास दर्ज होने पर इस बैच की सभी खुली समीक्षाओं में लागू करें। पुराने स्थान बदलेंगे।","ସବୁ ପୃଷ୍ଠାରେ ସମାନ ଘର ଠିକଣା ଥିଲେ ଏହି ବ୍ୟାଚର ସମସ୍ତ ଖୋଲା ସମୀକ୍ଷାରେ ଲାଗୁ କରନ୍ତୁ। ପୂର୍ବ ସ୍ଥାନ ବଦଳିବ।"],
+  electoral:["Electoral mapping unverified","चुनावी क्षेत्र असत्यापित","ନିର୍ବାଚନ କ୍ଷେତ୍ର ଯାଞ୍ଚ ହୋଇନାହିଁ"],
+  state:["State","राज्य","ରାଜ୍ୟ"], district:["District","जिला","ଜିଲ୍ଲା"], block:["Block / city","ब्लॉक / शहर","ବ୍ଲକ୍ / ସହର"],panchayat:["Panchayat","पंचायत","ପଞ୍ଚାୟତ"],village:["Village","गाँव","ଗାଁ"],
+  purpose:["Location type","स्थान प्रकार","ସ୍ଥାନ ପ୍ରକାର"],
+  off:["Off","बंद","ବନ୍ଦ"]
+};
+export type Phrase = keyof typeof phrases;
+export const copy = (lang:Lang) => (key:Phrase)=>phrases[key][lang==="hi"?1:lang==="or"?2:0];

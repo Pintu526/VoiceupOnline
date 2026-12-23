@@ -387,10 +387,12 @@ export function FieldCollectionPortal({
 
   // Collection geography: captured once per session with the canonical location components, bound to uploader +
   // workspace + campaign. A different geography selects/creates a different batch (see ensureBatchId).
-  const [sessionGeo, setSessionGeo] = useState<CollectionGeography | null>(null);
+  const [scopedGeo, setScopedGeo] = useState<{key:string;value:CollectionGeography|null}>();
   const activeBatchKeyRef = useRef<string | null>(null);
   const isRestrictedUploader = authorization?.authorized === true && (authorization.operationalRole === "collector" || authorization.operationalRole === "volunteer");
   const uploaderKey = authorization?.actorUserId ?? authorization?.accountId ?? "unknown";
+  const geoScope=JSON.stringify([uploaderKey,selectedScope?.workspaceId,selectedScope?.campaignId]);
+  const sessionGeo=authorization?.authorized && scopedGeo?.key===geoScope ? scopedGeo.value : null;
   const geoLabel = sessionGeo ? (sessionGeo.locationClass === "unknown_historical" ? "historical location unknown" : `${sessionGeo.block}, ${sessionGeo.district}, ${sessionGeo.state}`) : "";
 
   async function ensureBatchId(captureSource: "camera" | "upload" | "pdf" | "manual" | "mixed"): Promise<string> {
@@ -1617,9 +1619,9 @@ export function FieldCollectionPortal({
         <div className="panel page-stack">
           <h2>{copy.captureHeading}</h2>
           {selectedScope && authorization?.authorized && (
-            <SessionCollectionGeography userKey={uploaderKey} workspaceId={selectedScope.workspaceId} campaignId={selectedScope.campaignId}
+            <SessionCollectionGeography key={geoScope} language={language} userKey={uploaderKey} workspaceId={selectedScope.workspaceId} campaignId={selectedScope.campaignId}
               campaignSlug={(campaigns.find((c) => c.campaignId === selectedScope.campaignId) as { slug?: string } | undefined)?.slug ?? initialCampaignSlug ?? selectedScope.campaignId}
-              required={isRestrictedUploader} onChange={setSessionGeo} />
+              required={isRestrictedUploader} onChange={value=>setScopedGeo({key:geoScope,value})} />
           )}
           {selectedScope && authorization?.canCapture && (
             <PreparedDocumentsPanel scope={selectedScope} accountLabel={authorization.accountId ?? authorization.actorUserId ?? "this account"}

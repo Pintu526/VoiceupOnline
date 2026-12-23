@@ -3,6 +3,7 @@
 export interface CollectionGeography {
   country: string; state: string; district: string; block: string; panchayat: string; postalCode: string;
   locationClass: "rural" | "urban" | "unknown_historical";
+  observation?: string;
   source: "public_uploader_session";
 }
 export interface GeographyInput { country?: string; state: string; district: string; block: string; panchayat?: string; postalCode?: string }

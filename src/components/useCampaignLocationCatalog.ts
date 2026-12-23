@@ -87,7 +87,10 @@ export function useCampaignLocationCatalog(
     }
 
     void loadCatalog();
+    const reconnect=()=>{if(!cancelled)void loadCatalog()};
+    window.addEventListener("online",reconnect);
     return () => {
+      window.removeEventListener("online",reconnect);
       cancelled = true;
     };
   }, [

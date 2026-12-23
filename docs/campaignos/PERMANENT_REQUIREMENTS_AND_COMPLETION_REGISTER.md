@@ -2,6 +2,19 @@
 
 > **Owner amendment effective 15 December 2026.** Apply independent recovery acceptance to every module. Existing entries retain their historical scope, dates and evidence. [Master recovery and release rules](../../release-governance/MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
 
+## Universal Smart Location • Development • 23 December 2026
+
+Baseline 4539a3d. Local implementation and regression verified. Hosted acceptance remains open until the same location release is verified on both Development hosts.
+
+| Defect or requirement | Evidence and limits |
+| --- | --- |
+| LOC-01 permission and privacy | One-shot device request on explicit click. Same-origin permission policy. Browser denial, timeout, 4 km uncertainty and out-of-coverage tests returned recoverable states. No third-party coordinates or background tracking. |
+| LOC-02 canonical geography | Both pinned source hashes verified and all 37 generated boundary layers matched the existing assets. Local district suggestion for Khordha used LGD 362. The map is simplified. Search differentiated Amantapur in two blocks, and PIN 800004 resolved from the existing directory. No nationwide village or PIN completeness claim. |
+| LOC-03 jurisdiction | Odisha lock excluded Bihar. Confirmation is an observation and cannot elevate a role. No verified electoral crosswalk was found, so electoral results stay unresolved. |
+| LOC-04 field capture | Simulated offline collection queued, then resolved and cleared on connection. Only a confirmed observation can accompany normal authorized batch creation. No live upload or approval was attempted. Paper residence controls distinguish a documented batch location from a single correction. Locked, approved, verified and cross-campaign rows are excluded. |
+| LOC-05 Engine | Draft configuration and owner preview exercised with synthetic Chrome draft. English desktop 1440, Hindi tablet 768 and Odia mobile 390. Configuration applies to owner preview only. Installed application support remains open pending a registered runtime contract. |
+| LOC-06 validation | Local typecheck and build passed. 297 targeted tests passed, zero skipped. Browser fixtures used synthetic GPS and simulated offline networking. Physical devices, authenticated live collection and real signer submission remain unverified. |
+
 **Governing Directive:** VoiceUp CampaignOS Permanent Master Implementation, Integration, Quality and Release Completion Directive (`MASTER FINAL 1.0`)  
 **Authoritative Workspace:** `D:\VoiceupOnline-ReleaseCandidates\VOICEUP-CONSOLIDATION-20261122`  
 **Repository / Branch:** `https://github.com/Pintu526/VoiceupOnline.git` · `release/campaignos-launch-preparation-20261116`  

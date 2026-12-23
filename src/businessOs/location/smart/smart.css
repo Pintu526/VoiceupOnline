@@ -1,0 +1,11 @@
+.vu-smart {grid-column:1/-1;min-width:0;max-width:100%;padding:.65rem;border:1px solid #94a6b9;border-radius:.65rem;margin-block:.5rem;overflow-wrap:anywhere}
+.vu-smart summary {cursor:pointer;font-weight:650}
+.vu-smart-body {display:grid;gap:.6rem;margin-top:.6rem;grid-template-columns:minmax(0,1fr)}
+.vu-smart-body :is(button,input,select){font:inherit;white-space:normal;min-height:44px;max-width:100%;padding:.5rem;border:1px solid #7791a3;border-radius:.45rem;color:#153454;background:white;cursor:pointer}
+.vu-smart-body :is(small,strong,label,input,select,button){display:block;width:100%;box-sizing:border-box}
+.vu-smart-body svg {display:block;width:100%;height:clamp(220px,45vh,440px);cursor:crosshair;background:#eaf5fc}
+.vu-smart-body svg path {fill:#bed8c6;stroke:#416e67;stroke-width:1.5}
+.vu-smart-body svg path:hover {fill:#80bcac}
+.vu-smart-body .vu-smart-choice button:first-of-type {background:#124775;color:white}
+.vu-smart-results {max-height:14rem;overflow:auto}
+.vu-smart-choice {display:grid;gap:.5rem}

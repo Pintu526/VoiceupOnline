@@ -1,3 +1,5 @@
+import { SmartLocation } from "../businessOs/location/smart/SmartLocation";
+import type { Place } from "../businessOs/location/smart/model";
 import { useMemo, useState } from "react";
 import {
   findLocationByPin,
@@ -23,6 +25,7 @@ import {
 import { useCampaignLocationCatalog } from "./useCampaignLocationCatalog";
 
 interface IndiaLocationFieldsProps {
+  smart?: { scope?:string; onCapture?:(value:import("../businessOs/location/smart/model").Capture)=>void; lang: "en"|"hi"|"or"; purpose:"collection"|"residential"; storageKey?:string };
   idPrefix: string;
   values: LocationWithPin;
   onChange: (values: LocationWithPin) => void;
@@ -52,7 +55,7 @@ function optionExists(options: string[], value: string): boolean {
 }
 
 export function IndiaLocationFields({
-  idPrefix,
+  smart, idPrefix,
   values,
   onChange,
   locationOverrides,
@@ -263,8 +266,39 @@ export function IndiaLocationFields({
     updateLocation({ ...values, panchayat: "", postalCode: "" });
   }
 
+  function acceptable(p:Place) {
+    if (catalogUnavailable || !p.state || (fixedCountry && fixedCountry !== "India")) return false;
+    for (const [locked,required,value] of [
+      [stateLocked||hideState,allowedState||values.state,p.state],
+      [districtLocked||hideDistrict,allowedDistrict||values.district,p.district],
+      [blockLocked||hideBlock,allowedBlock||values.block,p.block],
+      [panchayatLocked||hidePanchayat,allowedPanchayat||values.panchayat,p.panchayat]
+    ] as const) if(locked && (!required || required!==value)) return false;
+    const options=getIndiaLocationOptions({
+      values:{country:"India",state:p.state,district:p.district??"",block:p.block??"",panchayat:p.panchayat??"",postalCode:p.postalCode??""},
+      locationOverrides,locationDeletions,verifiedSuggestionsOnly,customLocations:resolvedCustomLocations,
+      allowedState,allowedDistrict,allowedBlock,allowedPanchayat,fixedCountry,catalogStatus:resolvedCatalogStatus,catalogIndex,campaignLocationPolicy
+    });
+    return optionExists(options.stateOptions,p.state) &&
+      (!p.district || optionExists(options.districtOptions,p.district)) &&
+      (!p.block || optionExists(options.blockOptions,p.block)) &&
+      (!p.panchayat || optionExists(options.panchayatOptions,p.panchayat)) &&
+      (!p.village || (!campaignLocationPolicy?.length && !!p.ids?.length && !options.villageOptions.length) || optionExists(options.villageOptions,p.village)) &&
+      (!p.postalCode || optionExists(options.pinOptions,p.postalCode));
+  }
+  const smartRows=useMemo(()=>resolvedCustomLocations.filter(r=>r.state && r.country==="India")
+    .map(r=>({...r,state:r.state!})),[resolvedCustomLocations]);
   return (
     <>
+      {smart && <SmartLocation key={smart.scope} lang={smart.lang} config={{purpose:smart.purpose,gps:true,map:true}}
+        storageKey={smart.storageKey} rows={allowStaticLocationFallback ? undefined : smartRows}
+        accept={acceptable} onConfirm={capture=>{
+          const p=capture.place;
+          if(!acceptable(p))return;
+          onChange({...values,country:"India",state:p.state,district:p.district??"",block:p.block??"",
+            panchayat:p.panchayat??"",postalCode:p.postalCode??"",address:p.village??values.address});
+          smart.onCapture?.(capture);
+        }}/>}
       {fixedCountry && (
         <Field label={fieldLabel("Country", "country")}>
           <input value={fixedCountry} readOnly />

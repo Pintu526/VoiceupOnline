@@ -1,3 +1,4 @@
+import { purposes, type Purpose } from "../../businessOs/location/smart/model.ts";
 import { isPalette, isProfile } from "../ui/businessPresentation.ts";
 import { fromForm, ideaLimit, isModel, nameLimit, supportsBookings, type BusinessForm, type BusinessModel } from "./drafts.ts";
 import { draftId } from "./routes.ts";
@@ -53,6 +54,7 @@ function validateGuide(input: unknown, expectedId?: string): GuideSession | unde
   if (stage === 3 && (!id || !fromForm(id, form))) return;
   return { form: { idea: form.idea, name: form.name, model: form.model, catalogue: form.catalogue,
     bookings: form.bookings, offerings: form.offerings,
+    ...(purposes.includes(form.locationPurpose as Purpose) ? {locationPurpose:form.locationPurpose as Purpose} : {}),
     ...(isProfile(form.profile) ? { profile: form.profile } : {}), ...(isPalette(form.theme) ? { theme: form.theme } : {})
   }, stage, choice, id, ...(expectedId !== undefined ? { baseRevision: baseRevision ?? 0 } : {}) };
 }

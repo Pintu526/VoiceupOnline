@@ -1,3 +1,5 @@
+import { purposes, type Purpose } from "../../businessOs/location/smart/model";
+import { copy as locationCopy } from "../../businessOs/location/smart/copy";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button, Field } from "../../businessOs/design/Primitives";
@@ -211,6 +213,12 @@ export function CreateApplication({ initial, preferredModel, locale, t, save, ac
               onChange={(event) => change({ catalogue: event.target.checked })} />{t(hasMarket ? "showcase" : "directoryShowcase")}</label>
             {supportsBookings(form.model) && <label><input type="checkbox" checked={form.bookings}
               onChange={(event) => change({ bookings: event.target.checked })} />{t("bookings")}</label>}
+            <label>{locationCopy(locale)("title")}
+              <select value={form.locationPurpose??""} onChange={e=>change({locationPurpose:(e.target.value||undefined) as Purpose|undefined})}>
+                <option value="">{locationCopy(locale)("off")}</option>
+                {purposes.map(p=><option key={p} value={p}>{locationCopy(locale)(p)}</option>)}
+              </select>
+            </label>
           </fieldset>}
           {choice && <CapabilityDiscovery model={form.model} t={t} />}
         </>}

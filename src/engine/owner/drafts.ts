@@ -1,3 +1,4 @@
+import { purposes, type Purpose } from "../../businessOs/location/smart/model.ts";
 import { draftId } from "./routes.ts";
 import type { Blueprint, ContractKey } from "../contracts.ts";
 import { composeBlueprintPreview } from "../preview.ts";
@@ -27,6 +28,7 @@ export interface BusinessDraft {
   offerings: string[];
   profile?: ProfileKey;
   theme?: PaletteKey;
+  locationPurpose?: Purpose;
 }
 
 export type BusinessForm = Omit<BusinessDraft, "id" | "offerings"> & { offerings: string };
@@ -67,13 +69,14 @@ export function supportsBookings(model: BusinessModel): boolean {
 export function toForm(draft: BusinessDraft): BusinessForm {
   const { idea, name, model, catalogue, bookings, offerings, profile, theme } = draft;
   return { idea, name, model, catalogue, bookings, offerings: offerings.join("\n"),
-    ...(profile ? { profile } : {}), ...(theme ? { theme } : {}) };
+    ...(profile ? { profile } : {}), ...(theme ? { theme } : {}), ...(draft.locationPurpose ? {locationPurpose:draft.locationPurpose} : {}) };
 }
 
 export function normalizeDraft(value: unknown): BusinessDraft | undefined {
   if (validateJsonDocument(value, 8192).length || !value || typeof value !== "object" || Array.isArray(value)) return;
   const draft = value as Record<string, unknown>;
-  if (Object.keys(draft).some((key) => !["id", "idea", "name", "model", "catalogue", "bookings", "offerings", "profile", "theme"].includes(key)) ||
+  if (Object.keys(draft).some((key) => !["id", "idea", "name", "model", "catalogue", "bookings", "offerings", "profile", "theme", "locationPurpose"].includes(key)) ||
+    (hasOwn(draft,"locationPurpose") && !purposes.includes(draft.locationPurpose as Purpose)) ||
     (hasOwn(draft, "profile") && !isProfile(draft.profile)) || (hasOwn(draft, "theme") && !isPalette(draft.theme)) ||
     typeof draft.id !== "string" || !draftId.test(draft.id) ||
     typeof draft.idea !== "string" || !draft.idea.trim() || draft.idea.length > ideaLimit ||
@@ -86,14 +89,15 @@ export function normalizeDraft(value: unknown): BusinessDraft | undefined {
   if (new Set(offerings).size !== offerings.length) return;
   return { id: draft.id, idea: draft.idea.trim(), name: draft.name.trim(), model: draft.model,
     catalogue: draft.catalogue, bookings: draft.bookings, offerings,
+    ...(draft.locationPurpose ? {locationPurpose:draft.locationPurpose as Purpose} : {}),
     ...(isProfile(draft.profile) ? { profile: draft.profile } : {}),
     ...(isPalette(draft.theme) ? { theme: draft.theme } : {}) };
 }
 
 export function fromForm(id: string, form: BusinessForm): BusinessDraft | undefined {
-  const { profile, theme, ...fields } = form;
+  const { profile, theme, locationPurpose, ...fields } = form;
   const offerings = form.offerings.split(/[\n\r]+/).map((item) => item.trim()).filter(Boolean);
-  const input = { ...fields, id, ...(profile ? { profile } : {}), ...(theme ? { theme } : {}), offerings };
+  const input = { ...fields, id, ...(locationPurpose ? {locationPurpose} : {}), ...(profile ? { profile } : {}), ...(theme ? { theme } : {}), offerings };
   return normalizeDraft(input) ?? (!form.catalogue ? normalizeDraft({ ...input, offerings: [] }) : undefined);
 }
 

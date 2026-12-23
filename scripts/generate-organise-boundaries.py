@@ -46,6 +46,8 @@ def polygon_parts(geometry):
         for piece in geometry.geoms:
             yield from polygon_parts(piece)
 
+projections = {}
+
 def publish(features, labels, dest, tolerance):
     simplified = []
     for key, geometries in sorted(features.items(), key=lambda item: (not item[0].isdigit(), item[0].zfill(6))):
@@ -66,6 +68,7 @@ def publish(features, labels, dest, tolerance):
         raise ValueError("Unexpected longitude/latitude bounds")
     xscale = math.cos(math.radians((north + south) / 2))
     scale = 960 / max((east - west) * xscale, north - south)
+    projections[dest.stem] = [west, north, scale*xscale, scale]
     def ring_path(ring):
         points = [(round(20+(x-west)*scale*xscale, 2), round(20+(north-y)*scale, 2)) for x,y in ring.coords[:-1]]
         if len(set(points)) < 3:
@@ -122,6 +125,7 @@ def main():
     for state, rows in sorted(districts.items()):
         if rows:
             publish(rows, district_labels[state], args.output / f"state-{state}.json", .005)
+    (args.output / "projections.json").write_text(json.dumps(projections, sort_keys=True)+"\n", encoding="utf-8")
     print(json.dumps({"states": len(state_labels), "stateMaps": sum(bool(v) for v in districts.values()), "districts": sum(sum(code.isdigit() for code in rows) for rows in districts.values()), "omitted": missing}))
 
 if __name__ == "__main__":

@@ -105,6 +105,16 @@ import {
 import { canonicalPublicSigningPhone } from "../../publicSigningJourney";
 import { normalizeEmailIdentifier } from "../../universalIdentity";
 import { DocumentCamera } from "../../documentCamera";
+import {
+  fetchCampaignDailyTarget,
+  saveCampaignDailyTarget,
+  type CampaignDailyTargetState
+} from "../../fieldCollection/campaignTargetClient";
+import {
+  buildScanReviewItemsFromCsv,
+  previewSupporterCsvImport,
+  type CsvSupporterImportPreview
+} from "../../fieldCollection/csvSupporterImport";
 
 interface ScansTabProps {
   activeCampaign: Campaign | undefined;
@@ -456,22 +466,79 @@ export function ScansTab({
         authorizedRole: isBackendConfigured ? "collector" : "campaign_admin",
         actorUserId: recoveryAccountKey || undefined
       };
-  const [dailyTarget, setDailyTarget] = useState<number>(() => {
-    try {
-      const saved = Number(window.localStorage.getItem(`voiceup:fc-daily-target:${activeCampaign.id}`));
-      return Number.isFinite(saved) && saved >= 1 && saved <= 50000 ? Math.round(saved) : 25;
-    } catch {
-      return 25;
-    }
-  });
+  const [dailyTarget, setDailyTarget] = useState<number>(25);
+  const [dailyTargetInput, setDailyTargetInput] = useState<string>("25");
+  const [dailyTargetMeta, setDailyTargetMeta] = useState<CampaignDailyTargetState | null>(null);
+  const [dailyTargetSaving, setDailyTargetSaving] = useState(false);
+  const [dailyTargetNotice, setDailyTargetNotice] = useState<string>("");
+  const [dailyTargetError, setDailyTargetError] = useState<string>("");
+  const [csvImportFileName, setCsvImportFileName] = useState("");
+  const [csvImportPreview, setCsvImportPreview] = useState<CsvSupporterImportPreview | null>(null);
+  const [csvImportConsent, setCsvImportConsent] = useState(false);
+  const [csvIncludeMissingPhone, setCsvIncludeMissingPhone] = useState(false);
+  const [csvImportNotice, setCsvImportNotice] = useState("");
   useEffect(() => {
-    try {
-      const saved = Number(window.localStorage.getItem(`voiceup:fc-daily-target:${activeCampaign.id}`));
-      setDailyTarget(Number.isFinite(saved) && saved >= 1 && saved <= 50000 ? Math.round(saved) : 25);
-    } catch {
+    const wsId = getCurrentWorkspaceId();
+    if (!isBackendConfigured || !wsId || !activeCampaign.id) {
+      setDailyTargetMeta(null);
       setDailyTarget(25);
+      setDailyTargetInput("25");
+      return;
     }
-  }, [activeCampaign.id]);
+    let active = true;
+    setDailyTargetError("");
+    void fetchCampaignDailyTarget(activeCampaign.id, wsId)
+      .then((state) => {
+        if (!active) return;
+        setDailyTargetMeta(state);
+        setDailyTarget(state.dailyTarget);
+        setDailyTargetInput(String(state.dailyTarget));
+      })
+      .catch(() => {
+        if (!active) return;
+        setDailyTargetMeta(null);
+      });
+    return () => { active = false; };
+  }, [activeCampaign.id, recoveryAccountKey]);
+  async function handleSaveDailyTarget() {
+    const parsed = Math.round(Number(dailyTargetInput));
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 50000) {
+      setDailyTargetError("Enter a target between 1 and 50,000.");
+      return;
+    }
+    if (!activeCampaign) return;
+    const campaignId = activeCampaign.id;
+    setDailyTargetSaving(true);
+    setDailyTargetError("");
+    setDailyTargetNotice("");
+    try {
+      const saved = await saveCampaignDailyTarget({
+        campaignId,
+        dailyTarget: parsed,
+        expectedRevision: dailyTargetMeta?.revision
+      });
+      setDailyTargetMeta(saved);
+      setDailyTarget(saved.dailyTarget);
+      setDailyTargetInput(String(saved.dailyTarget));
+      setDailyTargetNotice(`Saved r${saved.revision}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Unable to save daily target.";
+      if (msg.includes("revision_conflict")) {
+        setDailyTargetError("Target was updated by another admin. Reloaded latest value.");
+        void fetchCampaignDailyTarget(campaignId)
+          .then((latest) => {
+            setDailyTargetMeta(latest);
+            setDailyTarget(latest.dailyTarget);
+            setDailyTargetInput(String(latest.dailyTarget));
+          })
+          .catch(() => undefined);
+      } else {
+        setDailyTargetError(msg);
+      }
+    } finally {
+      setDailyTargetSaving(false);
+    }
+  }
   const roleDashboard: FieldCollectionRoleDashboard = buildFieldCollectionRoleDashboard({
     roleView: authorizedDashboardViewer.authorizedRole === "campaign_admin" ? roleView : authorizedDashboardViewer.authorizedRole,
     viewerContext: authorizedDashboardViewer,
@@ -1082,27 +1149,44 @@ export function ScansTab({
             <span><strong>{missingPhoneReviewItems.length}</strong> {t("scans.status.missingPhone")}</span>
             <span><strong>{isScanning ? "Processing…" : secureFieldUploadAvailable ? "Upload ready" : "Read-only / restricted"}</strong></span>
           </div>
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.85rem" }}>
-            <span>{t("crm.volunteers.dailyTarget")}</span>
-            <input
-              type="number"
-              min={1}
-              max={50000}
-              value={dailyTarget}
-              style={{ width: 76, padding: "4px 6px", minHeight: 32 }}
-              onChange={(event) => {
-                const parsed = Number(event.target.value);
-                if (!Number.isFinite(parsed) || parsed < 1) return;
-                const clamped = Math.min(50000, Math.round(parsed));
-                setDailyTarget(clamped);
-                try {
-                  window.localStorage.setItem(`voiceup:fc-daily-target:${activeCampaign.id}`, String(clamped));
-                } catch {
-                  // Storage unavailable; keep session state
-                }
-              }}
-            />
-          </label>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: "0.85rem" }}>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <span>{t("crm.volunteers.dailyTarget")}</span>
+              <input
+                type="number"
+                min={1}
+                max={50000}
+                value={dailyTargetInput}
+                disabled={isBackendConfigured && !dailyTargetMeta?.canEdit}
+                style={{ width: 76, padding: "4px 6px", minHeight: 32 }}
+                onChange={(event) => {
+                  setDailyTargetInput(event.target.value);
+                  setDailyTargetNotice("");
+                  setDailyTargetError("");
+                }}
+              />
+            </label>
+            {isBackendConfigured && dailyTargetMeta?.canEdit && (
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={dailyTargetSaving}
+                style={{ minHeight: 32, padding: "4px 10px", fontSize: "0.82rem" }}
+                onClick={() => void handleSaveDailyTarget()}
+              >
+                {dailyTargetSaving ? "Saving…" : "Save"}
+              </button>
+            )}
+            <small className="helper-text" style={{ margin: 0 }}>
+              {dailyTargetMeta
+                ? `${dailyTargetMeta.source === "server" ? `Server r${dailyTargetMeta.revision}` : "Default"}`
+                : isBackendConfigured
+                  ? "Read-only"
+                  : "Local"}
+            </small>
+            {dailyTargetNotice && <small className="success-message" style={{ margin: 0 }}>{dailyTargetNotice}</small>}
+            {dailyTargetError && <small className="error-message" style={{ margin: 0 }}>{dailyTargetError}</small>}
+          </div>
         </div>
       </div>
       {isOffline && (
@@ -1609,12 +1693,117 @@ export function ScansTab({
             <strong>{t("scans.import.pdfUpload")} <small>(Portal)</small></strong>
             <span>{t("scans.import.documentSetup")}</span>
           </a>
-          <div className="paper-import-option available-after-setup" aria-disabled="true">
+          <label className="paper-import-option real">
             <FileSpreadsheet size={28} />
-            <strong>{t("scans.import.spreadsheetImport")} <small>(Not enabled)</small></strong>
+            <strong>{t("scans.import.spreadsheetImport")} <small>(CSV live · .xlsx export to CSV)</small></strong>
             <span>{t("scans.import.spreadsheetSetup")}</span>
-          </div>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                setCsvImportNotice("");
+                setCsvImportConsent(false);
+                void file.text().then((text) => {
+                  const preview = previewSupporterCsvImport({
+                    content: text,
+                    existingSigners: campaignSigners,
+                    existingScans: campaignScanItems
+                  });
+                  setCsvImportFileName(file.name);
+                  setCsvImportPreview(preview);
+                }).catch(() => {
+                  setCsvImportNotice("Could not read CSV file.");
+                });
+              }}
+            />
+          </label>
         </div>
+        {csvImportPreview && (
+          <div className="field-card" style={{ marginTop: 10, display: "grid", gap: 8 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+              <strong>CSV Preview: {csvImportFileName}</strong>
+              <button className="secondary-button" type="button" style={{ minHeight: 30, padding: "2px 8px" }} onClick={() => { setCsvImportPreview(null); setCsvImportFileName(""); }}>
+                Clear
+              </button>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: "0.86rem" }}>
+              <span><strong>{csvImportPreview.totalRows}</strong> rows</span>
+              <span><strong>{csvImportPreview.readyCount}</strong> ready</span>
+              <span><strong>{csvImportPreview.missingPhoneCount}</strong> missing/invalid phone</span>
+              <span><strong>{csvImportPreview.duplicateExistingCount}</strong> duplicate existing</span>
+              <span><strong>{csvImportPreview.duplicateInFileCount}</strong> duplicate in file</span>
+              <span><strong>{csvImportPreview.skippedEmptyCount}</strong> empty</span>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: "0.86rem" }}>
+              <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                <input type="checkbox" checked={csvIncludeMissingPhone} onChange={(e) => setCsvIncludeMissingPhone(e.target.checked)} />
+                <span>Include rows with missing/invalid phone in review queue</span>
+              </label>
+              <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                <input type="checkbox" checked={csvImportConsent} onChange={(e) => setCsvImportConsent(e.target.checked)} />
+                <span>I confirm these rows are authorized source records requiring human review (no OTP fabricated)</span>
+              </label>
+            </div>
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
+                <thead>
+                  <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border, #d4d4d8)" }}>
+                    <th style={{ padding: 4 }}>Line</th>
+                    <th style={{ padding: 4 }}>Name</th>
+                    <th style={{ padding: 4 }}>Phone</th>
+                    <th style={{ padding: 4 }}>District / State</th>
+                    <th style={{ padding: 4 }}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {csvImportPreview.rows.slice(0, 8).map((row) => (
+                    <tr key={row.rowNumber} style={{ borderBottom: "1px solid var(--border-subtle, #eee)" }}>
+                      <td style={{ padding: 4 }}>{row.rowNumber}</td>
+                      <td style={{ padding: 4 }}>{row.name || "—"}</td>
+                      <td style={{ padding: 4 }}>{row.canonicalPhone || row.phone || "—"}</td>
+                      <td style={{ padding: 4 }}>{[row.district, row.state].filter(Boolean).join(", ") || "—"}</td>
+                      <td style={{ padding: 4 }}>{row.warnings.length > 0 ? row.warnings.join("; ") : "Ready"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {csvImportPreview.rows.length > 8 && (
+                <small className="helper-text">Showing first 8 of {csvImportPreview.rows.length} rows.</small>
+              )}
+            </div>
+            <div className="button-row">
+              <button
+                className="primary-button"
+                type="button"
+                disabled={
+                  !csvImportConsent ||
+                  (csvImportPreview.readyCount === 0 && !(csvIncludeMissingPhone && csvImportPreview.missingPhoneCount > 0))
+                }
+                onClick={() => {
+                  const items = buildScanReviewItemsFromCsv({
+                    campaignId: activeCampaign.id,
+                    fileName: csvImportFileName,
+                    preview: csvImportPreview,
+                    includeMissingPhone: csvIncludeMissingPhone,
+                    consentPurpose,
+                    collectorName
+                  });
+                  setScanItems((current) => [...items, ...current]);
+                  setCsvImportNotice(`Queued ${items.length} CSV row(s) for human review (duplicates skipped, no OTP fabricated).`);
+                  setCsvImportPreview(null);
+                  setCsvImportFileName("");
+                  setCsvImportConsent(false);
+                }}
+              >
+                Import into Review Queue
+              </button>
+            </div>
+          </div>
+        )}
+        {csvImportNotice && <p className="success-message" style={{ marginTop: 6 }}>{csvImportNotice}</p>}
         <div className="paper-import-fields">
           {[
             t("scans.fields.name"),

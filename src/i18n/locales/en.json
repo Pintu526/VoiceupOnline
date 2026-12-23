@@ -1923,7 +1923,7 @@
       "pdfUpload": "PDF sheet upload",
       "documentSetup": "Multi-page PDF supported in Field Collection Portal (private original evidence preserved).",
       "spreadsheetImport": "CSV / Excel import",
-      "spreadsheetSetup": "Not enabled (CSV export is available in the document archive). Use PDF/image upload or manual entry.",
+      "spreadsheetSetup": "CSV import queues rows for human review (duplicates flagged, no OTP fabricated). For Excel (.xlsx), save as CSV first.",
       "optionalFields": "All fields are optional during review. Missing phone is flagged, not blocked."
     },
     "fields": {

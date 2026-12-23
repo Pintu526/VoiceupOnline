@@ -21,11 +21,20 @@ export const ENGINE_DEV_FORWARD = [
 
 const readMigration = (file) => readFileSync(new URL(`../../supabase/migrations/${file}`, import.meta.url), "utf8");
 
-/** One transaction for one forward migration: refuses without the foundation, refuses a replay, records the ledger row. */
+/** One transaction for one forward migration: refuses without the foundation or predecessors, refuses a replay, records the ledger row. */
 export function composeEngineDevForward(version, read = readMigration) {
-  const m = ENGINE_DEV_FORWARD.find((f) => f.version === version);
-  if (!m) throw new Error(`Unknown Engine forward migration ${version}`);
+  const index = ENGINE_DEV_FORWARD.findIndex((f) => f.version === version);
+  if (index < 0) throw new Error(`Unknown Engine forward migration ${version}`);
+  const m = ENGINE_DEV_FORWARD[index];
+  const predecessors = ENGINE_DEV_FORWARD.slice(0, index);
   const foundation = ENGINE_DEV_MIGRATIONS.map((f) => `'${f.version}'`).join(", ");
+  const predecessorGuard = predecessors.length > 0
+    ? [
+        `  if (select count(*) from supabase_migrations.schema_migrations where version in (${predecessors.map((f) => `'${f.version}'`).join(", ")})) <> ${predecessors.length} then`,
+        `    raise exception 'Required predecessor Engine migration(s) missing before ${m.version}; forward migration refused.';`,
+        "  end if;"
+      ]
+    : [];
   return [
     "\\set ON_ERROR_STOP on",
     "begin;",
@@ -33,6 +42,7 @@ export function composeEngineDevForward(version, read = readMigration) {
     `  if (select count(*) from supabase_migrations.schema_migrations where version in (${foundation})) <> 2 then`,
     "    raise exception 'Engine foundation is not applied; forward migration refused.';",
     "  end if;",
+    ...predecessorGuard,
     `  if exists (select 1 from supabase_migrations.schema_migrations where version = '${m.version}') then`,
     `    raise exception 'Forward migration ${m.version} is already recorded in the migration ledger; nothing applied.';`,
     "  end if;",

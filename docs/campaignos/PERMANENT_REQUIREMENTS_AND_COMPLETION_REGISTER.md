@@ -372,6 +372,16 @@ Synthetic Development QA environment provisioned on Supabase `ravweavcfrpiykfgtm
   - `src/pages/app/ProveModuleTab.tsx`: live evidence summary from `signers` (`screen_otp`, phone ownership, paper scans), searchable chronological Activity Timeline merging `auditLogs` + supporter events, and authorized Audit CSV export (zero PII / no unmasked phones).
 - **`C1-DEF-04`:** Kept registered as `BLOCKED` pending Postgres error line behind GoTrue `error_id: 01a29b38-21b0-7e7d-9be7-ea59a7af2a16` in Supabase Dashboard Auth Logs (`ravweavcfrpiykfgtmbf`). No speculative auth changes.
 
+### Final Integrated Development Readiness (Engine R0–R2 + FC Dashboard + Live Smoke) — 2026-12-23 (append-only)
+
+| ID | Module / Scope | Evidence & Fix | Status |
+|---|---|---|---|
+| `ENG-GUARD-01` | Engine Forward Migration Composer (`scripts/engine/compose-engine-dev-apply.mjs`) | **Confirmed & fixed:** `composeEngineDevForward` previously checked only the 2 foundation migrations and would allow later forward migrations to execute with missing predecessors. Added strict predecessor check across all earlier entries in `ENGINE_DEV_FORWARD` + assertions in `tests/engineDeployScript.test.mjs` (`3/3 PASS`, `1` native skip). **Proved live on `ravweavcfrpiykfgtmbf`:** out-of-order `20261222130000` rejected with `P0001: Required predecessor Engine migration(s) missing`. | **HOSTED VERIFIED** |
+| `ENG-DEV-APPLY` | Engine R0–R2 Development DB & Edge (`ravweavcfrpiykfgtmbf`) | Applied all **7 pending Engine forward migrations** (`20261221090000`–`20261222130000`) strictly in order (`18` `engine.*` tables, `32` `engine.*` functions; `engine_foundation_dev_smoke.sql` PASS `exit 0`). Deployed latest **`voiceup-engine`** Edge Function (`99 kB`, ACTIVE; `OPTIONS 200`, unauth `401`, `__proto__` action `400 unknown_action`). | **HOSTED VERIFIED** |
+| `FC-DASH-APPLY` | Field Collection `20261222150000_fc_dashboard_single_scan` | Applied cleanly with ledger row (`total_migrations = 43`, exact `35 + 7 + 1`). Live RPC smoke: `platform_admin` → `200`, `supporter` → `403 operational_role_required`. | **HOSTED VERIFIED** |
+| `SMOKE-INT-13` | Integrated Live Auth & RLS Matrix (`ravweavcfrpiykfgtmbf`) | **13/13 PASS** covering `voiceup-engine`, `voiceup_fc_pipeline_dashboard_v1`, `voiceup_fund_get_state`, `voiceup_prove_get_state`, `voiceup_get_my_reminder_preferences`, `voiceup_list_appeal_documents`, and `voiceup_list_field_collection_communications` (`{"items": []}`). | **HOSTED VERIFIED** |
+| `ACCEPTANCE-PKG` | Owner Handover Package | Published `docs/campaignos/OWNER_INTEGRATED_ACCEPTANCE_PACKAGE.md` (18 executable scenarios, test roles without secrets, external blocker table). Preserved Claude's 7 uncommitted homepage files untouched per Section 9. | **READY FOR OWNER TESTING** |
+
 ### Hosted `7e11085` Regression, `FC-CRASH-01`, `GROW-MOBILE-01` & Pre-Staged Engine Index Note — 2026-12-22 (append-only)
 
 | ID | Module / Scope | Evidence & Fix | Status |

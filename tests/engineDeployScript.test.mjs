@@ -58,6 +58,12 @@ test("forward migrations: one transaction each, foundation required, replay refu
     assert.equal(sql.match(/^\s*commit;\s*$/gim).length, 1, "one transaction");
     assert.ok(sql.indexOf("$guard$") < sql.indexOf("create or replace function"), "guards run before any change");
     assert.match(sql, new RegExp(`insert into supabase_migrations\\.schema_migrations \\(version, name\\) values \\('${m.version}'`));
+    const mIdx = ENGINE_DEV_FORWARD.findIndex((f) => f.version === m.version);
+    if (mIdx > 0) {
+      const prior = ENGINE_DEV_FORWARD.slice(0, mIdx);
+      for (const p of prior) assert.match(sql, new RegExp(`'${p.version}'`), `${m.version} guards predecessor ${p.version}`);
+      assert.match(sql, /Required predecessor Engine migration\(s\) missing/, `${m.version} raises on missing predecessor`);
+    }
     // A forward migration may add objects but never alters, drops, truncates or deletes from a table an earlier migration created.
     const body = read(`supabase/migrations/${m.version}_${m.name}.sql`);
     for (const table of FOUNDATION_TABLES) {
@@ -79,6 +85,8 @@ test("composed transaction applies once, refuses replays and missing prerequisit
     await assert.rejects(db.admin.query(forClient(composeEngineDevForward(ENGINE_DEV_FORWARD[0].version))), /foundation is not applied/);
     await db.admin.query("ROLLBACK");
     await db.admin.query(forClient(composeEngineDevApply()));
+    await assert.rejects(db.admin.query(forClient(composeEngineDevForward(ENGINE_DEV_FORWARD[ENGINE_DEV_FORWARD.length - 1].version))), /Required predecessor Engine migration/);
+    await db.admin.query("ROLLBACK");
     for (const m of ENGINE_DEV_FORWARD) await db.admin.query(forClient(composeEngineDevForward(m.version)));
     await assert.rejects(db.admin.query(forClient(composeEngineDevForward(ENGINE_DEV_FORWARD[0].version))), /already recorded/);
     await db.admin.query("ROLLBACK");

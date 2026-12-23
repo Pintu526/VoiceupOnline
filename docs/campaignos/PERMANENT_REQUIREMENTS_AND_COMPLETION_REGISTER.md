@@ -497,3 +497,16 @@ Baseline: `87ec5dc191740c79f8424e2ffd76dcfba15ab408`. Preserved all concurrent u
   - OCR extraction (`Upload & Extract Signatures`) NOT executed to avoid paid AI (`INR 0` constraint).
 - **Fund / Prove / Grow (Authenticated Browser):** `Fund` renders Coming Soon cards (`Budget`, `Contributions`, `Reconciliation`) and `Donation collection: Disabled`; `Prove` renders Coming Soon cards (`Evidence`, `Timeline`, `Audit`) and restricted audit view; `Grow` renders referral count (`0`) and restricted reward/comms views; `Reports` loads Location Governance, Analytics, Comparison, Leadership Readiness, PDF/CSV exports, and Signer register cleanly (`0` console errors).
 - **Typecheck & Production Build:** `npm run typecheck` (`tsc --noEmit`) **PASS** (exit 0); `npm run build` (`vite build`) **PASS** (3,020 modules transformed, exit 0).
+
+## Homepage integration and regression closure
+
+Baseline `3b94a303ddcfbc35d259f79ffbda2eeea22b5a61`. Reconciliation `476b9a1`. Application commit `3dd612f3b673e63cf8b63ea5da980a159d6d6583`. Consult the deployment checks on the register commit for hosted build identity. Owner acceptance remains pending.
+
+- HP-IR-001 and HP-IR-002 passed local Chrome and behavioral tests. TopicWise has a Coming soon view and no carousel detail action. Unknown application keys show not found. Valid Campaign routes still work.
+- HP-IR-003 verified. The three locale diffs contain only landing changes. CSV translations remain in the baseline.
+- HP-01, 02, 09 verified locally for signed-out entry and separate Platform Admin. Authenticated account selection, provider return, session restoration, tenant and role isolation remain open.
+- HP-03, 04, 06, 07, 10, 11 implemented. Products, directory and entry routes tested locally. Full onboarding pending.
+- HP-05 pending owner legal inputs. HP-08 Engine landing verified locally, authenticated owner access pending. HP-12 readiness labels implemented, CampaignOS LIVE requires owner confirmation.
+- HP-13, 14, 16 tested locally for five viewport widths, EN/HI/OR product menu and Escape. Physical phone and full accessibility acceptance pending. HP-15 application fallback corrected, generic metadata and soft 404 remain open.
+
+TypeScript, build and 35 targeted tests passed. Integrated run 2,255 passed, 0 failed, 97 skipped (61 PGlite, 27 native PostgreSQL, 8 Development integrations, 1 OCR fixture). These skips leave isolation, grants, concurrency, activation, provider and real OCR evidence incomplete. Both inventories now list 152 migrations. The five additional versions 20261223000000 through 20261223040000 match Development by version and name. Wider ledger differences remain (109 local-only, one ledger-only). No migration or rollback executed. CSV locations remain unverified observations and previews are scoped to account, workspace and campaign.

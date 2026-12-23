@@ -884,6 +884,19 @@ export async function loadCampaignAdminOperationalState(
     throw new WorkspaceSaveError("Invalid campaign authorization context.");
   }
 
+  // FC-WS-01: Synchronize the verified workspace selection ONLY after the server
+  // proves ownership/scope above, so /admin/<slug> modules (Field Collection,
+  // Organise, Command Center, Fund, Prove) target the real workspace instead of "default".
+  if (typeof window !== "undefined") {
+    persistVerifiedWorkspaceSelection({
+      workspaceIdToPersist: workspaceId,
+      customerSessionWorkspaceIdToPreserve:
+        readCustomerSessionToken() && !readBoundCustomerSessionWorkspaceId()
+          ? readSelectedWorkspaceId()
+          : ""
+    });
+  }
+
   return data.state;
 }
 

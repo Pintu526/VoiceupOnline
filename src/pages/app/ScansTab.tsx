@@ -1869,6 +1869,14 @@ export function ScansTab({
             <Upload size={16} /> Go to Step 1 Upload &amp; Consent
           </button>
         </div>
+        {secureFieldUploadMessage && (
+          <p className={secureFieldUploadAvailable ? "success-message" : "error-message"}>
+            {secureFieldUploadAvailable ? "Secure field-upload access is active." : secureFieldUploadMessage}
+          </p>
+        )}
+        {scanMessage && scanMessage !== secureFieldUploadMessage && (
+          <p className={scanMessage.toLowerCase().includes("failed") || scanMessage.toLowerCase().includes("unavailable") ? "error-message" : "info-message"}>{scanMessage}</p>
+        )}
       </Panel>
 
       <Panel title={t("scans.manual.title")} icon={<Plus />}>

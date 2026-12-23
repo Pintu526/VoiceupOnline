@@ -136,10 +136,13 @@ export function matchAuthority(campaign: Campaign, authorities: AuthorityRule[])
 export function parseSignerFromText(text: string) {
   const valueFor = (labels: string[]) => {
     for (const label of labels) {
-      const expression = new RegExp(`${label}\\s*[:\\-]\\s*(.+)`, "i");
+      // Never cross newlines when matching a label's value; otherwise a blank
+      // template line like "Name:\nEmail:" captures the next field label.
+      const expression = new RegExp(`${label}[ \\t]*[:\\-][ \\t]*([^\\r\\n]+)`, "i");
       const match = text.match(expression);
-      if (match?.[1]) {
-        return match[1].split(/\n|\r/)[0].trim();
+      const raw = match?.[1]?.trim() ?? "";
+      if (raw && !/^(?:name|full name|signer|email|e-mail|phone|mobile|contact|whatsapp|telegram|country|nation|state|district|city|block|taluk|tehsil|panchayat|gram panchayat|ward|village|locality|address|location|postal code|postcode|pin|pin code|zip|comment|message|reason)\s*[:\-]?$/i.test(raw)) {
+        return raw;
       }
     }
     return "";
@@ -162,7 +165,7 @@ export function parseSignerFromText(text: string) {
     block: valueFor(["block", "taluk", "tehsil", "county", "area"]),
     panchayat: valueFor(["panchayat", "gram panchayat", "ward", "village", "locality"]),
     address: valueFor(["address", "location", "village"]),
-    postalCode: valueFor(["postal code", "postcode", "pin", "zip"]),
+    postalCode: valueFor(["postal code", "postcode", "pin code", "pin", "zip"]),
     comment: valueFor(["comment", "message", "reason"]) || "Imported from scanned hard copy."
   };
   const observedValues = [parsed.country, parsed.state, parsed.district, parsed.block, parsed.panchayat, parsed.postalCode]

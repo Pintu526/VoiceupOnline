@@ -456,6 +456,22 @@ export function ScansTab({
         authorizedRole: isBackendConfigured ? "collector" : "campaign_admin",
         actorUserId: recoveryAccountKey || undefined
       };
+  const [dailyTarget, setDailyTarget] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(`voiceup:fc-daily-target:${activeCampaign.id}`));
+      return Number.isFinite(saved) && saved >= 1 && saved <= 50000 ? Math.round(saved) : 25;
+    } catch {
+      return 25;
+    }
+  });
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(`voiceup:fc-daily-target:${activeCampaign.id}`));
+      setDailyTarget(Number.isFinite(saved) && saved >= 1 && saved <= 50000 ? Math.round(saved) : 25);
+    } catch {
+      setDailyTarget(25);
+    }
+  }, [activeCampaign.id]);
   const roleDashboard: FieldCollectionRoleDashboard = buildFieldCollectionRoleDashboard({
     roleView: authorizedDashboardViewer.authorizedRole === "campaign_admin" ? roleView : authorizedDashboardViewer.authorizedRole,
     viewerContext: authorizedDashboardViewer,
@@ -465,7 +481,7 @@ export function ScansTab({
     outboxItems: serverDashboard ? serverDashboard.outboxItems : campaignConfirmationQueue,
     auditLogs: serverDashboard ? serverDashboard.auditLogs : auditLogs,
     collectorFilter: collectorDashboardFilter || collectorId || collectorName,
-    dailyTarget: 25
+    dailyTarget
   });
   const importedSlice = paginateFieldCollectionList(importedSupporters, importedPage, 25);
   const auditSlice = paginateFieldCollectionList(roleDashboard.auditHistory, auditPage, 25);
@@ -486,7 +502,7 @@ export function ScansTab({
 
   function updateManualReviewField(label: string, value: string) {
     setScanText((current) => {
-      const fieldLine = new RegExp(`^${label}:.*$`, "mi");
+      const fieldLine = new RegExp(`^${label}:[ \\t]*[^\\r\\n]*$`, "mi");
       if (fieldLine.test(current)) {
         return current.replace(fieldLine, `${label}: ${value}`);
       }
@@ -1055,7 +1071,40 @@ export function ScansTab({
   }
 
   return (
-    <section className="page-stack">
+    <section className="page-stack" style={{ minWidth: 0, maxWidth: "100%" }}>
+      <div className="field-card" aria-label="Field collection status summary" style={{ display: "grid", gap: 8, padding: "10px 14px" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: "0.88rem", alignItems: "center" }}>
+            <span><strong>{campaignScanItems.length}</strong> {t("scans.common.rows")}</span>
+            <span><strong>{reviewQueueItems.length}</strong> {t("scans.review.rowsWaiting")}</span>
+            <span><strong>{approvedScanItems.length}</strong> {t("scans.status.approved")}</span>
+            <span><strong>{duplicateReviewItems.length}</strong> {t("scans.status.duplicates")}</span>
+            <span><strong>{missingPhoneReviewItems.length}</strong> {t("scans.status.missingPhone")}</span>
+            <span><strong>{isScanning ? "Processing…" : secureFieldUploadAvailable ? "Upload ready" : "Read-only / restricted"}</strong></span>
+          </div>
+          <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "0.85rem" }}>
+            <span>{t("crm.volunteers.dailyTarget")}</span>
+            <input
+              type="number"
+              min={1}
+              max={50000}
+              value={dailyTarget}
+              style={{ width: 76, padding: "4px 6px", minHeight: 32 }}
+              onChange={(event) => {
+                const parsed = Number(event.target.value);
+                if (!Number.isFinite(parsed) || parsed < 1) return;
+                const clamped = Math.min(50000, Math.round(parsed));
+                setDailyTarget(clamped);
+                try {
+                  window.localStorage.setItem(`voiceup:fc-daily-target:${activeCampaign.id}`, String(clamped));
+                } catch {
+                  // Storage unavailable; keep session state
+                }
+              }}
+            />
+          </label>
+        </div>
+      </div>
       {isOffline && (
         <div className="field-card" role="status" aria-live="polite">
           <strong>{paperReviewCopy[language].offlineBanner}</strong>
@@ -1540,7 +1589,7 @@ export function ScansTab({
         <div className="paper-import-grid">
           <label className="paper-import-option real">
             <FileScan size={28} />
-            <strong>{t("scans.import.imageUpload")}</strong>
+            <strong>{t("scans.import.imageUpload")} <small>(Live)</small></strong>
             <span>{t("scans.import.imageHelp")}</span>
             <input
               type="file"
@@ -1551,18 +1600,20 @@ export function ScansTab({
               }}
             />
           </label>
-          <label className="paper-import-option available-after-setup">
+          <a
+            className="paper-import-option real"
+            href={`/field-collection?campaignId=${encodeURIComponent(activeCampaign.id)}&tab=upload`}
+            style={{ textDecoration: "none", color: "inherit" }}
+          >
             <FileText size={28} />
-            <strong>{t("scans.import.pdfUpload")}</strong>
+            <strong>{t("scans.import.pdfUpload")} <small>(Portal)</small></strong>
             <span>{t("scans.import.documentSetup")}</span>
-            <input type="file" accept="application/pdf" disabled />
-          </label>
-          <label className="paper-import-option available-after-setup">
+          </a>
+          <div className="paper-import-option available-after-setup" aria-disabled="true">
             <FileSpreadsheet size={28} />
-            <strong>{t("scans.import.spreadsheetImport")}</strong>
+            <strong>{t("scans.import.spreadsheetImport")} <small>(Not enabled)</small></strong>
             <span>{t("scans.import.spreadsheetSetup")}</span>
-            <input type="file" accept=".csv,.xls,.xlsx" disabled />
-          </label>
+          </div>
         </div>
         <div className="paper-import-fields">
           {[
@@ -1614,69 +1665,20 @@ export function ScansTab({
       </Panel>
 
       <Panel title={t("scans.upload.title")} icon={<Upload />}>
-        <div className="mobile-capture-stack">
-          <div className="mobile-capture-actions">
-            <label className="primary-button mobile-file-button">
-              <Camera size={20} /> {t("scans.capture.takePhoto")}
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) selectCaptureFile(file);
-                  event.target.value = "";
-                }}
-              />
-            </label>
-            <label className="secondary-button mobile-file-button">
-              <FileScan size={20} /> {t("scans.capture.chooseImage")}
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) selectCaptureFile(file);
-                  event.target.value = "";
-                }}
-              />
-            </label>
-          </div>
-
-          {capturePreviewUrl && (
-            <div className="mobile-capture-preview">
-              <img
-                src={capturePreviewUrl}
-                alt={t("scans.capture.previewAlt")}
-                style={{ transform: `rotate(${captureRotation}deg)` }}
-              />
-              <div className="button-row">
-                <button className="secondary-button" type="button" disabled={isScanning} onClick={() => setCaptureRotation((value) => (value + 90) % 360)}>
-                  <RotateCw size={18} /> {t("scans.capture.rotate")}
-                </button>
-                <button className="secondary-button" type="button" disabled={isScanning} onClick={() => { clearCapture(); cameraInputRef.current?.click(); }}>
-                  {t("scans.capture.retake")}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {renderCaptureMetadata()}
-          {selectedCaptureFile && (
-            <button className="primary-button mobile-upload-button" type="button" disabled={isScanning || !secureFieldUploadAvailable} onClick={() => void uploadSelectedCapture()}>
-              <ShieldCheck size={19} /> {isScanning ? t("scans.capture.uploading") : t("scans.capture.secureUpload")}
-            </button>
-          )}
-          {secureFieldUploadMessage && (
-            <p className={secureFieldUploadAvailable ? "success-message" : "error-message"}>
-              {secureFieldUploadAvailable ? "Secure field-upload access is active." : secureFieldUploadMessage}
-            </p>
-          )}
-          {(isScanning || captureProgress > 0) && <progress className="scan-upload-progress" max={100} value={isScanning ? Math.max(captureProgress, 60) : captureProgress} />}
-          {captureError && <p className="error-message">{captureError}</p>}
-          {scanMessage && scanMessage !== secureFieldUploadMessage && (
-            <p className={scanMessage.toLowerCase().includes("failed") || scanMessage.toLowerCase().includes("unavailable") ? "error-message" : "info-message"}>{scanMessage}</p>
-          )}
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <p className="helper-text" style={{ margin: 0 }}>
+            Upload, camera capture, batch controls, collector metadata, and consent are consolidated in Step 1 above to prevent duplicate entries.
+          </p>
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => {
+              setFieldCollectionStep(1);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          >
+            <Upload size={16} /> Go to Step 1 Upload &amp; Consent
+          </button>
         </div>
       </Panel>
 

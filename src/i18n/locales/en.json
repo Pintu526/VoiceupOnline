@@ -1921,9 +1921,9 @@
       "imageUpload": "Image OCR upload",
       "imageHelp": "PNG, JPG, WEBP. Uses existing OCR/review queue.",
       "pdfUpload": "PDF sheet upload",
-      "documentSetup": "Available after document import setup.",
+      "documentSetup": "Multi-page PDF supported in Field Collection Portal (private original evidence preserved).",
       "spreadsheetImport": "CSV / Excel import",
-      "spreadsheetSetup": "Available after spreadsheet import setup.",
+      "spreadsheetSetup": "Not enabled (CSV export is available in the document archive). Use PDF/image upload or manual entry.",
       "optionalFields": "All fields are optional during review. Missing phone is flagged, not blocked."
     },
     "fields": {

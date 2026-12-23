@@ -101,3 +101,19 @@ test("FC-CRASH-02: buildFieldCollectionRoleDashboard ignores server audit rows w
   });
   assert.equal(dash.auditHistory.length, 0);
 });
+
+test("CSV geography stays unverified and cannot set jurisdiction or canonical identity", () => {
+  const preview = previewSupporterCsvImport({
+    content: "Name,Phone,State,District,canonicalNodeId,officialCode,campaignId,selectedAuthorityId\nAsha,9876543210,Odisha,Impossible District,123,456,other,admin",
+    existingSigners: [], existingScans: []
+  });
+  const [item] = buildScanReviewItemsFromCsv({ preview, fileName: "test.csv", campaignId: "qa", includeMissingPhone: false, consentPurpose: "review" });
+  assert.equal(item.campaignId, "qa");
+  assert.equal(item.status, "Needs review");
+  assert.equal(item.parsedSigner.selectedAuthorityId, "");
+  assert.equal(item.locationReference.verificationState, "unverified_observation");
+  assert.equal(item.locationReference.provenance.source, "csv_import");
+  assert.equal(item.locationReference.canonicalNodeId, null);
+  assert.equal(item.locationReference.officialCode, null);
+  assert.deepEqual(item.parsedSigner.locationReference, item.locationReference);
+});

@@ -473,7 +473,16 @@ export function ScansTab({
   const [dailyTargetNotice, setDailyTargetNotice] = useState<string>("");
   const [dailyTargetError, setDailyTargetError] = useState<string>("");
   const [csvImportFileName, setCsvImportFileName] = useState("");
-  const [csvImportPreview, setCsvImportPreview] = useState<CsvSupporterImportPreview | null>(null);
+  const csvScope = JSON.stringify([getCurrentWorkspaceId(), recoveryAccountKey, activeCampaignId]);
+  const csvRead = useRef(0);
+  const [csvSelection, setCsvImportPreview] = useState<(CsvSupporterImportPreview & { scope: string }) | null>(null);
+  const csvImportPreview = csvSelection?.scope === csvScope ? csvSelection : null;
+  useEffect(() => {
+    setCsvImportPreview(null);
+    setCsvImportConsent(false);
+    setCsvImportNotice("");
+    return () => { csvRead.current++; };
+  }, [csvScope]);
   const [csvImportConsent, setCsvImportConsent] = useState(false);
   const [csvIncludeMissingPhone, setCsvIncludeMissingPhone] = useState(false);
   const [csvImportNotice, setCsvImportNotice] = useState("");
@@ -1706,16 +1715,19 @@ export function ScansTab({
                 if (!file) return;
                 setCsvImportNotice("");
                 setCsvImportConsent(false);
+                setCsvImportPreview(null);
+                const request = ++csvRead.current;
                 void file.text().then((text) => {
+                  if (request !== csvRead.current) return;
                   const preview = previewSupporterCsvImport({
                     content: text,
                     existingSigners: campaignSigners,
                     existingScans: campaignScanItems
                   });
                   setCsvImportFileName(file.name);
-                  setCsvImportPreview(preview);
+                  setCsvImportPreview({ ...preview, scope: csvScope });
                 }).catch(() => {
-                  setCsvImportNotice("Could not read CSV file.");
+                  if (request === csvRead.current) setCsvImportNotice("Could not read CSV file.");
                 });
               }}
             />

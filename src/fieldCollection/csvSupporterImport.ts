@@ -170,7 +170,7 @@ export function buildScanReviewItemsFromCsv(input: {
       };
       const locationReference = createObservedLocationReference(
         parsedSigner,
-        "scan_ocr",
+        "csv_import",
         [{ kind: "other", valueSnapshot: [row.country, row.state, row.district, row.block, row.panchayat, row.postalCode].filter(Boolean).join(" | ") || "CSV row" }]
       );
       return {

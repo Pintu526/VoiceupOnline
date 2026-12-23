@@ -63,6 +63,7 @@ test("only authorized Location closure consumers import the persistence contract
     "src/constants/index.ts",
     "src/coordinators/types.ts",
     "src/dependentAccounts.ts",
+    "src/fieldCollection/csvSupporterImport.ts",
     "src/geography.ts",
     "src/lib.ts",
     "src/locationManagement.ts",

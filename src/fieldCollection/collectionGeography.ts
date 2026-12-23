@@ -24,7 +24,7 @@ export function buildCollectionGeography(input: GeographyInput, opts: { urbanLoc
 }
 
 export function geographyBatchKey(userKey: string, geo: CollectionGeography | null): string {
-  const canonical = geo ? [geo.locationClass, geo.country, geo.state, geo.district, geo.block, geo.panchayat].join("|").toLowerCase() : "none";
+  const canonical = geo ? [geo.locationClass, geo.country, geo.state, geo.district, geo.block, geo.panchayat, ...(geo.postalCode || geo.observation ? [geo.postalCode,geo.observation??""] : [])].join("|").toLowerCase() : "none";
   let h = 5381; for (let i = 0; i < canonical.length; i += 1) h = ((h * 33) ^ canonical.charCodeAt(i)) >>> 0;
   return `pub:${userKey}:${h.toString(16)}`;
 }

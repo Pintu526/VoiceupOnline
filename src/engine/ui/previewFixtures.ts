@@ -1,7 +1,7 @@
 import { foundationAccent, resolveAccentTheme, type AccentTheme } from "../../businessOs/design/theme.ts";
 import { composeBlueprintPreview } from "../preview.ts";
 import type { Blueprint, ComponentContract, ContractKey, EngineContracts } from "../contracts.ts";
-import { businessContracts, ownerPins } from "../businessRegistry.ts";
+import { installedContracts, ownerPins } from "../businessRegistry.ts";
 import { createEngineRegistry } from "../registry.ts";
 import { fixtureContracts, goudhanProductFixture, topicwiseServiceFixture } from "../fixtures.ts";
 import { hasOwn } from "../validation.ts";
@@ -63,7 +63,7 @@ export const fixtureViews = {
 
 export type FixtureId = keyof typeof fixtureViews;
 export const registry = createEngineRegistry({
-  ...businessContracts, components: [...businessContracts.components, syntheticCatalogue]
+  ...installedContracts, components: [...installedContracts.components, syntheticCatalogue]
 });
 
 export const editableFields: Readonly<Partial<Record<ContractKey, readonly string[]>>> = {

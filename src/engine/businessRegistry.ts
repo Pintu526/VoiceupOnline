@@ -1,3 +1,4 @@
+import { purposes } from "../businessOs/location/smart/model.ts";
 import type { CapabilityContract, ComponentContract, ContractKey, EngineContracts, ObjectSchema } from "./contracts.ts";
 import { fixtureContracts } from "./fixtures.ts";
 import { resolveCapabilities, type EngineRegistry } from "./registry.ts";
@@ -8,6 +9,7 @@ export const applicationTypes = [...baseline.applicationTypes, { key: "team-dire
 const types = applicationTypes.map(({ key }) => key);
 const serviceTypes = applicationTypes.filter(({ offerings }) => offerings.includes("service")).map(({ key }) => key);
 export const ownerPins = {
+  smartLocation: "smart-location@1.0.0",
   shell: "presentation.shell@1.0.0", shellComponent: "presentation.header@1.0.0",
   showcase: "catalog.preview@1.1.0", showcaseComponent: "catalog.cards@1.2.0",
   booking: "booking.requests@1.1.0", bookingComponent: "booking.request-button@1.1.0",
@@ -66,6 +68,17 @@ export const businessContracts: EngineContracts = {
   applicationTypes, services: baseline.services,
   capabilities: [...baseline.capabilities, ...capabilities],
   components: [...baseline.components, ...components]
+};
+
+// The original registry seed is immutable. Register this extension separately in each environment.
+export const smartLocationContract: CapabilityContract = {
+  key: ownerPins.smartLocation, description: "User-confirmed location selection on this device.",
+  readiness: "READY", applicationTypes: types, dependencies: [ownerPins.shell], services: [],
+  configuration: { type: "object", fields: { purpose: { schema: { type: "enum", values: purposes } } } },
+  publicConfiguration: ["purpose"]
+};
+export const installedContracts: EngineContracts = {
+  ...businessContracts, capabilities: [...businessContracts.capabilities, smartLocationContract]
 };
 
 export function discoverCapabilities(registry: EngineRegistry, appKey: string) {

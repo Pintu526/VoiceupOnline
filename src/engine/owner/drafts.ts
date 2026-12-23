@@ -1,6 +1,6 @@
 import { purposes, type Purpose } from "../../businessOs/location/smart/model.ts";
 import { draftId } from "./routes.ts";
-import type { Blueprint, ContractKey } from "../contracts.ts";
+import type { Blueprint, ContractKey, Json } from "../contracts.ts";
 import { composeBlueprintPreview } from "../preview.ts";
 import { hasOwn, validateJsonDocument } from "../validation.ts";
 import { ownerPins } from "../businessRegistry.ts";
@@ -102,13 +102,13 @@ export function fromForm(id: string, form: BusinessForm): BusinessDraft | undefi
 }
 
 export function prepareBlueprint(draft: BusinessDraft, locale: Locale, edits: PropertyOverrides = {}): Blueprint {
-  const labels = translateOwner(locale);
   const type = registry.applicationTypes.get(draft.model);
   if (!type) throw new TypeError("Unregistered application type");
   const view = presentBusiness(draft.idea, type, draft.profile, draft.theme);
   const order = view.priority === "booking" ? ["booking", "showcase"] as const : ["showcase", "booking"] as const;
   const components: Blueprint["pages"][number]["components"] = [{ key: ownerPins.shellComponent, props: {} }];
   const pins: ContractKey[] = [ownerPins.shell];
+  if (draft.locationPurpose) pins.push(ownerPins.smartLocation);
   for (const part of order) {
     if (part === "booking" && draft.bookings && supportsBookings(draft.model)) {
       pins.push(ownerPins.booking);
@@ -133,10 +133,17 @@ export function prepareBlueprint(draft: BusinessDraft, locale: Locale, edits: Pr
   const services = [...new Set(pins.flatMap((key) => registry.capabilities.get(key)?.services ?? []))];
   return {
     schemaVersion: "engine.config/v1", key: `draft-${draft.id}`, applicationType: draft.model, defaultLocale: locale,
-    locales: { [locale]: { "catalog.title": labels(type.offerings.length ? "offerings" : "resources"),
-      "booking.request": labels("requestBooking"),
-      ...Object.fromEntries(portals.map((portal) => [`role.${portal}`, labels(roleLabels[portal])])) } },
-    capabilities: pins.map((key) => ({ key, configuration: {} })),
+    locales: Object.fromEntries((draft.locationPurpose ? ["en","hi","or"] as const : [locale]).map(lang=>{
+      const text=translateOwner(lang);
+      return [lang, {"catalog.title":text(type.offerings.length ? "offerings" : "resources"),
+        "booking.request":text("requestBooking"),
+        ...Object.fromEntries(portals.map(portal=>[`role.${portal}`,text(roleLabels[portal])]))}];
+    })),
+    capabilities: pins.map((key) => {
+      const configuration: Record<string, Json> = {};
+      if (key === ownerPins.smartLocation && draft.locationPurpose) configuration.purpose = draft.locationPurpose;
+      return {key, configuration};
+    }),
     services: services.map((key) => ({ key, configuration: {} })),
     pages: [{ slug: "catalog", titleKey: "catalog.title", components }],
     access: { roles: portals.map((portal) => ({ key: portal, labelKey: `role.${portal}`, permissions: [`engine.portal.${portal}.access`] })) }

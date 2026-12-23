@@ -22,7 +22,17 @@ export function SessionCollectionGeography({ language="en", userKey, workspaceId
   useEffect(() => {
     try {
       const raw = userKey==="unknown" ? null : window.sessionStorage.getItem(storageKey);
-      if (raw) { const s = JSON.parse(raw) as { values?: LocationWithPin; unknown?: boolean }; setValues({ ...EMPTY, ...(s.values ?? {}) }); setUnknown(Boolean(s.unknown)); }
+      if (raw) {
+        const saved = JSON.parse(raw) as { values?: LocationWithPin; unknown?: boolean; capture?: typeof capture };
+        const fix = saved.capture;
+        if (fix?.purpose==="collection" && fix.confirmed===true && fix.place?.state &&
+          ["gps","search","pin","saved"].includes(fix.method) &&
+          typeof fix.capturedAt==="string" && Number.isFinite(Date.parse(fix.capturedAt)) &&
+          (fix.accuracyMeters===undefined || Number.isFinite(fix.accuracyMeters)) &&
+          (fix.place.ids===undefined || Array.isArray(fix.place.ids))) setCapture(fix);
+        setValues({ ...EMPTY, ...(saved.values ?? {}) });
+        setUnknown(Boolean(saved.unknown));
+      }
       else { setValues(EMPTY); setUnknown(false); }
     } catch { setValues(EMPTY); setUnknown(false); }
     setLoaded(true);
@@ -34,11 +44,11 @@ export function SessionCollectionGeography({ language="en", userKey, workspaceId
 
   useEffect(() => {
     if (!loaded) return;
-    try { if(userKey!=="unknown")window.sessionStorage.setItem(storageKey, JSON.stringify({ values, unknown })); } catch { /* kept in memory for this page */ }
+    try { if(userKey!=="unknown")window.sessionStorage.setItem(storageKey, JSON.stringify({ values, unknown, capture })); } catch { /* kept in memory for this page */ }
     const same=capture && geo && capture.place.state===geo.state && capture.place.district===geo.district &&
       (!capture.place.block || capture.place.block===geo.block) && (!capture.place.panchayat || capture.place.panchayat===geo.panchayat);
     onChange(same ? {...geo,observation:JSON.stringify({method:capture.method,purpose:"collection",capturedAt:capture.capturedAt,
-      accuracyMeters:capture.accuracyMeters,confirmed:capture.confirmed,ids:capture.place.ids})} : geo);
+      accuracyMeters:capture.accuracyMeters,confirmed:capture.confirmed,ids:capture.place.ids?.filter(id=>typeof id==="string" && /^[a-zA-Z0-9:-]{1,128}$/.test(id)).slice(0,16)})} : geo);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [geo, capture, loaded, storageKey]);
 
@@ -49,7 +59,7 @@ export function SessionCollectionGeography({ language="en", userKey, workspaceId
       The original collection location is genuinely unknown (historical sheets)
     </label>
     {!unknown && <IndiaLocationFields smart={{onCapture:setCapture,lang:language,purpose:"collection",storageKey:userKey==="unknown"?undefined:storageKey+".locations"}} idPrefix="fc-session-geo" values={values} onChange={(v) => setValues({ ...EMPTY, ...v })}
-      locationOverrides={NO_OVERRIDES} locationDeletions={emptyLocationDeletions} campaign={{ id: campaignId, slug: campaignSlug }}
+      locationOverrides={NO_OVERRIDES} locationDeletions={emptyLocationDeletions} campaign={{ id: campaignId, slug: campaignSlug, workspaceId }}
       requiredFields={["state", "district", "block"]} verifiedSuggestionsOnly />}
     <p className="field-hint" role="status">{geo ? (geo.locationClass === "unknown_historical" ? "Recorded as: historical location unknown." : `Recorded as ${geo.locationClass}: ${geo.block}, ${geo.district}, ${geo.state}`) : "Select state, district and block / urban local body to continue."}</p>
   </fieldset>;

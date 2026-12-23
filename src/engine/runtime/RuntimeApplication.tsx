@@ -6,7 +6,8 @@ import { getVoiceupSupabaseClient } from "../../voiceupSupabaseClient";
 import { createEnginePlatformClient } from "../platform/client";
 import { toEngineError } from "../platform/commands";
 import { createEngineRegistry } from "../registry";
-import { businessContracts } from "../businessRegistry";
+import { EngineLocation } from "../ui/EngineLocation";
+import { installedContracts, ownerPins } from "../businessRegistry";
 import { areaPath, type RuntimeArea, type ShellRoute } from "./route";
 import { composeRuntime, offeredAreas, parseRuntimeProjection, pickLocale, registryFor, type RuntimeProjection } from "./projection";
 import { translateRuntime, type RuntimeKey } from "./copy";
@@ -20,7 +21,7 @@ type Client = ReturnType<typeof createEnginePlatformClient>;
 type Load = { state: "loading" } | { state: "ready"; projection: RuntimeProjection } |
   { state: "error"; message: RuntimeKey };
 
-const bundledRegistry = createEngineRegistry(businessContracts);
+const bundledRegistry = createEngineRegistry(installedContracts);
 
 function platform(): { client: Client; session: () => Promise<boolean> } | null {
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -192,7 +193,12 @@ export default function RuntimeApplication({ route }: { route: RuntimeRoute }) {
   else if (!areas.includes(route.area)) body = <p role="alert">{t("pageMissing")}</p>;
   else if (route.area === "public") {
     const page = route.page ? composed.pages.find((p) => p.slug === route.page) : composed.pages[0];
-    body = page ? <><h1>{page.title ?? name}</h1><Components page={page} t={t} /></> : <p role="alert">{t("pageMissing")}</p>;
+    const purpose = composed.configuration.capabilities.get(ownerPins.smartLocation)?.purpose;
+    body = page ? <><h1>{page.title ?? name}</h1>
+      {typeof purpose==="string" && page===composed.pages[0] && <EngineLocation
+        key={JSON.stringify([projection.installationId, projection.version, purpose])}
+        purpose={purpose} locale={locale}/>}
+      <Components page={page} t={t} /></> : <p role="alert">{t("pageMissing")}</p>;
   } else body = <><h1>{t(route.area)}</h1><AreaPanel area={route.area} projection={projection} api={api!} t={t} /></>;
   return <div className="vu-design er-shell" data-mode="light" lang={locale}>
     <header className="er-header">

@@ -26,7 +26,7 @@ export interface CampaignLocationCatalogState {
 }
 
 export function useCampaignLocationCatalog(
-  campaign?: { id: string; slug: string } | null,
+  campaign?: { id: string; slug: string; workspaceId?: string } | null,
   selectedPath: Partial<CampaignLocationPath> = {},
   refreshKey = 0
 ): CampaignLocationCatalogState {
@@ -73,7 +73,7 @@ export function useCampaignLocationCatalog(
         }
         const results = await Promise.all(parentPaths.map((parentPath) => readCampaignLocationHierarchy(
           {
-            workspaceId: getCurrentWorkspaceId(),
+            workspaceId: campaign?.workspaceId ?? getCurrentWorkspaceId(),
             campaignId,
             campaignSlug
           },
@@ -94,6 +94,7 @@ export function useCampaignLocationCatalog(
       cancelled = true;
     };
   }, [
+    campaign?.workspaceId,
     campaign?.id,
     campaign?.slug,
     selectedPath.state,

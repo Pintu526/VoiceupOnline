@@ -45,7 +45,7 @@ interface IndiaLocationFieldsProps {
   customLocations?: PublicCampaignCustomLocation[];
   campaignLocationPolicy?: PublicCampaignCustomLocation[];
   catalogStatus?: IndiaLocationCatalogStatus;
-  campaign?: { id: string; slug: string } | null;
+  campaign?: { id: string; slug: string; workspaceId?: string } | null;
   onPinObservation?: (values: LocationWithPin, postalCode: string) => void;
 }
 

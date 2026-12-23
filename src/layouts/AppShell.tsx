@@ -794,7 +794,8 @@ export function AppShell({
 
     const params = new URLSearchParams({
       workspaceId: fieldCollectionWorkspaceId,
-      campaignId: activeCampaignId
+      campaignId: activeCampaignId,
+      ...(activeCampaign?.slug ? {campaignSlug: activeCampaign.slug} : {})
     });
 
     window.location.assign(`/field-collection?${params.toString()}`);

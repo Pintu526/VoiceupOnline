@@ -1717,7 +1717,7 @@ export function ScansTab({
           </label>
           <a
             className="paper-import-option real"
-            href={`/field-collection?campaignId=${encodeURIComponent(activeCampaign.id)}&tab=upload`}
+            href={getCurrentWorkspaceId() ? `/field-collection?${new URLSearchParams({workspaceId:getCurrentWorkspaceId(),campaignId:activeCampaign.id,campaignSlug:activeCampaign.slug,tab:"upload"})}` : "/field-collection"}
             style={{ textDecoration: "none", color: "inherit" }}
           >
             <FileText size={28} />

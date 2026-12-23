@@ -1,3 +1,4 @@
+import { BatchLocationSave } from "./BatchLocationSave";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -393,6 +394,8 @@ export function FieldCollectionPortal({
   const uploaderKey = authorization?.actorUserId ?? authorization?.accountId ?? "unknown";
   const geoScope=JSON.stringify([uploaderKey,selectedScope?.workspaceId,selectedScope?.campaignId]);
   const sessionGeo=authorization?.authorized && scopedGeo?.key===geoScope ? scopedGeo.value : null;
+  const liveScope=useRef(geoScope);
+  liveScope.current=geoScope;
   const geoLabel = sessionGeo ? (sessionGeo.locationClass === "unknown_historical" ? "historical location unknown" : `${sessionGeo.block}, ${sessionGeo.district}, ${sessionGeo.state}`) : "";
 
   async function ensureBatchId(captureSource: "camera" | "upload" | "pdf" | "manual" | "mixed"): Promise<string> {
@@ -406,6 +409,9 @@ export function FieldCollectionPortal({
       clientBatchKey: batchKey ?? undefined,
       locationReference: sessionGeo ? { ...sessionGeo } : null
     });
+    if(liveScope.current!==geoScope || !batch?.batch_id || (batchKey && batch.client_batch_key!==batchKey)) {
+      throw new Error("Batch scope changed or the saved location could not be verified.");
+    }
     activeBatchKeyRef.current = batchKey;
     setActiveBatchId(batch.batch_id);
     setBatches((prev) => [batch, ...prev.filter((b) => b.batch_id !== batch.batch_id)]);
@@ -1452,6 +1458,8 @@ export function FieldCollectionPortal({
                 onChange={(e) => {
                   const [ws, camp] = e.target.value.split(":");
                   if (ws && camp) {
+                    setScopedGeo(undefined);
+                    activeBatchKeyRef.current=null;
                     setSelectedScope({ workspaceId: ws, campaignId: camp });
                     setActiveBatchId("");
                     setReviewRows([]);
@@ -1623,6 +1631,10 @@ export function FieldCollectionPortal({
               campaignSlug={(campaigns.find((c) => c.campaignId === selectedScope.campaignId) as { slug?: string } | undefined)?.slug ?? initialCampaignSlug ?? selectedScope.campaignId}
               required={isRestrictedUploader} onChange={value=>setScopedGeo({key:geoScope,value})} />
           )}
+          {selectedScope && authorization?.canCapture && uploaderKey!=="unknown" && sessionGeo &&
+            authorization.workspaceId===selectedScope.workspaceId && authorization.campaignId===selectedScope.campaignId &&
+            <BatchLocationSave key={geoScope+geographyBatchKey(uploaderKey,sessionGeo)} language={language}
+              scope={geoScope} batchKey={geographyBatchKey(uploaderKey,sessionGeo)} save={()=>ensureBatchId("mixed")}/>}
           {selectedScope && authorization?.canCapture && (
             <PreparedDocumentsPanel scope={selectedScope} accountLabel={authorization.accountId ?? authorization.actorUserId ?? "this account"}
               destinationLabel={`${initialCampaignSlug ?? selectedScope.campaignId}`} geographyReady={Boolean(sessionGeo) || !isRestrictedUploader}
@@ -1889,6 +1901,7 @@ export function FieldCollectionPortal({
                     className="secondary-button"
                     style={{ minHeight: "40px" }}
                     onClick={() => {
+                      activeBatchKeyRef.current=b.client_batch_key??null;
                       setActiveBatchId(b.batch_id);
                       setStatusMessage(`Resumed active batch ${b.batch_id.slice(0, 8)}.`);
                     }}

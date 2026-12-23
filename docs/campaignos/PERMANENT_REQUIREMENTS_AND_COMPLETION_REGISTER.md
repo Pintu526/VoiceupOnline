@@ -2,6 +2,12 @@
 
 > **Owner amendment effective 15 December 2026.** Apply independent recovery acceptance to every module. Existing entries retain their historical scope, dates and evidence. [Master recovery and release rules](../../release-governance/MASTER-DEVELOPMENT-RULES.md) take precedence over earlier backup and restore conditions.
 
+## Universal Smart Location • Development • 24 December 2026
+
+- LOC-04 authenticated replay. The QA campaign administrator confirmed GPS district Khordha and selected Balianta. An explicit offline batch save replayed through the authorized Field Collection API. Reload and resume left one empty batch with one distinct key, confirmed GPS metadata and 12 m simulated accuracy. Development SQL found no latitude or longitude. No sheet, supporter or signature was added.
+- LOC-05 installed runtime. The Development Engine registered smart-location@1.0.0 through its normal platform command. Public configuration exposes only purpose. The isolated QA installation /engine/qa-smart-location-0332e69 is active at preview release v1. The public database projection reports event. Local Chrome verified the installed route without local drafts at 1440 EN, 768 HI and 390 OR. Existing releases remain unchanged.
+- Maintain separate acceptance for the two hosted aliases. Real-device GPS, other operator roles, uploads, approvals and electoral assignment remain outside these results. Electoral geography requires an authoritative verified mapping.
+
 ## Universal Smart Location • Development • 23 December 2026
 
 Baseline 4539a3d. Local implementation and regression verified. Hosted acceptance remains open until the same location release is verified on both Development hosts.

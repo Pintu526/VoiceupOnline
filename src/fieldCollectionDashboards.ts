@@ -361,8 +361,10 @@ export function buildFieldCollectionRoleDashboard(input: {
 
   const scopedReviewIds = new Set(scopedScans.map((s) => s.id));
   const auditHistory = (input.auditLogs ?? []).filter((entry) => {
+    if (!entry || typeof entry !== "object") return false;
     if (entry.campaignId && entry.campaignId !== input.campaignId) return false;
-    if (!entry.action.startsWith("scan.") && !entry.metadata?.resultCode) return false;
+    const action = typeof entry.action === "string" ? entry.action : "";
+    if (!action.startsWith("scan.") && !entry.metadata?.resultCode) return false;
     if (effectiveRole === "campaign_admin") return true;
     const metaReviewId = typeof entry.metadata?.reviewItemId === "string" ? entry.metadata.reviewItemId : "";
     if (metaReviewId && scopedReviewIds.has(metaReviewId)) return true;

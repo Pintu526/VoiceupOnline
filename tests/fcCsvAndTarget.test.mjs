@@ -5,6 +5,7 @@ import {
   previewSupporterCsvImport,
   buildScanReviewItemsFromCsv
 } from "../src/fieldCollection/csvSupporterImport.ts";
+import { buildFieldCollectionRoleDashboard } from "../src/fieldCollectionDashboards.ts";
 
 test("FC-UAT-002: CSV preview detects ready, missing phone, duplicates, empty, and bare template labels", () => {
   const csv = [
@@ -85,4 +86,18 @@ test("FC-UAT-002: EN/HI/OR spreadsheetSetup accurately reflects CSV live and .xl
     assert.match(loc.scans.import.spreadsheetSetup, /CSV/);
     assert.match(loc.scans.import.spreadsheetSetup, /\.xlsx/);
   }
+});
+
+test("FC-CRASH-02: buildFieldCollectionRoleDashboard ignores server audit rows without action string", () => {
+  const dash = buildFieldCollectionRoleDashboard({
+    roleView: "campaign_admin",
+    viewerContext: { authorizedRole: "campaign_admin", actorUserId: "u-1" },
+    campaignId: "cmp-qa",
+    scanItems: [],
+    supporters: [],
+    outboxItems: [],
+    auditLogs: [{ revision: 2, dailyTarget: 25, previousDailyTarget: 60 }],
+    dailyTarget: 25
+  });
+  assert.equal(dash.auditHistory.length, 0);
 });

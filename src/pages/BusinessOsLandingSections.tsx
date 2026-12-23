@@ -46,6 +46,7 @@ interface BusinessOsApplication {
   status: BusinessOsApplicationStatus;
   statusDisplay: string;
   enabled: boolean;
+  hasDetailPage?: false;
   icon: LucideIcon;
 }
 
@@ -80,6 +81,31 @@ const platformServices: Array<{ key: string; icon: LucideIcon }> = [
   { key: "audit", icon: BadgeCheck }
 ];
 
+/** Capabilities shown on the page that are not generally available yet. Remove an entry when it is released. */
+const capabilityStatus: Partial<Record<string, "COMING SOON" | "IN PROGRESS">> = {
+  "plan.projects": "COMING SOON",
+  "plan.missions": "COMING SOON",
+  "plan.aiPlanning": "COMING SOON",
+  "act.mobileWorkforce": "COMING SOON",
+  "fund.donations": "COMING SOON",
+  "fund.membership": "COMING SOON",
+  "fund.marketplace": "COMING SOON",
+  "fund.commerce": "COMING SOON",
+  "grow.rewards": "IN PROGRESS",
+  "grow.aiInsights": "IN PROGRESS",
+  "services.aiCopilot": "IN PROGRESS",
+  "services.notifications": "IN PROGRESS",
+  "services.payments": "COMING SOON",
+  "services.integrations": "IN PROGRESS",
+  "services.automation": "IN PROGRESS",
+  "services.media": "IN PROGRESS"
+};
+
+function CapabilityStatus({ id, t }: { id: string; t: Translate }) {
+  const status = capabilityStatus[id];
+  return status ? <>{" "}<small className="business-capability-status">{t(`landing.saas.status.${status}`)}</small></> : null;
+}
+
 export function BusinessOsHeroCards({ t }: { t: Translate }) {
   const reduceMotion = useReducedMotion();
   return (
@@ -101,7 +127,7 @@ export function BusinessOsHeroCards({ t }: { t: Translate }) {
 }
 
 export function BusinessOsLifecycle({ t }: { t: Translate }) {
-  const [activeStage, setActiveStage] = useState<(typeof lifecycleStages)[number]["key"]>("organise");
+  const [activeStage, setActiveStage] = useState<(typeof lifecycleStages)[number]["key"] | null>("organise");
 
   return (
     <section className="business-os-section business-os-lifecycle" id="lifecycle" aria-labelledby="business-os-lifecycle-title">
@@ -115,7 +141,7 @@ export function BusinessOsLifecycle({ t }: { t: Translate }) {
           const expanded = activeStage === key;
           return (
             <div className={`business-os-lifecycle-stage${expanded ? " is-active" : ""}`} key={key}>
-              <button type="button" aria-expanded={expanded} aria-controls={`lifecycle-panel-${key}`} onClick={() => setActiveStage(key)}>
+              <button type="button" aria-expanded={expanded} aria-controls={expanded ? `lifecycle-panel-${key}` : undefined} onClick={() => setActiveStage(expanded ? null : key)}>
                 <span className="business-os-stage-index">{String(index + 1).padStart(2, "0")}</span>
                 <span className="business-os-stage-icon"><Icon size={21} /></span>
                 <strong>{t(`landing.businessOs.lifecycle.stages.${key}.title`)}</strong>
@@ -132,7 +158,7 @@ export function BusinessOsLifecycle({ t }: { t: Translate }) {
                     transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
                   >
                     <div>
-                      {items.map((item) => <span key={item}>{t(`landing.businessOs.lifecycle.stages.${key}.items.${item}`)}</span>)}
+                      {items.map((item) => <span key={item}>{t(`landing.businessOs.lifecycle.stages.${key}.items.${item}`)}<CapabilityStatus id={`${key}.${item}`} t={t} /></span>)}
                     </div>
                   </motion.div>
                 )}
@@ -161,29 +187,18 @@ export function BusinessApplicationDirectory({
   const applicationEntries = applications.map((application) => ({
       ...application,
       displayName: application.key === "campaign" ? "CampaignOS" : application.name,
-      detailHref: `/applications/${application.key}`
+      detailHref: application.hasDetailPage === false ? "" : `/applications/${application.key}`
     }));
   const campaignEntry = applicationEntries.find((application) => application.key === "campaign");
   const directoryApplications = [
     ...(campaignEntry ? [campaignEntry] : []),
-    {
-      key: "topicwise",
-      name: "TopicWiseOS",
-      displayName: "TopicWiseOS",
-      description: t("landing.businessOs.directory.topicWiseDescription"),
-      status: "COMING SOON" as BusinessOsApplicationStatus,
-      statusDisplay: t("landing.saas.status.COMING SOON"),
-      enabled: false,
-      icon: BriefcaseBusiness,
-      detailHref: portfolio ? "/topicwise/index.html" : ""
-    },
     ...applicationEntries.filter((application) => application.key !== "campaign")
   ];
 
   return (
     <section className="business-os-section business-application-directory" id="application-directory" aria-labelledby="business-application-directory-title">
       <div className="business-os-section-heading">
-        {portfolio ? <h3 id="business-application-directory-title">{portfolio.title}</h3> : <>
+        {portfolio ? <h2 id="business-application-directory-title">{portfolio.title}</h2> : <>
           <span>{t("landing.businessOs.directory.eyebrow")}</span>
           <h2 id="business-application-directory-title">{t("landing.businessOs.directory.title")}</h2>
         </>}
@@ -205,13 +220,10 @@ export function BusinessApplicationDirectory({
               </div>
               <div className="business-directory-actions">
                 {isCampaign && (
-                  <>
-                    <a className="business-directory-primary" href="/CampaignOS">{t("landing.businessOs.directory.openWorkspace")} <ArrowUpRight size={15} /></a>
-                    <a href="/admin">{t("landing.businessOs.directory.adminEntry")}</a>
-                  </>
+                  <a className="business-directory-primary" href="/CampaignOS">{t("landing.businessOs.directory.openWorkspace")} <ArrowUpRight size={15} /></a>
                 )}
                 {!isCampaign && application.detailHref && (
-                  <a href={application.detailHref}>{t("landing.businessOs.directory.viewApplication")}</a>
+                  <a href={application.detailHref}>{t("landing.saas.actions.learnMore")}</a>
                 )}
                 {!application.detailHref && <span>{t("landing.businessOs.directory.noEntryYet")}</span>}
               </div>
@@ -440,7 +452,10 @@ export function SharedPlatformServices({ t }: { t: Translate }) {
         {platformServices.map(({ key, icon: Icon }, index) => (
           <motion.article key={key} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.35 }} transition={{ delay: (index % 4) * 0.04 }}>
             <span><Icon size={20} /></span>
-            <strong>{t(`landing.businessOs.services.items.${key}`)}</strong>
+            <div>
+              <strong>{t(`landing.businessOs.services.items.${key}`)}</strong>
+              <CapabilityStatus id={`services.${key}`} t={t} />
+            </div>
           </motion.article>
         ))}
       </div>

@@ -4,7 +4,11 @@ export type CivicInkLanguage = "en" | "hi" | "or";
 
 const copy = {
   skip: ["Skip to content", "मुख्य सामग्री पर जाएँ", "ମୁଖ୍ୟ ବିଷୟବସ୍ତୁକୁ ଯାଆନ୍ତୁ"],
-  supporterSignIn: ["Supporter account", "समर्थक खाता", "ସମର୍ଥକ ଖାତା"],
+  accountSignIn: ["VoiceUp account", "VoiceUp खाता", "VoiceUp ଖାତା"],
+  pageNotFound: ["Page not found. You are now on the VoiceUp homepage.", "पृष्ठ नहीं मिला। आप अब VoiceUp के मुखपृष्ठ पर हैं।", "ପୃଷ୍ଠା ମିଳିଲା ନାହିଁ। ଆପଣ ବର୍ତ୍ତମାନ VoiceUp ମୁଖ୍ୟ ପୃଷ୍ଠାରେ ଅଛନ୍ତି।"],
+  applicationNotFound: ["Application not found", "अनुप्रयोग नहीं मिला", "ଆପ୍ଲିକେସନ୍ ମିଳିଲା ନାହିଁ"],
+  products: ["Products", "उत्पाद", "ଉତ୍ପାଦ"],
+  plannedApplications: ["See planned applications and their availability.", "नियोजित ऐप और उनकी उपलब्धता देखें।", "ଯୋଜନାବଦ୍ଧ ଆପ୍ ଓ ସେଗୁଡ଼ିକର ଉପଲବ୍ଧତା ଦେଖନ୍ତୁ।"],
   playCarousel: ["Resume slideshow", "स्लाइडशो फिर चलाएँ", "ସ୍ଲାଇଡ୍‌ଶୋ ପୁଣି ଚଲାନ୍ତୁ"],
   pauseCarousel: ["Pause slideshow", "स्लाइडशो रोकें", "ସ୍ଲାଇଡ୍‌ଶୋ ବିରତ କରନ୍ତୁ"],
   campaignNameError: ["Enter a campaign name.", "अभियान का नाम दर्ज करें।", "ଅଭିଯାନର ନାମ ଲେଖନ୍ତୁ।"],

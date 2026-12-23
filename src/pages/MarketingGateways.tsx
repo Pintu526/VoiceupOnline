@@ -2,6 +2,7 @@
 import {
   ArrowLeft,
   Bolt,
+  BriefcaseBusiness,
   Building2,
   CheckCircle2,
   ClipboardList,
@@ -27,12 +28,13 @@ interface MarketingApplicationView {
   description: string;
   statusDisplay: string;
   highlights: string[];
+  hasDetailPage?: false;
 }
 
 interface MarketingApplicationGatewaysProps {
   page: "applications" | "application-detail" | "application-act" | "application-team";
   applications: MarketingApplicationView[];
-  activeApplicationKey: MarketingApplicationKey;
+  activeApplicationKey: MarketingApplicationKey | undefined;
   onBackToLanding: () => void;
   onBackToApplications: () => void;
   onOpenApplicationDetail: (applicationKey: MarketingApplicationKey) => void;
@@ -47,6 +49,7 @@ interface MarketingApplicationGatewaysProps {
 const applicationVisualThemes: Record<MarketingApplicationKey, { icon: React.ComponentType<{ size?: number }>; className: string }> = {
   voiceup: { icon: Sparkles, className: "voiceup" },
   campaign: { icon: Megaphone, className: "campaign" },
+  topicwise: { icon: BriefcaseBusiness, className: "teach" },
   goudhan: { icon: Flower2, className: "goudhan" },
   panditOnline: { icon: Landmark, className: "pandit" },
   teachToday: { icon: GraduationCap, className: "teach" },
@@ -169,7 +172,7 @@ function shouldUseCampaignImage(applicationKey: MarketingApplicationKey) {
 
 function getApplicationByKey(
   applications: MarketingApplicationView[],
-  applicationKey: MarketingApplicationKey
+  applicationKey: MarketingApplicationKey | undefined
 ) {
   return applications.find((application) => application.key === applicationKey) ?? applications[0];
 }
@@ -203,7 +206,7 @@ function CarouselApplicationsView({
     ])
   );
   const actions: Record<string, VoiceUpStoryAction> = Object.fromEntries(
-    applications.map((application) => [
+    applications.filter((application) => application.hasDetailPage !== false).map((application) => [
       application.key,
       {
         label: t("landing.saas.actions.learnMore"),
@@ -553,13 +556,14 @@ export function MarketingApplicationGateways({
   t,
   heroImageUrl
 }: MarketingApplicationGatewaysProps) {
-  const activeApplication = getApplicationByKey(applications, activeApplicationKey);
+  const availableApplications = applications.filter((application) => application.hasDetailPage !== false);
+  const activeApplication = getApplicationByKey(availableApplications, activeApplicationKey);
 
   if (page === "application-detail") {
     return (
       <ApplicationDetailView
         application={activeApplication}
-        applications={applications}
+        applications={availableApplications}
         onOpenApplicationDetail={onOpenApplicationDetail}
         onOpenActGateway={onOpenActGateway}
         onOpenTeamGateway={onOpenTeamGateway}

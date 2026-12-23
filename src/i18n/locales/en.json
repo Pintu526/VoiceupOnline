@@ -2799,7 +2799,7 @@
         "eyebrow": "Unified business infrastructure",
         "title": "VoiceUp Business OS",
         "tagline": "One Business Operating Suite.",
-        "description": "Run campaigns, learning, services, commerce, teams, funding, evidence, and growth from one connected operating platform.",
+        "description": "Run campaigns today. Learning, services and commerce applications are in development on the same connected platform.",
         "lines": {
           "organise": "Organise teams.",
           "launch": "Launch applications.",
@@ -2809,19 +2809,19 @@
         "cards": {
           "applications": {
             "title": "Business Applications",
-            "description": "Launch multiple applications from one platform."
+            "description": "CampaignOS today, with more applications in development."
           },
           "ai": {
             "title": "Shared AI",
-            "description": "One AI powering every application."
+            "description": "AI assistance in development, starting with CampaignOS."
           },
           "enterprise": {
-            "title": "Enterprise Ready",
-            "description": "Secure, scalable, multilingual, multi-tenant."
+            "title": "Built for organizations",
+            "description": "Multilingual, separate workspaces with role-based access."
           },
           "modular": {
             "title": "Modular Platform",
-            "description": "Reusable services across every application."
+            "description": "Shared services designed for reuse across applications."
           }
         }
       },
@@ -2840,7 +2840,7 @@
       "lifecycle": {
         "eyebrow": "Business OS lifecycle",
         "title": "From organization to measurable growth.",
-        "subtitle": "A connected operating rhythm shared across every VoiceUp application.",
+        "subtitle": "A connected operating rhythm designed for VoiceUp applications.",
         "stages": {
           "organise": {
             "title": "ORGANISE",
@@ -2920,9 +2920,9 @@
       },
       "services": {
         "eyebrow": "Shared platform services",
-        "title": "One foundation. Every application.",
-        "subtitle": "Common enterprise services reduce duplication and keep every product consistent, secure, and ready to scale.",
-        "foundation": "Reusable across the complete VoiceUp application portfolio",
+        "title": "One foundation for VoiceUp applications.",
+        "subtitle": "Common services designed to reduce duplication and keep products consistent.",
+        "foundation": "Designed for reuse across VoiceUp applications",
         "items": {
           "aiCopilot": "AI Copilot",
           "identity": "Identity",

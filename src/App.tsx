@@ -5136,6 +5136,11 @@ function App() {
   }
 
   if (isAppRoute && !canAccessCustomerWorkspace) {
+    // Signed-out or unauthorized visitors get the unified sign-in, not campaign onboarding (that stays at /start).
+    // It is rendered in place, not redirected, so an unauthorized session cannot loop between /app and /login.
+    if (isBackendConfigured) {
+      return <VoiceupLoginPage theme={theme} onToggleTheme={() => setTheme((current) => current === "light" ? "dark" : "light")} />;
+    }
     return workspaceRestoreHome;
   }
 

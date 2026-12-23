@@ -164,6 +164,11 @@
   }
 }
 
+/* HP-03: Products menu reuses the sign-in menu; it opens from the left edge of the header nav */
+.civic-ink-home .global-nav-links { overflow: visible; flex-wrap: wrap; }
+.civic-ink-home .landing-products-menu .landing-signin-trigger { border-color: transparent; background: transparent; font-size: .9rem; }
+.civic-ink-home .landing-products-menu .landing-signin-dropdown { left: 0; right: auto; }
+
 /* FND-DEF-04: keep landing Sign In menu visible and viewport-safe on mobile */
 @media (max-width: 720px) {
   .civic-ink-home .landing-signin-menu {
@@ -540,4 +545,47 @@ body:has(.onboarding-backdrop) {
   .account-supporter-v2-shell .account-supporter-v2-hero { padding: 1rem !important; gap: .75rem !important; }
   .account-supporter-v2-shell .account-supporter-v2-welcome { flex-basis: 100% !important; }
   .account-supporter-v2-shell .account-supporter-v2-nav { grid-template-columns: repeat(6, minmax(6rem, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .civic-ink-home .landing-products-menu { width: auto; }
+  .civic-ink-home .landing-products-menu .landing-signin-trigger { width: auto; padding-inline-start: 0; }
+  .civic-ink-home .landing-products-menu .landing-signin-dropdown { width: max-content; min-width: 190px; }
+}
+
+/* HP-12, HP-13, HP-15, HP-16: homepage usability corrections */
+.civic-ink-home { overflow-x: clip; }
+.civic-ink-home :is(#top, .business-os-section) { scroll-margin-block-start: 5rem; }
+.civic-ink-home .global-footer a { min-block-size: 2.75rem; display: inline-flex; align-items: center; }
+.civic-ink-home .business-capability-status { margin-inline-start: .45rem; color: #475467; font-size: .68rem; font-weight: 700; }
+.civic-ink-home .business-platform-services .business-capability-status { display: block; margin: .15rem 0 0; }
+.civic-ink-home .civic-not-found { margin: 0; padding: .75rem 1rem; background: #fff; color: #101828; border-block-end: 1px solid var(--civic-line); text-align: center; }
+@media (max-width: 980px) {
+  .civic-ink-home .global-nav { grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .5rem; }
+  .civic-ink-home .global-nav-links { grid-column: 1 / -1; grid-row: 2; padding-block-end: 0; }
+  .civic-ink-home .global-nav > .button-row { display: flex; flex-flow: row nowrap; align-items: center; gap: .4rem; }
+  .civic-ink-home .global-nav > .button-row > * { width: auto; }
+  .civic-ink-home :is(#top, .business-os-section) { scroll-margin-block-start: 8rem; }
+}
+@media (max-width: 720px) {
+  .civic-ink-home .global-nav .landing-signin-menu .landing-signin-trigger { width: auto; padding-inline: .7rem; white-space: nowrap; }
+  .civic-ink-home .global-nav .landing-products-menu .landing-signin-trigger { padding-inline-start: 0; }
+  .civic-ink-home .button-row .landing-signin-dropdown { left: auto; right: 0; width: max-content; min-width: 190px; }
+  .civic-ink-home .global-nav .language-switcher { padding-inline: .35rem; min-width: 0; }
+  .civic-ink-home .global-nav .language-switcher svg { display: none; }
+  .civic-ink-home .global-nav .language-switcher select { width: 5.2rem; min-width: 0; padding-inline: .3rem; }
+}
+@media (max-width: 480px) {
+  /* The full name is the page heading directly below, so the tagline gives way to a single-row header. */
+  .civic-ink-home .global-nav .global-brand small { display: none; }
+  .civic-ink-home .global-nav-links { gap: .5rem; justify-content: space-between; }
+}
+@media (max-width: 380px) {
+  .civic-ink-home .global-nav { padding-inline: .6rem; gap: .25rem; }
+  .civic-ink-home .global-brand { gap: .35rem; }
+  .civic-ink-home .global-brand strong { white-space: nowrap; }
+  .civic-ink-home .global-brand .brand-mark { width: 2rem; height: 2rem; flex: none; }
+  .civic-ink-home .global-nav > .button-row { gap: .25rem; }
+  .civic-ink-home .global-nav .language-switcher select { width: 4rem; }
+  .civic-ink-home .global-nav .button-row .landing-signin-trigger { padding-inline: .45rem; gap: .2rem; }
 }

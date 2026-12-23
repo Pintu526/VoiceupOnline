@@ -11,14 +11,14 @@ export function updateSeoMetadata(
   const title =
     isPublicCampaignRoute && campaign
       ? `${campaign.title} | Voiceup Global`
-      : "Voiceup Global";
+      : "VoiceUp Business OS";
 
   const description =
     isPublicCampaignRoute && campaign
       ? campaign.description || campaign.appealContent
       : legalPage
         ? `${legalPage} | Voiceup Global`
-        : "Voiceup Global helps organizations create public campaigns, collect support, reach authorities, and engage participants.";
+        : "VoiceUp is a technology platform for organizations. Run campaigns with CampaignOS and build business applications with VoiceUp Engine.";
 
   document.title = title;
   setMetaTag("description", description ?? "");

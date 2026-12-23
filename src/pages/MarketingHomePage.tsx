@@ -2,8 +2,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   ArrowRight,
-  Building2,
-  Bolt,
+  BriefcaseBusiness,
   ChevronDown,
   Landmark,
   Megaphone,
@@ -13,8 +12,7 @@ import {
   ShoppingBasket,
   Sun,
   GraduationCap,
-  WalletCards,
-  UsersRound
+  WalletCards
 } from "lucide-react";
 import heroImage from "../assets/voiceup-global-hero.jpg";
 import { civicInkText } from "./civicInkCopy";
@@ -26,7 +24,8 @@ import {
   type OnboardingCompletionResult
 } from "./OnboardingWizard";
 import { MarketingApplicationGateways } from "./MarketingGateways";
-import { marketingApplicationDefinitions, type MarketingApplicationKey } from "./marketingApplications";
+import { voiceUpProducts } from "./voiceUpProducts";
+import { marketingApplicationDefinitions, resolveMarketingApplicationPath, type MarketingApplicationKey } from "./marketingApplications";
 import {
   BusinessApplicationDirectory,
   BusinessApplicationCarousel,
@@ -49,6 +48,7 @@ type LandingView = "landing" | "applications" | "application-detail" | "applicat
 const appIcons: Record<MarketingApplicationKey, typeof Megaphone> = {
   voiceup: Sparkles,
   campaign: Megaphone,
+  topicwise: BriefcaseBusiness,
   goudhan: WalletCards,
   panditOnline: Landmark,
   teachToday: GraduationCap,
@@ -64,11 +64,78 @@ function getLandingViewFromPath(pathname: string): LandingView {
   return "landing";
 }
 
-function getApplicationKeyFromPath(pathname: string): MarketingApplicationKey {
-  const matched = pathname.match(/^\/applications\/([^/]+)/);
-  const key = matched?.[1] as MarketingApplicationKey | undefined;
-  const exists = marketingApplicationDefinitions.some((application) => application.key === key);
-  return exists && key ? key : "campaign";
+function getApplicationKeyFromPath(pathname: string): MarketingApplicationKey | undefined {
+  const result = resolveMarketingApplicationPath(pathname);
+  return result.kind === "available" ? result.application.key : undefined;
+}
+
+/** Paths that render this page on purpose. Anything else reached it as an unknown address. */
+function isKnownLandingPath(pathname: string) {
+  return /^\/(?:index\.html|start\/?|app(?:\/.*)?)?$/.test(pathname);
+}
+
+const landingThemeControlVisible: boolean = false;
+
+interface HeaderMenuLink {
+  key: string;
+  href: string;
+  label: string;
+}
+
+function HeaderMenu({ id, className = "", label, links }: {
+  id: string;
+  className?: string;
+  label: string;
+  links: readonly HeaderMenuLink[];
+}) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    const closeOnOutside = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutside);
+    return () => document.removeEventListener("mousedown", closeOnOutside);
+  }, []);
+
+  return (
+    <div
+      className={`landing-signin-menu ${className}`.trim()}
+      ref={menuRef}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          event.stopPropagation();
+          setOpen(false);
+          triggerRef.current?.focus();
+        }
+      }}
+    >
+      <button
+        type="button"
+        className="landing-signin-trigger"
+        ref={triggerRef}
+        aria-controls={id}
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        {label} <ChevronDown size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="landing-signin-dropdown" id={id}>
+          {links.map((link) => (
+            <a key={link.key} href={link.href} onClick={() => setOpen(false)}>
+              {link.label}
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function MarketingHomePage({
@@ -81,22 +148,15 @@ export function MarketingHomePage({
 }: MarketingHomePageProps) {
   const { language, t } = useTranslation();
   const isVoiceUpHome = window.location.pathname === "/";
-  const portfolioName = language === "hi" ? "Engine ऐप पोर्टफोलियो" : language === "or" ? "Engine ଆପ୍ ପୋର୍ଟଫୋଲିଓ" : "Engine application portfolio";
-  const portfolioHelp = language === "hi" ? "मौजूदा ऐप और उनकी उपलब्धता देखें।" : language === "or" ? "ବର୍ତ୍ତମାନର ଆପ୍ ଓ ସେଗୁଡ଼ିକର ଉପଲବ୍ଧତା ଦେଖନ୍ତୁ।" : "Explore the existing applications and their availability.";
-  const engineEntry = language === "hi" ? "Engine खोलें" : language === "or" ? "Engine ଖୋଲନ୍ତୁ" : "Open Engine";
-  const [signInOpen, setSignInOpen] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const signInMenuRef = useRef<HTMLDivElement | null>(null);
-  const signInTriggerRef = useRef<HTMLButtonElement | null>(null);
   const mainTargetRef = useRef<HTMLElement | null>(null);
   const focusMainOnRender = useRef(false);
   const reduceMotion = useReducedMotion();
   const [landingView, setLandingView] = useState<LandingView>(() => getLandingViewFromPath(window.location.pathname));
-  const [activeApplicationKey, setActiveApplicationKey] = useState<MarketingApplicationKey>(() => getApplicationKeyFromPath(window.location.pathname));
+  const [activeApplicationKey, setActiveApplicationKey] = useState<MarketingApplicationKey | undefined>(() => getApplicationKeyFromPath(window.location.pathname));
 
   const signInEntries = [
-    { key: "supporter", href: "/login", label: civicInkText(language, "supporterSignIn") },
-    { key: "workspaceAdmin", href: "/app", label: t("landing.signIn.workspaceAdmin") },
+    { key: "account", href: "/login", label: civicInkText(language, "accountSignIn") },
     { key: "platformAdmin", href: "/admin", label: t("landing.signIn.platformAdmin") }
   ] as const;
 
@@ -130,16 +190,6 @@ export function MarketingHomePage({
     window.addEventListener("scroll", handleScroll, { passive: true });
     handleScroll();
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  useEffect(() => {
-    const closeOnOutside = (event: MouseEvent) => {
-      if (!signInMenuRef.current?.contains(event.target as Node)) setSignInOpen(false);
-    };
-    document.addEventListener("mousedown", closeOnOutside);
-    return () => {
-      document.removeEventListener("mousedown", closeOnOutside);
-    };
   }, []);
 
   function trackLandingAction(eventName: string, context: string) {
@@ -178,8 +228,8 @@ export function MarketingHomePage({
   const businessOsApplications = marketingApplicationDefinitions.map((application) => ({
     ...application,
     icon: appIcons[application.key],
-    name: t(`landing.saas.apps.${application.key}.name`),
-    description: t(`landing.saas.apps.${application.key}.description`),
+    name: application.directoryCopy?.name ?? t(`landing.saas.apps.${application.key}.name`),
+    description: t(application.directoryCopy?.descriptionKey ?? `landing.saas.apps.${application.key}.description`),
     statusDisplay: application.key === "voiceup"
       ? t("landing.saas.status.platform")
       : t(`landing.saas.status.${application.status}`),
@@ -193,6 +243,9 @@ export function MarketingHomePage({
   }));
 
   const landingApplications = businessOsApplications.filter((application) => application.key !== "voiceup");
+  const routeResolution = resolveMarketingApplicationPath(window.location.pathname);
+  const productApplicationKeys = voiceUpProducts.map((product) => product.applicationKey);
+  const featuredProducts = voiceUpProducts.filter((product) => product.featured);
 
   const publicHeader = (
     <header className="global-nav">
@@ -206,53 +259,30 @@ export function MarketingHomePage({
         </span>
       </a>
       <nav className="global-nav-links" aria-label={t("landing.nav.sectionsAria")}>
-        {isVoiceUpHome ? <a href="#voiceup-engine">VoiceUp Engine</a>
-          : <a href="/applications">{t("landing.saas.applications.title")}</a>}
-        <a href="/applications/campaign/team">{t("landing.saas.actions.organize")}</a>
-        <a href="/applications/campaign/act">{t("landing.saas.actions.act")}</a>
+        <HeaderMenu
+          id="landing-product-links"
+          className="landing-products-menu"
+          label={civicInkText(language, "products")}
+          links={voiceUpProducts.map((product) => ({ key: product.key, href: product.href(language), label: product.name }))}
+        />
+        <a href="/applications">{t("landing.saas.applications.title")}</a>
       </nav>
       <div className="button-row">
         <LanguageSwitcher />
-        <button
-          className="secondary-button icon-button"
-          type="button"
-          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          aria-label={t("landing.nav.toggleTheme")}
-          title={t("landing.nav.toggleTheme")}
-        >
-          {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-        <div
-          className="landing-signin-menu"
-          ref={signInMenuRef}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && signInOpen) {
-              event.stopPropagation();
-              setSignInOpen(false);
-              signInTriggerRef.current?.focus();
-            }
-          }}
-        >
+        {/* The public landing pages have no dark styles yet, so the control is hidden here only.
+            Theme state, saved preference and the control on other pages are unchanged. */}
+        {landingThemeControlVisible && (
           <button
+            className="secondary-button icon-button"
             type="button"
-            className="landing-signin-trigger"
-            ref={signInTriggerRef}
-            aria-controls="landing-signin-links"
-            aria-expanded={signInOpen}
-            onClick={() => setSignInOpen((current) => !current)}
+            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            aria-label={t("landing.nav.toggleTheme")}
+            title={t("landing.nav.toggleTheme")}
           >
-            {t("landing.signIn.title")} <ChevronDown size={16} aria-hidden="true" />
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-          {signInOpen && (
-            <div className="landing-signin-dropdown" id="landing-signin-links">
-              {signInEntries.map((entry) => (
-                <a key={entry.key} href={entry.href} onClick={() => setSignInOpen(false)}>
-                  {entry.label}
-                </a>
-              ))}
-            </div>
-          )}
-        </div>
+        )}
+        <HeaderMenu id="landing-signin-links" label={t("landing.signIn.title")} links={signInEntries} />
       </div>
     </header>
   );
@@ -263,7 +293,12 @@ export function MarketingHomePage({
         <a className="civic-skip" href="#landing-main">{civicInkText(language, "skip")}</a>
         {publicHeader}
         <section id="landing-main" tabIndex={-1} ref={mainTargetRef} className="civic-main-target">
-        <MarketingApplicationGateways
+        {landingView !== "applications" && (routeResolution.kind === "unavailable" || routeResolution.kind === "not-found") ? (
+          <div className="landing-gateway-surface" role="status">
+            <h1>{routeResolution.kind === "unavailable" ? `${routeResolution.application.directoryCopy?.name ?? routeResolution.application.key} — ${t("landing.saas.status.COMING SOON")}` : civicInkText(language, "applicationNotFound")}</h1>
+            <a href="/applications">{t("landing.gateways.backToSelector")}</a>
+          </div>
+        ) : <MarketingApplicationGateways
           page={landingView === "applications" ? "applications" : landingView}
           applications={businessOsApplications}
           activeApplicationKey={activeApplicationKey}
@@ -276,7 +311,7 @@ export function MarketingHomePage({
           onStartFreeTrial={() => window.location.assign("/start")}
           t={t}
           heroImageUrl={heroImage}
-        />
+        />}
         </section>
         <button
           type="button"
@@ -294,6 +329,9 @@ export function MarketingHomePage({
     <main className="marketing-home global-landing civic-ink-home">
       <a className="civic-skip" href="#top">{civicInkText(language, "skip")}</a>
       {publicHeader}
+      {!isKnownLandingPath(window.location.pathname) && (
+        <p className="civic-not-found" role="status">{civicInkText(language, "pageNotFound")}</p>
+      )}
 
       <section className="global-hero business-os-hero" id="top" tabIndex={-1} ref={mainTargetRef}>
         <div className="business-os-hero-ambient" aria-hidden="true">
@@ -318,41 +356,40 @@ export function MarketingHomePage({
             <span>{t("landing.businessOs.hero.lines.impact")}</span>
           </div>
           <div className="business-os-hero-actions" aria-label={t("landing.businessOs.directory.entryPoints")}>
-            <a className="business-os-hero-primary" href="/CampaignOS">
-              {t("landing.businessOs.directory.openWorkspace")} <ArrowRight size={17} />
-            </a>
-            {isVoiceUpHome ? <a href="#voiceup-engine">VoiceUp Engine <ArrowRight size={17} aria-hidden="true" /></a>
-              : <a href="/applications">{t("landing.businessOs.directory.exploreApplications")}</a>}
-            <a href="/admin">{t("landing.businessOs.directory.adminEntry")}</a>
+            {featuredProducts.slice(0, 1).map((product) => (
+              <a key={product.key} className="business-os-hero-primary" href={product.href(language)}>
+                {product.openLabel[language]} <ArrowRight size={17} aria-hidden="true" />
+              </a>
+            ))}
+            {isVoiceUpHome ? featuredProducts.slice(1).map((product) => (
+              <a key={product.key} href={`#${product.sectionId}`}>{product.name} <ArrowRight size={17} aria-hidden="true" /></a>
+            )) : <a href="/applications">{t("landing.businessOs.directory.exploreApplications")}</a>}
           </div>
           <BusinessOsHeroCards t={t} />
         </motion.div>
       </section>
 
       {isVoiceUpHome ? <div className="business-os-product-hierarchy" aria-label="VoiceUp Business OS">
-        <section className="business-os-section business-os-product" aria-labelledby="voiceup-campaignos-title">
-          <div className="business-os-section-heading">
-            <h2 id="voiceup-campaignos-title">CampaignOS</h2>
-            <p>{t("landing.businessOs.hero.lines.organise")}</p>
-            <a href="/CampaignOS">{t("landing.businessOs.directory.openWorkspace")} <ArrowRight size={17} aria-hidden="true" /></a>
-          </div>
-        </section>
-        <section id="voiceup-engine" className="business-os-section business-os-product" aria-labelledby="voiceup-engine-title">
-          <div className="business-os-section-heading">
-            <h2 id="voiceup-engine-title">VoiceUp Engine</h2>
-            <a href={`/engine?lang=${language}`}>{engineEntry} <ArrowRight size={17} aria-hidden="true" /></a>
-          </div>
-          <BusinessApplicationDirectory
-            applications={landingApplications.filter(({ key }) => key !== "campaign" && key !== "voiceup")}
-            t={t} portfolio={{ title: portfolioName, description: portfolioHelp }}
-          />
-          <a href="/applications">{t("landing.businessOs.directory.exploreApplications")}</a>
-        </section>
+        {voiceUpProducts.map((product) => (
+          <section key={product.key} id={product.sectionId} className="business-os-section business-os-product" aria-labelledby={`${product.sectionId}-title`}>
+            <div className="business-os-section-heading">
+              <h2 id={`${product.sectionId}-title`}>{product.name}</h2>
+              {product.summaryKey && <p>{t(product.summaryKey)}</p>}
+              <a href={product.href(language)}>{product.openLabel[language]} <ArrowRight size={17} aria-hidden="true" /></a>
+              {product.start && <a href={product.start.href}>{t(product.start.labelKey)} <ArrowRight size={17} aria-hidden="true" /></a>}
+            </div>
+          </section>
+        ))}
+        <BusinessApplicationDirectory
+          applications={landingApplications.filter(({ key }) => !productApplicationKeys.includes(key))}
+          t={t}
+          portfolio={{ title: t("landing.saas.applications.title"), description: civicInkText(language, "plannedApplications") }}
+        />
       </div> : <>
         <BusinessApplicationDirectory applications={landingApplications} t={t} />
         <BusinessOsLifecycle t={t} />
         <BusinessApplicationCarousel
-          applications={landingApplications}
+          applications={landingApplications.filter((application) => application.hasDetailPage !== false)}
           campaignImageUrl={heroImage}
           t={t}
           onOrganise={organizeApplication}

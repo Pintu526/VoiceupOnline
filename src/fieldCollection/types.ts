@@ -185,6 +185,7 @@ export interface StagedIngestSheet {
 }
 
 export interface RowPersistenceSummary {
+  manualSlot?: number;
   savedCount: number;
   expectedUniqueRowCount?: number;
   insertedCount?: number;

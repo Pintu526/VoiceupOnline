@@ -1,5 +1,5 @@
 -- GENERATED. READ-ONLY. DEVELOPMENT ONLY. Exact reconciliation of local migration files against the target ledger.
--- Local files: 152. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
+-- Local files: 153. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
 WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20260716', 'campaign_admin_secure_storage_auth_pilot', false, false),
   ('20260717', 'storage_policy_consolidation', false, false),
@@ -152,7 +152,8 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261223010000', 'prove_server_evidence', false, false),
   ('20261223020000', 'appeal_private_pdf_archive', false, false),
   ('20261223030000', 'citizen_reminder_preferences', false, false),
-  ('20261223040000', 'fc_campaign_daily_target', false, false)
+  ('20261223040000', 'fc_campaign_daily_target', false, false),
+  ('20261224010000', 'fc_source_integrity', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (
@@ -322,7 +323,8 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261223010000', 'prove_server_evidence', false, false),
   ('20261223020000', 'appeal_private_pdf_archive', false, false),
   ('20261223030000', 'citizen_reminder_preferences', false, false),
-  ('20261223040000', 'fc_campaign_daily_target', false, false)
+  ('20261223040000', 'fc_campaign_daily_target', false, false),
+  ('20261224010000', 'fc_source_integrity', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (

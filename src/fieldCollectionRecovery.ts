@@ -1,4 +1,5 @@
 import type { ScanReviewItem } from "./types.ts";
+import { clearProfile, profileKey, readSnapshot, writeSnapshot } from "./fieldCollection/profileRecovery.ts";
 
 export const OFFLINE_DRAFT_RETENTION_MS = 12 * 60 * 60 * 1000;
 const DRAFT_KEY_PREFIX = "voiceup:fc13:drafts:";
@@ -30,6 +31,7 @@ export interface StorageLike {
 }
 
 export interface ResumableBatchFileState {
+  originalSha?: string;
   fileName: string;
   size: number;
   mimeType?: string;
@@ -228,6 +230,17 @@ async function getOrCreateSessionAesKey(
   const subtle = getSubtleCrypto();
   if (!subtle) return null;
   const slot = sessionKeySlot(accountKey, workspaceId);
+  if (!sessionStorage && typeof indexedDB !== "undefined") {
+    try {
+      const legacyStore = getSafeSessionStorage();
+      const previous = legacyStore?.getItem(slot);
+      const legacy = previous ? await subtle.importKey("raw", new Uint8Array(fromBase64(previous)),
+        { name: "AES-GCM" }, false, ["encrypt","decrypt"]) : undefined;
+      const key = await profileKey(accountKey, workspaceId, createIfMissing, legacy);
+      if (previous && key) legacyStore?.removeItem(slot);
+      return key;
+    } catch { return null; }
+  }
   const existing = memoryAesKeys.get(slot);
   if (existing) return existing;
 
@@ -308,7 +321,8 @@ export async function readOfflineReviewDrafts(
   const key = offlineDraftStorageKey(workspaceId, campaignId, accountKey);
   let raw: string | null = null;
   try {
-    raw = store.getItem(key);
+    raw = (!options?.storage && typeof indexedDB !== "undefined"
+      ? await readSnapshot(accountKey,key) : undefined) ?? store.getItem(key);
   } catch {
     return {
       ok: false,
@@ -325,6 +339,7 @@ export async function readOfflineReviewDrafts(
     const envelope = JSON.parse(raw) as Partial<EncryptedDraftEnvelope>;
     if (!envelope || envelope.v !== 2 || envelope.alg !== "AES-GCM" || typeof envelope.iv !== "string" || typeof envelope.ct !== "string") {
       // Purge any legacy/untrusted plaintext record immediately.
+      if(!options?.storage && typeof indexedDB !== "undefined") await writeSnapshot(accountKey,key,null);
       store.removeItem(key);
       return {
         ok: false,
@@ -337,6 +352,7 @@ export async function readOfflineReviewDrafts(
     const nowMs = options?.nowMs ?? Date.now();
     const expiresMs = envelope.expiresAt ? Date.parse(envelope.expiresAt) : NaN;
     if (!Number.isFinite(expiresMs) || nowMs > expiresMs) {
+      if(!options?.storage && typeof indexedDB !== "undefined") await writeSnapshot(accountKey,key,null);
       store.removeItem(key);
       return {
         ok: true,
@@ -353,7 +369,7 @@ export async function readOfflineReviewDrafts(
         ok: false,
         drafts: [],
         errorCode: !subtle ? "crypto_unavailable" : "decryption_failed",
-        errorMessage: "Session encryption key unavailable; protected drafts cannot be unlocked outside the original session."
+        errorMessage: "The protected draft key is unavailable in this browser profile."
       };
     }
 
@@ -385,6 +401,27 @@ export async function readOfflineReviewDrafts(
       errorMessage: "Saved encrypted draft could not be decrypted for this account session."
     };
   }
+}
+
+// Serialize edits by scope across tabs when Web Locks is available. Only merge
+// the edited row so another operator's unrelated drafts are never replaced by
+// a stale in-memory snapshot. Do not evict a draft to admit the 61st edit.
+export async function persistReviewEdit(scope:FieldCollectionRecoveryScope, draft:OfflineReviewDraft):Promise<boolean> {
+  if (draft.accountKey!==scope.accountKey || draft.workspaceId!==scope.workspaceId ||
+      draft.campaignId!==scope.campaignId) return false;
+  const update=async()=>{
+    const saved=await readOfflineReviewDrafts(scope);
+    if(!saved.ok) return false;
+    const edits=new Map(saved.drafts.map(item=>[item.reviewItemId,item]));
+    const prior=edits.get(draft.reviewItemId);
+    if(prior && prior.baseReviewVersion>draft.baseReviewVersion) return false;
+    edits.set(draft.reviewItemId,draft);
+    if(edits.size>60) return false;
+    const result=await writeOfflineReviewDrafts(scope,[...edits.values()],new Set(edits.keys()));
+    return result.ok && result.savedCount===edits.size;
+  };
+  const lock=offlineDraftStorageKey(scope.workspaceId,scope.campaignId,scope.accountKey);
+  return globalThis.navigator?.locks ? navigator.locks.request(lock,update) : update();
 }
 
 export async function writeOfflineReviewDrafts(
@@ -434,6 +471,7 @@ export async function writeOfflineReviewDrafts(
 
   if (!dirtyOnly.length) {
     try {
+      if(!options?.storage && typeof indexedDB !== "undefined") await writeSnapshot(accountKey,key,null);
       store.removeItem(key);
       return { ok: true, savedCount: 0 };
     } catch {
@@ -476,7 +514,10 @@ export async function writeOfflineReviewDrafts(
       expiresAt: new Date(nowMs + ttl).toISOString(),
       dirtyIds: dirtyOnly.map((d) => d.reviewItemId)
     };
-    store.setItem(key, JSON.stringify(envelope));
+    if(!options?.storage && typeof indexedDB !== "undefined") {
+      await writeSnapshot(accountKey,key,JSON.stringify(envelope));
+      store.removeItem(key);
+    } else store.setItem(key, JSON.stringify(envelope));
     return { ok: true, savedCount: dirtyOnly.length };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err ?? "");
@@ -754,6 +795,7 @@ export async function clearAccountFieldCollectionRecovery(options?: {
   sessionStorage?: StorageLike;
 }): Promise<void> {
   const accountFilter = normalizeScopePart(options?.accountKey);
+  if (!options?.storage && typeof indexedDB !== "undefined") await clearProfile(accountFilter);
   for (const key of [...memoryAesKeys.keys()]) {
     if (!accountFilter || key.startsWith(`${SESSION_AES_KEY_PREFIX}${accountFilter}:`)) {
       memoryAesKeys.delete(key);

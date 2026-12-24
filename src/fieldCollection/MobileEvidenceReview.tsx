@@ -28,6 +28,7 @@ export { filterExceptionReviewRows, type ExceptionFilterMode };
 export type ExtendedReviewFilterMode = ExceptionFilterMode | "copilot_urgent" | "rejected";
 
 export interface MobileEvidenceReviewProps {
+  sourceReview?: (row:ServerReviewRowItem)=>import("react").ReactNode;
   rows: ServerReviewRowItem[];
   canApprove: boolean;
   busy?: boolean;
@@ -70,6 +71,7 @@ function parkReasonText(r: ParkReason, copy: FcTranslationPack): string {
 }
 
 export function MobileEvidenceReview({
+  sourceReview,
   rows,
   canApprove,
   busy = false,
@@ -283,6 +285,7 @@ export function MobileEvidenceReview({
       ) : (
         <div className="fc-portal-split" style={{ marginTop: "0.6rem" }}>
           <section className="panel fc-portal-evidence-pane" aria-label="Original sheet evidence">
+            {sourceReview?.(current)}
             <div className="button-row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
               <strong>
                 {current.sourceFilename} · P.{current.sourcePageNumber} · Row #{current.sheetRowIndex}

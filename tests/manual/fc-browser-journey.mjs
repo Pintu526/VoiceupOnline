@@ -134,11 +134,14 @@ async function main() {
       clearAccountFieldCollectionRecovery,
       computeFileSha256,
       loadStagedBatchFileBinary,
+      persistReviewEdit,
       readOfflineReviewDrafts,
       stageBatchFileBinary,
       verifyReselectedBatchFile,
       writeOfflineReviewDrafts
     } from "/src/fieldCollectionRecovery.ts";
+    import { batchManifest, profileKey, queueLocation, pendingLocations, clearPending }
+      from "/src/fieldCollection/profileRecovery.ts";
     import {
       buildFieldCollectionRoleDashboard
     } from "/src/fieldCollectionDashboards.ts";
@@ -229,6 +232,23 @@ async function main() {
 
       const rdA = await readOfflineReviewDrafts(scopeA);
       const rdB = await readOfflineReviewDrafts(scopeB);
+      const edits = await Promise.all(["second","third"].map(reviewItemId =>
+        persistReviewEdit(scopeA,{...draft,reviewItemId})));
+      const merged = await readOfflineReviewDrafts(scopeA);
+      const profile = await profileKey(scopeA.accountKey,scopeA.workspaceId,false);
+      const pending = {batchKey:"batch-test",geography:{block:"Balianta"}};
+      await Promise.all([queueLocation(scopeA.accountKey,"w-c",pending),queueLocation(scopeA.accountKey,"w-c",pending)]);
+      const queued = await pendingLocations(scopeA.accountKey,"w-c");
+      const other = await pendingLocations(scopeB.accountKey,"w-c");
+      const differentScope = await pendingLocations(scopeA.accountKey,"other");
+      await clearPending(scopeA.accountKey,"w-c",pending.batchKey);
+      const cancelled = await pendingLocations(scopeA.accountKey,"w-c");
+      await queueLocation(scopeA.accountKey,"w-c",pending);
+      await Promise.all(["first","second"].map(sha256=>batchManifest(scopeA,null,{
+        ...scopeA,files:[{sha256,fileName:"same.png"}]
+      })));
+      const before = await batchManifest(scopeA,null);
+      const remaining = await batchManifest(scopeA,null,undefined,"first");
 
       // IndexedDB genuine file staging + SHA-256 verification
       const file = new File(["real-browser-jpeg-payload"], "form1.jpg", { type: "image/jpeg" });
@@ -261,6 +281,13 @@ async function main() {
 
       return {
         writeOk: wr.ok,
+        concurrentEdits: edits.every(Boolean) && merged.drafts.length===3,
+        protectedKey: profile?.extractable===false,
+        scopedQueue: queued.length===1 && queued[0].geography.block==="Balianta" &&
+          !other.length && !differentScope.length && !cancelled.length,
+        stagedMerge: before.files.length===2 && remaining.files.length===1 && remaining.files[0].sha256==="second",
+        purged: !(await profileKey(scopeA.accountKey,scopeA.workspaceId,false)) &&
+          !(await pendingLocations(scopeA.accountKey,"w-c")).length && !(await batchManifest(scopeA,null)),
         hasPlaintextPii,
         accountARestoredCount: rdA.drafts.length,
         accountBIsolatedCount: rdB.drafts.length,
@@ -335,7 +362,9 @@ async function main() {
     await browser.evaluate("document.getElementById('btn-claim').click()");
     await new Promise((r) => setTimeout(r, 200));
     const navAfterSuccess = await browser.evaluate("document.getElementById('nav-target')?.textContent ?? ''");
-    assert.equal(navAfterSuccess, "/c/clean-water?confirm=tok");
+    // FC11 consumes the one-time token. The destination must not expose it again.
+    assert.doesNotMatch(navAfterSuccess, /confirm=|vupac_/);
+    assert.equal(navAfterSuccess, "/c/clean-water");
 
     // 3) Run real Chrome Web Crypto AES-GCM, IndexedDB binary staging, SHA-256 verification & logout wipe
     const results = await browser.evaluate("window.runBrowserRecoveryAndDashboardChecks()");
@@ -349,6 +378,9 @@ async function main() {
     assert.equal(results.genuineMatched, true);
     assert.equal(results.escalationBlocked, true);
     assert.equal(results.afterLogoutCount, 0);
+    for (const check of ["concurrentEdits","protectedKey","scopedQueue","stagedMerge","purged"]) {
+      assert.equal(results[check], true, check);
+    }
 
     // 4) Mobile viewport usability sanity (no console crash)
     await browser.send("Emulation.setDeviceMetricsOverride", {

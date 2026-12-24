@@ -12,7 +12,12 @@ test("manual entry records the collector attestation after the row is persisted,
   const save = portal.indexOf("await saveReconciledSheetRows(selectedScope.workspaceId");
   const attest = portal.indexOf("await recordRowAttestation(");
   assert.ok(save > 0 && attest > save, "attestation happens only after the row save succeeded");
-  assert.match(portal, /sheetRowIndex: 1/);
+  const manual = portal.slice(portal.indexOf("async function handleManualSubmit"), attest);
+  assert.match(manual, /manualRequestId,/);
+  assert.match(manual, /sheetRowIndex: 0,/);
+  assert.match(manual, /!result\.manualSlot/);
+  assert.doesNotMatch(manual, /sheetRowIndex: 1\b/);
+  assert.match(portal.slice(attest, portal.indexOf("attestationNote =", attest)), /sheetRowIndex: result\.manualSlot,/);
   assert.match(portal, /the collector attestation could not be stored/);
   assert.match(portal, /noOngoingCommunications: manualNoOngoing/);
   assert.doesNotMatch(portal, /stays on this device; not saved to the record/);

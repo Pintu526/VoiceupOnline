@@ -1,4 +1,7 @@
 import { BatchLocationSave } from "./BatchLocationSave";
+import { batchManifest, writeSnapshot } from "./profileRecovery";
+import { SourceReview } from "./SourceReview";
+import { ManualRecovery, manualSlot } from "./ManualRecovery";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -29,13 +32,13 @@ import {
 } from "../documentIntelligence/index.ts";
 import {
   buildOfflineReviewDraft,
+  computeFileSha256,
   buildStagedUploadKey,
   loadStagedBatchFileBinary,
   readOfflineReviewDrafts,
   readResumableBatch,
   stageBatchFileBinary,
-  writeOfflineReviewDrafts,
-  writeResumableBatch,
+  persistReviewEdit,
   type OfflineReviewDraft,
   type ResumableFieldCollectionBatch
 } from "../fieldCollectionRecovery.ts";
@@ -264,6 +267,7 @@ export function FieldCollectionPortal({
 
   // Manual transcription fallback state (can target a failed sheet or create standalone manual sheet)
   const [manualFallbackSheetId, setManualFallbackSheetId] = useState("");
+  const [manualRequestId,setManualRequestId] = useState<string>(()=>crypto.randomUUID());
   const [manualName, setManualName] = useState("");
   const [manualMobile, setManualMobile] = useState("");
   const [manualVillage, setManualVillage] = useState("");
@@ -279,7 +283,6 @@ export function FieldCollectionPortal({
   const [manualWhatsapp, setManualWhatsapp] = useState(false);
   const [manualNoOngoing, setManualNoOngoing] = useState(false);
 
-  const dirtyDraftsRef = useRef<Map<string, OfflineReviewDraft>>(new Map());
   const activeWorkerRef = useRef<DurableQueueWorker | null>(null);
   const activeWorkerAbortRef = useRef<AbortController | null>(null);
   const stagedOriginalPdfsRef = useRef<Map<string, StagedOriginalPdfEvidence>>(new Map());
@@ -356,9 +359,10 @@ export function FieldCollectionPortal({
         };
         const [draftCheck, savedBatch] = await Promise.all([
           readOfflineReviewDrafts(recoveryScope),
-          Promise.resolve(readResumableBatch(recoveryScope))
+          batchManifest(recoveryScope,readResumableBatch(recoveryScope)).catch(()=>readResumableBatch(recoveryScope))
         ]);
-        setRecoverableDrafts(draftCheck.drafts);
+        setRecoverableDrafts(ctx.authorization.canReview ? draftCheck.drafts : []);
+        if(!draftCheck.ok && ctx.authorization.canReview) setErrorMessage(copy.storageFailed);
         setResumableBatch(savedBatch);
       }
     } catch (err) {
@@ -546,11 +550,32 @@ export function FieldCollectionPortal({
           workspaceId: selectedScope.workspaceId,
           campaignId: selectedScope.campaignId
         };
-        await Promise.all(
-          prepared
-            .filter((s) => s.status === "queued")
-            .map((s) => stageBatchFileBinary(buildStagedUploadKey(scope, "portal", s.sourcePageNumber, s.sourceFilename), s.blob))
-        );
+        // Re-ingestion must retain the source PDF, not turn rasterized pages
+        // into unrelated images. Content keys also separate identical filenames.
+        const originals = new Map<string,Blob>();
+        for (const sheet of prepared) {
+          if (sheet.status!=="queued") continue;
+          const hash = sheet.sourcePdfSha256 ?? sheet.fileSha256;
+          const source = sheet.sourcePdfSha256 ? originalPdfs.get(hash)?.file : sheet.blob;
+          if(source) originals.set(hash,source);
+        }
+        const durable = new Set<string>();
+        for(const [hash,file] of originals) {
+          if(await stageBatchFileBinary(buildStagedUploadKey(scope,"portal",0,hash),file)) durable.add(hash);
+        }
+        const pending:ResumableFieldCollectionBatch["files"]=[];
+        for(const sheet of prepared) {
+          if(sheet.status!=="queued") continue;
+          const hash=sheet.sourcePdfSha256 ?? sheet.fileSha256;
+          const persisted=durable.has(hash);
+          pending.push({
+            fileName:sheet.sourceFilename,size:sheet.byteSize,mimeType:sheet.blob.type,
+            sha256:sheet.fileSha256,originalSha:hash,
+            stagedKey:buildStagedUploadKey(scope,"portal",0,hash),
+            stagedInIndexedDb:persisted,recoveryMode:persisted?"staged_binary":"reselect_required",
+            status:"pending"
+          });
+        }
         const batchSnapshot: ResumableFieldCollectionBatch = {
           accountKey: scope.accountKey,
           workspaceId: scope.workspaceId,
@@ -558,22 +583,11 @@ export function FieldCollectionPortal({
           sourceBatchId: activeBatchId || "pending-portal-batch",
           paused: false,
           updatedAt: new Date().toISOString(),
-          files: updated
-            .filter((s) => s.status === "queued" || s.status === "failed")
-            .map((s) => ({
-              fileName: s.sourceFilename,
-              size: s.byteSize,
-              mimeType: s.blob.type || "image/jpeg",
-              sha256: s.fileSha256,
-              stagedKey: buildStagedUploadKey(scope, "portal", s.sourcePageNumber, s.sourceFilename),
-              stagedInIndexedDb: true,
-              recoveryMode: "staged_binary",
-              status: s.status === "failed" ? "failed" : "pending",
-              error: s.error
-            }))
+          files: pending
         };
-        writeResumableBatch(scope, batchSnapshot);
-        setResumableBatch(batchSnapshot);
+        const saved=await batchManifest(scope,readResumableBatch(scope),batchSnapshot);
+        if(durable.size!==originals.size) setErrorMessage(copy.storageFailed);
+        setResumableBatch(saved);
       }
 
       const dupCount = prepared.filter((s) => s.status === "duplicate_blocked").length;
@@ -590,6 +604,36 @@ export function FieldCollectionPortal({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function resumeStagedFiles() {
+    if (!selectedScope || !authorization?.authorized || !authorization.canCapture ||
+        !authorization.accountId || !resumableBatch || busy) return;
+    const scope = {accountKey:authorization.accountId,...selectedScope};
+    if (resumableBatch.accountKey!==scope.accountKey || resumableBatch.workspaceId!==scope.workspaceId ||
+        resumableBatch.campaignId!==scope.campaignId) return;
+    setBusy(true);
+    try {
+      const recovered = new Map<string,File>();
+      for (const item of resumableBatch.files) {
+        if (stagedSheetsRef.current.some(sheet=>sheet.fileSha256===item.sha256)) continue;
+        const hash=item.originalSha ?? item.sha256;
+        if (!hash || recovered.has(hash)) continue;
+        const key=buildStagedUploadKey(scope,"portal",0,hash);
+        // Legacy keys contain filenames. Never follow a key from another scope.
+        const legacy=buildStagedUploadKey(scope,"portal",1,item.fileName);
+        const file=await loadStagedBatchFileBinary(item.stagedKey===legacy ? legacy : key);
+        if(!file || await computeFileSha256(file)!==hash) throw Error(copy.storageFailed);
+        recovered.set(hash,file);
+      }
+      if (liveScope.current!==geoScope) return;
+      if(recovered.size) {
+        const result=await handleIngestFiles(Array.from(recovered.values(),file=>({file,sourceKind:"upload"})));
+        if(!result.ok) return;
+      }
+      setActiveTab("upload");
+    } catch { setErrorMessage(copy.storageFailed); }
+    finally { setBusy(false); }
   }
 
   async function processAndUploadQueuedSheets(requestOcr = true) {
@@ -700,6 +744,11 @@ export function FieldCollectionPortal({
           }
 
           uploaded += 1;
+          if(authorization?.accountId && reg.sheet?.sheet_id){
+            const scope={accountKey:authorization.accountId,...selectedScope};
+            await batchManifest(scope,readResumableBatch(scope),undefined,sheet.fileSha256)
+              .catch(()=>setErrorMessage(copy.storageFailed));
+          }
           if (sheet.sourceKind === "pdf_page" && sheet.sourcePdfSha256) {
             const cp = loadPdfIngestCheckpoint(selectedScope.workspaceId, selectedScope.campaignId, sheet.sourcePdfSha256);
             if (cp) {
@@ -1299,10 +1348,11 @@ export function FieldCollectionPortal({
         throw new Error("No evidence sheet is available for this manual entry. Nothing was saved; your inputs are preserved.");
       }
 
-      await saveReconciledSheetRows(selectedScope.workspaceId, selectedScope.campaignId, batchId, targetSheetId, [
+      const result = await saveReconciledSheetRows(selectedScope.workspaceId, selectedScope.campaignId, batchId, targetSheetId, [
         {
-          sheetRowIndex: 1,
-          reportedSerialNumber: 1,
+          sheetRowIndex: 0, // Older servers reject this sentinel before writing.
+          manualRequestId,
+          reportedSerialNumber: null,
           missingBeforeRow: false,
           extractedFields: {
             name: manualName.trim(),
@@ -1316,13 +1366,17 @@ export function FieldCollectionPortal({
         }
       ]);
 
+      if (!result.manualSlot || result.savedCount !== 1 || result.failedCount || result.conflictCount ||
+          result.preservedImmutableCount || result.completeReconciliation === false) {
+        throw Error(copy.storageFailed);
+      }
       // Collector attestation: what the participant ticked on the paper. Stored apart from the row, stamped server-side,
       // and the reviewer still confirms consent independently at approval. A failure here never hides the saved record.
       let attestationNote = "";
       try {
         await recordRowAttestation(selectedScope.workspaceId, selectedScope.campaignId, {
           sheetId: targetSheetId,
-          sheetRowIndex: 1,
+          sheetRowIndex: result.manualSlot,
           consent: {
             paperConsentRecorded: manualConsentConfirmed,
             smsConsent: !manualNoOngoing && manualSms,
@@ -1337,6 +1391,10 @@ export function FieldCollectionPortal({
       }
 
       // Only reached when the server accepted the row; inputs are cleared strictly after persistence succeeds.
+      if (authorization?.accountId) {
+        await writeSnapshot(authorization.accountId,manualSlot(geoScope,manualFallbackSheetId),null)
+          .catch(()=>setErrorMessage(copy.storageFailed));
+      }
       setManualName("");
       setManualMobile("");
       setManualVillage("");
@@ -1346,7 +1404,7 @@ export function FieldCollectionPortal({
       setManualSms(false);
       setManualWhatsapp(false);
       setManualNoOngoing(false);
-      setManualFallbackSheetId("");
+      setManualRequestId(crypto.randomUUID());
       setStatusMessage(
         `Manual record saved to the review queue (batch ${batchId.slice(0, 8)}, sheet ${targetSheetId.slice(0, 8)}). It is pending review and approval.${attestationNote}`
       );
@@ -1375,7 +1433,15 @@ export function FieldCollectionPortal({
 
   function handleRecoverOfflineDrafts() {
     if (!recoverableDrafts.length) return;
-    const draftById = new Map(recoverableDrafts.map((d) => [d.reviewItemId, d]));
+    const draftById = new Map(recoverableDrafts.filter(d => reviewRows.some(row=>
+      row.rowId===d.reviewItemId && row.rowVersion===d.baseReviewVersion &&
+      ["pending","needs_review","failed"].includes(row.reviewStatus)
+    )).map((d) => [d.reviewItemId, d]));
+    if(!draftById.size) {
+      setErrorMessage(language==="hi"?"वर्तमान समीक्षा पंक्तियों से कोई मसौदा मेल नहीं खाता।":language==="or"?
+        "ବର୍ତ୍ତମାନର ସମୀକ୍ଷା ଧାଡ଼ି ସହ କୌଣସି ଡ୍ରାଫ୍ଟ ମେଳ ଖାଉନାହିଁ।":"No draft matches the current review rows and versions.");
+      return;
+    }
     setReviewRows((prev) =>
       prev.map((row) => {
         const draft = draftById.get(row.rowId);
@@ -1392,8 +1458,8 @@ export function FieldCollectionPortal({
         };
       })
     );
-    setStatusMessage(`Recovered ${recoverableDrafts.length} encrypted offline draft edit(s) into review workspace.`);
-    setRecoverableDrafts([]);
+    setStatusMessage(copy.recoverDraftsAction+" · "+draftById.size);
+    setRecoverableDrafts(prev=>prev.filter(d=>!draftById.has(d.reviewItemId)));
   }
 
   function handleNavigateAlert(alert: BatchQualityAlert) {
@@ -1566,18 +1632,19 @@ export function FieldCollectionPortal({
         </div>
       )}
 
-      {resumableBatch && resumableBatch.files.length > 0 && (
+      {authorization?.canCapture && resumableBatch && resumableBatch.files.length > 0 && (
         <div className="panel button-row" role="status" style={{ justifyContent: "space-between", alignItems: "center" }}>
           <span>
-            Interrupted batch has <strong>{resumableBatch.files.length}</strong> staged sheet(s) from {resumableBatch.updatedAt.slice(0, 16)}.
+            <strong>{resumableBatch.files.length}</strong> {copy.uploadTab} · {resumableBatch.updatedAt.slice(0, 16)}
           </span>
           <button
             type="button"
             className="secondary-button"
             style={{ minHeight: "44px" }}
-            onClick={() => setActiveTab("upload")}
+            disabled={busy}
+            onClick={()=>void resumeStagedFiles()}
           >
-            Resume Staged Upload
+            {language==="hi"?"अपलोड फिर शुरू करें":language==="or"?"ଅପଲୋଡ୍ ପୁଣି ଆରମ୍ଭ କରନ୍ତୁ":"Resume Staged Upload"}
           </button>
         </div>
       )}
@@ -1631,10 +1698,18 @@ export function FieldCollectionPortal({
               campaignSlug={(campaigns.find((c) => c.campaignId === selectedScope.campaignId) as { slug?: string } | undefined)?.slug ?? initialCampaignSlug ?? selectedScope.campaignId}
               required={isRestrictedUploader} onChange={value=>setScopedGeo({key:geoScope,value})} />
           )}
-          {selectedScope && authorization?.canCapture && uploaderKey!=="unknown" && sessionGeo &&
+          {selectedScope && authorization?.authorized && authorization.canCapture && authorization.accountId && uploaderKey!=="unknown" &&
             authorization.workspaceId===selectedScope.workspaceId && authorization.campaignId===selectedScope.campaignId &&
-            <BatchLocationSave key={geoScope+geographyBatchKey(uploaderKey,sessionGeo)} language={language}
-              scope={geoScope} batchKey={geographyBatchKey(uploaderKey,sessionGeo)} save={()=>ensureBatchId("mixed")}/>}
+            <BatchLocationSave key={geoScope+authorization.accountId} language={language}
+              account={authorization.accountId} scope={geoScope} uploader={uploaderKey} geography={sessionGeo}
+              save={()=>ensureBatchId("mixed")} replay={async item=>{
+                const {batch}=await createOrResumeFieldCollectionBatch(selectedScope.workspaceId,selectedScope.campaignId,{
+                  captureSource:"mixed",clientBatchKey:item.batchKey,locationReference:{...item.geography}
+                });
+                if(liveScope.current!==geoScope || !batch?.batch_id || batch.client_batch_key!==item.batchKey)
+                  throw Error("Unverified replay");
+                setBatches(prev=>[batch,...prev.filter(b=>b.batch_id!==batch.batch_id)]);
+              }}/>}
           {selectedScope && authorization?.canCapture && (
             <PreparedDocumentsPanel scope={selectedScope} accountLabel={authorization.accountId ?? authorization.actorUserId ?? "this account"}
               destinationLabel={`${initialCampaignSlug ?? selectedScope.campaignId}`} geographyReady={Boolean(sessionGeo) || !isRestrictedUploader}
@@ -1822,6 +1897,18 @@ export function FieldCollectionPortal({
       {activeTab === "manual" && (
         <form className="panel page-stack" onSubmit={(e) => void handleManualSubmit(e)}>
           <h2>{copy.manualHeading}</h2>
+          {authorization?.canCapture && authorization.accountId && selectedScope &&
+            <ManualRecovery key={geoScope+manualFallbackSheetId} account={authorization.accountId}
+              workspace={selectedScope.workspaceId} slot={manualSlot(geoScope,manualFallbackSheetId)}
+              language={language} disabled={busy}
+              fields={{requestId:manualRequestId,name:manualName,mobile:manualMobile,village:manualVillage,district:manualDistrict,state:manualState,note:manualCollectorNote}}
+              restore={fields=>{
+                if(liveScope.current!==geoScope) return;
+                setManualRequestId(fields.requestId ?? crypto.randomUUID());
+                setManualName(fields.name); setManualMobile(fields.mobile); setManualVillage(fields.village);
+                setManualDistrict(fields.district); setManualState(fields.state); setManualCollectorNote(fields.note);
+                setManualConsentConfirmed(false); setManualSms(false); setManualWhatsapp(false); setManualNoOngoing(false);
+              }} />}
           {manualFallbackSheetId && (
             <p className="field-hint">
               Transcribing against preserved evidence sheet <code>{manualFallbackSheetId.slice(0, 8)}</code>.
@@ -1957,6 +2044,10 @@ export function FieldCollectionPortal({
                 )}
               </div>
               <MobileEvidenceReview
+                sourceReview={authorization?.canApprove && selectedScope && !injectedReviewRows ? current => <SourceReview key={current.sheetId} language={language} rows={reviewRows.filter(r=>r.sheetId===current.sheetId)} scope={selectedScope} add={()=>{
+                  sheetBatchRef.current.set(current.sheetId,current.batchId);
+                  setManualFallbackSheetId(current.sheetId); setActiveTab("manual");
+                }} /> : undefined}
                 rows={reviewRows}
                 canApprove={Boolean(authorization?.canApprove)}
                 busy={busy}
@@ -1968,14 +2059,8 @@ export function FieldCollectionPortal({
                 hasMore={hasMoreReviewRows}
                 onLoadMore={() => void loadServerReviewPage(true)}
                 onUpdateRowFields={(rowId, nextFields) => {
-                  let updatedRow: ServerReviewRowItem | undefined;
-                  setReviewRows((prev) =>
-                    prev.map((row) => {
-                      if (row.rowId !== rowId) return row;
-                      updatedRow = { ...row, extractedFields: nextFields };
-                      return updatedRow;
-                    })
-                  );
+                  const updatedRow = reviewRows.find(row=>row.rowId===rowId);
+                  setReviewRows(prev=>prev.map(row=>row.rowId===rowId ? {...row,extractedFields:nextFields} : row));
                   if (updatedRow && authorization?.accountId && selectedScope) {
                     const draftScope = {
                       accountKey: authorization.accountId,
@@ -2015,12 +2100,9 @@ export function FieldCollectionPortal({
                         workspaceId: selectedScope.workspaceId
                       }
                     );
-                    dirtyDraftsRef.current.set(rowId, draft);
-                    void writeOfflineReviewDrafts(
-                      draftScope,
-                      Array.from(dirtyDraftsRef.current.values()),
-                      new Set(dirtyDraftsRef.current.keys())
-                    );
+                    void persistReviewEdit(draftScope,draft).catch(()=>false).then(saved=>{
+                      if(!saved && liveScope.current===geoScope) setErrorMessage(copy.storageFailed);
+                    });
                   }
                 }}
                 onApproveRow={handleApproveRowDefault}

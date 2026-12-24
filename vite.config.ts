@@ -17,8 +17,23 @@ const engineRoutes: Plugin = {
   configurePreviewServer(server) { server.middlewares.use(engineShell); }
 };
 
+// Identify the deployed build even when the Pages control plane is unavailable.
+const releaseIdentity: Plugin = {
+  name: "voiceup-release-identity",
+  apply: "build",
+  generateBundle(_, bundle) {
+    const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
+    const commit = env?.CF_PAGES_COMMIT_SHA || env?.VERCEL_GIT_COMMIT_SHA;
+    if (!commit || !/^[a-f0-9]{40}$/.test(commit)) return;
+    const entries = Object.values(bundle)
+      .filter(item => item.type === "chunk" && item.isEntry)
+      .map(item => item.fileName).sort();
+    this.emitFile({ type: "asset", fileName: "release.json", source: JSON.stringify({ commit, entries }) });
+  }
+};
+
 export default defineConfig({
-  plugins: [engineRoutes, react(), tailwindcss()],
+  plugins: [engineRoutes, react(), tailwindcss(), releaseIdentity],
   build: {
     outDir: "dist",
     sourcemap: false,

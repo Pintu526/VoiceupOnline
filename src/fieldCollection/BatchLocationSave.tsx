@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { geographyBatchKey, type CollectionGeography } from "./collectionGeography";
+import { pendingLocations, queueLocation, clearPending, type PendingLocation } from "./profileRecovery";
 import type { FcLanguage } from "./i18n";
 
 const labels = {
@@ -7,50 +9,88 @@ const labels = {
   or: ["ବ୍ୟାଚ୍ ସ୍ଥାନ ସଞ୍ଚୟ କରନ୍ତୁ", "ସଂଯୋଗ ଅପେକ୍ଷାରେ", "ସଞ୍ଚୟ ହେଉଛି…", "ବ୍ୟାଚ୍ ସ୍ଥାନ ସଞ୍ଚିତ", "ସଞ୍ଚୟ ବିଫଳ। ଅନୁମତି ଯାଞ୍ଚ କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।", "ଅପେକ୍ଷାରତ ଅନୁରୋଧ ବାତିଲ କରନ୍ତୁ"]
 };
 
-// Store only the idempotency key. Replay always uses the current authenticated portal,
-// a complete matching session geography and the normal server-side canCapture check.
-export function BatchLocationSave({scope, batchKey, language, save}:{
-  scope:string; batchKey:string; language:FcLanguage; save:()=>Promise<string>
+// Persist only explicit offline saves. Online retries still require the live
+// authorized portal, and the server checks current permissions and geography.
+export function BatchLocationSave({account, scope, uploader, geography, language, save, replay}:{
+  account:string; scope:string; uploader:string; geography:CollectionGeography|null; language:FcLanguage;
+  save:()=>Promise<string>; replay:(item:PendingLocation)=>Promise<void>
 }) {
-  const key="voiceup.fc.pendingLocation."+scope;
   const [status,setStatus]=useState(0);
+  const [waiting,setWaiting]=useState<PendingLocation[]>([]);
   const busy=useRef(false);
-  const current=useRef(save);
-  current.current=save;
+  const current=useRef(replay);
+  current.current=replay;
   const copy=labels[language];
-  async function submit(){
-    if(busy.current)return;
-    if(!navigator.onLine){
-      try{sessionStorage.setItem(key,batchKey);setStatus(1)}catch{setStatus(4)}
-      return;
-    }
+  const batchKey=geographyBatchKey(uploader,geography);
+  async function processQueue(active:()=>boolean) {
+    if (busy.current) return;
+    busy.current=true;
+    try {
+      const items=await pendingLocations(account,scope);
+      if (!active()) return;
+      setWaiting(items);
+      for (const item of items) {
+        if (!active()) return;
+        if (!navigator.onLine) { setStatus(1); return; }
+        if (geographyBatchKey(uploader,item.geography)!==item.batchKey) throw Error("Invalid queue");
+        setStatus(2);
+        await current.current(item);
+        await clearPending(account,scope,item.batchKey);
+        if (!active()) return;
+        setWaiting(prev=>prev.filter(x=>x.batchKey!==item.batchKey));
+        setStatus(3);
+      }
+    } catch { if(active()) setStatus(4); }
+    finally { busy.current=false; }
+  }
+
+  useEffect(()=>{setStatus(s=>s===3 ? 0 : s)},[batchKey]);
+  const mounted=useRef(false);
+  useEffect(()=>{
+    mounted.current=true;
+    const resume=()=>void processQueue(()=>mounted.current);
+    window.addEventListener("online",resume);
+    resume();
+    return ()=>{mounted.current=false;window.removeEventListener("online",resume)};
+  },[scope,account]);
+
+  async function submit() {
+    if (busy.current) return;
+    if (waiting.length) return processQueue(()=>mounted.current);
+    if (!geography) return;
     busy.current=true;
     setStatus(2);
     try {
-      await current.current();
-      if(sessionStorage.getItem(key)===batchKey)sessionStorage.removeItem(key);
-      setStatus(3);
-    }catch{
-      if(!navigator.onLine){
-        try{sessionStorage.setItem(key,batchKey);setStatus(1)}catch{setStatus(4)}
-      }else setStatus(4);
-    }finally{busy.current=false}
+      if (navigator.onLine) {
+        try { await save(); setStatus(3); return; }
+        catch(error) { if(navigator.onLine) throw error; }
+      }
+      await queueLocation(account,scope,{batchKey,geography});
+      setWaiting(await pendingLocations(account,scope));
+      setStatus(1);
+    } catch { setStatus(4); }
+    finally { busy.current=false; }
+    if(navigator.onLine && mounted.current && !busy.current) void processQueue(()=>mounted.current);
   }
-  useEffect(()=>{
-    const replay=()=>{
-      try{
-        const queued=sessionStorage.getItem(key);
-        if(queued===batchKey)void submit();
-        else if(queued)sessionStorage.removeItem(key);
-      }catch{setStatus(4)}
-    };
-    window.addEventListener("online",replay);
-    replay();
-    return ()=>window.removeEventListener("online",replay);
-  },[key,batchKey]);
+
+  async function cancel() {
+    if (busy.current || !waiting.length) return;
+    busy.current=true;
+    try {
+      await clearPending(account,scope,waiting[0].batchKey);
+      setWaiting(waiting.slice(1));
+      setStatus(waiting.length>1 ? 4 : 0);
+    } catch { setStatus(4); }
+    finally { busy.current=false; }
+  }
+
+  if(!geography && !waiting.length && !status) return null;
   return <div data-batch-location={status}>
-    <button type="button" className="secondary-button" disabled={status===1||status===2} onClick={()=>void submit()}>{copy[0]}</button>
+    {(geography || waiting.length>0) && <button type="button" className="secondary-button"
+      disabled={status===1||status===2} onClick={()=>void submit()}>{copy[0]}</button>}
     {status>0&&<p role="status">{copy[status]}</p>}
-    {status===1&&<button type="button" onClick={()=>{sessionStorage.removeItem(key);setStatus(0)}}>{copy[5]}</button>}
+    {waiting.length>0 && status!==2 && <button type="button" onClick={()=>void cancel()}>
+      {copy[5]} · {waiting[0].geography.block} ({waiting.length})
+    </button>}
   </div>;
 }

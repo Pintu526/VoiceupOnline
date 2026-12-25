@@ -1,7 +1,6 @@
-import { Camera, CheckCircle2, FileScan, Globe2, MessageCircle, Rocket, UsersRound } from "lucide-react";
+import { Camera, CheckCircle2, FileScan, Globe2 } from "lucide-react";
 import type { Campaign, ScanReviewItem, Signer } from "../../types";
 import { MetricCard } from "../../ui/MetricCard";
-import { Panel } from "../../ui/Panel";
 import { useTranslation } from "../../i18n";
 
 interface ActHubTabProps {
@@ -44,7 +43,11 @@ export function ActHubTab({
   ).length;
 
   return (
-    <section className="page-stack" aria-label={tr("aria")}>
+    <section className="v-run" aria-label={tr("aria")}>
+      <header className="v-run-head">
+        <h1>{tr("title")}</h1>
+        <p>{tr("description")}</p>
+      </header>
       <div className="metrics-grid">
         <MetricCard
           icon={<Globe2 size={18} />}
@@ -71,65 +74,32 @@ export function ActHubTab({
           detail={activeCampaign ? activeCampaign.title : tr("selectCampaign")}
         />
       </div>
-
-      <Panel title={tr("title")} icon={<Rocket />}>
-        <p>
-          {tr("description")}
-        </p>
-        <div className="form-grid">
-          <div className="panel">
-            <strong><Camera size={16} /> {tr("fieldTitle")}</strong>
-            <p>{tr("fieldDescription")}</p>
-            <button
-              type="button"
-              className="primary-button"
-              disabled={!canUseFieldCollection}
-              onClick={onOpenFieldCollection}
-            >
-              <FileScan size={16} /> {tr("openField")}
-            </button>
-          </div>
-
-          <div className="panel">
-            <strong><Globe2 size={16} /> {tr("publicTitle")}</strong>
-            <p>{tr("publicDescription")}</p>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={!canUsePublicSigning}
-              onClick={onOpenPublicSigning}
-            >
-              {tr("openPublic")}
-            </button>
-          </div>
-
-          <div className="panel">
-            <strong><MessageCircle size={16} /> {tr("outreachTitle")}</strong>
-            <p>{tr("outreachDescription")}</p>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={!canUseCommunicationHub}
-              onClick={onOpenEngagement}
-            >
-              {tr("openOutreach")}
-            </button>
-          </div>
-
-          <div className="panel">
-            <strong><UsersRound size={16} /> {tr("growthTitle")}</strong>
-            <p>{tr("growthDescription")}</p>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={!canUseGrowth}
-              onClick={onOpenGrowthActionCenter}
-            >
-              {tr("openGrowth")}
-            </button>
-          </div>
+      <div className="v-work">
+        <div className="panel">
+          <strong>{tr("fieldTitle")}</strong>
+          <p>{tr("fieldDescription")}</p>
+          <button type="button" className="primary-button" disabled={!canUseFieldCollection} onClick={onOpenFieldCollection}>{tr("openField")}</button>
+          {!canUseFieldCollection && <p className="v-why">{tr("notInPlan")}</p>}
         </div>
-      </Panel>
+        <div className="panel">
+          <strong>{tr("publicTitle")}</strong>
+          <p>{tr("publicDescription")}</p>
+          <button type="button" className="secondary-button" disabled={!canUsePublicSigning} onClick={onOpenPublicSigning}>{tr("openPublic")}</button>
+          {!canUsePublicSigning && <p className="v-why">{tr("notInPlan")}</p>}
+        </div>
+        <div className="panel">
+          <strong>{tr("outreachTitle")}</strong>
+          <p>{tr("outreachDescription")}</p>
+          <button type="button" className="secondary-button" disabled={!canUseCommunicationHub} onClick={onOpenEngagement}>{tr("openOutreach")}</button>
+          {!canUseCommunicationHub && <p className="v-why">{tr("notInPlan")}</p>}
+        </div>
+        <div className="panel">
+          <strong>{tr("growthTitle")}</strong>
+          <p>{tr("growthDescription")}</p>
+          <button type="button" className="secondary-button" disabled={!canUseGrowth} onClick={onOpenGrowthActionCenter}>{tr("openGrowth")}</button>
+          {!canUseGrowth && <p className="v-why">{tr("notInPlan")}</p>}
+        </div>
+      </div>
     </section>
   );
 }

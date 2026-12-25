@@ -1,36 +1,30 @@
-import {
-  Award,
-  BadgeCheck,
-  BarChart3,
-  Gift,
-  GitBranch,
-  Medal,
-  Network,
-  Share2,
-  Sparkles,
-  TrendingUp,
-  Trophy,
-  UsersRound
-} from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { Campaign, Organization, Signer } from "../../types";
-import type { GrowthTrendPoint, LeaderboardEntry } from "../../growth";
+import type { LeaderboardEntry } from "../../growth";
 import type { GrowthRuntimeState } from "../../growth/lifecycle";
 import { GrowthProvider } from "../../growth/providers/GrowthProvider";
 import { useGrowth } from "../../growth/hooks/useGrowth";
-import { Panel } from "../../ui/Panel";
-import { MetricCard } from "../../ui/MetricCard";
-import { CampaignEngagementHub } from "../../growth/components/engagement";
+import { Facts, StatusText } from "../../design/kit";
+import { RegisterFoot, useRegister } from "../../design/more";
+import { Empty } from "../../design/problem";
+import { SectionTabs } from "../../ui/SectionTabs";
 import { GrowthFunnelCohortsPanel } from "../../growth/components/GrowthFunnelCohortsPanel";
 import { buildGrowthEngagementHubViewModel } from "../../growth/viewModels/engagementViewModel";
 import { buildMerchantDashboardModel } from "../../growth/merchant";
 import { buildRewardCenterModel } from "../../growth/rewards";
 import { applyRewardRuntimeAction, type RewardRuntimeAction } from "../../growth/rewards/rewardRuntimeService";
 import { useTranslation } from "../../i18n/useTranslation";
+import { phrase } from "../../i18n/phrases";
 import { getAuthContext, getGauPointsClient } from "../../backend";
 import { GauPointsAdminPanel } from "../../growth/gauPoints/GauPointsAdminPanel";
 
 const MerchantDashboard = lazy(() => import("../../growth/merchant/components/MerchantDashboard"));
+const ActionCenter = lazy(() => import("../../growth/components/actionCenter/ActionCenter"));
+
+type Part = "growth" | "invites" | "tasks" | "thanks" | "history";
+const issued: Record<string, string> = { achievement_qualified: "The supporter reaches a goal", manual: "You decide", signature_verified: "The signature is verified" };
+const windows = { today: 1, week: 7, month: 31, everything: Infinity } as const;
+const daysAgo = (value: string) => { const at = new Date(value).getTime(); return Number.isNaN(at) ? Infinity : Math.floor((Date.now() - at) / 86_400_000); };
 
 interface GrowthDashboardTabProps {
   executionScope?: { workspaceId: string; principalId: string };
@@ -41,46 +35,6 @@ interface GrowthDashboardTabProps {
   campaignSigners: Signer[];
   growthRuntime?: GrowthRuntimeState;
   onGrowthRuntimeChange: (updater: (current: GrowthRuntimeState) => GrowthRuntimeState) => void;
-}
-
-function TrendBars({ trends }: { trends: GrowthTrendPoint[] }) {
-  const { t } = useTranslation();
-  const maxValue = Math.max(1, ...trends.map((point) => point.signatures));
-  return (
-    <div className="growth-trend-bars" role="group" aria-label={t("growth.analytics.trendAria")}>
-      {trends.map((point) => (
-        <div className="growth-trend-bar" key={point.label}>
-          <span
-            style={{ height: `${Math.max(8, (point.signatures / maxValue) * 100)}%` }}
-            title={`${point.signatures} ${t("growth.common.signatures")}, ${point.referrals} ${t("growth.common.referrals")}`}
-          />
-          <small>{point.label}</small>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function LeaderboardList({ entries }: { entries: LeaderboardEntry[] }) {
-  const { t } = useTranslation();
-  return (
-    <div className="growth-leaderboard-list">
-      {entries.length === 0 && <p className="helper-text">{t("growth.leaderboard.empty")}</p>}
-      {entries.map((entry) => (
-        <article className="growth-leaderboard-row" key={entry.id}>
-          <span>{entry.rank}</span>
-          <div>
-            <strong>{entry.name}</strong>
-            <small>{entry.level} - {entry.location}</small>
-          </div>
-          <div>
-            <strong>{entry.score.toLocaleString()}</strong>
-            <small>{entry.directReferrals.toLocaleString()} {t("growth.common.referrals")}</small>
-          </div>
-        </article>
-      ))}
-    </div>
-  );
 }
 
 export function GrowthDashboardTab({
@@ -119,8 +73,12 @@ function GrowthDashboardContent({
   campaignSigners: Signer[];
   onGrowthRuntimeChange: (updater: (current: GrowthRuntimeState) => GrowthRuntimeState) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const say = (english: string) => phrase(language, english);
   const { dashboardModel: model } = useGrowth();
+  const [part, setPart] = useState<Part>("growth");
+  const [board, setBoard] = useState<"overall" | "referral" | "field">("overall");
+  const [period, setPeriod] = useState<keyof typeof windows>("month");
   const [gauPointsWorkspaceId, setGauPointsWorkspaceId] = useState("");
 
   useEffect(() => {
@@ -159,11 +117,7 @@ function GrowthDashboardContent({
       const label = snapshot.currentRecognitionLevelName ?? t("growth.status.inProgress");
       return { ...items, [label]: (items[label] ?? 0) + 1 };
     }, {});
-  const recentTimeline = (growthRuntime?.timeline ?? [])
-    .filter((record) => (activeCampaignId ? record.campaignId === activeCampaignId : true))
-    .slice(-6)
-    .reverse();
-  const engagementViewModel = buildGrowthEngagementHubViewModel({
+  const { engagement, intelligence } = buildGrowthEngagementHubViewModel({
     model,
     runtime: growthRuntime,
     activeCampaignId
@@ -197,253 +151,96 @@ function GrowthDashboardContent({
     onGrowthRuntimeChange((current) => applyRewardRuntimeAction({ runtime: current, campaign: activeCampaign, action }).runtime);
   }
 
+  const number = (value: number) => value.toLocaleString(`${language}-IN`);
+  const thisWeek = campaignSigners.filter((signer) => daysAgo(signer.signedAt) < 7).length;
+  const lastWeek = campaignSigners.filter((signer) => { const days = daysAgo(signer.signedAt); return days >= 7 && days < 14; }).length;
+  const invited = campaignSigners.filter((signer) => Boolean(signer.referredBy)).length;
+  const inviters = model.referrals.nodes.filter((node) => node.directSignatures > 0);
+  const entries: LeaderboardEntry[] = model.leaderboards[board];
+  const people = useRegister(entries, (entry) => entry.name, 10);
+  const past = [
+    ...engagement.feed.map((item) => ({ id: item.id, title: item.title, detail: item.description, at: item.timestamp })),
+    ...(growthRuntime?.timeline ?? []).filter((record) => !activeCampaignId || record.campaignId === activeCampaignId).map((record) => ({ id: `t-${record.id}`, title: record.title, detail: "", at: record.timestamp }))
+  ].filter((row, at, all) => all.findIndex((other) => other.title === row.title && other.at === row.at) === at && daysAgo(row.at) < windows[period]).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const history = useRegister(past, (row) => row.title);
+  const certificate = intelligence.certificatePreview;
+  const waiting = <p role="status">{say("Opening…")}</p>;
+  const sum = (key: "reservedCredits" | "redeemedCredits") => campaignWallets.reduce((total, wallet) => total + wallet.balance[key], 0);
+
   return (
-    <section className="page-stack growth-dashboard">
-      <CampaignEngagementHub viewModel={engagementViewModel} />
-      <GrowthFunnelCohortsPanel campaignSigners={campaignSigners} />
-      {getGauPointsClient() && activeCampaignId && (
-        <GauPointsAdminPanel
-          client={getGauPointsClient()!}
-          workspaceId={gauPointsWorkspaceId}
-          campaignId={activeCampaignId}
-          enabled={import.meta.env.DEV && import.meta.env.VITE_GAUPOINTS_READ_ONLY === "true" && Boolean(gauPointsWorkspaceId)}
-        />
-      )}
-      <Panel title={t("growth.dashboard.title")} icon={<TrendingUp />}>
-        <div className="growth-hero">
-          <div>
-            <span className="eyebrow">{t("growth.dashboard.foundation")}</span>
-            <h2>{model.scope.label}</h2>
-            <p>{t("growth.dashboard.description")}</p>
-          </div>
-          <div className="growth-stage-card">
-            <span>{t("growth.dashboard.stage")}</span>
-            <strong>{model.summary.stage}</strong>
-            <small>{model.summary.growthScore}/100 {t("growth.dashboard.score")}</small>
-          </div>
+    <section className="v-run" aria-labelledby="grow-title">
+      <header className="v-run-head">
+        <h1 id="grow-title">{say("How the campaign grows")}</h1>
+        <p>{say("Counted from your supporter records. Nothing here is estimated unless it says so.")}</p>
+      </header>
+      <Facts label={say("How the campaign grows")} items={[
+        { label: say("Joined this week"), value: number(thisWeek), note: `${number(lastWeek)} ${say("the week before")}` },
+        { label: say("Supporters"), value: number(campaignSigners.length) },
+        { label: say("Invited by a supporter"), value: number(invited), note: `${number(campaignSigners.length ? Math.round((invited / campaignSigners.length) * 100) : 0)}% ${say("of all supporters")}` },
+        { label: say("Supporters who invited others"), value: number(inviters.length) }
+      ]} />
+      <SectionTabs label={say("Parts of Grow")} activeTab={part} onChange={(next) => setPart(next as Part)} tabs={[
+        { id: "growth", label: say("Growth") }, { id: "invites", label: say("Who invites") }, { id: "tasks", label: say("Tasks") }, { id: "thanks", label: say("Thank-yous") }, { id: "history", label: say("History") }
+      ]} />
+
+      {part === "growth" && (campaignSigners.length === 0 ? <Empty title={say("No growth to show yet")}>{say("The first signatures fill this page.")}</Empty> : <GrowthFunnelCohortsPanel campaignSigners={campaignSigners} />)}
+
+      {part === "invites" && <div className="v-run-part">
+        {inviters.length === 0 && <Empty title={say("Nobody has invited anyone yet")}>{say("After signing, each supporter gets a link of their own to share. People who sign through it are counted here.")}</Empty>}
+        {campaignSigners.length > 0 && <>
+          <div className="v-run-bar"><label className="v-find"><span>{say("Show")}</span><select value={board} onChange={(event) => setBoard(event.target.value as typeof board)}><option value="overall">{say("Most active")}</option><option value="referral">{say("Most invitations")}</option><option value="field">{say("Field team")}</option></select></label></div>
+          {entries.length === 0 ? <p>{t("growth.leaderboard.empty")}</p> : <>
+            <table className="v-run-table"><thead><tr><th>{say("Name")}</th><th>{say("Place")}</th><th className="num">{say("Signed through them")}</th><th className="num">{say("Points")}</th></tr></thead>
+              <tbody>{people.shown.map((entry) => <tr key={entry.id}><th scope="row">{number(entry.rank)}. {entry.name}</th><td data-label={say("Place")}>{entry.location || say("Not given")}</td><td className="num" data-label={say("Signed through them")}>{number(entry.directReferrals)}</td><td className="num" data-label={say("Points")}>{number(entry.score)}</td></tr>)}</tbody></table>
+            <RegisterFoot register={people} /></>}
+        </>}
+      </div>}
+
+      {part === "tasks" && <div className="v-run-part">
+        <section className="v-run-block"><h2>{say("Goals reached")}</h2>
+          <table className="v-run-table" data-pair=""><thead className="v-hide"><tr><th>{say("Milestone")}</th><th>{say("Status")}</th></tr></thead>
+            <tbody>{engagement.milestones.map((goal) => <tr key={goal.id}><th scope="row">{number(goal.target)} {say("Supporters")}</th><td><StatusText tone={goal.achieved ? "ok" : "plain"}>{say(goal.achieved ? "Reached" : "Ahead")}</StatusText></td></tr>)}</tbody></table></section>
+        <Suspense fallback={waiting}><ActionCenter runtime={growthRuntime} activeCampaignId={activeCampaignId} /></Suspense>
+      </div>}
+
+      {part === "thanks" && <div className="v-run-part">
+        <div className="v-run-pair">
+          <section><h2>{say("Points given and used")}</h2>
+            <table className="v-run-table" data-pair=""><tbody>{([
+              ["walletCredits", "retained", walletSummary.walletCredits], ["promotionCredits", "promotionHelp", walletSummary.promotionCredits], ["contributionCredits", "contributionHelp", walletSummary.contributionCredits],
+              ["reservedRedeemed", "reservedHelp", sum("reservedCredits") + sum("redeemedCredits")]
+            ] as const).map(([label, help, value]) => <tr key={label}><th scope="row">{t(`growth.wallet.${label}`)}<small>{t(`growth.wallet.${help}`)}</small></th><td className="num">{number(value)}</td></tr>)}</tbody></table></section>
+          <section><h2>{say("Levels supporters reached")}</h2>
+            {Object.keys(recognitionDistribution).length === 0 ? <p>{t("growth.recognition.empty")}</p> :
+              <table className="v-run-table" data-pair=""><tbody>{Object.entries(recognitionDistribution).map(([label, count]) => <tr key={label}><th scope="row">{label}</th><td className="num">{number(count)}</td></tr>)}</tbody></table>}</section>
+          <section><h2>{say("Rewards you offer")}</h2>
+            {model.rewards.catalogCount === 0 ? <Empty title={say("No rewards offered yet")}>{say("Set up thank-yous under Campaigns, in the campaign’s growth settings.")}</Empty> :
+              <table className="v-run-table" data-pair=""><tbody>{model.rewards.rules.map((rule) => <tr key={rule.id}><th scope="row">{rule.label}<small>{rule.description}</small></th><td className="num">{number(rule.pointsRequired)} {say("points needed")}</td></tr>)}</tbody></table>}</section>
+          <section><h2>{say("Certificate")}</h2>
+            <table className="v-run-table" data-pair=""><tbody>
+              <tr><th scope="row">{certificate.name}<small>{certificate.title}</small></th><td><StatusText tone={certificate.enabled ? "ok" : "plain"}>{say(certificate.enabled ? "On" : "Off")}</StatusText></td></tr>
+              <tr><th scope="row">{say("Given when")}</th><td>{say(issued[certificate.issueRule] ?? certificate.issueRule)}</td></tr>
+            </tbody></table></section>
         </div>
-
-        <div className="metric-grid">
-          <MetricCard
-            icon={<UsersRound />}
-            label={t("growth.common.supporters")}
-            value={model.summary.totalSupporters}
-            detail={`${model.analytics.newSupporters7d.toLocaleString()} ${t("growth.dashboard.joinedSevenDays")}`}
+        {merchantDashboard && rewardAnalytics && <section className="v-run-block"><h2>{say("Shops and requests")}</h2>
+          <Suspense fallback={waiting}><MerchantDashboard model={merchantDashboard} pendingRedemptions={pendingRedemptions} onAction={handleRewardAction} /></Suspense></section>}
+        {getGauPointsClient() && activeCampaignId && (
+          <GauPointsAdminPanel
+            client={getGauPointsClient()!}
+            workspaceId={gauPointsWorkspaceId}
+            campaignId={activeCampaignId}
+            enabled={import.meta.env.DEV && import.meta.env.VITE_GAUPOINTS_READ_ONLY === "true" && Boolean(gauPointsWorkspaceId)}
           />
-          <MetricCard
-            icon={<Share2 />}
-            label={t("growth.dashboard.referralSignatures")}
-            value={model.summary.referralSignatures}
-            detail={`${model.summary.referralRate}% ${t("growth.dashboard.referralRate")}`}
-          />
-          <MetricCard
-            icon={<BadgeCheck />}
-            label={t("growth.common.ambassadors")}
-            value={model.summary.ambassadorCount}
-            detail={`${t("growth.dashboard.topLevel")}: ${model.ambassadors.topLevel}`}
-          />
-          <MetricCard
-            icon={<Award />}
-            label={t("growth.dashboard.rewardsEarned")}
-            value={model.summary.earnedRewards}
-            detail={`${model.rewards.availableRewards.toLocaleString()} ${t("growth.dashboard.rewardsNearlyAvailable")}`}
-          />
-        </div>
-      </Panel>
+        )}
+      </div>}
 
-      <div className="growth-dashboard-grid">
-        <Panel title={t("growth.analytics.title")} icon={<BarChart3 />}>
-          <TrendBars trends={model.analytics.trends} />
-          <div className="growth-channel-list">
-            {model.analytics.channels.map((channel) => (
-              <article className="growth-channel-row" key={channel.channel}>
-                <div>
-                  <strong>{channel.label}</strong>
-                  <small>{channel.count.toLocaleString()} {t("growth.analytics.supporterRecords")}</small>
-                </div>
-                <span>{channel.percentage}%</span>
-              </article>
-            ))}
-          </div>
-        </Panel>
-
-        <Panel title={t("referrals.domain.title")} icon={<GitBranch />}>
-          <div className="growth-domain-summary">
-            <strong>{model.referrals.edges.length.toLocaleString()}</strong>
-            <span>{t("referrals.domain.edgesRecorded")}</span>
-            <small>
-              {t("referrals.domain.strongestCode")}: {model.referrals.strongestCode || t("referrals.domain.afterActivity")}
-            </small>
-          </div>
-          <div className="growth-node-list">
-            {model.referrals.nodes.slice(0, 5).map((node) => (
-              <article className="growth-node-row" key={node.code}>
-                <div>
-                  <strong>{node.label}</strong>
-                  <small>{node.location}</small>
-                </div>
-                <span>{node.directSignatures.toLocaleString()}</span>
-              </article>
-            ))}
-            {model.referrals.nodes.length === 0 && (
-              <p className="helper-text">{t("referrals.domain.nodesHelp")}</p>
-            )}
-          </div>
-        </Panel>
-      </div>
-
-      <div className="growth-dashboard-grid">
-        <Panel title={t("growth.wallet.title")} icon={<Award />}>
-          <div className="growth-channel-list">
-            <article className="growth-channel-row">
-              <div>
-                <strong>{t("growth.wallet.walletCredits")}</strong>
-                <small>{t("growth.wallet.retained")}</small>
-              </div>
-              <span>{walletSummary.walletCredits.toLocaleString()}</span>
-            </article>
-            <article className="growth-channel-row">
-              <div>
-                <strong>{t("growth.wallet.promotionCredits")}</strong>
-                <small>{t("growth.wallet.promotionHelp")}</small>
-              </div>
-              <span>{walletSummary.promotionCredits.toLocaleString()}</span>
-            </article>
-            <article className="growth-channel-row">
-              <div>
-                <strong>{t("growth.wallet.contributionCredits")}</strong>
-                <small>{t("growth.wallet.contributionHelp")}</small>
-              </div>
-              <span>{walletSummary.contributionCredits.toLocaleString()}</span>
-            </article>
-            <article className="growth-channel-row">
-              <div>
-                <strong>{t("growth.wallet.reservedRedeemed")}</strong>
-                <small>{t("growth.wallet.reservedHelp")}</small>
-              </div>
-              <span>{campaignWallets.reduce((sum, wallet) => sum + wallet.balance.reservedCredits + wallet.balance.redeemedCredits, 0).toLocaleString()}</span>
-            </article>
-          </div>
-        </Panel>
-
-        <Panel title={t("growth.recognition.title")} icon={<BadgeCheck />}>
-          <div className="growth-node-list">
-            {Object.entries(recognitionDistribution).map(([label, count]) => (
-              <article className="growth-node-row" key={label}>
-                <div>
-                  <strong>{label}</strong>
-                  <small>{t("growth.recognition.level")}</small>
-                </div>
-                <span>{count.toLocaleString()}</span>
-              </article>
-            ))}
-            {Object.keys(recognitionDistribution).length === 0 && (
-              <p className="helper-text">{t("growth.recognition.empty")}</p>
-            )}
-          </div>
-        </Panel>
-      </div>
-
-      <Panel title={t("growth.timeline.title")} icon={<TrendingUp />}>
-        <div className="growth-node-list">
-          {recentTimeline.map((record) => (
-            <article className="growth-node-row" key={record.id}>
-              <div>
-                <strong>{record.title}</strong>
-                <small>{new Date(record.timestamp).toLocaleString()}</small>
-              </div>
-              <span>{record.kind}</span>
-            </article>
-          ))}
-          {recentTimeline.length === 0 && (
-            <p className="helper-text">{t("growth.timeline.empty")}</p>
-          )}
-        </div>
-      </Panel>
-
-      <div className="growth-dashboard-grid">
-        <Panel title={t("growth.ambassadors.title")} icon={<Network />}>
-          <div className="growth-ambassador-list">
-            {model.ambassadors.profiles.slice(0, 6).map((profile) => (
-              <article className="growth-ambassador-row" key={profile.id}>
-                <div>
-                  <strong>{profile.name}</strong>
-                  <small>{profile.level} - {profile.location}</small>
-                </div>
-                <div>
-                  <span>{profile.totalPoints.toLocaleString()} {t("growth.common.points")}</span>
-                  <small>{profile.directReferrals.toLocaleString()} {t("growth.common.referrals")}</small>
-                </div>
-              </article>
-            ))}
-            {model.ambassadors.profiles.length === 0 && (
-              <p className="helper-text">{t("growth.ambassadors.empty")}</p>
-            )}
-          </div>
-        </Panel>
-
-        <Panel title={t("growth.rewards.domainTitle")} icon={<Medal />}>
-          <div className="growth-reward-rule-grid">
-            {model.rewards.rules.map((rule) => (
-              <article className="growth-reward-rule" key={rule.id}>
-                <Sparkles size={18} />
-                <div>
-                  <strong>{rule.label}</strong>
-                  <small>{rule.pointsRequired.toLocaleString()} {t("growth.rewards.pointsRequired")}</small>
-                  <p>{rule.description}</p>
-                </div>
-              </article>
-            ))}
-            {activeCampaign && model.rewards.catalogCount === 0 && <p className="helper-text">{t("growth.rewards.configureCatalog")}</p>}
-          </div>
-        </Panel>
-      </div>
-
-      {activeCampaign && merchantDashboard && rewardAnalytics && (
-        <>
-          <div className="growth-dashboard-grid">
-            <Panel title={t("growth.rewards.analyticsTitle")} icon={<Gift />}>
-              <div className="growth-insight-grid">
-                <article><span>{t("growth.rewards.popularity")}</span><strong>{rewardAnalytics.rewardPopularity[0]?.label ?? t("growth.rewards.noRewards")}</strong><small>{rewardAnalytics.rewardPopularity[0]?.redemptionCount ?? 0} {t("growth.rewards.redemptions")}</small></article>
-                <article><span>{t("growth.rewards.burnRate")}</span><strong>{rewardAnalytics.walletBurnRate.toLocaleString()}</strong><small>{t("growth.rewards.pointsSpent")}</small></article>
-                <article><span>{t("growth.rewards.redemptionRate")}</span><strong>{rewardAnalytics.redemptionRate}%</strong><small>{t("growth.rewards.pipelineHelp")}</small></article>
-                <article><span>{t("growth.rewards.averageBalance")}</span><strong>{rewardAnalytics.averageWalletBalance.toLocaleString()}</strong><small>{t("growth.rewards.acrossWallets")}</small></article>
-              </div>
-              <div className="growth-node-list">
-                {rewardAnalytics.mostDesiredRewards.map((item) => (
-                  <article className="growth-node-row" key={item.rewardId}><div><strong>{item.label}</strong><small>{t("growth.rewards.wishlistDemand")}</small></div><span>{item.wishlistCount}</span></article>
-                ))}
-                {rewardAnalytics.topRedeemers.map((item) => (
-                  <article className="growth-node-row" key={item.supporterId}><div><strong>{item.supporterId}</strong><small>{t("growth.rewards.topRedeemer")}</small></div><span>{item.pointsBurned}</span></article>
-                ))}
-              </div>
-            </Panel>
-
-            <Panel title={t("growth.rewards.merchantDashboard")} icon={<Gift />}>
-              <Suspense fallback={<div className="growth-skeleton-loader"><span /><span /><span /></div>}>
-                <MerchantDashboard model={merchantDashboard} pendingRedemptions={pendingRedemptions} onAction={handleRewardAction} />
-              </Suspense>
-            </Panel>
-          </div>
-        </>
-      )}
-
-      <Panel title={t("growth.leaderboard.title")} icon={<Trophy />}>
-        <div className="growth-leaderboard-grid">
-          <div>
-            <span className="eyebrow">{t("growth.leaderboard.overall")}</span>
-            <LeaderboardList entries={model.leaderboards.overall} />
-          </div>
-          <div>
-            <span className="eyebrow">{t("growth.common.referrals")}</span>
-            <LeaderboardList entries={model.leaderboards.referral} />
-          </div>
-          <div>
-            <span className="eyebrow">{t("growth.leaderboard.field")}</span>
-            <LeaderboardList entries={model.leaderboards.field} />
-          </div>
-        </div>
-      </Panel>
+      {part === "history" && <div className="v-run-part">
+        <div className="v-run-bar"><label className="v-find"><span>{say("Period")}</span><select value={period} onChange={(event) => setPeriod(event.target.value as typeof period)}><option value="today">{say("Today")}</option><option value="week">{say("Last 7 days")}</option><option value="month">{say("Last 31 days")}</option><option value="everything">{say("All time")}</option></select></label></div>
+        {past.length === 0 ? <Empty title={say("Nothing has happened yet")}>{say("Invitations, points and rewards appear here as supporters earn them.")}</Empty> : <>
+          <table className="v-run-table"><thead><tr><th>{say("What happened")}</th><th>{say("When")}</th></tr></thead>
+            <tbody>{history.shown.map((row) => <tr key={row.id}><th scope="row">{row.title}{row.detail && <small>{row.detail}</small>}</th><td data-label={say("When")}>{new Date(row.at).toLocaleString(`${language}-IN`)}</td></tr>)}</tbody></table>
+          <RegisterFoot register={history} /></>}
+      </div>}
     </section>
   );
 }

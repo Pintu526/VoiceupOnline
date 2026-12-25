@@ -1,10 +1,9 @@
-import { CalendarClock, CheckCircle2, Compass, Layers, MapPinned, Settings, Target } from "lucide-react";
+import { CheckCircle2, Layers, MapPinned, Target } from "lucide-react";
 import type { AuthorityRule, Campaign, Organization, Signer } from "../../types";
 import { useTranslation } from "../../i18n";
 import { getAuthorityOptionsForCampaign } from "../../utils/authority";
 import { campaignAvailability } from "../../campaignStudio/lifecycle";
 import { MetricCard } from "../../ui/MetricCard";
-import { Panel } from "../../ui/Panel";
 import { PlanWorkAllocation } from "./PlanWorkAllocation";
 
 interface PlanHubTabProps {
@@ -50,7 +49,11 @@ export function PlanHubTab({
     ? tr("scope_" + activeCampaign.campaignScope) : tr("regional");
 
   return (
-    <section className="page-stack" aria-label={tr("aria")}>
+    <section className="v-run" aria-label={tr("aria")}>
+      <header className="v-run-head">
+        <h1>{tr("title")}</h1>
+        <p>{tr("description")}</p>
+      </header>
       <div className="metrics-grid">
         <MetricCard
           icon={<Target size={18} />}
@@ -77,47 +80,34 @@ export function PlanHubTab({
           detail={activeCampaign?.district || activeCampaign?.state || tr("jurisdiction")}
         />
       </div>
-
-      <Panel title={tr("title")} icon={<Target />}>
-        <div className="page-stack">
-          <p>
-            {tr("description")}
-          </p>
-          {activeCampaign ? (
-            <div className="form-grid">
-              <div className="panel">
-                <strong><Compass size={16} /> {tr("schedule")}</strong>
-                <p>{tr("status")}: {t("cp2Functional." + availability)}</p>
-                <p>{tr("start")}: {activeCampaign.startDate || tr("notScheduled")}</p>
-                <p>{tr("end")}: {activeCampaign.endDate || tr("ongoing")}</p>
-              </div>
-              <div className="panel">
-                <strong><MapPinned size={16} /> {tr("geography")}</strong>
-                <p>{tr("scope")}: {scopeLabel}</p>
-                <p>{tr("stateDistrict")}: {[activeCampaign.state, activeCampaign.district].filter(Boolean).join(" / ") || tr("allJurisdictions")}</p>
-              </div>
-              <div className="panel">
-                <strong><CalendarClock size={16} /> {tr("readiness")}</strong>
-                <p>{tr("digitalSigning")}: {tr(signingAvailable ? "enabled" : "unavailable")}</p>
-                <p>{tr("consent")}: {tr(!activeCampaign.fieldCollectionConsentConfig ? "notConfigured" : activeCampaign.fieldCollectionConsentConfig.requireExplicitPaperConsent ? "consentRequired" : "consentConfigured")}</p>
-              </div>
-            </div>
-          ) : (
-            <p>{tr("empty")}</p>
-          )}
-          <div className="action-row">
-            <button type="button" className="primary-button" onClick={onOpenConfigurationWizard}>
-              <Settings size={16} /> {tr("setup")}
-            </button>
-            <button type="button" className="secondary-button" onClick={onOpenOrganise}>
-              {tr("organise")}
-            </button>
-            {onOpenAct && <button type="button" className="secondary-button" onClick={onOpenAct}>
-              {tr("act")}
-            </button>}
+      {activeCampaign ? (
+        <div className="v-work" data-facts="">
+          <div className="panel">
+            <strong>{tr("schedule")}</strong>
+            <p>{tr("status")}: {t("cp2Functional." + availability)}</p>
+            <p>{tr("start")}: {activeCampaign.startDate || tr("notScheduled")}</p>
+            <p>{tr("end")}: {activeCampaign.endDate || tr("ongoing")}</p>
+          </div>
+          <div className="panel">
+            <strong>{tr("geography")}</strong>
+            <p>{tr("scope")}: {scopeLabel}</p>
+            <p>{tr("stateDistrict")}: {[activeCampaign.state, activeCampaign.district].filter(Boolean).join(" / ") || tr("allJurisdictions")}</p>
+          </div>
+          <div className="panel">
+            <strong>{tr("readiness")}</strong>
+            <p>{tr("digitalSigning")}: {tr(signingAvailable ? "enabled" : "unavailable")}</p>
+            <p>{tr("consent")}: {tr(!activeCampaign.fieldCollectionConsentConfig ? "notConfigured" : activeCampaign.fieldCollectionConsentConfig.requireExplicitPaperConsent ? "consentRequired" : "consentConfigured")}</p>
+            {!signingAvailable && <p className="v-why">{tr("whyClosed")}</p>}
           </div>
         </div>
-      </Panel>
+      ) : (
+        <p>{tr("empty")}</p>
+      )}
+      <div className="v-run-ways">
+        <button type="button" className="primary-button" onClick={onOpenConfigurationWizard}>{tr("setup")}</button>
+        <button type="button" className="secondary-button" onClick={onOpenOrganise}>{tr("organise")}</button>
+        {onOpenAct && <button type="button" className="secondary-button" onClick={onOpenAct}>{tr("act")}</button>}
+      </div>
       {activeCampaign && <PlanWorkAllocation key={activeCampaign.id} campaignId={activeCampaign.id} />}
     </section>
   );

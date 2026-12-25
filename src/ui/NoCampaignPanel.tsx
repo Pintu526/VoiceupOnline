@@ -1,4 +1,6 @@
-import { Plus, Sparkles } from "lucide-react";
+import { Plus } from "lucide-react";
+import { useTranslation } from "../i18n/useTranslation";
+import { phrase } from "../i18n/phrases";
 
 interface NoCampaignPanelProps {
   title: string;
@@ -6,23 +8,15 @@ interface NoCampaignPanelProps {
   onCreateCampaign?: () => void;
 }
 
-export function NoCampaignPanel({
-  title,
-  description,
-  onCreateCampaign
-}: NoCampaignPanelProps) {
+export function NoCampaignPanel({ title, description, onCreateCampaign }: NoCampaignPanelProps) {
+  const { language } = useTranslation();
   return (
-    <div className="empty-state compact-empty">
-      <span className="eyebrow">No campaign data</span>
+    <div className="v-empty">
       <h2>{title}</h2>
       <p>{description}</p>
-      <div className="empty-next-steps">
-        <span><Sparkles size={16} /> Use AI or a template for a faster first draft.</span>
-        <span><Plus size={16} /> Save is still required before anything persists.</span>
-      </div>
       {onCreateCampaign && (
         <button className="primary-button" type="button" onClick={onCreateCampaign}>
-          <Plus size={18} /> Create campaign
+          <Plus size={18} aria-hidden="true" /> {phrase(language, "Create campaign")}
         </button>
       )}
     </div>

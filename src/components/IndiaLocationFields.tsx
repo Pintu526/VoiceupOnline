@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { SmartLocation } from "../businessOs/location/smart/SmartLocation";
 import type { Place } from "../businessOs/location/smart/model";
 import { useMemo, useState } from "react";
@@ -153,9 +154,9 @@ export function IndiaLocationFields({
   }
 
   function fieldLabel(label: string, field: SignerRequiredField) {
-    const displayLabel = labelOverrides?.[field] ?? label;
+    const displayLabel = labelOverrides?.[field] ?? here(label);
     if (requiredFields.includes(field)) return `${displayLabel} *`;
-    return showOptionalLabels ? `${displayLabel} (optional)` : displayLabel;
+    return showOptionalLabels ? `${displayLabel} (${here("optional")})` : displayLabel;
   }
 
   function updateLocation(nextValues: LocationWithPin) {
@@ -307,18 +308,18 @@ export function IndiaLocationFields({
       {pendingAdd && (
         <div className="modal-backdrop" role="presentation">
           <div className="confirmation-dialog" role="dialog" aria-modal="true" aria-labelledby={`${idPrefix}-add-title`}>
-            <span className="eyebrow">Location option</span>
-            <h3 id={`${idPrefix}-add-title`}>Add this new location option?</h3>
+            <span className="eyebrow">{here("New place")}</span>
+            <h3 id={`${idPrefix}-add-title`}>{here("Add this place to the list?")}</h3>
             <div className="location-confirmation-context">
-              {pendingAdd.values.state && <span>State: {pendingAdd.values.state}</span>}
+              {pendingAdd.values.state && <span>{here("State")}: {pendingAdd.values.state}</span>}
               {pendingAdd.values.district && pendingAdd.level !== "district" && (
-                <span>District: {pendingAdd.values.district}</span>
+                <span>{here("District")}: {pendingAdd.values.district}</span>
               )}
               {pendingAdd.values.block && pendingAdd.level === "panchayat" && (
-                <span>Block: {pendingAdd.values.block}</span>
+                <span>{here("Block")}: {pendingAdd.values.block}</span>
               )}
               <strong>
-                New {getLocationLevelLabel(pendingAdd.level)}: {pendingAdd.label}
+                {here(pendingAdd.level === "district" ? "District" : pendingAdd.level === "block" ? "Block" : "Panchayat")}: {pendingAdd.label}
               </strong>
             </div>
             <div className="button-row">
@@ -328,7 +329,7 @@ export function IndiaLocationFields({
                 disabled={isAddingLocation}
                 onClick={() => setPendingAdd(null)}
               >
-                Cancel
+                {here("Cancel")}
               </button>
               <button
                 className="primary-button"
@@ -336,7 +337,7 @@ export function IndiaLocationFields({
                 disabled={isAddingLocation}
                 onClick={confirmAddLocation}
               >
-                Add location
+                {here("Add place")}
               </button>
             </div>
           </div>
@@ -345,8 +346,8 @@ export function IndiaLocationFields({
       {catalogUnavailable && (
         <p className={resolvedCatalogStatus === "error" ? "error-message" : "helper-text"} role={resolvedCatalogStatus === "error" ? "alert" : "status"}>
           {resolvedCatalogStatus === "error"
-            ? "Location data is unavailable."
-            : "Loading campaign locations…"}
+            ? here("The list of places cannot be read at the moment.")
+            : here("Opening the list of places…")}
         </p>
       )}
       {!hideState && (
@@ -354,7 +355,7 @@ export function IndiaLocationFields({
           <input
             list={`${idPrefix}-states`}
             autoComplete="off"
-            placeholder="Search state or leave blank"
+            placeholder={here("Type a state, or leave it empty")}
             value={values.state}
             onChange={(event) => selectState(event.target.value)}
             disabled={stateLocked || catalogUnavailable}
@@ -375,7 +376,7 @@ export function IndiaLocationFields({
           <input
             list={`${idPrefix}-districts`}
             autoComplete="off"
-            placeholder={values.state ? "Search district or leave blank" : "Choose state first"}
+            placeholder={values.state ? here("Type a district, or leave it empty") : here("Choose the state first")}
             value={values.district}
             onChange={(event) => selectDistrict(event.target.value)}
             disabled={
@@ -396,7 +397,7 @@ export function IndiaLocationFields({
           {allowInlineAdd && !districtLocked && (
             <>
               <InlineAddOption
-                placeholder="Add missing district"
+                placeholder={here("Add a missing district")}
                 value={newDistrict}
                 onChange={setNewDistrict}
                 onAdd={addDistrict}
@@ -408,7 +409,7 @@ export function IndiaLocationFields({
               />
               {canDeleteDistrict && (
                 <InlineDeleteOption
-                  label={`Delete district "${values.district}"`}
+                  label={`${here("Remove")}: ${values.district}`}
                   onDelete={deleteDistrict}
                 />
               )}
@@ -418,11 +419,11 @@ export function IndiaLocationFields({
       )}
 
       {!hideBlock && (
-        <Field label={selectedUrbanLocalBody ? "Local Body" : fieldLabel("Block / Local Body", "block")}>
+        <Field label={selectedUrbanLocalBody ? here("Local Body") : fieldLabel("Block / Local Body", "block")}>
           <input
             list={`${idPrefix}-blocks`}
             autoComplete="off"
-            placeholder={values.district ? "Search development block or urban local body" : "Choose district first"}
+            placeholder={values.district ? here("Type a block or town body") : here("Choose the district first")}
             value={values.block}
             onChange={(event) => selectBlock(event.target.value)}
             disabled={
@@ -443,7 +444,7 @@ export function IndiaLocationFields({
           {allowInlineAdd && !blockLocked && (
             <>
               <InlineAddOption
-                placeholder="Add missing block"
+                placeholder={here("Add a missing block")}
                 value={newBlock}
                 onChange={setNewBlock}
                 onAdd={addBlock}
@@ -455,7 +456,7 @@ export function IndiaLocationFields({
               />
               {canDeleteBlock && (
                 <InlineDeleteOption
-                  label={`Delete block "${values.block}"`}
+                  label={`${here("Remove")}: ${values.block}`}
                   onDelete={deleteBlock}
                 />
               )}
@@ -465,14 +466,14 @@ export function IndiaLocationFields({
       )}
 
       {!hidePanchayat && (
-        <Field label={selectedUrbanLocalBody ? "Ward" : fieldLabel("Gram Panchayat", "panchayat")}>
+        <Field label={selectedUrbanLocalBody ? here("Ward") : fieldLabel("Gram Panchayat", "panchayat")}>
           <input
             list={`${idPrefix}-panchayats`}
             autoComplete="off"
             placeholder={
               values.block
-                ? selectedUrbanLocalBody ? "Search ward" : "Search Gram Panchayat or leave blank"
-                : "Choose block or urban local body first"
+                ? selectedUrbanLocalBody ? here("Type a ward") : here("Type a panchayat, or leave it empty")
+                : here("Choose the block or town first")
             }
             value={values.panchayat}
             onChange={(event) => updateLocation({ ...values, panchayat: event.target.value })}
@@ -494,7 +495,7 @@ export function IndiaLocationFields({
           {allowInlineAdd && !panchayatLocked && (
             <>
               <InlineAddOption
-                placeholder="Add missing panchayat/ward"
+                placeholder={here("Add a missing panchayat or ward")}
                 value={newPanchayat}
                 onChange={setNewPanchayat}
                 onAdd={addPanchayat}
@@ -510,7 +511,7 @@ export function IndiaLocationFields({
               />
               {canDeletePanchayat && (
                 <InlineDeleteOption
-                  label={`Delete panchayat/ward "${values.panchayat}"`}
+                  label={`${here("Remove")}: ${values.panchayat}`}
                   onDelete={deletePanchayat}
                 />
               )}
@@ -523,7 +524,7 @@ export function IndiaLocationFields({
         <input
           list={`${idPrefix}-villages`}
           autoComplete="off"
-          placeholder="Enter village or locality"
+          placeholder={here("Type the village or locality")}
           value={values.address ?? ""}
           required={requiredFields.includes("address" as SignerRequiredField)}
           disabled={catalogUnavailable}
@@ -540,7 +541,7 @@ export function IndiaLocationFields({
           list={`${idPrefix}-pins`}
           autoComplete="off"
           maxLength={6}
-          placeholder="Auto-filled or enter 6-digit PIN"
+          placeholder={here("6 digits; filled in where we know it")}
           value={values.postalCode}
           disabled={catalogUnavailable}
           onChange={(event) => updatePin(event.target.value)}

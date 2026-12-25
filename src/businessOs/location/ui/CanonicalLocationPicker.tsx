@@ -1,3 +1,4 @@
+import { here } from "../../../i18n/phrases";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   createUnverifiedCustomLocation,
@@ -101,23 +102,23 @@ export function CanonicalLocationPicker({
       <legend>{label}</legend>
 
       <div role="status" aria-live="polite" data-testid="canonical-location-status">
-        {state.status === "idle" && "Location catalog is ready to load."}
-        {state.status === "loading" && "Loading canonical locations…"}
-        {state.status === "ready" && "Canonical locations are ready."}
-        {state.status === "empty" && "No canonical locations were found."}
+        {state.status === "idle" && here("Location catalog is ready to load.")}
+        {state.status === "loading" && here("Loading canonical locations…")}
+        {state.status === "ready" && here("Canonical locations are ready.")}
+        {state.status === "empty" && here("No canonical locations were found.")}
       </div>
 
       {state.status === "idle" && (
         <button type="button" onClick={() => void actions.initialize()} data-testid="canonical-location-load">
-          Browse locations
+          {here("Browse locations")}
         </button>
       )}
 
       {state.error && (
         <div role="alert" data-testid="canonical-location-error">
-          <p>{state.error.message}</p>
+          <p>{here(state.error.message)}</p>
           <button type="button" onClick={() => void actions.retry()} data-testid="canonical-location-retry">
-            {state.requiresReselection ? "Refresh catalog" : "Try again"}
+            {state.requiresReselection ? here("Refresh catalog") : here("Try again")}
           </button>
         </div>
       )}
@@ -127,12 +128,12 @@ export function CanonicalLocationPicker({
         const selectedNodeId = state.selection[branchIndex + 1]?.nodeId ?? "";
         const levels = [...new Set(branch.options.map((option) => formatLevelLabel(option.level)))];
         const branchLabel = levels.length === 1
-          ? `Choose ${levels[0]} within ${branch.parent.label}`
-          : `Choose a location within ${branch.parent.label}`;
+          ? `${here(levels[0])}, ${branch.parent.label}`
+          : `${here("Place")}, ${branch.parent.label}`;
         return (
           <div key={`${branch.parent.nodeId}-${branchIndex}`} data-testid={`canonical-location-branch-${branchIndex}`}>
             {branch.status === "empty" ? (
-              <p data-testid={`canonical-location-empty-${branchIndex}`}>No child locations are available.</p>
+              <p data-testid={`canonical-location-empty-${branchIndex}`}>{here("No child locations are available.")}</p>
             ) : (
               <>
                 <label htmlFor={selectId}>{branchLabel}</label>
@@ -142,7 +143,7 @@ export function CanonicalLocationPicker({
                   onChange={(event) => void actions.select(branchIndex, event.currentTarget.value)}
                   data-testid={`canonical-location-select-${branchIndex}`}
                 >
-                  <option value="">Select…</option>
+                  <option value="">{here("Select…")}</option>
                   {branch.options.map((option) => (
                     <option key={option.nodeId} value={option.nodeId}>
                       {option.label} · {formatLevelLabel(option.level)}
@@ -157,7 +158,7 @@ export function CanonicalLocationPicker({
 
       {state.root && (
         <form onSubmit={submitSearch} role="search" data-testid="canonical-location-search">
-          <label htmlFor={`${controlId}-search`}>Search canonical locations</label>
+          <label htmlFor={`${controlId}-search`}>{here("Search canonical locations")}</label>
           <input
             id={`${controlId}-search`}
             type="search"
@@ -165,7 +166,7 @@ export function CanonicalLocationPicker({
             onChange={(event) => setSearchText(event.currentTarget.value)}
             autoComplete="off"
           />
-          <button type="submit" disabled={!searchText.trim()}>Search</button>
+          <button type="submit" disabled={!searchText.trim()}>{here("Search")}</button>
         </form>
       )}
 
@@ -178,7 +179,7 @@ export function CanonicalLocationPicker({
               if (state.resolution.status === "resolved") void actions.confirmResolution(state.resolution.node.nodeId);
             }}
           >
-            Use this canonical location
+            {here("Use this canonical location")}
           </button>
         </section>
       )}
@@ -222,15 +223,15 @@ export function CanonicalLocationPicker({
 
       {allowCustomLocation && (
         <form onSubmit={submitCustom} data-testid="unverified-custom-location-form">
-          <label htmlFor={`${controlId}-custom`}>Manual location</label>
+          <label htmlFor={`${controlId}-custom`}>{here("Manual location")}</label>
           <input
             id={`${controlId}-custom`}
             value={customText}
             onChange={(event) => setCustomText(event.currentTarget.value)}
             aria-describedby={`${controlId}-custom-help`}
           />
-          <small id={`${controlId}-custom-help`}>Manual locations remain unverified until explicitly matched.</small>
-          <button type="submit" disabled={!customText.trim()}>Use unverified location</button>
+          <small id={`${controlId}-custom-help`}>{here("Manual locations remain unverified until explicitly matched.")}</small>
+          <button type="submit" disabled={!customText.trim()}>{here("Use unverified location")}</button>
         </form>
       )}
 

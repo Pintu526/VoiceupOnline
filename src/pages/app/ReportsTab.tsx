@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { RegisterFoot, RegisterSearch, useRegister } from "../../design/more";
-import { BarChart3, BookOpen, ClipboardCopy, Download, FileCheck2, FileText, MapPin, Printer, RadioTower, Users } from "lucide-react";
+import { Copy, Download, FileText, Printer } from "lucide-react";
 import type { AuthorityRule, Campaign, IntegrationSettings, Organization, ScanReviewItem, Signer } from "../../types";
 import type { getCampaignMetrics } from "../../lib";
 import { exportCsv } from "../../lib";
@@ -11,15 +10,17 @@ import {
   reportThemeOptions,
   type ReportThemeId
 } from "../../pdfExports";
-import { Panel } from "../../ui/Panel";
-import { ReportBlock } from "../../ui/ReportBlock";
+import { Facts, StatusText } from "../../design/kit";
+import { RegisterFoot, useRegister } from "../../design/more";
+import { Empty } from "../../design/problem";
+import { SectionTabs } from "../../ui/SectionTabs";
 import { NoCampaignPanel } from "../../ui/NoCampaignPanel";
-import { getReferralLeaderboard } from "../../utils/referrals";
 import {
   getCampaignGeographyMode,
   getCampaignLocationLabels
 } from "../../utils/campaign";
 import { useTranslation } from "../../i18n/useTranslation";
+import { phrase } from "../../i18n/phrases";
 import { locationReferenceDisplay } from "../../businessOs/location/persistence/LocationReferenceGovernance.ts";
 
 interface ReportsTabProps {
@@ -41,576 +42,111 @@ interface ReportsTabProps {
   onUpdateSignerStatus: (signerId: string, status: Signer["status"]) => void;
 }
 
-export function ReportsTab({
-  activeCampaign,
-  campaigns,
-  organization,
-  signers,
-  scanItems,
-  integrations,
-  campaignSigners,
-  authorityMatch,
-  dailyTotals,
-  weeklyTotals,
-  stateTotals,
-  districtTotals,
-  blockTotals,
-  panchayatTotals,
-  onUpdateSignerStatus
-}: ReportsTabProps) {
+type Part = "summary" | "downloads" | "register";
+const themeColours: Record<ReportThemeId, string> = { "government-classic": "Blue, formal", "corporate-executive": "Charcoal and gold", "ngo-professional": "Green", "citizen-petition": "Bright", "international-organization": "Pale blue, formal" };
+const isVerified = (signer: Signer) => signer.status === "verified" || signer.otpVerified;
+
+export function ReportsTab(props: ReportsTabProps) {
   const { t } = useTranslation();
-  const [reportExportMessage, setReportExportMessage] = useState("");
-  const [reportThemeId, setReportThemeId] = useState<ReportThemeId>("government-classic");
+  if (!props.activeCampaign) return <NoCampaignPanel title={t("reports.noCampaign.title")} description={t("reports.noCampaign.description")} />;
+  return <Reports {...props} activeCampaign={props.activeCampaign} />;
+}
 
-  if (!activeCampaign) {
-    return (
-      <NoCampaignPanel
-        title={t("reports.noCampaign.title")}
-        description={t("reports.noCampaign.description")}
-      />
-    );
-  }
-  const campaign = activeCampaign;
-  const isGlobalMode = getCampaignGeographyMode(campaign) === "global";
-  const locationLabels = getCampaignLocationLabels(campaign);
-  const locationCoverage =
-    Object.keys(stateTotals).length +
-    Object.keys(districtTotals).length +
-    Object.keys(blockTotals).length +
-    Object.keys(panchayatTotals).length;
-  const register = useRegister(campaignSigners, (s) => `${s.name} ${s.phone} ${s.email} ${s.district} ${s.block} ${s.panchayat}`);
-  const verifiedCount = campaignSigners.filter((signer) => signer.status === "verified" || signer.otpVerified).length;
-  const communicationReady = campaignSigners.filter((signer) => signer.phone || signer.email).length;
-  const authorityReady = authorityMatch ? t("reports.status.ready") : t("reports.status.needsAuthority");
-  const allVerified = signers.filter((signer) => signer.status === "verified" || signer.otpVerified).length;
-  const onlineCount = campaignSigners.filter((signer) => signer.source === "online").length;
-  const paperCount = campaignSigners.filter((signer) => signer.source === "scan").length;
-  const manualCount = campaignSigners.filter((signer) => signer.source === "field").length;
-  const referredSignatures = campaignSigners.filter((signer) => signer.referredBy || signer.referredByPhoneOrCode).length;
-  const referralLeaders = getReferralLeaderboard(campaignSigners);
-  const pendingScans = scanItems.filter((item) => item.campaignId === activeCampaign.id && item.status === "Needs review").length;
-  const approvedScans = scanItems.filter((item) => item.campaignId === activeCampaign.id && item.status === "Approved").length;
-  const weakDistricts = Object.entries(districtTotals)
-    .filter(([, count]) => count <= Math.max(1, Math.floor(campaignSigners.length * 0.08)))
-    .sort((a, b) => a[1] - b[1])
-    .slice(0, 6);
-  const topDistricts = Object.entries(districtTotals).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const campaignComparison = campaigns
-    .map((campaign) => {
-      const campaignSupporters = signers.filter((signer) => signer.campaignId === campaign.id);
-      const verified = campaignSupporters.filter((signer) => signer.status === "verified" || signer.otpVerified).length;
-      return {
-        campaign,
-        supporters: campaignSupporters.length,
-        verified
-      };
-    })
-    .sort((a, b) => b.supporters - a.supporters)
-    .slice(0, 8);
-  const providerConfigured =
-    integrations.whatsappProvider !== "Not configured" ||
-    integrations.smsProvider !== "Not configured" ||
-    integrations.emailProvider !== "Not configured";
-  const collectionTotal = Math.max(1, onlineCount + paperCount + manualCount);
-  const topStates = Object.entries(stateTotals).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const topBlocks = Object.entries(blockTotals).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const weakBlocks = Object.entries(blockTotals)
-    .filter(([, count]) => count <= Math.max(1, Math.floor(campaignSigners.length * 0.05)))
-    .sort((a, b) => a[1] - b[1])
-    .slice(0, 5);
-  const topLocalAreas = isGlobalMode
-    ? Object.entries(panchayatTotals).sort((a, b) => b[1] - a[1]).slice(0, 5)
-    : topBlocks;
-  const weakLocalAreas = isGlobalMode
-    ? Object.entries(panchayatTotals)
-        .filter(([, count]) => count <= Math.max(1, Math.floor(campaignSigners.length * 0.05)))
-        .sort((a, b) => a[1] - b[1])
-        .slice(0, 5)
-    : weakBlocks;
-  const aiInsights = [
-    weakDistricts.length > 0
-      ? `${t("reports.insights.prioritize")} ${weakDistricts[0][0]} ${t("reports.insights.fieldOutreach")}`
-      : `${locationLabels.district} ${t("reports.insights.coverageBalanced")}`,
-    authorityMatch
-      ? `${t("reports.insights.authorityReady")} ${authorityMatch.score}% ${t("reports.insights.confidence")}`
-      : t("reports.insights.confirmAuthority"),
-    communicationReady > 0
-      ? `${communicationReady.toLocaleString()} ${t("reports.insights.reachable")}`
-      : t("reports.insights.collectContacts"),
-    pendingScans > 0
-      ? `${t("reports.insights.review")} ${pendingScans.toLocaleString()} ${t("reports.insights.pendingRows")}`
-      : t("reports.insights.noPendingRows")
-  ];
+/** What to hand in, and the figures behind it. */
+function Reports({
+  activeCampaign, campaigns, organization, signers, scanItems, integrations, campaignSigners, authorityMatch,
+  weeklyTotals, stateTotals, districtTotals, blockTotals, panchayatTotals, onUpdateSignerStatus
+}: ReportsTabProps & { activeCampaign: Campaign }) {
+  const { t, language } = useTranslation();
+  const say = (english: string) => phrase(language, english);
+  const number = (value: number) => value.toLocaleString(`${language}-IN`);
+  const [part, setPart] = useState<Part>("downloads");
+  const [message, setMessage] = useState("");
+  const [theme, setTheme] = useState<ReportThemeId>("government-classic");
+  const [level, setLevel] = useState<"state" | "district" | "block" | "panchayat">("district");
+  const isGlobal = getCampaignGeographyMode(activeCampaign) === "global";
+  const labels = getCampaignLocationLabels(activeCampaign);
+  const totals = { state: stateTotals, district: districtTotals, block: blockTotals, panchayat: panchayatTotals };
+  const levels = (["state", "district", "block", "panchayat"] as const).filter((item) => !(isGlobal && item === "block"));
+  const places = useRegister(Object.entries(totals[level]).sort((a, b) => b[1] - a[1]), ([name]) => name, 12);
+  const register = useRegister(campaignSigners, (signer) => `${signer.name} ${signer.phone} ${signer.email} ${signer.district} ${signer.block} ${signer.panchayat}`);
+  const verified = campaignSigners.filter(isVerified).length;
+  const sources = [
+    ["Online", campaignSigners.filter((signer) => signer.source === "online").length], ["On paper", campaignSigners.filter((signer) => signer.source === "scan").length], ["Entered by the field team", campaignSigners.filter((signer) => signer.source === "field").length]
+  ] as const;
+  const waiting = scanItems.filter((item) => item.campaignId === activeCampaign.id && item.status === "Needs review").length;
+  const others = campaigns.map((campaign) => { const people = signers.filter((signer) => signer.campaignId === campaign.id); return { campaign, total: people.length, verified: people.filter(isVerified).length }; }).sort((a, b) => b.total - a.total).slice(0, 8);
+  const most = Math.max(1, ...Object.values(totals[level])), weeks = Object.entries(weeklyTotals).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 8), busiest = Math.max(1, ...weeks.map(([, count]) => count));
+  const options = { organization, integrations, theme };
+  const place = (signer: Signer, at: "state" | "district" | "block" | "panchayat") => locationReferenceDisplay(signer.locationReference, signer, at).label || signer[at];
 
-  function downloadPetitionDossier() {
-    exportPdf(campaign, campaignSigners, authorityMatch?.authority, {
-      organization,
-      integrations,
-      theme: reportThemeId
-    });
-  }
-
-  async function copyCoverLetter() {
-    const text = buildCoverLetterText(campaign, campaignSigners, authorityMatch?.authority, {
-      organization,
-      integrations,
-      theme: reportThemeId
-    });
-    try {
-      await navigator.clipboard.writeText(text);
-      setReportExportMessage(t("reports.exports.coverCopied"));
-    } catch {
-      setReportExportMessage(t("reports.exports.clipboardBlocked"));
-    }
+  async function copyLetter() {
+    const text = buildCoverLetterText(activeCampaign, campaignSigners, authorityMatch?.authority, options);
+    try { await navigator.clipboard.writeText(text); setMessage(t("reports.exports.coverCopied")); } catch { setMessage(t("reports.exports.clipboardBlocked")); }
   }
 
   return (
-    <section className="page-stack">
-      <Panel title={t("reports.location.title")} icon={<RadioTower />}>
-        <div className="national-command-hero">
-          <div>
-            <span className="eyebrow">{t("reports.location.leadershipVisibility")}</span>
-            <h2>{t(isGlobalMode ? "reports.location.globalPerformance" : "reports.location.indiaPerformance")}</h2>
-            <p>{t("reports.location.builtFrom")}</p>
-          </div>
-          <div className="analytics-command-card">
-            <span>{t("reports.location.nationalVerified")}</span>
-            <strong>{allVerified.toLocaleString()}</strong>
-            <small>{signers.length.toLocaleString()} {t("reports.location.totalRecords")}</small>
-          </div>
-        </div>
-        <div className="analytics-command-grid">
-          {[
-            [t("reports.metrics.campaigns"), campaigns.length, t("reports.metrics.allCampaigns")],
-            [
-              t(isGlobalMode ? "reports.metrics.regionalCoverage" : "reports.metrics.indiaCoverage"),
-              Object.keys(stateTotals).length,
-              `${locationLabels.state}s with supporters`
-            ],
-            [`${locationLabels.district} coverage`, Object.keys(districtTotals).length, `${locationLabels.district}s with supporters`],
-            [`${t("reports.metrics.weak")} ${locationLabels.district}s`, weakDistricts.length, `${t("reports.metrics.lowParticipation")} ${locationLabels.district.toLowerCase()}s`],
-            [t("reports.metrics.onlineCollection"), onlineCount, t("reports.metrics.onlineSupporters")],
-            [t("reports.metrics.paperCollection"), paperCount, t("reports.metrics.scanSupporters")],
-            [t("reports.metrics.manualCollection"), manualCount, t("reports.metrics.fieldSupporters")],
-            [t("reports.metrics.pendingReview"), pendingScans, t("reports.metrics.scanNeedsReview")]
-          ].map(([label, value, detail]) => (
-            <div className="analytics-command-card" key={String(label)}>
-              <span>{label}</span>
-              <strong>{typeof value === "number" ? value.toLocaleString() : value}</strong>
-              <small>{detail}</small>
-            </div>
-          ))}
-        </div>
-      </Panel>
+    <section className="v-run" aria-labelledby="reports-title">
+      <header className="v-run-head">
+        <h1 id="reports-title">{say("Reports")}</h1>
+        <p>{say("The petition file for the authority, and the figures behind it.")}</p>
+      </header>
+      <Facts label={say("Reports")} items={[
+        { label: say("Verified signatures"), value: number(verified), note: `${number(campaignSigners.length)} ${say("signatures in all")}` },
+        { label: say("Districts reached"), value: number(Object.keys(districtTotals).length), note: `${number(Object.keys(stateTotals).length)} ${say("states")}` },
+        { label: say("Sheets waiting for review"), value: number(waiting), note: waiting ? say("Not in the file until reviewed") : undefined },
+        { label: say("Addressed to"), value: <span className="v-fact-text">{authorityMatch?.authority.name ?? say("No authority chosen")}</span> }
+      ]} />
+      <SectionTabs label={say("Parts of reports")} activeTab={part} onChange={(next) => { setPart(next as Part); setMessage(""); }} tabs={[
+        { id: "downloads", label: say("Files to hand in") }, { id: "summary", label: say("Figures") }, { id: "register", label: say("Signature register") }
+      ]} />
+      {message && <p className="success-message" role="status">{message}</p>}
 
-      <Panel title={`${locationLabels.state}, ${locationLabels.district}, ${t("reports.common.and")} ${isGlobalMode ? locationLabels.panchayat : locationLabels.block} ${t("reports.common.progress")}`} icon={<MapPin />}>
-        <div className="analytics-progress-grid">
-          <div className="analytics-progress-card">
-            <span className="eyebrow">{t("reports.common.top")} {locationLabels.state.toLowerCase()}s</span>
-            <div className="ranked-list">
-              {topStates.length === 0 && <p className="helper-text">{locationLabels.state} {t("reports.location.dataAfterSupporters")}</p>}
-              {topStates.map(([state, count]) => (
-                <div key={state}>
-                  <span>{state}</span>
-                  <strong>{count.toLocaleString()}</strong>
-                  <div className="progress">
-                    <div style={{ width: `${Math.min(100, (count / Math.max(...Object.values(stateTotals), 1)) * 100)}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="analytics-progress-card">
-            <span className="eyebrow">{t("reports.common.top")} {locationLabels.district.toLowerCase()}s</span>
-            <div className="ranked-list">
-              {topDistricts.length === 0 && <p className="helper-text">{locationLabels.district} {t("reports.location.progressAfterData")}</p>}
-              {topDistricts.map(([district, count]) => (
-                <div key={district}>
-                  <span>{district}</span>
-                  <strong>{count.toLocaleString()}</strong>
-                  <div className="progress">
-                    <div style={{ width: `${Math.min(100, (count / Math.max(...Object.values(districtTotals), 1)) * 100)}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="analytics-progress-card">
-            <span className="eyebrow">{t("reports.common.top")} {isGlobalMode ? locationLabels.panchayat.toLowerCase() : locationLabels.block.toLowerCase()}s</span>
-            <div className="ranked-list">
-              {topLocalAreas.length === 0 && (
-                <p className="helper-text">
-                  {isGlobalMode ? locationLabels.panchayat : locationLabels.block} {t("reports.location.progressAfterData")}
-                </p>
-              )}
-              {topLocalAreas.map(([block, count]) => (
-                <div key={block}>
-                  <span>{block}</span>
-                  <strong>{count.toLocaleString()}</strong>
-                  <div className="progress">
-                    <div style={{ width: `${Math.min(100, (count / Math.max(...Object.values(isGlobalMode ? panchayatTotals : blockTotals), 1)) * 100)}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="analytics-progress-card">
-            <span className="eyebrow">{t("reports.metrics.weak")} {isGlobalMode ? locationLabels.panchayat.toLowerCase() : locationLabels.block.toLowerCase()}s</span>
-            <div className="ranked-list weak">
-              {weakLocalAreas.length === 0 && <p className="helper-text">{t("reports.location.weakAfterData")}</p>}
-              {weakLocalAreas.map(([block, count]) => (
-                <div key={block}>
-                  <span>{block}</span>
-                  <strong>{count.toLocaleString()}</strong>
-                  <small>{t("reports.location.needsCoordinator")}</small>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </Panel>
+      {part === "downloads" && <div className="v-run-part">
+        {campaignSigners.length === 0 && <Empty title={say("Nobody has signed yet")}>{say("You can download the file now, but it will have no names in it.")}</Empty>}
+        <ul className="v-rows">
+          <li><div><strong>{say("Petition file for the authority (PDF)")}</strong><p>{say("Cover, summary, letter, figures by place and the full signature register, ready to print and hand in.")}</p>
+            <label className="v-find v-inline"><span>{say("Look of the file")}</span><select value={theme} onChange={(event) => setTheme(event.target.value as ReportThemeId)}>{reportThemeOptions.map((option) => <option key={option.id} value={option.id}>{t(`reports.themes.${option.id}.name`)}: {say(themeColours[option.id])}</option>)}</select></label></div>
+            <button type="button" className="primary-button" onClick={() => exportPdf(activeCampaign, campaignSigners, authorityMatch?.authority, options)}><FileText size={16} aria-hidden="true" /> {say("Download PDF")}</button></li>
+          <li><div><strong>{say("Covering letter")}</strong><p>{say("The letter from the file as plain text, for an email or an authority’s website.")}</p></div>
+            <button type="button" className="secondary-button" onClick={() => void copyLetter()}><Copy size={16} aria-hidden="true" /> {say("Copy letter")}</button></li>
+          <li><div><strong>{say("All signatures as a table (CSV)")}</strong><p>{say("Opens in Excel. It holds names and phone numbers, so keep it private.")}</p></div>
+            <button type="button" className="secondary-button" onClick={() => exportCsv(activeCampaign, campaignSigners)}><Download size={16} aria-hidden="true" /> {say("Download CSV")}</button></li>
+          <li><div><strong>{say("The figures on paper")}</strong><p>{say("Prints the figures as you see them on this page.")}</p></div>
+            <button type="button" className="secondary-button" onClick={() => { setPart("summary"); window.setTimeout(() => window.print(), 300); }}><Printer size={16} aria-hidden="true" /> {say("Print figures")}</button></li>
+        </ul>
+      </div>}
 
-      <Panel title={t("reports.collection.title")} icon={<RadioTower />}>
-        <div className="analytics-progress-grid">
-          {[
-            [t("reports.collection.online"), onlineCount, t("reports.collection.publicPage")],
-            [t("reports.collection.paper"), paperCount, t("reports.collection.scanImport")],
-            [t("reports.collection.manual"), manualCount, t("reports.collection.manualEntry")]
-          ].map(([label, value, detail]) => (
-            <div className="analytics-progress-card" key={String(label)}>
-              <span className="eyebrow">{label}</span>
-              <strong>{Number(value).toLocaleString()}</strong>
-              <div className="progress">
-                <div style={{ width: `${Math.min(100, (Number(value) / collectionTotal) * 100)}%` }} />
-              </div>
-              <small>{detail}</small>
-            </div>
-          ))}
-          <div className="analytics-progress-card ai-ready">
-            <span className="eyebrow">{t("reports.metrics.aiInsights")}</span>
-            <strong>{t("reports.status.afterSetup")}</strong>
-            {aiInsights.map((insight) => <small key={insight}>{insight}</small>)}
-          </div>
-        </div>
-      </Panel>
+      {part === "summary" && <div className="v-run-part v-run-pair">
+        <section><h2>{say("Where people signed")}</h2>
+          <div className="v-run-bar"><label className="v-find"><span>{say("Show by")}</span><select value={level} onChange={(event) => setLevel(event.target.value as typeof level)}>{levels.map((item) => <option key={item} value={item}>{say(labels[item])}</option>)}</select></label></div>
+          {places.total === 0 ? <p>{say("No place has been given yet.")}</p> : <><table className="v-run-table" data-pair=""><tbody>{places.shown.map(([name, count]) => <tr key={name}><th scope="row">{name}</th><td className="num"><span className="v-meter"><i style={{ inlineSize: `${Math.round((count / most) * 100)}%` }} /></span> {number(count)}</td></tr>)}</tbody></table><RegisterFoot register={places} /></>}
+        </section>
+        <section><h2>{say("How people signed")}</h2>
+          <table className="v-run-table" data-pair=""><tbody>{sources.map(([name, count]) => <tr key={name}><th scope="row">{say(name)}</th><td className="num">{number(count)}</td></tr>)}</tbody></table>
+          <h2 className="v-run-next">{say("Week by week")}</h2>
+          <table className="v-run-table" data-pair=""><tbody>{weeks.map(([week, count]) => <tr key={week}><th scope="row">{week}</th><td className="num"><span className="v-meter"><i style={{ inlineSize: `${Math.round((count / busiest) * 100)}%` }} /></span> {number(count)}</td></tr>)}</tbody></table>
+          {others.length > 1 && <><h2 className="v-run-next">{say("Your campaigns side by side")}</h2>
+            <table className="v-run-table"><thead><tr><th>{say("Campaign")}</th><th className="num">{say("Signatures")}</th><th className="num">{say("Verified")}</th></tr></thead><tbody>{others.map((row) => <tr key={row.campaign.id}><th scope="row">{row.campaign.title}<small>{t(`campaignAdmin.status.${row.campaign.status.toLowerCase()}`) === `campaignAdmin.status.${row.campaign.status.toLowerCase()}` ? row.campaign.status : t(`campaignAdmin.status.${row.campaign.status.toLowerCase()}`)}</small></th><td className="num" data-label={say("Signatures")}>{number(row.total)}</td><td className="num" data-label={say("Verified")}>{number(row.verified)}</td></tr>)}</tbody></table></>}
+        </section>
+      </div>}
 
-      <Panel title={t("reports.analytics.title")} icon={<BarChart3 />}>
-        <div className="analytics-command-grid">
-          {[
-            [t("reports.analytics.nationalOverview"), campaignSigners.length, t("reports.analytics.realRecords")],
-            [t("reports.analytics.verifiedSupporters"), verifiedCount, t("reports.analytics.otpApproved")],
-            [
-              t("reports.analytics.locationCoverage"),
-              locationCoverage,
-              isGlobalMode
-                ? t("reports.analytics.globalBuckets")
-                : t("reports.analytics.indiaBuckets")
-            ],
-            [t("reports.analytics.authorityReadiness"), authorityReady, authorityMatch ? `${authorityMatch.score}% ${t("reports.insights.confidence")}` : t("reports.status.noMatch")],
-            [t("reports.analytics.fieldStatus"), campaignSigners.filter((signer) => signer.source === "scan").length, t("reports.analytics.importedScan")],
-            [t("reports.analytics.communicationReadiness"), communicationReady, t("reports.analytics.contactAvailable")],
-            [t("reports.analytics.volunteerProductivity"), manualCount + paperCount, t("reports.analytics.contributionProxy")],
-            [t("reports.metrics.aiInsights"), t("reports.status.afterSetup"), t("reports.analytics.insightsImprove")]
-          ].map(([label, value, detail]) => (
-            <div className="analytics-command-card" key={String(label)}>
-              <span>{label}</span>
-              <strong>{typeof value === "number" ? value.toLocaleString() : value}</strong>
-              <small>{detail}</small>
-            </div>
-          ))}
-        </div>
-        <div className="two-column">
-          <div className="export-ready-card">
-            <FileText size={22} />
-            <strong>{t("reports.analytics.exportReady")}</strong>
-            <p>{t("reports.analytics.exportReadyHelp")}</p>
-          </div>
-          <div className="export-ready-card">
-            <MapPin size={22} />
-            <strong>{t("reports.analytics.distributionInsight")}</strong>
-            <p>
-              {t("reports.analytics.comparePrefix")}{" "}
-              {isGlobalMode
-                ? t("reports.analytics.globalCoverage")
-                : t("reports.analytics.indiaCoverage")}.
-            </p>
-          </div>
-        </div>
-      </Panel>
-
-      <div className="two-column">
-        <Panel title={t("reports.trends.supporterGrowth")} icon={<BarChart3 />}>
-          <div className="growth-trend-list">
-            {Object.entries(dailyTotals).length === 0 && <p className="helper-text">{t("reports.trends.noDaily")}</p>}
-            {Object.entries(dailyTotals).slice(-14).map(([date, count]) => (
-              <div key={date}>
-                <span>{date}</span>
-                <strong>{count.toLocaleString()}</strong>
-                <div className="progress">
-                  <div style={{ width: `${Math.min(100, (count / Math.max(...Object.values(dailyTotals), 1)) * 100)}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </Panel>
-
-        <Panel title={`${t("reports.metrics.weak")} ${locationLabels.district} ${t("reports.trends.detection")}`} icon={<MapPin />}>
-          <div className="growth-trend-list weak">
-            {weakDistricts.length === 0 && <p className="helper-text">{t("reports.location.weakAfterData")}</p>}
-            {weakDistricts.map(([district, count]) => (
-              <div key={district}>
-                <span>{district}</span>
-                <strong>{count.toLocaleString()}</strong>
-                <small>{t("reports.trends.needsFocusedPush")}</small>
-              </div>
-            ))}
-          </div>
-          <span className="eyebrow">{t("reports.common.top")} {locationLabels.district.toLowerCase()}s</span>
-          <div className="template-chip-row">
-            {topDistricts.map(([district, count]) => <span key={district}>{district}: {count}</span>)}
-          </div>
-        </Panel>
-      </div>
-
-      <Panel title={t("reports.comparison.title")} icon={<Users />}>
-        <div className="campaign-comparison-grid">
-          {campaignComparison.map(({ campaign, supporters, verified }) => (
-            <article className="campaign-comparison-card" key={campaign.id}>
-              <span className="eyebrow">{campaign.status}</span>
-              <strong>{campaign.title}</strong>
-              <small>/{campaign.slug}</small>
-              <div className="progress">
-                <div style={{ width: `${Math.min(100, (supporters / Math.max(...campaignComparison.map((item) => item.supporters), 1)) * 100)}%` }} />
-              </div>
-              <p>{supporters.toLocaleString()} {t("reports.common.supporters")} - {verified.toLocaleString()} {t("reports.common.verified")}</p>
-            </article>
-          ))}
-        </div>
-      </Panel>
-
-      <Panel title={t("reports.leadership.title")} icon={<RadioTower />}>
-        <div className="analytics-command-grid">
-          {[
-            [t("reports.leadership.authorityTracking"), t("reports.status.afterSetup"), t("reports.leadership.responseHelp")],
-            [t("reports.analytics.fieldStatus"), `${approvedScans} ${t("reports.status.approved")} / ${pendingScans} ${t("reports.status.pending")}`, t("reports.leadership.scanData")],
-            [t("reports.analytics.communicationReadiness"), communicationReady, t(providerConfigured ? "reports.status.providerConfigured" : "reports.status.setupNeeded")],
-            [t("reports.leadership.referralGrowth"), referredSignatures, referralLeaders[0] ? `${t("reports.leadership.topReferrer")}: ${referralLeaders[0].label}` : t("reports.leadership.leaderboardAfterReferrals")],
-            [t("reports.leadership.exportable"), t("reports.status.ready"), t("reports.leadership.exportsHelp")],
-            [t("reports.metrics.aiInsights"), t("reports.status.afterSetup"), t("reports.analytics.insightsImprove")],
-            [t("reports.analytics.volunteerProductivity"), manualCount + paperCount, t("reports.leadership.sourceProxy")]
-          ].map(([label, value, detail]) => (
-            <div className="analytics-command-card" key={String(label)}>
-              <span>{label}</span>
-              <strong>{typeof value === "number" ? value.toLocaleString() : value}</strong>
-              <small>{detail}</small>
-            </div>
-          ))}
-        </div>
-      </Panel>
-
-      <Panel title={t("reports.exports.title")} icon={<Download />}>
-        <div className="report-suite-hero">
-          <div>
-            <span className="eyebrow">{t("reports.exports.dossier")}</span>
-            <h2>{t("reports.exports.premiumPackage")}</h2>
-            <p>{t("reports.exports.dataHelp")}</p>
-          </div>
-          <div className="report-suite-score">
-            <strong>{verifiedCount.toLocaleString()}</strong>
-            <span>{t("reports.exports.verifiedReady")}</span>
-          </div>
-        </div>
-        <div className="report-theme-panel" aria-label={t("reports.exports.themeAria")}>
-          <div>
-            <span className="eyebrow">{t("reports.exports.signatureTheme")}</span>
-            <h3>{t("reports.exports.choosePresentation")}</h3>
-            <p>{t("reports.exports.themeHelp")}</p>
-          </div>
-          <div className="report-theme-grid" role="radiogroup" aria-label={t("reports.exports.reportTheme")}>
-            {reportThemeOptions.map((theme) => (
-              <label
-                className={reportThemeId === theme.id ? "report-theme-card selected" : "report-theme-card"}
-                key={theme.id}
-              >
-                <input
-                  type="radio"
-                  name="report-theme"
-                  value={theme.id}
-                  checked={reportThemeId === theme.id}
-                  onChange={() => setReportThemeId(theme.id)}
-                />
-                <strong>{t(`reports.themes.${theme.id}.name`)}</strong>
-                <small>{t(`reports.themes.${theme.id}.description`)}</small>
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className="report-export-grid">
-          {[
-            {
-              title: t("reports.exports.dossier"),
-              detail: t("reports.exports.dossierDetail"),
-              icon: FileCheck2,
-              action: downloadPetitionDossier,
-              button: t("reports.exports.downloadPdf")
-            },
-            {
-              title: t("reports.exports.supporterRegister"),
-              detail: t("reports.exports.registerDetail"),
-              icon: Users,
-              action: downloadPetitionDossier,
-              button: t("reports.exports.downloadRegister")
-            },
-            {
-              title: t("reports.exports.executiveSummary"),
-              detail: t("reports.exports.summaryDetail"),
-              icon: BookOpen,
-              action: downloadPetitionDossier,
-              button: t("reports.exports.downloadSummary")
-            },
-            {
-              title: t("reports.exports.rawData"),
-              detail: t("reports.exports.rawDetail"),
-              icon: Download,
-              action: () => exportCsv(activeCampaign, campaignSigners),
-              button: t("reports.exports.downloadCsv")
-            },
-            {
-              title: t("reports.exports.printPdf"),
-              detail: t("reports.exports.printDetail"),
-              icon: Printer,
-              action: () => window.print(),
-              button: t("reports.exports.printPage")
-            },
-            {
-              title: t("reports.exports.copyCoverLetter"),
-              detail: t("reports.exports.copyDetail"),
-              icon: ClipboardCopy,
-              action: copyCoverLetter,
-              button: t("reports.exports.copyLetter")
-            }
-          ].map((item) => (
-            <article className="report-export-card" key={item.title}>
-              <item.icon size={22} />
-              <strong>{item.title}</strong>
-              <p>{item.detail}</p>
-              <button className="secondary-button" type="button" onClick={item.action}>
-                {item.button}
-              </button>
-            </article>
-          ))}
-        </div>
-        {reportExportMessage && <p className="success-message">{reportExportMessage}</p>}
-        <div className="button-row">
-          <button
-            className="primary-button"
-            type="button"
-            onClick={downloadPetitionDossier}
-          >
-            <FileText size={18} /> {t("reports.exports.downloadDossier")}
-          </button>
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={() => exportCsv(activeCampaign, campaignSigners)}
-          >
-            <Download size={18} /> {t("reports.exports.downloadCsv")}
-          </button>
-          <button className="secondary-button" type="button" onClick={copyCoverLetter}>
-            <ClipboardCopy size={18} /> {t("reports.exports.copyCoverLetter")}
-          </button>
-        </div>
-        <div className="report-grid">
-          <ReportBlock title={t("reports.blocks.daily")} data={dailyTotals} />
-          <ReportBlock title={t("reports.blocks.weekly")} data={weeklyTotals} />
-          <ReportBlock title={`${locationLabels.state} ${t("reports.common.count")}`} data={stateTotals} />
-          <ReportBlock title={`${locationLabels.district} ${t("reports.common.count")}`} data={districtTotals} />
-          {!isGlobalMode && <ReportBlock title={`${locationLabels.block} ${t("reports.common.count")}`} data={blockTotals} />}
-          <ReportBlock title={`${locationLabels.panchayat} ${t("reports.common.count")}`} data={panchayatTotals} />
-        </div>
-      </Panel>
-
-      <Panel title={t("reports.register.title")} icon={<Users />}>
-        {campaignSigners.length === 0 ? (
-          <p>{t("reports.register.empty")}</p>
-        ) : (
-          <><RegisterSearch register={register} /><div className="table-wrap" tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  <th>{t("reports.register.name")}</th>
-                  <th>{t("reports.register.phone")}</th>
-                  <th>{t("reports.register.altContacts")}</th>
-                  <th>{t("reports.register.otp")}</th>
-                  {isGlobalMode && <th>{t("reports.register.country")}</th>}
-                  <th>{locationLabels.state}</th>
-                  <th>{locationLabels.district}</th>
-                  {!isGlobalMode && <th>{locationLabels.block}</th>}
-                  <th>{locationLabels.panchayat}</th>
-                  <th>{t("reports.register.source")}</th>
-                  <th>{t("reports.register.status")}</th>
-                  <th>{t("reports.register.signedAt")}</th>
-                  <th>{t("reports.register.review")}</th>
-                  <th>{t("reports.register.appealPdf")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {register.shown.map((signer) => (
-                  <tr key={signer.id}>
-                    <td>
-                      <strong>{signer.name}</strong>
-                      <span>{signer.email}</span>
-                    </td>
-                    <td>{signer.phone}</td>
-                    <td>
-                      <span>WA: {signer.whatsappNumber || signer.phone || "-"}</span>
-                      <span>TG: {signer.telegramHandle || "-"}</span>
-                    </td>
-                    <td>{t(signer.otpVerified ? "reports.status.verified" : "reports.status.notVerified")}</td>
-                    {isGlobalMode && <td>{signer.country || t("reports.status.notCaptured")}</td>}
-                    <td>{locationReferenceDisplay(signer.locationReference, signer, "state").label || signer.state || t("reports.status.notCaptured")}</td>
-                    <td>{locationReferenceDisplay(signer.locationReference, signer, "district").label || signer.district || t("reports.status.notCaptured")}</td>
-                    {!isGlobalMode && <td>{locationReferenceDisplay(signer.locationReference, signer, "block").label || signer.block || t("reports.status.notCaptured")}</td>}
-                    <td>{locationReferenceDisplay(signer.locationReference, signer, "panchayat").label || signer.panchayat || t("reports.status.notCaptured")}</td>
-                    <td>{signer.source}</td>
-                    <td>
-                      <select
-                        aria-label={`${t("reports.register.status")}: ${signer.name}`}
-                        value={signer.status}
-                        onChange={(e) =>
-                          onUpdateSignerStatus(signer.id, e.target.value as Signer["status"])
-                        }
-                      >
-                        <option value="verified">{t("reports.status.verified")}</option>
-                        <option value="pending">{t("reports.status.pending")}</option>
-                        <option value="duplicate">{t("reports.status.duplicate")}</option>
-                        <option value="rejected">{t("reports.status.rejected")}</option>
-                      </select>
-                    </td>
-                    <td>{new Date(signer.signedAt).toLocaleString()}</td>
-                    <td>{signer.reviewerNote ?? t("reports.status.ready")}</td>
-                    <td>
-                      <button
-                        className="secondary-button"
-                        type="button"
-                        onClick={() =>
-                          exportSignerAppealPdf(
-                            activeCampaign,
-                            signer,
-                            authorityMatch?.authority
-                          )
-                        }
-                      >
-                        PDF
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div><RegisterFoot register={register} /></>
-        )}
-      </Panel>
+      {part === "register" && <div className="v-run-part">
+        {campaignSigners.length === 0 ? <Empty title={say("Nobody has signed yet")}>{say("Share the campaign page or take paper sheets out. Each person appears here as soon as they sign.")}</Empty> : <>
+          <div className="v-run-bar" data-start=""><label className="v-find"><span>{say("Find by name, phone or place")}</span><input type="search" value={register.query} onChange={(event) => register.setQuery(event.target.value)} /></label></div>
+          {register.total === 0 ? <Empty title={say("Nobody matches")} /> : <>
+          <table className="v-run-table"><thead><tr><th>{say("Name")}</th><th>{say("Place")}</th><th>{say("Signed")}</th><th>{say("Status")}</th><th>{say("Letter")}</th></tr></thead>
+            <tbody>{register.shown.map((signer) => <tr key={signer.id}>
+              <th scope="row">{signer.name || say("No name given")}<small>{[signer.phone, signer.email, signer.telegramHandle].filter(Boolean).join(", ")}</small></th>
+              <td data-label={say("Place")}>{[...new Set([isGlobal ? signer.country : "", place(signer, "state"), place(signer, "district"), isGlobal ? "" : place(signer, "block"), place(signer, "panchayat")].filter(Boolean))].join(", ") || say("Not given")}</td>
+              <td data-label={say("Signed")}>{new Date(signer.signedAt).toLocaleDateString(`${language}-IN`, { day: "numeric", month: "short", year: "numeric" })}<small>{say(signer.source === "scan" || signer.source === "field" ? "On paper" : "Online")}{signer.reviewerNote ? `, ${signer.reviewerNote}` : ""}</small></td>
+              <td data-label={say("Status")}><select aria-label={`${say("Status")}: ${signer.name}`} value={signer.status} onChange={(event) => onUpdateSignerStatus(signer.id, event.target.value as Signer["status"])}>
+                <option value="verified">{say("Verified")}</option><option value="pending">{say("Waiting")}</option><option value="duplicate">{say("Signed twice")}</option><option value="rejected">{say("Refused")}</option></select>
+                {signer.otpVerified && signer.status !== "verified" && <StatusText tone="ok">{say("Verified")}</StatusText>}</td>
+              <td><button type="button" className="v-quiet" aria-label={`${say("Download letter")}: ${signer.name}`} onClick={() => exportSignerAppealPdf(activeCampaign, signer, authorityMatch?.authority)}>{say("Download letter")}</button></td>
+            </tr>)}</tbody></table>
+          <RegisterFoot register={register} /></>}</>}
+      </div>}
     </section>
   );
 }

@@ -1,7 +1,17 @@
 // Words that were written straight into a screen in English, with their Hindi and Odia. The English text is the key, so a screen reads
 // the same as before in English, and a phrase that is missing here is still shown rather than lost.
-type Pair = readonly [hi: string, or: string];
-const phrases: Readonly<Record<string, Pair>> = {
+import type { Phrases } from "./phraseTables/type.ts";
+import { messages } from "./phraseTables/messages.ts";
+import { money } from "./phraseTables/money.ts";
+import { people } from "./phraseTables/people.ts";
+import { reports } from "./phraseTables/reports.ts";
+import { settings } from "./phraseTables/settings.ts";
+import { team } from "./phraseTables/team.ts";
+import { places } from "./phraseTables/places.ts";
+import { proof } from "./phraseTables/proof.ts";
+const phrases: Phrases = {
+  ...messages, ...money, ...proof, ...people, ...reports, ...settings, ...team, ...places,
+  "Find by name, phone or place": ["नाम, फ़ोन या जगह से खोजें", "ନାମ, ଫୋନ୍ କିମ୍ବା ସ୍ଥାନରେ ଖୋଜନ୍ତୁ"],
   "Responsible department": ["ज़िम्मेदार विभाग", "ଦାୟିତ୍ୱରେ ଥିବା ବିଭାଗ"],
   "Choose a template to map department": ["विभाग जोड़ने के लिए टेम्पलेट चुनें", "ବିଭାଗ ଯୋଡ଼ିବାକୁ ଟେମ୍ପଲେଟ୍ ବାଛନ୍ତୁ"],
   "You can still create a campaign draft here. Complete your workspace details later in SaaS admin.": ["आप यहाँ अभियान का मसौदा बना सकते हैं। कार्यक्षेत्र का विवरण बाद में SaaS प्रशासन में पूरा करें।", "ଆପଣ ଏଠାରେ ଅଭିଯାନର ଚିଠା ତିଆରି କରିପାରିବେ। କାର୍ଯ୍ୟକ୍ଷେତ୍ରର ବିବରଣୀ ପରେ SaaS ପ୍ରଶାସନରେ ପୂରଣ କରନ୍ତୁ।"],
@@ -43,3 +53,5 @@ export const phrase = (language: string, english: string): string => {
   const pair = phrases[english]; return !pair ? english : language === "hi" ? pair[0] : language === "or" ? pair[1] : english;
 };
 export const knownPhrases = Object.keys(phrases);
+/** For shared parts that know no language of their own: the language the page is set to. */
+export const here = (english: string): string => phrase(typeof document === "undefined" ? "en" : document.documentElement.lang, english);

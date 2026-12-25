@@ -3931,26 +3931,26 @@
     }
   },
   "coordinatorProfile": {
-    "workspace": "Coordinator 360° Profile",
+    "workspace": "Coordinator",
     "photoAlt": "profile photo",
-    "notRecorded": "Not recorded in Coordinator Network",
+    "notRecorded": "Not given",
     "notAvailable": "Not available",
     "quickActions": "Coordinator profile quick actions",
     "sections": {
-      "summary": "Coordinator summary",
-      "geography": "Geography",
-      "campaigns": "Assigned campaigns",
-      "hierarchy": "Reporting hierarchy",
-      "activity": "Activity timeline",
-      "performance": "Performance"
+      "summary": "Contact",
+      "geography": "Area",
+      "campaigns": "Campaigns",
+      "hierarchy": "Who reports to whom",
+      "activity": "History",
+      "performance": "In numbers"
     },
     "hero": {
-      "reportingManager": "Reporting manager",
-      "noManager": "No reporting manager",
-      "assignedGeography": "Assigned geography",
-      "campaigns": "Campaign count",
+      "reportingManager": "Reports to",
+      "noManager": "Nobody",
+      "assignedGeography": "Area",
+      "campaigns": "Campaigns",
       "lastActivity": "Last activity",
-      "noActivity": "No recorded activity"
+      "noActivity": "Nothing yet"
     },
     "summary": {
       "fullName": "Full name",
@@ -4003,11 +4003,11 @@
       }
     },
     "performance": {
-      "factualHelp": "Derived only from this coordinator's current assignments, recorded activity, coverage hierarchy, and direct reports.",
-      "assignments": "Assignments",
-      "events": "Recorded events",
-      "levels": "Coverage levels",
-      "reports": "Direct reports"
+      "factualHelp": "Counted from this person’s record. It is not a score.",
+      "assignments": "Campaigns",
+      "events": "Changes recorded",
+      "levels": "Levels of area",
+      "reports": "People reporting to them"
     },
     "actions": {
       "edit": "Edit",
@@ -4043,22 +4043,22 @@
   "coordinatorLifecycle": {
     "notRecorded": "Not recorded",
     "commandCenter": {
-      "title": "Lifecycle overview",
+      "title": "How the team stands",
       "active": "Active",
       "suspended": "Suspended",
       "verified": "Mobile verified",
       "pending": "Pending activation",
       "archived": "Archived",
-      "auditWindow": "Archived count is derived from real deletion events available in the current audit snapshot."
+      "auditWindow": "“Archived” counts people taken off the team in the history shown here."
     },
     "timeline": {
-      "title": "Lifecycle timeline",
-      "previous": "Previous state",
-      "current": "Current state",
-      "next": "Next possible action",
-      "none": "No transition available",
+      "title": "Where they are now",
+      "previous": "Before",
+      "current": "Now",
+      "next": "Can be done next",
+      "none": "Nothing",
       "ariaLabel": "Coordinator lifecycle stages",
-      "sourceNote": "Completed milestones are derived only from the coordinator record and server audit events."
+      "sourceNote": "Taken from this person’s record and its history."
     },
     "stages": {
       "draft": "Draft",
@@ -4072,22 +4072,22 @@
       "inactive": "Inactive"
     },
     "card": {
-      "title": "Lifecycle card",
+      "title": "Dates",
       "currentStatus": "Current status",
-      "created": "Created",
-      "verified": "Verified",
-      "activated": "Activated",
-      "lastUpdated": "Last updated",
-      "manager": "Current manager",
-      "geography": "Current geography"
+      "created": "Added",
+      "verified": "Phone proved",
+      "activated": "Started work",
+      "lastUpdated": "Last changed",
+      "manager": "Reports to",
+      "geography": "Area"
     },
     "transitions": {
-      "title": "Status transitions",
-      "help": "Only valid actions for the current persisted state are available. Server authorization and optimistic locking remain mandatory.",
-      "readOnly": "You have read-only access. Lifecycle transitions are unavailable."
+      "title": "What you can do",
+      "help": "Only the steps possible now are shown. Each one is recorded.",
+      "readOnly": "You can look, but not change this. Ask the person who runs the workspace."
     },
     "actions": {
-      "manage": "Manage lifecycle",
+      "manage": "Open",
       "verify_mobile": "Verify mobile",
       "activate": "Activate",
       "transfer": "Transfer",
@@ -4104,8 +4104,8 @@
       "archive": "Soft archive this coordinator"
     },
     "form": {
-      "statusManaged": "Status changes are managed from the lifecycle panel.",
-      "inviteReadyOnSave": "A new coordinator enters the invite-ready lifecycle after verified save."
+      "statusManaged": "Change the status on the person’s own page.",
+      "inviteReadyOnSave": "They start as invited. Make them active on their page."
     },
     "wizard": {
       "eyebrow": "Guided lifecycle action",
@@ -4583,26 +4583,72 @@
   },
   "operationalHub": {
     "plan": {
-      "scope_local": "Local", "scope_city": "City", "scope_state_province": "State / Province", "scope_national": "National", "scope_global": "Global",
-      "aria": "Operational campaign planning", "target": "Active campaign target", "selectCampaign": "Select or create a campaign",
-      "progress": "Verified progress (%)", "verifiedSupporters": "verified participants", "campaigns": "Campaigns in workspace", "allStatuses": "Campaign records across all statuses",
-      "authorities": "Targeted authorities", "jurisdiction": "Jurisdiction scope", "title": "Goals, milestones and geography planning",
-      "description": "Review targets, schedule, jurisdiction coverage and readiness. Use campaign setup to change the configuration.",
-      "schedule": "Scope and schedule", "status": "Status", "start": "Start", "notScheduled": "Not scheduled", "end": "Target window", "ongoing": "Ongoing",
-      "geography": "Geography breakdown", "scope": "Scope", "regional": "Regional", "stateDistrict": "State / District", "allJurisdictions": "All jurisdictions",
-      "readiness": "Readiness and channels", "digitalSigning": "Online participation", "enabled": "Available", "unavailable": "Not currently available",
-      "consent": "Field collection consent", "notConfigured": "Not configured", "consentRequired": "Explicit paper consent required", "consentConfigured": "Campaign consent policy applies",
-      "empty": "Select a campaign or open campaign setup to begin planning.", "setup": "Open campaign setup", "organise": "Open Organise team and roles", "act": "Open Act execution"
+      "scope_local": "Local",
+      "scope_city": "City",
+      "scope_state_province": "State / Province",
+      "scope_national": "National",
+      "scope_global": "Global",
+      "aria": "Campaign plan",
+      "target": "Goal",
+      "selectCampaign": "Select or create a campaign",
+      "progress": "Reached so far (%)",
+      "verifiedSupporters": "verified signatures",
+      "campaigns": "Campaigns in this workspace",
+      "allStatuses": "Drafts, live and finished",
+      "authorities": "Authorities to address",
+      "jurisdiction": "Area not chosen yet",
+      "title": "Campaign plan",
+      "description": "The goal, the dates, the area and who does what. Change the first three in campaign setup.",
+      "schedule": "Dates",
+      "status": "Status",
+      "start": "Start",
+      "notScheduled": "Not scheduled",
+      "end": "End",
+      "ongoing": "No end date",
+      "geography": "Area",
+      "scope": "Reach",
+      "regional": "Regional",
+      "stateDistrict": "State and district",
+      "allJurisdictions": "Everywhere",
+      "readiness": "Ways to sign",
+      "digitalSigning": "Online",
+      "enabled": "Open now",
+      "unavailable": "Closed now",
+      "consent": "Consent on paper sheets",
+      "notConfigured": "Not set yet",
+      "consentRequired": "Each person must agree on the sheet",
+      "consentConfigured": "Follows the campaign’s consent text",
+      "empty": "There is no campaign to plan yet. Create one, or choose one from the campaign name at the top.",
+      "setup": "Open campaign setup",
+      "organise": "See the team",
+      "act": "Go to today’s work",
+      "whyClosed": "It opens when the campaign is published, is within its dates, and public signing is part of your plan."
     },
     "act": {
-      "aria": "Operational campaign execution", "digital": "Verified digital participation", "digitalDetail": "Confirmed online participation records",
-      "field": "Field participation approved", "fieldDetail": "Approved paper signatures recorded as participants", "pending": "Pending paper review", "pendingDetail": "Captured scans awaiting review",
-      "verified": "Total verified participation", "selectCampaign": "Select a campaign", "title": "Act execution channels",
-      "description": "Capture and review paper evidence, coordinate outreach and preview public participation.",
-      "fieldTitle": "Field collection and OCR review", "fieldDescription": "Capture forms, review extraction, resolve duplicates and approve participation.", "openField": "Open Field Collection",
-      "publicTitle": "Digital participation", "publicDescription": "Preview the six-step public participation journey and its configured verification methods.", "openPublic": "Open public signing preview",
-      "outreachTitle": "Supporter communication and outreach", "outreachDescription": "Inspect approved delivery queues, failures and campaign updates.", "openOutreach": "Open outreach and messaging",
-      "growthTitle": "Campaign missions and challenges", "growthDescription": "Open campaign missions, leaderboards and supporter recognition.", "openGrowth": "Open Action Center"
+      "aria": "Today’s campaign work",
+      "digital": "Verified online",
+      "digitalDetail": "Signed on the campaign page",
+      "field": "Verified on paper",
+      "fieldDetail": "Approved from collected sheets",
+      "pending": "Sheets to review",
+      "pendingDetail": "Not counted until reviewed",
+      "verified": "Verified in all",
+      "selectCampaign": "Select a campaign",
+      "title": "Today’s campaign work",
+      "description": "Collect signatures, review sheets, write to supporters and give them something to do.",
+      "fieldTitle": "Paper sheets",
+      "fieldDescription": "Photograph sheets, check what was read from them, settle repeats and approve.",
+      "openField": "Open Field Collection",
+      "publicTitle": "Signing online",
+      "publicDescription": "See the six steps a supporter goes through on the campaign page.",
+      "openPublic": "See the signing page",
+      "outreachTitle": "Messages to supporters",
+      "outreachDescription": "Write an update, and see which messages were approved and which failed.",
+      "openOutreach": "Open messages",
+      "growthTitle": "Tasks for supporters",
+      "growthDescription": "Ask supporters to share and invite others, and thank those who do the most.",
+      "openGrowth": "Open supporter tasks",
+      "notInPlan": "Not part of this workspace’s plan yet. VoiceUp adds it when you ask."
     }
   },
   "organiseAccess": {

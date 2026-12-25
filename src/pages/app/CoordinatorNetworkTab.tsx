@@ -71,6 +71,8 @@ import { normalizeIndianPhone } from "../../shared/deduplication/supporterIdenti
 import { Field } from "../../ui/Field";
 import { MetricCard } from "../../ui/MetricCard";
 import { Panel } from "../../ui/Panel";
+import { phrase } from "../../i18n/phrases";
+import { Problem, problemOf, problemSentence, type ProblemKind } from "../../design/problem";
 
 interface CoordinatorNetworkTabProps {
   campaigns: Campaign[];
@@ -96,15 +98,7 @@ interface LifecycleWizardState {
 
 const coordinatorViews: Exclude<CoordinatorView, "profile">[] = ["dashboard", "map", "directory", "roles", "tree", "activity"];
 
-const roleLabels: Record<CoordinatorRole, string> = {
-  national_coordinator: "National Coordinator",
-  state_coordinator: "State Coordinator",
-  district_coordinator: "District Coordinator",
-  block_coordinator: "Block Coordinator",
-  panchayat_coordinator: "Panchayat Coordinator",
-  ward_coordinator: "Ward Coordinator",
-  field_coordinator: "Field Coordinator"
-};
+const levelNames: Record<string, string> = { country: "Country", state: "State", district: "District", block: "Block", panchayat: "Panchayat", ward: "Ward", any: "the smallest area chosen" };
 
 const roleRank: Record<CoordinatorRole, number> = {
   national_coordinator: 7,
@@ -191,20 +185,8 @@ function draftForCoordinator(
   };
 }
 
-function formatRole(role: CoordinatorRole) {
-  return roleLabels[role];
-}
-
-function formatActivity(action: string) {
-  return action.replace("coordinator.", "").replace(/_/g, " ").replace(/^./, (value: string) => value.toUpperCase());
-}
-
-function formatGeographyLevel(level: string) {
-  return level.replace(/_/g, " ").replace(/^./, (value: string) => value.toUpperCase());
-}
-
-function formatCoordinatorDate(value: string) {
-  return new Date(value).toLocaleString();
+function formatWhen(language: string, value: string) {
+  return new Date(value).toLocaleString(`${language}-IN`, { dateStyle: "medium", timeStyle: "short" });
 }
 
 function formatProfileDate(value: string, language: "en" | "hi" | "or") {
@@ -212,10 +194,9 @@ function formatProfileDate(value: string, language: "en" | "hi" | "or") {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 }
 
-function formatStatusChange(activity: CoordinatorActivity) {
-  const from = typeof activity.metadata.from === "string" ? activity.metadata.from : "Previous status";
-  const to = typeof activity.metadata.to === "string" ? activity.metadata.to : "Updated";
-  return `${from} → ${to}`;
+function formatStatusChange(activity: CoordinatorActivity, name: (status: string) => string) {
+  const { from, to } = activity.metadata;
+  return [from, to].filter((status): status is string => typeof status === "string").map(name).join(" → ");
 }
 
 function CoordinatorTreeBranch({
@@ -227,13 +208,14 @@ function CoordinatorTreeBranch({
   onOpenProfile: (coordinator: Coordinator) => void;
   depth?: number;
 }) {
+  const { t } = useTranslation();
   return (
     <li className="coordinator-tree-node" role="treeitem" aria-expanded={node.children.length > 0 ? true : undefined}>
       <button className="coordinator-tree-card" type="button" onClick={() => onOpenProfile(node.coordinator)} style={{ "--coordinator-tree-depth": depth } as CSSProperties}>
         <CircleUserRound size={20} />
         <span>
           <strong>{node.coordinator.fullName}</strong>
-          <small>{formatRole(node.coordinator.role)} · {node.coordinator.status}</small>
+          <small>{t(`coordinatorProfile.roles.${node.coordinator.role}`)} · {t(`coordinatorProfile.statuses.${node.coordinator.status}`)}</small>
         </span>
       </button>
       {node.children.length > 0 && (
@@ -261,6 +243,10 @@ export function CoordinatorNetworkTab({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [problem, setProblem] = useState<ProblemKind | null>(null);
+  const say = (english: string) => phrase(language, english);
+  /** What went wrong, in words with a next step; a sentence the server wrote for people is kept. */
+  const told = (failure: unknown, otherwise: string) => { const kind = problemOf(failure); return `${say(otherwise)} ${kind === "unknown" && failure instanceof Error && /\s/.test(failure.message) ? failure.message : problemSentence(kind, language)}`; };
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | CoordinatorRole>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | CoordinatorStatus>("all");
@@ -274,6 +260,7 @@ export function CoordinatorNetworkTab({
   const [verificationToken, setVerificationToken] = useState("");
   const [verifiedPhone, setVerifiedPhone] = useState("");
   const [otpMessage, setOtpMessage] = useState("");
+  const [otpFailed, setOtpFailed] = useState(false);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [selectedCoordinatorId, setSelectedCoordinatorId] = useState("");
   const [profilePhotoUrl, setProfilePhotoUrl] = useState("");
@@ -291,7 +278,8 @@ export function CoordinatorNetworkTab({
           : nextSnapshot.coordinators[0]?.id ?? ""
       );
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : "Coordinator network could not be loaded.");
+      setProblem(problemOf(loadError));
+      setError(told(loadError, "The latest could not be read."));
     } finally {
       setLoading(false);
     }
@@ -373,6 +361,7 @@ export function CoordinatorNetworkTab({
     setOtpCode("");
     setVerificationToken("");
     setVerifiedPhone("");
+    setOtpFailed(false);
     setOtpMessage("");
     setPhotoFile(null);
     setError("");
@@ -546,6 +535,7 @@ export function CoordinatorNetworkTab({
     setOtpCode("");
     setVerificationToken("");
     setVerifiedPhone(normalizeIndianPhone(coordinator.phone).normalized);
+    setOtpFailed(false);
     setOtpMessage("");
     setPhotoFile(null);
     setError("");
@@ -554,6 +544,7 @@ export function CoordinatorNetworkTab({
 
   async function sendMobileOtp() {
     if (!draft || !snapshot) return;
+    setOtpFailed(false);
     setOtpMessage("");
     try {
       const result = await requestCoordinatorMobileOtp(snapshot.workspaceId, draft.phone);
@@ -562,12 +553,14 @@ export function CoordinatorNetworkTab({
         ? `${result.message} Development code: ${result.developmentOtp}`
         : result.message);
     } catch (otpError) {
-      setOtpMessage(otpError instanceof Error ? otpError.message : "Verification code could not be sent.");
+      setOtpFailed(true);
+      setOtpMessage(told(otpError, "The code could not be sent."));
     }
   }
 
   async function verifyMobileOtp() {
     if (!draft || !snapshot || !otpChallengeId) return;
+    setOtpFailed(false);
     setOtpMessage("");
     try {
       const result = await verifyCoordinatorMobileOtp({
@@ -580,7 +573,8 @@ export function CoordinatorNetworkTab({
       setVerifiedPhone(normalizeIndianPhone(draft.phone).normalized);
       setOtpMessage(result.message);
     } catch (otpError) {
-      setOtpMessage(otpError instanceof Error ? otpError.message : "Mobile verification failed.");
+      setOtpFailed(true);
+      setOtpMessage(told(otpError, "The code was not accepted."));
     }
   }
 
@@ -611,13 +605,13 @@ export function CoordinatorNetworkTab({
           photoPath
         });
       }
-      setMessage(`Coordinator saved. Referral code: ${result.referralCode}`);
+      setMessage(`${say("Saved. Their own code for bringing in others:")} ${result.referralCode}`);
       setDraft(null);
       await refreshNetwork();
       setSelectedCoordinatorId(result.id);
     } catch (saveError) {
       if (coordinatorWasSaved) await refreshNetwork();
-      setError(saveError instanceof Error ? saveError.message : "Coordinator could not be saved.");
+      setError(told(saveError, "Not saved."));
     } finally {
       setSaving(false);
     }
@@ -631,13 +625,13 @@ export function CoordinatorNetworkTab({
     try {
       setProfilePhotoUrl(await openCoordinatorPhoto(coordinator.photoPath));
     } catch (photoError) {
-      setError(photoError instanceof Error ? photoError.message : "Coordinator photo could not be opened.");
+      setError(told(photoError, "The photo could not be opened."));
     }
   }
 
   if (loading && !snapshot) {
     return (
-      <section className="coordinator-loading-shell" role="status" aria-label="Loading Coordinator Network">
+      <section className="coordinator-loading-shell" role="status" aria-label={say("Opening your team…")}>
         <div className="coordinator-loading-heading">
           <span className="coordinator-skeleton coordinator-skeleton-icon" />
           <div>
@@ -648,23 +642,17 @@ export function CoordinatorNetworkTab({
         <div className="coordinator-loading-cards" aria-hidden="true">
           {Array.from({ length: 6 }, (_, index) => <span className="coordinator-skeleton" key={index} />)}
         </div>
-        <strong>Loading Coordinator Network…</strong>
+        <strong>{say("Opening your team…")}</strong>
       </section>
     );
   }
 
   if (!snapshot) {
     return (
-      <div className="empty-state compact-empty coordinator-error-state" role="alert">
-        <span className="coordinator-state-icon" aria-hidden="true"><AlertCircle size={26} /></span>
-        <div>
-          <h2>Coordinator Network unavailable</h2>
-          <p>{error || "The workspace could not be loaded. Check your connection and try again."}</p>
-        </div>
-        <button className="secondary-button" type="button" onClick={() => void refreshNetwork()}>
-          <RefreshCw size={18} /> Retry
-        </button>
-      </div>
+      <section className="v-run">
+        <header className="v-run-head"><h1>{say("Your team")}</h1><p>{say("Who looks after which area, who they report to, and which campaign they work on.")}</p></header>
+        <Problem kind={problem ?? "unknown"} title={say("Your team could not be opened")} onRetry={refreshNetwork} />
+      </section>
     );
   }
 
@@ -674,28 +662,17 @@ export function CoordinatorNetworkTab({
       className={`page-stack coordinator-network${snapshot.canManage && !draft ? " coordinator-network-has-fab" : ""}`}
       aria-busy={loading}
     >
-      <Panel title="Coordinator Network" icon={<Network />}>
-        <div className="coordinator-network-header">
-          <div>
-            <span className="eyebrow">Business OS · live workspace data</span>
-            <h2>Build and operate the reporting network</h2>
-            <p>Manage verified coordinators, geography ownership, reporting lines, campaign assignments, and referrals.</p>
-          </div>
-          <div className="button-row coordinator-header-actions">
-            <button className="secondary-button" type="button" disabled={loading} onClick={() => void refreshNetwork()}>
-              <RefreshCw size={18} /> Refresh
-            </button>
-            {snapshot.canManage && (
-              <button className="primary-button" type="button" onClick={openCreateForm}>
-                <Plus size={18} /> Add coordinator
-              </button>
-            )}
-          </div>
+      <header className="v-run-head v-run-top">
+        <div><h1>{say("Your team")}</h1><p>{say("Who looks after which area, who they report to, and which campaign they work on.")}</p></div>
+        <div className="v-run-ways">
+          {snapshot.canManage && <button className="primary-button" type="button" onClick={openCreateForm}><Plus size={18} aria-hidden="true" /> {say("Add coordinator")}</button>}
+          <button className="secondary-button" type="button" disabled={loading} onClick={() => void refreshNetwork()}>{say("Refresh")}</button>
         </div>
-        <nav className="coordinator-view-tabs" aria-label="Coordinator Network views" role="tablist">
+      </header>
+        <nav className="coordinator-view-tabs" aria-label={say("Parts of Organise")} role="tablist">
           {coordinatorViews.map((item) => (
             <button
-              aria-controls={`coordinator-${item}-panel`}
+              aria-controls={view === item ? `coordinator-${item}-panel` : view === "profile" && item === "directory" ? "coordinator-profile-panel" : undefined}
               aria-selected={view === item || (view === "profile" && item === "directory")}
               className={view === item || (view === "profile" && item === "directory") ? "active" : ""}
               data-coordinator-view={item}
@@ -706,11 +683,10 @@ export function CoordinatorNetworkTab({
               onClick={() => setView(item)}
               onKeyDown={(event) => handleViewKeyDown(event, item)}
             >
-              {item === "map" ? (language === "hi" ? "मानचित्र" : language === "or" ? "ମାନଚିତ୍ର" : "Map View") : item === "dashboard" ? "Dashboard" : item === "directory" ? "Directory" : item === "roles" ? "Roles" : item === "tree" ? "Tree View" : "Activity Log"}
+              {say(item === "map" ? "Map" : item === "dashboard" ? "Overview" : item === "directory" ? "People" : item === "roles" ? "Roles and requests" : item === "tree" ? "Who reports to whom" : "History")}
             </button>
           ))}
         </nav>
-      </Panel>
 
       {(error || message) && (
         <p
@@ -723,34 +699,34 @@ export function CoordinatorNetworkTab({
       )}
 
       {draft && snapshot.canManage && (
-        <Panel title={draft.version ? "Edit coordinator" : "Add coordinator"} icon={<UserCheck />}>
+        <Panel title={say(draft.version ? "Change coordinator" : "Add coordinator")} icon={<UserCheck />}>
           <div className="coordinator-form-grid">
-            <Field label="Full name *">
+            <Field label={say("Full name *")}>
               <input
                 aria-invalid={Boolean(formErrors.fullName)}
                 autoFocus={!draft.version}
                 value={draft.fullName}
                 onChange={(event) => setDraft({ ...draft, fullName: event.target.value })}
               />
-              {formErrors.fullName && <span className="field-error">{formErrors.fullName}</span>}
+              {formErrors.fullName && <span className="field-error">{say(formErrors.fullName)}</span>}
             </Field>
-            <Field label="Mobile *">
+            <Field label={say("Phone number *")}>
               <input aria-invalid={Boolean(formErrors.phone)} inputMode="tel" value={draft.phone} onChange={(event) => {
                 setDraft({ ...draft, phone: event.target.value });
                 setVerificationToken("");
                 setVerifiedPhone("");
               }} />
-              {formErrors.phone && <span className="field-error">{formErrors.phone}</span>}
+              {formErrors.phone && <span className="field-error">{say(formErrors.phone)}</span>}
             </Field>
-            <Field label="Email">
+            <Field label={say("Email")}>
               <input aria-invalid={Boolean(formErrors.email)} type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} />
-              {formErrors.email && <span className="field-error">{formErrors.email}</span>}
+              {formErrors.email && <span className="field-error">{say(formErrors.email)}</span>}
             </Field>
-            <Field label="Role *">
+            <Field label={say("Role *")}>
               <select value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as CoordinatorRole })}>
-                {coordinatorRoles.map((role) => <option key={role} value={role}>{formatRole(role)}</option>)}
+                {coordinatorRoles.map((role) => <option key={role} value={role}>{t(`coordinatorProfile.roles.${role}`)}</option>)}
               </select>
-              <small>Required geography: {getCoordinatorRoleLevel(draft.role) ?? "deepest assigned area"}</small>
+              <small>{say("Looks after")}: {say(levelNames[getCoordinatorRoleLevel(draft.role) ?? "any"])}</small>
             </Field>
             <Field label={t("coordinatorLifecycle.card.currentStatus")}>
               <div className="coordinator-lifecycle-form-status">
@@ -758,41 +734,41 @@ export function CoordinatorNetworkTab({
                 <small>{draft.version ? t("coordinatorLifecycle.form.statusManaged") : t("coordinatorLifecycle.form.inviteReadyOnSave")}</small>
               </div>
             </Field>
-            <Field label="Reports to">
+            <Field label={say("Reports to")}>
               <select value={draft.reportsToCoordinatorId} onChange={(event) => setDraft({ ...draft, reportsToCoordinatorId: event.target.value })}>
-                <option value="">No reporting parent</option>
+                <option value="">{say("Nobody")}</option>
                 {snapshot.coordinators
                   .filter((item) => item.id !== draft.id && roleRank[item.role] > roleRank[draft.role])
-                  .map((item) => <option key={item.id} value={item.id}>{item.fullName} · {formatRole(item.role)}</option>)}
+                  .map((item) => <option key={item.id} value={item.id}>{item.fullName} · {t(`coordinatorProfile.roles.${item.role}`)}</option>)}
               </select>
             </Field>
-            <Field label="Referred by code">
+            <Field label={say("Referred by code")}>
               <input value={draft.referredByCode} onChange={(event) => setDraft({ ...draft, referredByCode: event.target.value.toUpperCase() })} />
             </Field>
-            <Field label="Profile photo">
+            <Field label={say("Profile photo")}>
               <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setPhotoFile(event.target.files?.[0] ?? null)} />
-              <small>Private image, maximum 5 MB.</small>
+              <small>{say("Seen only by your team. Up to 5 MB.")}</small>
             </Field>
           </div>
 
           <div className="coordinator-mobile-verification">
             <Phone size={20} />
             <div>
-              <strong>Mobile verification</strong>
-              <p>Use the existing VoiceUp OTP provider before saving a new or changed mobile number.</p>
+              <strong>{say("Prove the phone number")}</strong>
+              <p>{say("A new or changed number must be proved with a code before you save.")}</p>
             </div>
-            <button className="secondary-button" type="button" onClick={() => void sendMobileOtp()}>Send code</button>
+            <button className="secondary-button" type="button" onClick={() => void sendMobileOtp()}>{say("Send code")}</button>
             {otpChallengeId && verifiedPhone !== normalizeIndianPhone(draft.phone).normalized && (
               <>
-                <input inputMode="numeric" maxLength={6} placeholder="6-digit code" value={otpCode} onChange={(event) => setOtpCode(event.target.value)} />
-                <button className="primary-button" type="button" onClick={() => void verifyMobileOtp()}>Verify mobile</button>
+                <input inputMode="numeric" maxLength={6} placeholder={say("6-digit code")} value={otpCode} onChange={(event) => setOtpCode(event.target.value)} />
+                <button className="primary-button" type="button" onClick={() => void verifyMobileOtp()}>{say("Check code")}</button>
               </>
             )}
             {verifiedPhone === normalizeIndianPhone(draft.phone).normalized && verifiedPhone && (
-              <span className="coordinator-verified-badge"><BadgeCheck size={17} /> Verified</span>
+              <span className="coordinator-verified-badge"><BadgeCheck size={17} /> {say("Verified")}</span>
             )}
             {otpMessage && (() => {
-              const isOtpError = /not available|failed|could not|invalid|expired|required|error|denied|unavailable/i.test(otpMessage);
+              const isOtpError = /not available|failed|could not|invalid|expired|required|error|denied|unavailable|not accepted/i.test(otpMessage) || otpFailed;
               return (
                 <small className={isOtpError ? "error-message" : undefined} role={isOtpError ? "alert" : "status"} aria-live={isOtpError ? "assertive" : "polite"}>
                   {otpMessage}
@@ -803,14 +779,14 @@ export function CoordinatorNetworkTab({
 
           <div className="coordinator-geography-form">
             <div>
-              <strong>Geography hierarchy</strong>
-              <p>The saved hierarchy is normalized and reused across coordinators.</p>
+              <strong>{say("Area")}</strong>
+              <p>{say("The area this person looks after.")}</p>
             </div>
             <WorkspaceCanonicalLocationPicker
               workspaceId={snapshot.workspaceId}
               transport={invokeWorkspaceLocationCatalog}
               id={`coordinator-canonical-${draft.id}`}
-              label="Official canonical coordinator geography"
+              label={say("Official area")}
               onChange={(labels, locationReference) => setDraft({
                 ...draft,
                 geography: {
@@ -856,7 +832,7 @@ export function CoordinatorNetworkTab({
               })}
             />
             {(draft.role === "ward_coordinator" || draft.role === "field_coordinator") && (
-              <Field label="Ward *">
+              <Field label={say("Ward *")}>
                 <input
                   value={draft.geography.ward}
                   onChange={(event) => setDraft({
@@ -873,13 +849,13 @@ export function CoordinatorNetworkTab({
                 />
               </Field>
             )}
-            {formErrors.geography && <span className="field-error">{formErrors.geography}</span>}
+            {formErrors.geography && <span className="field-error">{say(formErrors.geography)}</span>}
           </div>
 
           <div className="coordinator-campaign-links">
-            <strong>Linked campaigns</strong>
+            <strong>{say("Linked campaigns")}</strong>
             {campaigns.length === 0 ? (
-              <p className="helper-text">No campaigns are available in this workspace.</p>
+              <p className="helper-text">{say("There is no campaign yet.")}</p>
             ) : campaigns.map((campaign) => (
               <label key={campaign.id}>
                 <input
@@ -893,41 +869,33 @@ export function CoordinatorNetworkTab({
                   })}
                 />
                 <span>{campaign.title}</span>
-                <small>{campaign.status}</small>
+                <small>{say(campaign.status)}</small>
               </label>
             ))}
           </div>
 
-          <Field label="Internal notes">
+          <Field label={say("Notes for your team")}>
             <textarea rows={4} maxLength={2000} value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} />
           </Field>
-          <div className="button-row coordinator-form-actions" aria-label="Coordinator form actions">
+          <div className="button-row coordinator-form-actions" aria-label={say("Save or cancel")}>
             <button className="primary-button" type="button" disabled={saving} onClick={() => void submitCoordinator()}>
-              <ShieldCheck size={18} /> {saving ? "Saving…" : "Save coordinator"}
+              <ShieldCheck size={18} /> {say(saving ? "Saving…" : "Save")}
             </button>
-            <button className="secondary-button" type="button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button>
+            <button className="secondary-button" type="button" disabled={saving} onClick={() => setDraft(null)}>{say("Cancel")}</button>
           </div>
         </Panel>
       )}
 
       {view === "map" && <OrganiseMapView campaign={activeCampaign} signers={signers} snapshot={snapshot} language={language} />}
       {view === "dashboard" && commandCenter && (
-        <div className="coordinator-view-panel coordinator-dashboard" id="coordinator-dashboard-panel" role="tabpanel">
-          <div className="coordinator-command-heading">
-            <div>
-              <span className="eyebrow">Operational command center</span>
-              <h2>Coordinator network at a glance</h2>
-              <p>Live workspace totals, coverage, and activity derived from the current Coordinator Network snapshot.</p>
-            </div>
-            <span className="coordinator-live-indicator"><span /> Live workspace data</span>
-          </div>
+        <div className="coordinator-view-panel coordinator-dashboard" id="coordinator-dashboard-panel" role="tabpanel" aria-label={say("Operational command center")}>
           <div className="metric-grid coordinator-metric-grid">
-            <MetricCard icon={<UsersRound />} label="Coordinators" value={commandCenter.metrics.total} detail="Persisted profiles" />
-            <MetricCard icon={<BadgeCheck />} label="Active" value={commandCenter.metrics.active} detail="Operational status" />
-            <MetricCard icon={<Phone />} label="Mobile verified" value={commandCenter.metrics.mobileVerified} detail="OTP-verified profiles" />
-            <MetricCard icon={<MapPin />} label="Geographies" value={commandCenter.metrics.geographyCoverage} detail="Directly assigned areas" />
-            <MetricCard icon={<GitBranch />} label="Campaign linked" value={commandCenter.metrics.linkedToCampaign} detail="Assigned coordinators" />
-            <MetricCard icon={<Network />} label="Referrals" value={commandCenter.metrics.referralLinks} detail="Accepted coordinator referrals" />
+            <MetricCard icon={<UsersRound />} label={say("Coordinators")} value={commandCenter.metrics.total} detail={say("people in the team")} />
+            <MetricCard icon={<BadgeCheck />} label={say("Active")} value={commandCenter.metrics.active} detail={say("working now")} />
+            <MetricCard icon={<Phone />} label={say("Phone proved")} value={commandCenter.metrics.mobileVerified} detail={say("phone number proved")} />
+            <MetricCard icon={<MapPin />} label={say("Areas")} value={commandCenter.metrics.geographyCoverage} detail={say("with someone in charge")} />
+            <MetricCard icon={<GitBranch />} label={say("Campaign linked")} value={commandCenter.metrics.linkedToCampaign} detail={say("have a campaign")} />
+            <MetricCard icon={<Network />} label={say("Referrals")} value={commandCenter.metrics.referralLinks} detail={say("brought in by a coordinator")} />
           </div>
 
           <Panel title={t("coordinatorLifecycle.commandCenter.title")} icon={<BadgeCheck />}>
@@ -942,41 +910,41 @@ export function CoordinatorNetworkTab({
             <p className="coordinator-lifecycle-source-note">{t("coordinatorLifecycle.commandCenter.auditWindow")}</p>
           </Panel>
 
-          <Panel title="Quick actions" icon={<ShieldCheck />}>
-            <div className="coordinator-quick-actions" aria-label="Coordinator quick actions">
+          <Panel title={say("Quick actions")} icon={<ShieldCheck />}>
+            <div className="coordinator-quick-actions" aria-label={say("Coordinator quick actions")}>
               {snapshot.canManage && (
                 <button className="coordinator-quick-action primary" type="button" onClick={openCreateForm}>
-                  <Plus size={20} /><span><strong>Create coordinator</strong><small>Add a verified network member</small></span>
+                  <Plus size={20} /><span><strong>{say("Create coordinator")}</strong><small>{say("Add someone to the team")}</small></span>
                 </button>
               )}
               <button className="coordinator-quick-action" type="button" onClick={() => openDirectoryControl("coordinator-directory-search")}>
-                <Search size={20} /><span><strong>Search directory</strong><small>Find a coordinator or geography</small></span>
+                <Search size={20} /><span><strong>{say("Search directory")}</strong><small>{say("By name, phone or area")}</small></span>
               </button>
               <button className="coordinator-quick-action" type="button" onClick={() => openDirectoryControl("coordinator-directory-role-filter")}>
-                <SlidersHorizontal size={20} /><span><strong>Filter network</strong><small>Narrow by role, status, or assignment</small></span>
+                <SlidersHorizontal size={20} /><span><strong>{say("Filter network")}</strong><small>{say("By role, status or campaign")}</small></span>
               </button>
               <button className="coordinator-quick-action" type="button" disabled={loading} onClick={() => void refreshNetwork()}>
-                <RefreshCw size={20} /><span><strong>{loading ? "Refreshing…" : "Refresh data"}</strong><small>Reload the workspace snapshot</small></span>
+                <RefreshCw size={20} /><span><strong>{say(loading ? "Opening…" : "Refresh data")}</strong><small>{say("Read the latest again")}</small></span>
               </button>
             </div>
           </Panel>
 
           <div className="two-column coordinator-dashboard-overview">
-            <Panel title="Status distribution" icon={<BadgeCheck />}>
+            <Panel title={say("Status distribution")} icon={<BadgeCheck />}>
               <div className="coordinator-distribution-list">
                 {commandCenter.statusDistribution.map((item) => (
                   <button type="button" key={item.status} onClick={() => showStatusDirectory(item.status)}>
-                    <span className="coordinator-distribution-heading"><strong>{formatGeographyLevel(item.status)}</strong><span>{item.count} · {item.percentage}%</span></span>
+                    <span className="coordinator-distribution-heading"><strong>{t(`coordinatorProfile.statuses.${item.status}`)}</strong><span>{item.count} · {item.percentage}%</span></span>
                     <span className="coordinator-distribution-track" aria-hidden="true"><span style={{ width: `${item.percentage}%` }} /></span>
                   </button>
                 ))}
               </div>
             </Panel>
-            <Panel title="Role distribution" icon={<UsersRound />}>
+            <Panel title={say("Role distribution")} icon={<UsersRound />}>
               <div className="coordinator-distribution-list">
                 {commandCenter.roleDistribution.map((item) => (
                   <button type="button" key={item.role} onClick={() => showRoleDirectory(item.role)}>
-                    <span className="coordinator-distribution-heading"><strong>{formatRole(item.role)}</strong><span>{item.count} · {item.percentage}%</span></span>
+                    <span className="coordinator-distribution-heading"><strong>{t(`coordinatorProfile.roles.${item.role}`)}</strong><span>{item.count} · {item.percentage}%</span></span>
                     <span className="coordinator-distribution-track" aria-hidden="true"><span style={{ width: `${item.percentage}%` }} /></span>
                   </button>
                 ))}
@@ -984,73 +952,73 @@ export function CoordinatorNetworkTab({
             </Panel>
           </div>
 
-          <Panel title="Geographic coverage" icon={<MapPin />}>
+          <Panel title={say("Geographic coverage")} icon={<MapPin />}>
             {commandCenter.coverage.known === 0 ? (
-              <div className="empty-state compact-empty"><span className="coordinator-state-icon" aria-hidden="true"><MapPin size={26} /></span><h3>No saved geography hierarchy yet</h3><p>Coverage will appear after coordinators are assigned to saved areas.</p></div>
+              <div className="empty-state compact-empty"><span className="coordinator-state-icon" aria-hidden="true"><MapPin size={26} /></span><h3>{say("No area has anyone in charge yet")}</h3><p>{say("Add a coordinator and choose their area. It appears here.")}</p></div>
             ) : (
               <div className="coordinator-coverage-layout">
                 <div className="coordinator-coverage-summary">
                   <strong>{commandCenter.coverage.covered}<span> / {commandCenter.coverage.known}</span></strong>
-                  <p>Known geography nodes covered by at least one coordinator in that branch.</p>
+                  <p>{say("areas have at least one coordinator")}</p>
                 </div>
                 <div className="coordinator-coverage-levels">
                   {commandCenter.coverage.byLevel.map((item) => {
                     const coveragePercentage = Math.round((item.covered / item.known) * 100);
                     return (
                       <div key={item.level}>
-                        <span className="coordinator-distribution-heading"><strong>{formatGeographyLevel(item.level)}</strong><span>{item.covered}/{item.known} covered · {item.coordinators} assigned</span></span>
+                        <span className="coordinator-distribution-heading"><strong>{say(levelNames[item.level] ?? item.level)}</strong><span>{item.covered} / {item.known}</span></span>
                         <span className="coordinator-distribution-track" aria-hidden="true"><span style={{ width: `${coveragePercentage}%` }} /></span>
                       </div>
                     );
                   })}
                 </div>
                 <div className={`coordinator-coverage-gaps${commandCenter.coverage.gaps.length > 0 ? " has-gaps" : ""}`}>
-                  <strong>{commandCenter.coverage.gaps.length > 0 ? "Coverage gaps in known areas" : "Known hierarchy covered"}</strong>
+                  <strong>{say(commandCenter.coverage.gaps.length > 0 ? "Areas without a coordinator" : "Every area has a coordinator")}</strong>
                   {commandCenter.coverage.gaps.length > 0 ? (
                     <div>
                       {commandCenter.coverage.gaps.slice(0, 8).map((geography) => (
                         <button type="button" key={geography.id} onClick={() => showGeographyDirectory(geography.id)}>{geography.path.join(" › ")}</button>
                       ))}
-                      {commandCenter.coverage.gaps.length > 8 && <small>+{commandCenter.coverage.gaps.length - 8} more known areas</small>}
+                      {commandCenter.coverage.gaps.length > 8 && <small>+{commandCenter.coverage.gaps.length - 8}</small>}
                     </div>
-                  ) : <p>Every saved geography branch has at least one coordinator assignment.</p>}
+                  ) : <p>{say("Every area you have used has a coordinator.")}</p>}
                 </div>
               </div>
             )}
           </Panel>
 
           <div className="coordinator-command-activity-grid">
-            <Panel title="Recent activity" icon={<Activity />}>
+            <Panel title={say("Recent activity")} icon={<Activity />}>
               {commandCenter.recentActivity.length === 0 ? (
-                <p className="coordinator-command-empty">No coordinator activity has been recorded.</p>
+                <p className="coordinator-command-empty">{say("Nothing has happened yet.")}</p>
               ) : (
                 <div className="coordinator-command-list">
                   {commandCenter.recentActivity.map((entry) => {
                     const coordinator = entry.coordinatorId ? coordinatorById.get(entry.coordinatorId) : undefined;
-                    return <article key={entry.id}><span className="coordinator-state-icon" aria-hidden="true"><Activity size={17} /></span><div><strong>{formatActivity(entry.action)}</strong><span>{coordinator?.fullName ?? "Coordinator Network"}</span><time dateTime={entry.createdAt}>{formatCoordinatorDate(entry.createdAt)}</time></div></article>;
+                    return <article key={entry.id}><span className="coordinator-state-icon" aria-hidden="true"><Activity size={17} /></span><div><strong>{t(`coordinatorProfile.activity.actions.${entry.action.replace("coordinator.", "")}`)}</strong><span>{coordinator?.fullName ?? say("Your team")}</span><time dateTime={entry.createdAt}>{formatWhen(language, entry.createdAt)}</time></div></article>;
                   })}
                 </div>
               )}
             </Panel>
-            <Panel title="Recently added" icon={<UserCheck />}>
+            <Panel title={say("Recently added")} icon={<UserCheck />}>
               {commandCenter.recentlyAdded.length === 0 ? (
-                <p className="coordinator-command-empty">No coordinators have been added yet.</p>
+                <p className="coordinator-command-empty">{say("Nobody has been added yet.")}</p>
               ) : (
                 <div className="coordinator-command-list">
                   {commandCenter.recentlyAdded.map((coordinator) => (
-                    <button type="button" key={coordinator.id} onClick={() => showCoordinatorDirectory(coordinator)}><span className="coordinator-state-icon" aria-hidden="true"><CircleUserRound size={17} /></span><span><strong>{coordinator.fullName}</strong><small>{formatRole(coordinator.role)}</small><time dateTime={coordinator.createdAt}>{formatCoordinatorDate(coordinator.createdAt)}</time></span><ChevronRight size={17} aria-hidden="true" /></button>
+                    <button type="button" key={coordinator.id} onClick={() => showCoordinatorDirectory(coordinator)}><span className="coordinator-state-icon" aria-hidden="true"><CircleUserRound size={17} /></span><span><strong>{coordinator.fullName}</strong><small>{t(`coordinatorProfile.roles.${coordinator.role}`)}</small><time dateTime={coordinator.createdAt}>{formatWhen(language, coordinator.createdAt)}</time></span><ChevronRight size={17} aria-hidden="true" /></button>
                   ))}
                 </div>
               )}
             </Panel>
-            <Panel title="Recent status changes" icon={<BadgeCheck />}>
+            <Panel title={say("Recent status changes")} icon={<BadgeCheck />}>
               {commandCenter.recentStatusChanges.length === 0 ? (
-                <p className="coordinator-command-empty">No status changes have been recorded.</p>
+                <p className="coordinator-command-empty">{say("No status has changed yet.")}</p>
               ) : (
                 <div className="coordinator-command-list">
                   {commandCenter.recentStatusChanges.map((entry) => {
                     const coordinator = entry.coordinatorId ? coordinatorById.get(entry.coordinatorId) : undefined;
-                    return <article key={entry.id}><span className="coordinator-state-icon" aria-hidden="true"><BadgeCheck size={17} /></span><div><strong>{coordinator?.fullName ?? "Coordinator"}</strong><span>{formatStatusChange(entry)}</span><time dateTime={entry.createdAt}>{formatCoordinatorDate(entry.createdAt)}</time></div></article>;
+                    return <article key={entry.id}><span className="coordinator-state-icon" aria-hidden="true"><BadgeCheck size={17} /></span><div><strong>{coordinator?.fullName ?? say("Coordinator")}</strong><span>{formatStatusChange(entry, (status) => t(`coordinatorProfile.statuses.${status}`))}</span><time dateTime={entry.createdAt}>{formatWhen(language, entry.createdAt)}</time></div></article>;
                   })}
                 </div>
               )}
@@ -1061,53 +1029,51 @@ export function CoordinatorNetworkTab({
 
       {view === "directory" && (
         <div className="coordinator-view-panel coordinator-directory-view" id="coordinator-directory-panel" role="tabpanel">
-          <Panel title="Search and filters" icon={<Search />}>
+          <Panel title={say("Search and filters")} icon={<Search />}>
             <div className="coordinator-filter-grid">
               <div className="coordinator-search-field">
-                <Field label="Search coordinators">
+                <Field label={say("Search coordinators")}>
                   <div className="coordinator-search-control">
                     <Search size={18} aria-hidden="true" />
-                    <input id="coordinator-directory-search" placeholder="Name, mobile, email, referral, geography" value={search} onChange={(event) => setSearch(event.target.value)} />
+                    <input id="coordinator-directory-search" placeholder={say("Name, phone, email, code or area")} value={search} onChange={(event) => setSearch(event.target.value)} />
                   </div>
                 </Field>
               </div>
-              <Field label="Role">
+              <Field label={say("Role")}>
                 <select id="coordinator-directory-role-filter" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value as "all" | CoordinatorRole)}>
-                  <option value="all">All roles</option>
-                  {coordinatorRoles.map((role) => <option value={role} key={role}>{formatRole(role)}</option>)}
+                  <option value="all">{say("All roles")}</option>
+                  {coordinatorRoles.map((role) => <option value={role} key={role}>{t(`coordinatorProfile.roles.${role}`)}</option>)}
                 </select>
               </Field>
-              <Field label="Status">
+              <Field label={say("Status")}>
                 <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | CoordinatorStatus)}>
-                  <option value="all">All statuses</option>
-                  {coordinatorStatuses.map((status) => <option value={status} key={status}>{status}</option>)}
+                  <option value="all">{say("All statuses")}</option>
+                  {coordinatorStatuses.map((status) => <option value={status} key={status}>{t(`coordinatorProfile.statuses.${status}`)}</option>)}
                 </select>
               </Field>
-              <Field label="Campaign">
+              <Field label={say("Campaign")}>
                 <select value={campaignFilter} onChange={(event) => setCampaignFilter(event.target.value)}>
-                  <option value="all">All campaigns</option>
+                  <option value="all">{say("All campaigns")}</option>
                   {campaigns.map((campaign) => <option value={campaign.id} key={campaign.id}>{campaign.title}</option>)}
                 </select>
               </Field>
-              <Field label="Geography">
+              <Field label={say("Area")}>
                 <select value={geographyFilter} onChange={(event) => setGeographyFilter(event.target.value)}>
-                  <option value="all">All geographies</option>
+                  <option value="all">{say("All areas")}</option>
                   {snapshot.geographies.map((geography) => <option value={geography.id} key={geography.id}>{geography.path.join(" › ")}</option>)}
                 </select>
               </Field>
             </div>
-            <p className="coordinator-filter-summary" aria-live="polite">
-              Showing <strong>{filteredCoordinators.length}</strong> of <strong>{snapshot.coordinators.length}</strong> coordinators
-            </p>
+            <p className="coordinator-filter-summary" aria-live="polite">{filteredCoordinators.length.toLocaleString(`${language}-IN`)} / {snapshot.coordinators.length.toLocaleString(`${language}-IN`)} {say("people")}</p>
           </Panel>
-          <Panel title={`Directory · ${filteredCoordinators.length}`} icon={<UsersRound />}>
+          <Panel title={say("People")} icon={<UsersRound />}>
             {filteredCoordinators.length === 0 ? (
               <div className="empty-state compact-empty">
                 <span className="coordinator-state-icon" aria-hidden="true"><UsersRound size={26} /></span>
-                <h3>No coordinators found</h3>
-                <p>{snapshot.coordinators.length === 0 ? "Add the first verified coordinator to begin the network." : "Change the search or filters."}</p>
+                <h3>{say("Nobody matches")}</h3>
+                <p>{say(snapshot.coordinators.length === 0 ? "Add the first coordinator. They look after an area and bring in others." : "Change the search or the filters.")}</p>
                 {snapshot.coordinators.length === 0 && snapshot.canManage && (
-                  <button className="primary-button" type="button" onClick={openCreateForm}><Plus size={18} /> Add coordinator</button>
+                  <button className="primary-button" type="button" onClick={openCreateForm}><Plus size={18} /> {say("Add coordinator")}</button>
                 )}
               </div>
             ) : (
@@ -1115,21 +1081,21 @@ export function CoordinatorNetworkTab({
                 {filteredCoordinators.map((coordinator) => (
                   <article key={coordinator.id} className="coordinator-directory-card">
                     <button
-                      aria-label={`Open profile for ${coordinator.fullName}`}
+                      aria-label={`${say("Open")}: ${coordinator.fullName}`}
                       className="coordinator-profile-trigger"
                       type="button"
                       onClick={() => void showProfilePhoto(coordinator)}
                     >
                       <CircleUserRound size={30} />
-                      <span><strong>{coordinator.fullName}</strong><small>{formatRole(coordinator.role)}</small></span>
+                      <span><strong>{coordinator.fullName}</strong><small>{t(`coordinatorProfile.roles.${coordinator.role}`)}</small></span>
                       <ChevronRight size={18} />
                     </button>
-                    <div className="coordinator-directory-meta"><span className="status-pill" data-status={coordinator.status}>{coordinator.status}</span>{coordinator.mobileVerifiedAt && <span className="coordinator-verified-badge"><BadgeCheck size={15} /> Verified</span>}</div>
+                    <div className="coordinator-directory-meta"><span className="status-pill" data-status={coordinator.status}>{t(`coordinatorProfile.statuses.${coordinator.status}`)}</span>{coordinator.mobileVerifiedAt && <span className="coordinator-verified-badge"><BadgeCheck size={15} /> {say("Verified")}</span>}</div>
                     <p>{coordinatorGeographyLabel(coordinator, snapshot.geographies)}</p>
                     <small>{coordinator.referralCode}</small>
                     {snapshot.canManage && (
                       <div className="button-row coordinator-card-actions">
-                        <button className="secondary-button" type="button" onClick={() => openEditForm(coordinator)}>Edit</button>
+                        <button className="secondary-button" type="button" onClick={() => openEditForm(coordinator)}>{say("Edit")}</button>
                         <button className="secondary-button" type="button" onClick={() => void showProfilePhoto(coordinator)}>{t("coordinatorLifecycle.actions.manage")}</button>
                       </div>
                     )}
@@ -1468,12 +1434,12 @@ export function CoordinatorNetworkTab({
 
       {view === "tree" && (
         <div className="coordinator-view-panel" id="coordinator-tree-panel" role="tabpanel">
-          <Panel title="Reporting hierarchy" icon={<GitBranch />}>
-            <p className="coordinator-section-intro">Reporting lines flow from senior coordinators to their direct teams.</p>
+          <Panel title={say("Reporting hierarchy")} icon={<GitBranch />}>
+            <p className="coordinator-section-intro">{say("Who reports to whom, from the top down.")}</p>
             {reportingTree.length === 0 ? (
-              <div className="empty-state compact-empty"><span className="coordinator-state-icon" aria-hidden="true"><GitBranch size={26} /></span><h3>No reporting hierarchy yet</h3><p>Add coordinators and assign reporting parents.</p></div>
+              <div className="empty-state compact-empty"><span className="coordinator-state-icon" aria-hidden="true"><GitBranch size={26} /></span><h3>{say("Nobody reports to anyone yet")}</h3><p>{say("Open a coordinator and choose who they report to.")}</p></div>
             ) : (
-              <ul className="coordinator-tree" role="tree" aria-label="Coordinator reporting hierarchy">
+              <ul className="coordinator-tree" role="tree" aria-label="Coordinator reporting hierarchy" {...(language === "en" ? {} : { "aria-label": say("Who reports to whom") })}>
                 {reportingTree.map((node) => <CoordinatorTreeBranch key={node.coordinator.id} node={node} onOpenProfile={(coordinator) => void showProfilePhoto(coordinator)} />)}
               </ul>
             )}
@@ -1483,17 +1449,17 @@ export function CoordinatorNetworkTab({
 
       {view === "activity" && (
         <div className="coordinator-view-panel" id="coordinator-activity-panel" role="tabpanel">
-          <Panel title="Coordinator activity log" icon={<Activity />}>
+          <Panel title={say("Coordinator activity log")} icon={<Activity />}>
             {snapshot.activity.length === 0 ? (
-              <div className="empty-state compact-empty"><span className="coordinator-state-icon" aria-hidden="true"><Activity size={26} /></span><h3>No coordinator activity yet</h3><p>Server-recorded changes will appear here.</p></div>
+              <div className="empty-state compact-empty"><span className="coordinator-state-icon" aria-hidden="true"><Activity size={26} /></span><h3>{say("Nothing has happened yet")}</h3><p>{say("Every change to the team is listed here.")}</p></div>
             ) : (
               <div className="activity-list coordinator-activity-list">
                 {snapshot.activity.map((entry) => {
                   const coordinator = entry.coordinatorId ? snapshot.coordinators.find((item) => item.id === entry.coordinatorId) : undefined;
                   return (
                     <article className="activity-card" key={entry.id}>
-                      <div><strong>{formatActivity(entry.action)}</strong><span>{coordinator?.fullName ?? "Coordinator Network"}</span></div>
-                      <time>{new Date(entry.createdAt).toLocaleString()}</time>
+                      <div><strong>{t(`coordinatorProfile.activity.actions.${entry.action.replace("coordinator.", "")}`)}</strong><span>{coordinator?.fullName ?? say("Your team")}</span></div>
+                      <time>{formatWhen(language, entry.createdAt)}</time>
                     </article>
                   );
                 })}
@@ -1504,8 +1470,8 @@ export function CoordinatorNetworkTab({
       )}
 
       {snapshot.canManage && !draft && (
-        <button className="coordinator-fab" type="button" onClick={openCreateForm} aria-label="Create coordinator">
-          <Plus size={22} /> <span>Create coordinator</span>
+        <button className="coordinator-fab" type="button" onClick={openCreateForm} aria-label={say("Create coordinator")}>
+          <Plus size={22} /> <span>{say("Create coordinator")}</span>
         </button>
       )}
     </section>
@@ -1520,6 +1486,11 @@ function OrganiseRoleGovernancePanel({
   language: "en" | "hi" | "or";
 }) {
   const { t } = useTranslation();
+  const at = language === "hi" ? 1 : language === "or" ? 2 : 0;
+  const say = (...words: [en: string, hi: string, or: string]) => words[at];
+  const roleName = (role: string) => role === "coordinator" ? say("Coordinator", "समन्वयक", "ସଂଯୋଜକ") : say("Volunteer", "स्वयंसेवक", "ସ୍ୱେଚ୍ଛାସେବୀ");
+  /** The server's own sentence where it wrote one for people; otherwise what to do next. */
+  const told = (failure: unknown, en: string, hi: string, or: string) => failure instanceof Error && /\s/.test(failure.message) && !/function|schema|column|fetch/i.test(failure.message) ? failure.message : say(en, hi, or);
   const [roleSnapshot, setRoleSnapshot] = useState<RoleManagementSnapshot | null>(null);
   const [eligibility, setEligibility] = useState<(RoleEligibilitySnapshotResult & { invitationId?: string }) | null>(null);
   const [targetRole, setTargetRole] = useState<"volunteer" | "coordinator">("volunteer");
@@ -1565,7 +1536,7 @@ function OrganiseRoleGovernancePanel({
       setRoleSnapshot(next);
     } catch (err) {
       if (currentView.current !== origin || snapshotRequest.current !== request) return;
-      setErrorMessage(err instanceof Error ? err.message : "Unable to load Organise role governance state.");
+      setErrorMessage(told(err, "The requests could not be read. Check your connection and try again.", "अनुरोध पढ़े नहीं जा सके। अपना इंटरनेट देखकर फिर कोशिश करें।", "ଅନୁରୋଧ ପଢ଼ିହେଲା ନାହିଁ। ଆପଣଙ୍କ ଇଣ୍ଟରନେଟ୍ ଦେଖି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"));
     } finally {
       if (currentView.current === origin && snapshotRequest.current === request) setBusy(false);
     }
@@ -1617,12 +1588,12 @@ function OrganiseRoleGovernancePanel({
       setEligibility({ ...result, invitationId: selectedInvitation ? invitationId : undefined });
       setStatusMessage(
         result.eligible
-          ? `Qualified for ${targetRole} (${result.qualificationCount}/${result.qualificationRequired}).`
-          : `Not yet eligible (${result.qualificationCount}/${result.qualificationRequired}).`
+          ? `${say("You can ask for this role.", "आप यह भूमिका माँग सकते हैं।", "ଆପଣ ଏହି ଭୂମିକା ମାଗିପାରିବେ।")} (${result.qualificationCount}/${result.qualificationRequired})`
+          : `${say("Not yet. More people have to sign through you first.", "अभी नहीं। पहले आपके ज़रिए और लोगों को हस्ताक्षर करना होगा।", "ଏପର୍ଯ୍ୟନ୍ତ ନୁହେଁ। ପ୍ରଥମେ ଆପଣଙ୍କ ମାଧ୍ୟମରେ ଆଉ ଲୋକ ଦସ୍ତଖତ କରିବା ଦରକାର।")} (${result.qualificationCount}/${result.qualificationRequired})`
       );
     } catch (err) {
       if (currentView.current !== origin || qualificationRequest.current !== request) return;
-      setErrorMessage(err instanceof Error ? err.message : "Qualification check failed.");
+      setErrorMessage(told(err, "This could not be checked. Try again.", "यह जाँचा नहीं जा सका। फिर कोशिश करें।", "ଏହା ଯାଞ୍ଚ ହୋଇପାରିଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"));
     } finally {
       if (currentView.current === origin && qualificationRequest.current === request) setBusy(false);
     }
@@ -1654,11 +1625,11 @@ function OrganiseRoleGovernancePanel({
       });
       if (currentView.current !== origin) return;
       setEligibility(null);
-      setStatusMessage("Role application submitted for independent review.");
+      setStatusMessage(say("Sent. Someone else in the team decides on it.", "भेजा गया। टीम का कोई और सदस्य इस पर फ़ैसला करेगा।", "ପଠାଗଲା। ଦଳର ଅନ୍ୟ ଜଣେ ଏହା ଉପରେ ନିଷ୍ପତ୍ତି ନେବେ।"));
       await refreshRoles();
     } catch (err) {
       if (currentView.current !== origin) return;
-      setErrorMessage(err instanceof Error ? err.message : "Application submission failed.");
+      setErrorMessage(told(err, "The request was not sent. Try again.", "अनुरोध नहीं भेजा गया। फिर कोशिश करें।", "ଅନୁରୋଧ ପଠାଗଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"));
     } finally {
       if (applicationSubmission.current === origin) applicationSubmission.current = null;
       if (currentView.current === origin) setBusy(false);
@@ -1694,14 +1665,14 @@ function OrganiseRoleGovernancePanel({
 
   return (
     <div className="coordinator-view-panel" id="coordinator-roles-panel" role="tabpanel">
-      <Panel title="Role qualifications, applications & assignments" icon={<ShieldCheck />}>
+      <Panel title={say("Roles and requests", "भूमिकाएँ और अनुरोध", "ଭୂମିକା ଓ ଅନୁରୋଧ")} icon={<ShieldCheck />}>
         {!activeCampaign ? (
-          <p>Select a campaign to inspect live Organise qualification, applications, and assignments.</p>
+          <p>{say("Choose a campaign at the top to see who asked for a role and who has one.", "किसने भूमिका माँगी और किसके पास है, यह देखने के लिए ऊपर अभियान चुनें।", "କିଏ ଭୂମିକା ମାଗିଲେ ଓ କାହା ପାଖରେ ଅଛି ଦେଖିବାକୁ ଉପରେ ଅଭିଯାନ ବାଛନ୍ତୁ।")}</p>
         ) : (
           <div className="page-stack">
             <div className="action-row">
               <label>
-                Target role
+                {say("Role", "भूमिका", "ଭୂମିକା")}
                 <select value={targetRole} onChange={(e) => {
                   currentView.current = { scope: "invalidated" };
                   setEligibility(null);
@@ -1709,8 +1680,8 @@ function OrganiseRoleGovernancePanel({
                   setErrorMessage("");
                   setTargetRole(e.target.value as "volunteer" | "coordinator");
                 }}>
-                  <option value="volunteer">Volunteer</option>
-                  <option value="coordinator">Coordinator</option>
+                  <option value="volunteer">{roleName("volunteer")}</option>
+                  <option value="coordinator">{roleName("coordinator")}</option>
                 </select>
               </label>
               {(availableInvitations.length > 0 || invitationId) && <label>
@@ -1729,33 +1700,34 @@ function OrganiseRoleGovernancePanel({
                 </select>
               </label>}
               <button type="button" className="secondary-button" disabled={busy || !roleService} onClick={() => void evaluateQualification()}>
-                Check qualification
+                {say("Check qualification", "योग्यता जाँचें", "ଯୋଗ୍ୟତା ଯାଞ୍ଚ କରନ୍ତୁ")}
               </button>
               <button type="button" className="primary-button" disabled={busy || !eligibility?.eligible} onClick={() => void submitApplication()}>
-                Apply for role
+                {say("Apply for role", "भूमिका माँगें", "ଭୂମିକା ମାଗନ୍ତୁ")}
               </button>
               <button type="button" className="secondary-button" disabled={busy || !roleService} onClick={() => void refreshRoles()}>
-                Refresh
+                {say("Refresh", "ताज़ा करें", "ସତେଜ କରନ୍ତୁ")}
               </button>
             </div>
             {eligibility && (
               <p role="status">
-                Profile complete: {eligibility.profileComplete ? "Yes" : "No"} · Qualification: {eligibility.qualificationCount}/{eligibility.qualificationRequired} · Status: {eligibility.eligible ? "Eligible" : "Ineligible"}
+                {say("Your details", "आपका विवरण", "ଆପଣଙ୍କ ବିବରଣୀ")}: {eligibility.profileComplete ? say("complete", "पूरा", "ସମ୍ପୂର୍ଣ୍ଣ") : say("not complete", "अधूरा", "ଅସମ୍ପୂର୍ଣ୍ଣ")}. {say("People who signed through you", "आपके ज़रिए हस्ताक्षर करने वाले", "ଆପଣଙ୍କ ମାଧ୍ୟମରେ ଦସ୍ତଖତ କରିଥିବା ଲୋକ")}: {eligibility.qualificationCount} / {eligibility.qualificationRequired}
               </p>
             )}
             {statusMessage && <p role="status">{statusMessage}</p>}
             {errorMessage && (
               <div role="alert" className="panel">
                 <p>{errorMessage}</p>
-                <button type="button" className="secondary-button" onClick={() => void refreshRoles()}>Retry</button>
+                <button type="button" className="secondary-button" onClick={() => void refreshRoles()}>{say("Try again", "फिर कोशिश करें", "ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ")}</button>
               </div>
             )}
-            <div className="form-grid">
+            {roleSnapshot && roleSnapshot.applications.length === 0 && roleSnapshot.assignments.length === 0 && <p>{say("Nobody has asked for a role in this campaign yet.", "इस अभियान में अभी किसी ने भूमिका नहीं माँगी।", "ଏହି ଅଭିଯାନରେ ଏପର୍ଯ୍ୟନ୍ତ କେହି ଭୂମିକା ମାଗିନାହାନ୍ତି।")}</p>}
+            <div className="v-work">
               {(roleSnapshot?.applications ?? []).map((raw) => {
                 const app = toRoleApplication(raw);
                 return (
                   <div className="panel" key={app.id}>
-                    <strong>{app.roleId.toUpperCase()} · {app.scope.jurisdictionId}</strong>
+                    <strong>{roleName(app.roleId)}, {app.scope.jurisdictionId}</strong>
                     <RoleApplicantStatus
                       application={app}
                       locale={language}
@@ -1770,11 +1742,11 @@ function OrganiseRoleGovernancePanel({
                             operationId: crypto.randomUUID()
                           });
                           if (currentView.current !== origin) return;
-                          setStatusMessage("Application withdrawn.");
+                          setStatusMessage(say("The request was taken back.", "अनुरोध वापस लिया गया।", "ଅନୁରୋଧ ଫେରାଗଲା।"));
                           await refreshRoles();
                         } catch (err) {
                           if (currentView.current !== origin) return;
-                          setErrorMessage(err instanceof Error ? err.message : "Withdrawal failed.");
+                          setErrorMessage(told(err, "The request could not be taken back. Try again.", "अनुरोध वापस नहीं लिया जा सका। फिर कोशिश करें।", "ଅନୁରୋଧ ଫେରାଇହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"));
                         }
                       }}
                     />
@@ -1793,7 +1765,7 @@ function OrganiseRoleGovernancePanel({
                               const fresh = await roleService.revalidateApplicationEligibility(applicationId);
                               if (currentView.current !== origin) return;
                               if (!fresh.eligible) {
-                                setErrorMessage("Applicant no longer meets current live Organise qualification/identity requirements.");
+                                setErrorMessage(say("This person no longer meets the conditions for the role, so it cannot be approved now.", "यह व्यक्ति अब इस भूमिका की शर्तें पूरी नहीं करता, इसलिए अभी मंज़ूरी नहीं दी जा सकती।", "ଏହି ବ୍ୟକ୍ତି ଆଉ ଭୂମିକାର ସର୍ତ୍ତ ପୂରଣ କରୁନାହାନ୍ତି, ତେଣୁ ଏବେ ଅନୁମୋଦନ ହୋଇପାରିବ ନାହିଁ।"));
                                 return;
                               }
                               snapshotId = fresh.eligibilitySnapshotId;
@@ -1808,11 +1780,11 @@ function OrganiseRoleGovernancePanel({
                               operationId: crypto.randomUUID()
                             });
                             if (currentView.current !== origin) return;
-                            setStatusMessage(`Application ${decision}.`);
+                            setStatusMessage(say("The decision was saved.", "फ़ैसला सहेजा गया।", "ନିଷ୍ପତ୍ତି ସାଇତାଗଲା।"));
                             await refreshRoles();
                           } catch (err) {
                             if (currentView.current !== origin) return;
-                            setErrorMessage(err instanceof Error ? err.message : "Decision rejected by server policy.");
+                            setErrorMessage(told(err, "The decision was not accepted. You may not decide on your own request.", "फ़ैसला स्वीकार नहीं हुआ। आप अपने ही अनुरोध पर फ़ैसला नहीं कर सकते।", "ନିଷ୍ପତ୍ତି ଗ୍ରହଣ ହେଲା ନାହିଁ। ଆପଣ ନିଜ ଅନୁରୋଧ ଉପରେ ନିଷ୍ପତ୍ତି ନେଇପାରିବେ ନାହିଁ।"));
                           }
                         }}
                       />
@@ -1826,8 +1798,8 @@ function OrganiseRoleGovernancePanel({
                 const version = Number(assign.version ?? 1);
                 return (
                   <div className="panel" key={id}>
-                    <strong>Active/Recorded Assignment: {String(assign.role_id ?? "")}</strong>
-                    <small>Scope: {String(assign.jurisdiction_id ?? "")} · Status: {status}</small>
+                    <strong>{roleName(String(assign.role_id ?? ""))}, {String(assign.jurisdiction_id ?? "")}</strong>
+                    <p>{status === "active" ? say("Has this role now", "अभी यह भूमिका है", "ଏବେ ଏହି ଭୂମିକା ଅଛି") : say("Had this role earlier", "पहले यह भूमिका थी", "ପୂର୍ବରୁ ଏହି ଭୂମିକା ଥିଲା")}</p>
                     {status === "active" && roleService && (
                       <button
                         type="button"
@@ -1842,15 +1814,15 @@ function OrganiseRoleGovernancePanel({
                               operationId: crypto.randomUUID()
                             });
                             if (currentView.current !== origin) return;
-                            setStatusMessage("Assignment revoked.");
+                            setStatusMessage(say("The role was taken back.", "भूमिका वापस ली गई।", "ଭୂମିକା ଫେରାଗଲା।"));
                             await refreshRoles();
                           } catch (err) {
                             if (currentView.current !== origin) return;
-                            setErrorMessage(err instanceof Error ? err.message : "Revocation failed.");
+                            setErrorMessage(told(err, "The role could not be taken back. Try again.", "भूमिका वापस नहीं ली जा सकी। फिर कोशिश करें।", "ଭୂମିକା ଫେରାଇହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"));
                           }
                         }}
                       >
-                        Revoke assignment
+                        {say("Take the role back", "भूमिका वापस लें", "ଭୂମିକା ଫେରାନ୍ତୁ")}
                       </button>
                     )}
                   </div>

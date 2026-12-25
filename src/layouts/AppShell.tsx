@@ -38,7 +38,6 @@ import { LanguageSwitcher } from "../i18n";
 import { CommandPalette } from "../components/CommandPalette";
 import { AppToast } from "../components/AppToast";
 import { DashboardTab } from "../pages/app/DashboardTab";
-import { VbossModulePlaceholder } from "../pages/app/VbossModulePlaceholder";
 const CampaignsTab = lazy(() =>
   import("../pages/app/CampaignsTab").then((module) => ({ default: module.CampaignsTab }))
 );
@@ -66,6 +65,7 @@ import type { GrowthRuntimeState, GrowthShareContext, GrowthSupporterSnapshot } 
 import type { SupporterGrowthPortalModel } from "../growth/tree";
 import { useTranslation } from "../i18n";
 import { ProductMark, StatusText } from "../design/kit";
+import { phrase } from "../i18n/phrases";
 import { shellWord } from "./shellCopy";
 import { isGoudhanProductionCampaign } from "../config/goudhanProduction";
 import {
@@ -156,17 +156,18 @@ function getCampaignAuthorityText(campaign: Campaign, authorities: AuthorityRule
 
 function getErrorDescription(error: unknown) {
   if (error instanceof Error && error.message) return error.message;
-  return "The action could not be completed. Please retry after checking the campaign fields and connection.";
+  return phrase(document.documentElement.lang, "Look through the campaign’s fields and your connection, then try again.");
 }
 
-function ModuleSkeleton({ label }: { label: string }) {
+function ModuleSkeleton() {
+  const { language } = useTranslation();
   return (
     <div className="module-skeleton" role="status" aria-live="polite">
       <span className="skeleton-line short" />
       <span className="skeleton-line" />
       <span className="skeleton-line" />
       <span className="skeleton-card" />
-      <strong>{label}</strong>
+      <strong>{phrase(language, "Opening…")}</strong>
     </div>
   );
 }
@@ -476,6 +477,7 @@ export function AppShell({
   onLogoutAppAdmin
 }: AppShellProps) {
   const { t, language } = useTranslation();
+  const say = (english: string) => phrase(language, english);
   const [aiCopilotOpen, setAiCopilotOpen] = useState(false);
   const [aiDraftAppliedFocusKey, setAiDraftAppliedFocusKey] = useState(0);
   const [aiUndoDraft, setAiUndoDraft] = useState<Campaign | null>(null);
@@ -628,7 +630,7 @@ export function AppShell({
           if (active) setPlatformSelectorEntries(catalog.campaigns);
         })
         .catch(() => {
-          if (active) setPlatformSelectorError("Unable to load campaigns. Reopen the selector to retry.");
+          if (active) setPlatformSelectorError(say("The campaigns could not be read. Close this list and open it again."));
         })
         .finally(() => {
           if (active) setPlatformSelectorLoading(false);
@@ -711,15 +713,14 @@ export function AppShell({
 
   function getLockedTabNotice(tab: Tab): { title: string; description: string } {
     if (isBlockedByDeploymentReadiness(tab)) {
-      const label = tab === "scans" ? "Field Collection" : tab === "growth" ? "Growth" : "Act";
       return {
-        title: "Module disabled in this deployment",
-        description: `Your ${organization.plan} plan includes ${label}, but this deployment has disabled it via environment readiness configuration (not a subscription restriction).`
+        title: say("This part is switched off here"),
+        description: say("Your plan includes it, but VoiceUp has not switched it on at this address yet. The rest of your campaign works as usual.")
       };
     }
     return {
-      title: "Upgrade plan required",
-      description: getLockedTabMessage(tab)
+      title: say("Not in your plan yet"),
+      description: `${getLockedTabMessage(tab)} ${say("VoiceUp adds it when you ask. Your campaigns and records stay as they are.")}`
     };
   }
 
@@ -767,7 +768,7 @@ export function AppShell({
       if (!canUseAiCopilot) {
         setOperationNotice({
           title: t("settings.shell.upgradeRequired"),
-          description: "AI Copilot is available on Growth, Pro Movement, or Enterprise plans."
+          description: `${say("Writing help comes with the Growth, Pro Movement and Enterprise plans.")} ${say("VoiceUp adds it when you ask. Your campaigns and records stay as they are.")}`
         });
       } else if (campaignCreationBlockReason) {
         setOperationNotice({
@@ -856,10 +857,8 @@ export function AppShell({
       return;
     }
     setOperationNotice({
-      title: "Upgrade plan required",
-      description:
-        campaignCreationBlockReason ||
-        "Upgrade the workspace plan before creating another campaign."
+      title: say("Not in your plan yet"),
+      description: `${campaignCreationBlockReason || say("Your plan has no room for another campaign.")} ${say("VoiceUp adds it when you ask. Your campaigns and records stay as they are.")}`
     });
   }
 
@@ -873,8 +872,8 @@ export function AppShell({
     }
     if (!canUseAiCopilot) {
       setOperationNotice({
-        title: "Upgrade plan required",
-        description: "AI Copilot is available on Growth, Pro Movement, or Enterprise plans."
+        title: say("Not in your plan yet"),
+        description: `${say("Writing help comes with the Growth, Pro Movement and Enterprise plans.")} ${say("VoiceUp adds it when you ask. Your campaigns and records stay as they are.")}`
       });
       return;
     }
@@ -904,7 +903,7 @@ export function AppShell({
     onCreateCampaign();
     if (campaignCreationBlockReason) {
       setOperationNotice({
-        title: "Campaign creation unavailable",
+        title: say("A new campaign cannot be started"),
         description: campaignCreationBlockReason
       });
     }
@@ -1053,9 +1052,9 @@ export function AppShell({
     } catch (error) {
       event.preventDefault();
       setOperationNotice({
-        title: "Campaign save did not complete",
+        title: say("The campaign was not saved"),
         description: getErrorDescription(error),
-        actionLabel: "Review campaign",
+        actionLabel: say("Look at the campaign"),
         onAction: () => requestTabChange("campaigns")
       });
     }
@@ -1067,9 +1066,9 @@ export function AppShell({
       onPublishCampaign();
     } catch (error) {
       setOperationNotice({
-        title: "Publish did not complete",
+        title: say("The campaign was not published"),
         description: getErrorDescription(error),
-        actionLabel: "Retry publish",
+        actionLabel: say("Publish again"),
         onAction: handleSafePublishCampaign
       });
     }
@@ -1133,8 +1132,8 @@ export function AppShell({
     setAiCopilotOpen(false);
     setToast({
       open: true,
-      title: "AI draft applied",
-      description: "AI draft applied. Review and save your campaign."
+      title: say("Draft filled in"),
+      description: say("Read it through, then save the campaign.")
     });
   }
 
@@ -1179,8 +1178,8 @@ export function AppShell({
     setActiveTab("campaigns");
     setToast({
       open: true,
-      title: "AI section applied",
-      description: `${section} was applied to the current draft.`
+      title: say("Draft filled in"),
+      description: `${section}. ${say("Read it through, then save the campaign.")}`
     });
   }
 
@@ -1192,8 +1191,8 @@ export function AppShell({
     setAiUndoDraft(null);
     setToast({
       open: true,
-      title: "AI apply undone",
-      description: "The previous campaign draft has been restored."
+      title: say("The draft was put back"),
+      description: say("Your earlier draft is here again.")
     });
   }
 
@@ -1318,14 +1317,14 @@ export function AppShell({
             )}
             <div className="campaign-switcher-list">
               {platformSelectorEnabled ? (
-                <section className="campaign-switcher-group" aria-label="All campaigns">
+                <section className="campaign-switcher-group" aria-label={say("All campaigns")}>
                   <div className="campaign-switcher-group-header">
-                    <span>All campaigns</span>
+                    <span>{say("All campaigns")}</span>
                     <small>{visiblePlatformCampaigns.length}</small>
                   </div>
 
                   {platformSelectorLoading ? (
-                    <div className="command-empty" role="status">Loading campaigns...</div>
+                    <div className="command-empty" role="status">{say("Opening…")}</div>
                   ) : platformSelectorError ? (
                     <div className="command-empty" role="alert">{platformSelectorError}</div>
                   ) : visiblePlatformCampaigns.length === 0 ? (
@@ -1347,7 +1346,7 @@ export function AppShell({
                               setCampaignSelectorQuery("");
                             } catch (error) {
                               setOperationNotice({
-                                title: "Campaign access unavailable",
+                                title: say("This campaign could not be opened"),
                                 description: getErrorDescription(error)
                               });
                             } finally {
@@ -1388,9 +1387,9 @@ export function AppShell({
         </Dialog.Portal>
       </Dialog.Root>
       <div className="app-shell v-shell" data-product="campaign">
-        {mobileNavOpen && <button type="button" className="campaign-mobile-backdrop" tabIndex={-1} aria-label="Close navigation" onClick={() => { setMobileNavOpen(false); document.getElementById("campaign-mobile-menu")?.focus(); }} />}
+        {mobileNavOpen && <button type="button" className="campaign-mobile-backdrop" tabIndex={-1} aria-label={say("Close menu")} onClick={() => { setMobileNavOpen(false); document.getElementById("campaign-mobile-menu")?.focus(); }} />}
         <aside id="campaign-shell-navigation" className={`sidebar${mobileNavOpen ? " mobile-nav-open" : ""}`}>
-          <button type="button" className="mobile-nav-close" onClick={() => { setMobileNavOpen(false); document.getElementById("campaign-mobile-menu")?.focus(); }} aria-label="Close navigation">×</button>
+          <button type="button" className="mobile-nav-close" onClick={() => { setMobileNavOpen(false); document.getElementById("campaign-mobile-menu")?.focus(); }} aria-label={say("Close menu")}>×</button>
           <div className="brand">
   <ProductMark product="campaign" size={32} />
   <div>
@@ -1513,7 +1512,7 @@ export function AppShell({
 
 
           <header className="topbar">
-            <button id="campaign-mobile-menu" type="button" className="mobile-nav-toggle" aria-label="Campaign navigation" aria-controls="campaign-shell-navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}><Menu size={22} aria-hidden="true" /></button>
+            <button id="campaign-mobile-menu" type="button" className="mobile-nav-toggle" aria-label={say("Menu")} aria-controls="campaign-shell-navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}><Menu size={22} aria-hidden="true" /></button>
             <div className="topbar-context">
               <span className="eyebrow">
                 {isCampaignAdminRoute
@@ -1535,31 +1534,31 @@ export function AppShell({
                   aria-expanded={campaignSelectorOpen}
                   onClick={() => setCampaignSelectorOpen(true)}
                 >
-                  <StatusText tone={campaignFormMode !== "create" && activeCampaign && getCampaignSelectorStatus(activeCampaign) === "Published" ? "ok" : "wait"}>{campaignFormMode === "create" ? "New draft" : activeCampaign ? getCampaignSelectorStatus(activeCampaign) : "Campaign Manager"}</StatusText>
+                  <StatusText tone={campaignFormMode !== "create" && activeCampaign && getCampaignSelectorStatus(activeCampaign) === "Published" ? "ok" : "wait"}>{campaignFormMode === "create" ? say("Draft") : activeCampaign ? getCampaignSelectorStatus(activeCampaign) : "Campaign Manager"}</StatusText>
                   <strong>
                     {campaignFormMode === "create"
-                      ? campaignDraft?.title || "New unsaved campaign"
+                      ? campaignDraft?.title || say("New campaign, not saved yet")
                       : activeCampaign?.title || "No campaign yet"}
                   </strong>
                   <small>
                     {campaignFormMode === "create"
-                      ? "Will save as a separate campaign"
+                      ? say("Will be saved as a campaign of its own")
                       : activeCampaign?.slug
                         ? `/${activeCampaign.slug}`
-                        : "Search or create a campaign"}
+                        : say("Find or create a campaign")}
                   </small>
                 </button>
               )}
             </div>
             {isCampaignAdminRoute ? (
               <div className="campaign-admin-header-actions">
-                <dl className="campaign-admin-session-context" aria-label="Campaign Admin session details">
+                <dl className="campaign-admin-session-context" aria-label={say("Who is signed in")}>
                   <div>
-                    <dt>Campaign Admin</dt>
+                    <dt>{say("Runs this campaign")}</dt>
                     <dd>{campaignAdminSessionEmail}</dd>
                   </div>
                   <div>
-                    <dt>Campaign ID</dt>
+                    <dt>{say("Campaign number")}</dt>
                     <dd>{campaignAdminCampaignId}</dd>
                   </div>
                 </dl>
@@ -1642,7 +1641,7 @@ export function AppShell({
             <section
               className="operation-safety-banner"
               role="alert"
-              aria-label="Subscription status"
+              aria-label={say("Plan")}
               style={{
                 display: "flex",
                 flexWrap: "wrap",
@@ -1707,13 +1706,13 @@ export function AppShell({
           )}
 
           {activeTab === "gaupoints" && gauPointsReadOnlyEnabled && activeCampaign?.id && (
-            <Suspense fallback={<ModuleSkeleton label="Loading GauPoints" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <GauPointsDashboardPreview campaignId={activeCampaign.id} />
             </Suspense>
           )}
 
           {activeTab === "command" && (
-            <Suspense fallback={<ModuleSkeleton label="Loading Command Center" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <CommandCenterTab
                 activeCampaign={activeCampaign}
                 campaigns={campaigns}
@@ -1780,7 +1779,7 @@ export function AppShell({
           )}
 
           {activeTab === "plan" && (
-            <Suspense fallback={<ModuleSkeleton label="Loading operational planning…" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <PlanHubTab
                 organization={organization}
                 publicSigningAvailable={hasWorkspaceFeature("public_signing")}
@@ -1796,7 +1795,7 @@ export function AppShell({
           )}
 
           {activeTab === "act" && canPreviewDeferredCampaignOperations() && (
-            <Suspense fallback={<ModuleSkeleton label="Loading operational execution…" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <ActHubTab
                 activeCampaign={activeCampaign}
                 signers={signers}
@@ -1814,7 +1813,7 @@ export function AppShell({
           )}
 
           {activeTab === "campaigns" && (
-            <Suspense fallback={<ModuleSkeleton label="Loading Campaigns" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <CampaignsTab
               campaignDraft={campaignDraft}
               activeCampaign={activeCampaign}
@@ -1861,7 +1860,7 @@ export function AppShell({
             hasWorkspaceFeature("public_signing") &&
             (activeCampaign ? (
               <div className="public-only-shell">
-                <Suspense fallback={<div className="public-only-shell">Loading campaign...</div>}>
+                <Suspense fallback={<ModuleSkeleton />}>
 <PublicCampaignPage
                   campaign={activeCampaign}
                   organization={organization}
@@ -1896,13 +1895,13 @@ export function AppShell({
                 <span className="eyebrow">{t("campaignAdmin.empty.noData")}</span>
                 <h2>{t("campaignAdmin.empty.noPublicCampaign")}</h2>
                 <p>
-                  Create and publish a campaign before collecting signatures from the public page.
+                  {say("Create and publish a campaign first. People can then sign on its page.")}
                 </p>
               </div>
             ))}
 
           {activeTab === "movement" && hasWorkspaceFeature("movement_crm") && (
-            <Suspense fallback={<ModuleSkeleton label="Loading Movement CRM" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <MovementCrmTab
                 campaigns={campaigns}
                 activeCampaign={activeCampaign}
@@ -1910,36 +1909,25 @@ export function AppShell({
                 campaignSigners={campaignSigners}
                 scanItems={scanItems}
                 authorities={authorities}
+                onOpenOrganise={() => requestTabChange("coordinators")}
               />
             </Suspense>
           )}
 
           {activeTab === "coordinators" && hasWorkspaceFeature("movement_crm") && (
-            <>
-              {showUnfinishedModules && <VbossModulePlaceholder
-                moduleName={t("framework.organize.title")}
-                purpose={t("framework.organize.purpose")}
-                sections={[
-                  { name: t("framework.organize.organization"), purpose: t("framework.organize.organizationPurpose"), connected: t("framework.organize.connected"), future: t("framework.organize.organizationFuture") },
-                  { name: t("framework.organize.hierarchy"), purpose: t("framework.organize.hierarchyPurpose"), connected: t("framework.organize.connected"), future: t("framework.organize.hierarchyFuture") },
-                  { name: t("framework.organize.roles"), purpose: t("framework.organize.rolesPurpose"), connected: t("framework.organize.connected"), future: t("framework.organize.rolesFuture") },
-                  { name: t("framework.organize.invitations"), purpose: t("framework.organize.invitationsPurpose"), connected: t("framework.organize.connected"), future: t("framework.organize.invitationsFuture") }
-                ]}
-              />}
-              <Suspense fallback={<ModuleSkeleton label="Loading Coordinator Network" />}>
+              <Suspense fallback={<ModuleSkeleton />}>
                 <CoordinatorNetworkTab campaigns={campaigns} activeCampaign={activeCampaign} signers={signers} locationOverrides={locationOverrides} locationDeletions={locationDeletions} />
               </Suspense>
-            </>
           )}
 
           {activeTab === "fund" && (
-            <Suspense fallback={<ModuleSkeleton label="Loading Fund Operations" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <FundModuleTab organization={organization} activeCampaign={activeCampaign} />
             </Suspense>
           )}
 
           {activeTab === "prove" && (
-            <Suspense fallback={<ModuleSkeleton label="Loading Evidence & Audit" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <ProveModuleTab
                 activeCampaign={activeCampaign}
                 signers={signers}
@@ -1950,7 +1938,7 @@ export function AppShell({
           )}
 
           {activeTab === "growth" && canOpenGrowthModule && (
-            <Suspense fallback={<ModuleSkeleton label="Loading Growth Engine" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <GrowthDashboardTab
                 key={JSON.stringify([growthExecutionScope?.contextId, growthExecutionScope?.principalId, activeCampaign?.id])}
                 executionScope={growthExecutionScope}
@@ -1966,7 +1954,7 @@ export function AppShell({
           )}
 
           {activeTab === "scans" && canUseFieldCollection && (
-            <Suspense fallback={<ModuleSkeleton label="Loading Field Collection" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <ScansTab
                 organizationLock={organization.locationGovernance?.lockLevel}
                 key={activeCampaign?.id ?? "no-campaign"}
@@ -1992,7 +1980,7 @@ export function AppShell({
           )}
 
           {activeTab === "reports" && canUseReports && (
-            <Suspense fallback={<ModuleSkeleton label="Loading Reports" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <ReportsTab
                 activeCampaign={activeCampaign}
                 campaigns={campaigns}
@@ -2015,7 +2003,7 @@ export function AppShell({
           )}
 
           {activeTab === "engagement" && hasWorkspaceFeature("communication_hub") && (
-            <Suspense fallback={<ModuleSkeleton label="Loading Communication Hub" />}>
+            <Suspense fallback={<ModuleSkeleton />}>
               <EngagementTab
                 activeCampaign={activeCampaign}
                 organization={organization}

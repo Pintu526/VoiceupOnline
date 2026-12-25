@@ -1,3 +1,4 @@
+import { here } from "../../../i18n/phrases";
 import { useCallback, useMemo, useState } from "react";
 import {
   LocationBrowserCatalogClient,
@@ -99,7 +100,7 @@ export function SaasLocationGovernancePicker({
           id="saas-location-governance-canonical"
           client={client}
           rootNodeId="in"
-          label="Official canonical location"
+          label={here("Official place")}
           disabled={disabled}
           onChange={handleCanonicalChange}
           onClear={handleCanonicalClear}
@@ -116,7 +117,7 @@ export function SaasLocationGovernancePicker({
       )}
 
       {manualFields.map(({ field, label }) => (
-        <Field key={field} label={label}>
+        <Field key={field} label={here(label)}>
           <input
             id={`saas-location-governance-manual-${field}`}
             value={values[field]}
@@ -128,7 +129,7 @@ export function SaasLocationGovernancePicker({
           <small>
             {unverifiedManual?.field === field
               ? `"${unverifiedManual.selection.label}" is an ${unverifiedManual.selection.verificationState} location.`
-              : "Manual compatibility values remain unverified until explicitly reconciled."}
+              : here("A place written by hand is not confirmed until it is matched to the official list.")}
           </small>
         </Field>
       ))}

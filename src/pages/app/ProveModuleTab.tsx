@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Clock, Download, FileCheck2, Flag, Plus, RefreshCw, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Download, Plus } from "lucide-react";
 import type { AuditLogEntry, Campaign, ScanReviewItem, Signer } from "../../types";
-import { MetricCard } from "../../ui/MetricCard";
-import { Panel } from "../../ui/Panel";
+import { useTranslation } from "../../i18n";
+import { phrase } from "../../i18n/phrases";
+import { Facts, StatusText } from "../../design/kit";
+import { RegisterFoot, useRegister } from "../../design/more";
+import { Empty, Problem, problemOf, problemSentence, type ProblemKind } from "../../design/problem";
+import { SectionTabs } from "../../ui/SectionTabs";
 import { formatInrFromPaise } from "../../businessOs/fundLedgerClient";
 import {
   addProveEvidence,
@@ -28,54 +32,38 @@ function csvCell(value: unknown): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+type Part = "figures" | "evidence" | "milestones" | "history";
+const types: Record<ProveEvidenceCategory, string> = {
+  field_scan: "Paper sheet", participation: "Signatures", consent: "Consent", financial: "Money", authority: "Letter to an authority", milestone: "Milestone", media: "Photo or news", other: "Something else"
+};
+const sure = { verified: ["Verified", "ok"], reported: ["Reported, not checked", "wait"], unverified: ["Not verified", "plain"], unavailable: ["Original not available", "bad"] } as const;
+const steps = { planned: ["Not started", "plain"], in_progress: ["In progress", "brand"], evidence_submitted: ["Evidence handed in", "wait"], verified: ["Verified", "ok"], blocked: ["Stuck", "bad"] } as const;
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** What the campaign can show, and how sure each figure is. */
 export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }: ProveModuleTabProps) {
+  const { language } = useTranslation();
+  const say = (english: string) => phrase(language, english);
   const campaignId = activeCampaign?.id || "__workspace__";
-  const [subTab, setSubTab] = useState<"evidence" | "registry" | "milestones" | "timeline" | "audit">("evidence");
-  const [query, setQuery] = useState("");
+  const [part, setPart] = useState<Part>("figures");
+  const [writing, setWriting] = useState(false);
   const [serverState, setServerState] = useState<ProveServerState | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [problem, setProblem] = useState<ProblemKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  // Evidence Registry form
-  const [evCategory, setEvCategory] = useState<ProveEvidenceCategory>("field_scan");
-  const [evTitle, setEvTitle] = useState("");
-  const [evSummary, setEvSummary] = useState("");
-  const [evSource, setEvSource] = useState("");
-  const [evHash, setEvHash] = useState("");
-  const [evState, setEvState] = useState<Exclude<ProveVerificationState, "verified">>("reported");
-  const [evDate, setEvDate] = useState(() => new Date().toISOString().slice(0, 10));
-
-  // Milestone form
-  const [mTitle, setMTitle] = useState("");
-  const [mTarget, setMTarget] = useState("");
-  const [mOutcome, setMOutcome] = useState("");
-  const [mStatus, setMStatus] = useState<ProveMilestoneStatus>("planned");
-  const [mDue, setMDue] = useState("");
-
-  const loadServer = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async () => {
     try {
-      const next = await fetchProveServerState(campaignId);
-      setServerState(next);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "prove_load_failed";
-      setError(
-        msg.includes("prove_access_denied")
-          ? "You do not have permission to manage this campaign's evidence registry."
-          : "Server evidence registry is temporarily unavailable. Live participation counts remain shown below."
-      );
+      setServerState(await fetchProveServerState(campaignId));
+      setProblem(null);
+    } catch (failure) {
       setServerState(null);
-    } finally {
-      setLoading(false);
+      setProblem(problemOf(failure));
     }
   }, [campaignId]);
-
-  useEffect(() => {
-    void loadServer();
-  }, [loadServer]);
+  const open = () => { setProblem(null); setServerState(null); return load(); };
+  useEffect(() => { setServerState(null); setProblem(null); setError(""); setNotice(""); void load(); }, [load]);
 
   const campaignSigners = useMemo(
     () => (activeCampaign ? signers.filter((s) => s.campaignId === activeCampaign.id) : signers),
@@ -99,126 +87,53 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
     return { total: campaignSigners.length, verified, screenOtp, phoneOwned, paperApproved, paperPending };
   }, [campaignSigners, campaignScans]);
 
-  const timeline = useMemo(() => {
-    const items: Array<{ id: string; at: string; kind: string; title: string; detail: string }> = [];
-    for (const log of campaignAudits) {
-      items.push({
-        id: `audit-${log.id}`,
-        at: log.createdAt || "",
-        kind: "audit",
-        title: log.action,
-        detail: log.description || ""
-      });
-    }
-    for (const ev of serverState?.fundAuditFeed ?? []) {
-      items.push({
-        id: `fund-${ev.id}`,
-        at: ev.createdAt,
-        kind: "fund",
-        title: ev.action,
-        detail: `Fund ${ev.entityType} ledger event`
-      });
-    }
-    for (const ev of serverState?.evidenceItems ?? []) {
-      items.push({
-        id: `ev-${ev.id}`,
-        at: ev.createdAt,
-        kind: `evidence:${ev.verificationState}`,
-        title: ev.title,
-        detail: `${ev.category} · ${ev.sourceRef || "No external reference"}`
-      });
-    }
-    for (const s of campaignSigners) {
-      items.push({
-        id: `signer-${s.id}`,
-        at: s.signedAt || "",
-        kind: s.source === "scan" ? "paper" : "digital",
-        title: s.status === "verified" ? "Verified participation recorded" : "Participation recorded",
-        detail: `${s.source === "scan" ? "Paper scan" : "Online"} · Method: ${s.verificationMethod || "standard"} · Ownership verified: ${s.phoneOwnershipVerified ? "phone" : s.emailOwnershipVerified ? "email" : "none"}`
-      });
-    }
-    return items
-      .sort((a, b) => String(b.at).localeCompare(String(a.at)))
-      .filter((item) => {
-        if (!query.trim()) return true;
-        const q = query.trim().toLowerCase();
-        return item.title.toLowerCase().includes(q) || item.detail.toLowerCase().includes(q) || item.kind.toLowerCase().includes(q);
-      })
-      .slice(0, 120);
-  }, [campaignAudits, campaignSigners, serverState, query]);
+  const history = useMemo(() => {
+    const rows: Array<{ id: string; at: string; title: string; detail: string }> = [];
+    for (const log of campaignAudits) rows.push({ id: `audit-${log.id}`, at: log.createdAt || "", title: log.action, detail: log.description || "" });
+    for (const event of serverState?.fundAuditFeed ?? []) rows.push({ id: `fund-${event.id}`, at: event.createdAt, title: event.action, detail: phrase(language, "Money") });
+    for (const item of serverState?.evidenceItems ?? []) rows.push({ id: `evidence-${item.id}`, at: item.createdAt, title: item.title, detail: `${phrase(language, "Evidence")}: ${phrase(language, sure[item.verificationState][0])}` });
+    for (const signer of campaignSigners) rows.push({
+      id: `signer-${signer.id}`, at: signer.signedAt || "", title: phrase(language, signer.status === "verified" ? "Verified signature" : "Signature"),
+      detail: `${phrase(language, signer.source === "scan" ? "On paper" : "Online")}, ${phrase(language, signer.phoneOwnershipVerified ? "phone proved" : signer.emailOwnershipVerified ? "email proved" : "phone and email not proved")}`
+    });
+    return rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  }, [campaignAudits, campaignSigners, serverState, language]);
+  const past = useRegister(history, (row) => `${row.title} ${row.detail}`);
+  const evidence = useRegister(serverState?.evidenceItems ?? [], (item) => item.title);
 
-  async function handleAddEvidence(event: React.FormEvent) {
-    event.preventDefault();
-    if (!evTitle.trim()) return;
+  /** Runs one change, says how it went, and shows the latest register. True when the change was kept. */
+  async function change(run: () => Promise<unknown>, done: string) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      await addProveEvidence({
-        campaignId,
-        category: evCategory,
-        title: evTitle.trim(),
-        summary: evSummary.trim(),
-        sourceRef: evSource.trim(),
-        verificationState: evState,
-        evidenceDate: evDate || new Date().toISOString().slice(0, 10),
-        sha256Hash: evHash.trim()
-      });
-      setEvTitle("");
-      setEvSummary("");
-      setEvSource("");
-      setEvHash("");
-      setNotice("Evidence item recorded on server registry.");
-      await loadServer();
-    } catch (err) {
-      setError(err instanceof Error ? `Could not save evidence (${err.message}).` : "Could not save evidence.");
+      await run();
+      setNotice(say(done));
+      await load();
+      return true;
+    } catch (failure) {
+      const conflict = failure instanceof Error && failure.message.includes("prove_revision_conflict");
+      setError(conflict ? say("Someone else changed this just now. The latest is shown below; check it and try again.") : `${say("Not saved.")} ${problemSentence(problemOf(failure), language)}`);
+      if (conflict) await load();
+      return false;
     } finally {
       setBusy(false);
     }
   }
-
-  async function handleVerifyEvidence(id: string, revision: number, targetState: "verified" | "reported" | "unverified") {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await verifyProveEvidence({ campaignId, evidenceId: id, expectedRevision: revision, targetState });
-      setNotice(`Evidence marked ${targetState}.`);
-      await loadServer();
-    } catch (err) {
-      setError(err instanceof Error ? `Could not update evidence (${err.message}).` : "Could not update evidence.");
-      await loadServer();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleAddMilestone(event: React.FormEvent) {
+  async function addEvidence(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!mTitle.trim()) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await addProveMilestone({
-        campaignId,
-        title: mTitle.trim(),
-        targetLabel: mTarget.trim(),
-        outcomeSummary: mOutcome.trim(),
-        status: mStatus,
-        dueDate: mDue || null
-      });
-      setMTitle("");
-      setMTarget("");
-      setMOutcome("");
-      setMDue("");
-      setNotice("Milestone saved to server registry.");
-      await loadServer();
-    } catch (err) {
-      setError(err instanceof Error ? `Could not save milestone (${err.message}).` : "Could not save milestone.");
-    } finally {
-      setBusy(false);
-    }
+    const form = event.currentTarget, data = new FormData(form), text = (name: string) => String(data.get(name) ?? "").trim();
+    if (!text("title")) { setError(say("Give it a name.")); return; }
+    if (await change(() => addProveEvidence({
+      campaignId, category: text("category") as ProveEvidenceCategory, title: text("title"), summary: text("summary"), sourceRef: text("source"),
+      verificationState: text("state") as Exclude<ProveVerificationState, "verified">, evidenceDate: text("date") || today(), sha256Hash: text("hash")
+    }), "Evidence saved.")) form.reset();
+  }
+  async function addMilestone(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget, data = new FormData(form), text = (name: string) => String(data.get(name) ?? "").trim();
+    if (!text("title")) { setError(say("Give it a name.")); return; }
+    if (await change(() => addProveMilestone({ campaignId, title: text("title"), targetLabel: text("target"), outcomeSummary: text("outcome"), status: text("status") as ProveMilestoneStatus, dueDate: text("due") || null }), "Milestone saved.")) form.reset();
   }
 
   function exportAuditCsv() {
@@ -241,219 +156,109 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
     }
   }
 
+  const summary = serverState?.summary;
+  const number = (value: number) => value.toLocaleString(`${language}-IN`);
+  const day = (value: string) => new Date(value).toLocaleDateString(`${language}-IN`, { day: "numeric", month: "short", year: "numeric" });
+  const figures: readonly (readonly [label: string, count: string, means: string])[] = [
+    ["Everyone who signed, online or on paper", number(metrics.total), "Every record in this campaign, checked or not."],
+    ["Verified signatures", number(metrics.verified), "Passed the check your campaign asks for."],
+    ["Phone number proved", number(metrics.phoneOwned), "A code sent to the phone was typed back."],
+    ["Code typed from the screen", number(metrics.screenOtp), "Shows a person was there. Does not show that the phone or email is theirs."],
+    ["Paper sheets approved", number(metrics.paperApproved), "The photo of each sheet is kept privately and can be compared."],
+    ["Paper sheets waiting", number(metrics.paperPending), "Not counted as verified until someone reviews them."],
+    ...(summary ? [
+      ["Money received", formatInrFromPaise(summary.fundContributionsPaise), "Written in by hand; sure only once matched to its record."],
+      ["Money spent", formatInrFromPaise(summary.fundExpenditurePaise), "Written in by hand; sure only once matched to its record."]
+    ] as const : [])
+  ];
+  const needsServer = part === "evidence" || part === "milestones";
+  const closed = problem && <Problem kind={problem} title={say("The evidence register could not be opened")} onRetry={open} />;
+
   return (
-    <section className="page-stack" aria-label="Prove evidence and audit" style={{ minWidth: 0, maxWidth: "100%", overflowX: "hidden" }}>
+    <section className="v-run" aria-labelledby="prove-title">
+      <header className="v-run-head">
+        <h1 id="prove-title">{say("Campaign evidence")}</h1>
+        <p>{say("What you can show an authority or a journalist, and how sure each figure is.")}</p>
+      </header>
       {error && <div className="error-message" role="alert">{error}</div>}
       {notice && <div className="success-message" role="status">{notice}</div>}
 
-      <div className="metric-grid">
-        <MetricCard icon={<ShieldCheck size={18} />} label="Verified Participation" value={metrics.verified} detail={`${metrics.total} total supporter records`} />
-        <MetricCard icon={<FileCheck2 size={18} />} label="Evidence Registry (Verified)" value={serverState?.summary.verifiedEvidenceCount ?? 0} detail={`${serverState?.summary.reportedEvidenceCount ?? 0} reported · ${serverState?.summary.unverifiedEvidenceCount ?? 0} unverified`} />
-        <MetricCard icon={<Flag size={18} />} label="Milestones &amp; Outcomes" value={serverState?.summary.milestoneCount ?? 0} detail={`Paper approved: ${metrics.paperApproved} · Pending: ${metrics.paperPending}`} />
-        <MetricCard icon={<Clock size={18} />} label="Reconciled Fund Entries" value={serverState?.summary.fundReconciledCount ?? 0} detail={`Contrib: ${formatInrFromPaise(serverState?.summary.fundContributionsPaise ?? 0)} · Spend: ${formatInrFromPaise(serverState?.summary.fundExpenditurePaise ?? 0)}`} />
-      </div>
+      <Facts label={say("Campaign evidence")} items={[
+        { label: say("Verified signatures"), value: number(metrics.verified), note: `${number(metrics.total)} ${say("signatures in all")}` },
+        { label: say("Paper sheets approved"), value: number(metrics.paperApproved), note: `${number(metrics.paperPending)} ${say("waiting for review")}` },
+        ...(summary ? [
+          { label: say("Verified evidence"), value: number(summary.verifiedEvidenceCount), note: `${number(summary.reportedEvidenceCount + summary.unverifiedEvidenceCount)} ${say("waiting to be verified")}` },
+          { label: say("Money entries matched"), value: number(summary.fundReconciledCount) }
+        ] : [])
+      ]} />
+      <SectionTabs label={say("Parts of the evidence")} activeTab={part} onChange={(next) => { setPart(next as Part); setWriting(false); setError(""); setNotice(""); }} tabs={[
+        { id: "figures", label: say("Figures") }, { id: "evidence", label: say("Evidence") }, { id: "milestones", label: say("Milestones") }, { id: "history", label: say("History") }
+      ]} />
+      {needsServer && closed}
+      {needsServer && !problem && !serverState && <p role="status">{say("Opening the evidence register…")}</p>}
 
-      <div className="button-row" role="tablist" aria-label="Prove sections" style={{ flexWrap: "wrap" }}>
-        <button type="button" role="tab" aria-selected={subTab === "evidence"} className={subTab === "evidence" ? "primary-button" : "secondary-button"} onClick={() => setSubTab("evidence")}>Overview</button>
-        <button type="button" role="tab" aria-selected={subTab === "registry"} className={subTab === "registry" ? "primary-button" : "secondary-button"} onClick={() => setSubTab("registry")}>Evidence Registry</button>
-        <button type="button" role="tab" aria-selected={subTab === "milestones"} className={subTab === "milestones" ? "primary-button" : "secondary-button"} onClick={() => setSubTab("milestones")}>Milestones</button>
-        <button type="button" role="tab" aria-selected={subTab === "timeline"} className={subTab === "timeline" ? "primary-button" : "secondary-button"} onClick={() => setSubTab("timeline")}>Timeline</button>
-        <button type="button" role="tab" aria-selected={subTab === "audit"} className={subTab === "audit" ? "primary-button" : "secondary-button"} onClick={() => setSubTab("audit")}>Audit</button>
-        <button type="button" className="secondary-button" disabled={loading || busy} onClick={() => void loadServer()}><RefreshCw size={15} /> Refresh</button>
-      </div>
+      {part === "figures" && <div className="v-run-part">
+        <table className="v-run-table"><thead><tr><th>{say("Figure")}</th><th className="num">{say("Count")}</th><th>{say("What it does and does not show")}</th></tr></thead>
+          <tbody>{figures.map(([label, count, means]) => <tr key={label}><th scope="row">{say(label)}</th><td className="num" data-label={say("Count")}>{count}</td><td className="wide">{say(means)}</td></tr>)}</tbody></table>
+        {closed}
+      </div>}
 
-      {subTab === "evidence" && (
-        <Panel title="Campaign Evidence &amp; Integrity Summary" icon={<FileCheck2 size={18} />}>
-          <p className="field-hint">
-            Verified, reported, and unverified evidence are strictly separated. Personal contact details are masked in exports.
-          </p>
-          <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-            <table className="data-table">
-              <thead><tr><th>Evidence Class</th><th>Count</th><th>Integrity Standard</th></tr></thead>
-              <tbody>
-                <tr><td>Total recorded supporters</td><td>{metrics.total}</td><td>Active campaign scope</td></tr>
-                <tr><td>Status = verified</td><td>{metrics.verified}</td><td>Server-committed status</td></tr>
-                <tr><td>Screen OTP submissions</td><td>{metrics.screenOtp}</td><td>Does NOT assert phone/email ownership</td></tr>
-                <tr><td>Verified phone ownership</td><td>{metrics.phoneOwned}</td><td>Cryptographic OTP ownership only</td></tr>
-                <tr><td>Approved paper scan rows</td><td>{metrics.paperApproved}</td><td>Private storage SHA-256 retained</td></tr>
-                <tr><td>Pending paper scan rows</td><td>{metrics.paperPending}</td><td>Excluded from verified counts</td></tr>
-                <tr><td>Financial ledger (contributions)</td><td>{formatInrFromPaise(serverState?.summary.fundContributionsPaise ?? 0)}</td><td>Linked PostgreSQL paise ledger (manual/unverified unless reconciled)</td></tr>
-                <tr><td>Financial ledger (expenditure)</td><td>{formatInrFromPaise(serverState?.summary.fundExpenditurePaise ?? 0)}</td><td>{serverState?.summary.fundReconciledCount ?? 0} entries manually reconciled</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-      )}
+      {part === "evidence" && serverState && <div className="v-run-part">
+        <div className="v-run-bar"><button type="button" className="primary-button" aria-expanded={writing} onClick={() => setWriting(!writing)}><Plus size={16} aria-hidden="true" /> {say("Record evidence")}</button></div>
+        {writing && <form className="v-run-form" onSubmit={(event) => void addEvidence(event)}>
+          <label>{say("Name of the evidence")}<input name="title" placeholder={say("Letter received by the District Collector")} required /></label>
+          <label>{say("Type of evidence")}<select name="category" defaultValue="authority">{(Object.keys(types) as ProveEvidenceCategory[]).map((type) => <option key={type} value={type}>{say(types[type])}</option>)}</select></label>
+          <label>{say("How sure is it now?")}<select name="state" defaultValue="reported">{(["reported", "unverified", "unavailable"] as const).map((state) => <option key={state} value={state}>{say(sure[state][0])}</option>)}</select></label>
+          <label>{say("Date")}<input name="date" type="date" defaultValue={today()} /></label>
+          <label>{say("Where the original is")}<input name="source" placeholder={say("Link, receipt number or file place")} /></label>
+          <label>{say("Short note")}<input name="summary" placeholder={say("Optional")} /></label>
+          <label>{say("File fingerprint (SHA-256)")}<input name="hash" placeholder={say("Optional")} /></label>
+          <button type="submit" className="primary-button" disabled={busy}>{say("Save evidence")}</button>
+        </form>}
+        {serverState.evidenceItems.length === 0 ? <Empty title={say("No evidence recorded yet")}>{say("Record a letter, a receipt, a photo or a news report, and say where the original is kept. Mark it as verified once someone has checked it.")}</Empty> : <>
+          <table className="v-run-table"><thead><tr><th>{say("Evidence")}</th><th>{say("Original")}</th><th>{say("Status")}</th><th>{say("Next step")}</th></tr></thead>
+            <tbody>{evidence.shown.map((item) => <tr key={item.id}>
+              <th scope="row">{item.title}<small>{[day(item.evidenceDate), say(types[item.category]), item.summary].filter(Boolean).join(", ")}</small></th>
+              <td data-label={say("Original")}>{item.sourceRef || "—"}{item.sha256Hash && <small>SHA-256 {item.sha256Hash.slice(0, 12)}…</small>}</td>
+              <td data-label={say("Status")}><StatusText tone={sure[item.verificationState][1]}>{say(sure[item.verificationState][0])}</StatusText></td>
+              <td data-label={say("Next step")}>{item.verificationState !== "verified"
+                ? <button type="button" className="secondary-button" disabled={busy} aria-label={`${say("Mark as verified")}: ${item.title}`} onClick={() => void change(() => verifyProveEvidence({ campaignId, evidenceId: item.id, expectedRevision: item.revision, targetState: "verified" }), "Evidence updated.")}>{say("Mark as verified")}</button>
+                : <button type="button" className="v-quiet" disabled={busy} aria-label={`${say("Take back")}: ${item.title}`} onClick={() => void change(() => verifyProveEvidence({ campaignId, evidenceId: item.id, expectedRevision: item.revision, targetState: "reported" }), "Evidence updated.")}>{say("Take back")}</button>}</td>
+            </tr>)}</tbody></table>
+          <RegisterFoot register={evidence} /></>}
+      </div>}
 
-      {subTab === "registry" && (
-        <Panel title="Authoritative Evidence Registry (PostgreSQL)" icon={<CheckCircle2 size={18} />}>
-          <form className="form-grid" onSubmit={(e) => void handleAddEvidence(e)}>
-            <label>Category
-              <select value={evCategory} onChange={(e) => setEvCategory(e.target.value as ProveEvidenceCategory)}>
-                <option value="field_scan">Field scan</option>
-                <option value="participation">Participation</option>
-                <option value="consent">Consent</option>
-                <option value="financial">Financial</option>
-                <option value="authority">Authority submission</option>
-                <option value="milestone">Milestone</option>
-                <option value="media">Media</option>
-                <option value="other">Other</option>
-              </select>
-            </label>
-            <label>Title<input value={evTitle} onChange={(e) => setEvTitle(e.target.value)} placeholder="e.g. Khordha batch archive verified" required /></label>
-            <label>Initial state
-              <select value={evState} onChange={(e) => setEvState(e.target.value as Exclude<ProveVerificationState, "verified">)}>
-                <option value="reported">Reported</option>
-                <option value="unverified">Unverified</option>
-                <option value="unavailable">Unavailable</option>
-              </select>
-            </label>
-            <label>Date<input type="date" value={evDate} onChange={(e) => setEvDate(e.target.value)} /></label>
-            <label>Source reference / URL<input value={evSource} onChange={(e) => setEvSource(e.target.value)} placeholder="Storage path, receipt # or official URL" /></label>
-            <label>SHA-256 hash (optional)<input value={evHash} onChange={(e) => setEvHash(e.target.value)} placeholder="Digest for tamper check" /></label>
-            <label>Summary<input value={evSummary} onChange={(e) => setEvSummary(e.target.value)} placeholder="Short provenance note" /></label>
-            <div className="button-row" style={{ alignItems: "flex-end" }}>
-              <button type="submit" className="primary-button" disabled={busy}><Plus size={16} /> Record evidence</button>
-            </div>
-          </form>
-          {(serverState?.evidenceItems.length ?? 0) === 0 ? (
-            <p className="field-hint">No server evidence items recorded yet.</p>
-          ) : (
-            <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-              <table className="data-table">
-                <thead><tr><th>Date</th><th>Category</th><th>Title</th><th>State</th><th>Reference</th><th>Actions</th></tr></thead>
-                <tbody>
-                  {serverState?.evidenceItems.map((ev) => (
-                    <tr key={ev.id}>
-                      <td>{ev.evidenceDate}</td>
-                      <td>{ev.category}</td>
-                      <td><strong>{ev.title}</strong>{ev.summary ? <small style={{ display: "block" }}>{ev.summary}</small> : null}</td>
-                      <td>{ev.verificationState} (r{ev.revision})</td>
-                      <td>{ev.sourceRef || "—"}{ev.sha256Hash ? <small style={{ display: "block" }}><code>{ev.sha256Hash.slice(0, 12)}…</code></small> : null}</td>
-                      <td>
-                        <div className="button-row" style={{ gap: 6 }}>
-                          {ev.verificationState !== "verified" && (
-                            <button type="button" className="primary-button" disabled={busy} onClick={() => void handleVerifyEvidence(ev.id, ev.revision, "verified")}>Verify</button>
-                          )}
-                          {ev.verificationState === "verified" && (
-                            <button type="button" className="secondary-button" disabled={busy} onClick={() => void handleVerifyEvidence(ev.id, ev.revision, "reported")}>Revert</button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Panel>
-      )}
+      {part === "milestones" && serverState && <div className="v-run-part">
+        <div className="v-run-bar"><button type="button" className="primary-button" aria-expanded={writing} onClick={() => setWriting(!writing)}><Plus size={16} aria-hidden="true" /> {say("Add a milestone")}</button></div>
+        {writing && <form className="v-run-form" onSubmit={(event) => void addMilestone(event)}>
+          <label>{say("What should be reached")}<input name="title" placeholder={say("Hand the petition to the Collector")} required /></label>
+          <label>{say("Target")}<input name="target" placeholder={say("1,000 verified signatures")} /></label>
+          <label>{say("By when")}<input name="due" type="date" /></label>
+          <label>{say("Status")}<select name="status" defaultValue="planned">{(Object.keys(steps) as ProveMilestoneStatus[]).map((step) => <option key={step} value={step}>{say(steps[step][0])}</option>)}</select></label>
+          <label>{say("What came of it")}<input name="outcome" placeholder={say("Only what really happened")} /></label>
+          <button type="submit" className="primary-button" disabled={busy}>{say("Save milestone")}</button>
+        </form>}
+        {serverState.milestones.length === 0 ? <Empty title={say("No milestones yet")}>{say("Set the points your campaign wants to reach, with a date. Say what came of each one here.")}</Empty> :
+          <table className="v-run-table"><thead><tr><th>{say("Milestone")}</th><th>{say("By when")}</th><th>{say("Status")}</th><th>{say("What came of it")}</th></tr></thead>
+            <tbody>{serverState.milestones.map((item) => <tr key={item.id}>
+              <th scope="row">{item.title}{item.targetLabel && <small>{item.targetLabel}</small>}</th>
+              <td data-label={say("By when")}>{item.dueDate ? day(item.dueDate) : "—"}</td>
+              <td data-label={say("Status")}><StatusText tone={steps[item.status][1]}>{say(steps[item.status][0])}</StatusText></td>
+              <td data-label={say("What came of it")}>{item.outcomeSummary || "—"}</td>
+            </tr>)}</tbody></table>}
+      </div>}
 
-      {subTab === "milestones" && (
-        <Panel title="Campaign Milestones &amp; Impact Outcomes" icon={<Flag size={18} />}>
-          <form className="form-grid" onSubmit={(e) => void handleAddMilestone(e)}>
-            <label>Milestone title<input value={mTitle} onChange={(e) => setMTitle(e.target.value)} placeholder="e.g. Submit district petition dossier" required /></label>
-            <label>Target<input value={mTarget} onChange={(e) => setMTarget(e.target.value)} placeholder="e.g. 1,000 verified signatures" /></label>
-            <label>Status
-              <select value={mStatus} onChange={(e) => setMStatus(e.target.value as ProveMilestoneStatus)}>
-                <option value="planned">Planned</option>
-                <option value="in_progress">In progress</option>
-                <option value="evidence_submitted">Evidence submitted</option>
-                <option value="verified">Verified</option>
-                <option value="blocked">Blocked</option>
-              </select>
-            </label>
-            <label>Due date<input type="date" value={mDue} onChange={(e) => setMDue(e.target.value)} /></label>
-            <label>Outcome summary<input value={mOutcome} onChange={(e) => setMOutcome(e.target.value)} placeholder="Measured outcome (never fabricated)" /></label>
-            <div className="button-row" style={{ alignItems: "flex-end" }}>
-              <button type="submit" className="primary-button" disabled={busy}><Plus size={16} /> Add milestone</button>
-            </div>
-          </form>
-          {(serverState?.milestones.length ?? 0) === 0 ? (
-            <p className="field-hint">No milestones recorded yet.</p>
-          ) : (
-            <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-              <table className="data-table">
-                <thead><tr><th>Title</th><th>Target</th><th>Status</th><th>Due</th><th>Outcome</th></tr></thead>
-                <tbody>
-                  {serverState?.milestones.map((m) => (
-                    <tr key={m.id}>
-                      <td><strong>{m.title}</strong></td>
-                      <td>{m.targetLabel || "—"}</td>
-                      <td>{m.status}</td>
-                      <td>{m.dueDate || "—"}</td>
-                      <td>{m.outcomeSummary || "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Panel>
-      )}
-
-      {subTab === "timeline" && (
-        <Panel title="Unified Cross-Module Activity Timeline" icon={<Clock size={18} />}>
-          <label>
-            Filter timeline
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search audit, fund, evidence, digital, paper" />
-          </label>
-          {timeline.length === 0 ? (
-            <p className="field-hint">No matching timeline events recorded yet.</p>
-          ) : (
-            <ul className="page-stack" style={{ listStyle: "none", padding: 0, marginTop: "12px" }}>
-              {timeline.map((item) => (
-                <li key={item.id} className="panel">
-                  <strong>{item.title}</strong> · <small>{item.kind}</small> · <small>{item.at ? new Date(item.at).toLocaleString() : "Timestamp unavailable"}</small>
-                  {item.detail && <p style={{ margin: "4px 0 0" }}>{item.detail}</p>}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      )}
-
-      {subTab === "audit" && (
-        <Panel title="Authorized Audit Log &amp; Cross-Module Export" icon={<ShieldCheck size={18} />}>
-          <div className="button-row" style={{ marginBottom: "12px" }}>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={campaignAudits.length === 0 && (serverState?.fundAuditFeed.length ?? 0) === 0}
-              onClick={exportAuditCsv}
-            >
-              <Download size={16} /> Export Audit CSV
-            </button>
-          </div>
-          {campaignAudits.length === 0 && (serverState?.fundAuditFeed.length ?? 0) === 0 ? (
-            <p className="field-hint">No audit entries visible in this workspace scope yet.</p>
-          ) : (
-            <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
-              <table className="data-table">
-                <thead><tr><th>Time</th><th>Source</th><th>Action</th><th>Summary</th></tr></thead>
-                <tbody>
-                  {(serverState?.fundAuditFeed ?? []).slice(0, 50).map((f) => (
-                    <tr key={`fund-${f.id}`}>
-                      <td>{new Date(f.createdAt).toLocaleString()}</td>
-                      <td>Fund ledger</td>
-                      <td>{f.action}</td>
-                      <td>{f.entityType}</td>
-                    </tr>
-                  ))}
-                  {campaignAudits.slice(0, 100).map((entry) => (
-                    <tr key={entry.id}>
-                      <td>{entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "—"}</td>
-                      <td>Workspace audit</td>
-                      <td>{entry.action}</td>
-                      <td>{entry.description}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Panel>
-      )}
+      {part === "history" && <div className="v-run-part">
+        <div className="v-run-bar">
+          <label className="v-find"><span>{say("Find in the history")}</span><input type="search" value={past.query} onChange={(event) => past.setQuery(event.target.value)} /></label>
+          <button type="button" className="secondary-button" disabled={campaignAudits.length === 0 && (serverState?.fundAuditFeed.length ?? 0) === 0} onClick={exportAuditCsv}><Download size={16} aria-hidden="true" /> {say("Download the audit record (CSV)")}</button>
+        </div>
+        {history.length === 0 ? <Empty title={say("Nothing has happened yet")}>{say("Signatures, evidence, money and changes to the campaign appear here as they happen.")}</Empty>
+          : past.total === 0 ? <Empty title={say("Nothing found")}>{say("Try a shorter word, or clear the search to see everything.")}</Empty> : <>
+          <table className="v-run-table"><thead><tr><th>{say("What happened")}</th><th>{say("When")}</th></tr></thead>
+            <tbody>{past.shown.map((row) => <tr key={row.id}><th scope="row">{row.title}<small>{row.detail}</small></th><td data-label={say("When")}>{row.at ? new Date(row.at).toLocaleString(`${language}-IN`) : say("Time not known")}</td></tr>)}</tbody></table>
+          <RegisterFoot register={past} /></>}
+      </div>}
     </section>
   );
 }

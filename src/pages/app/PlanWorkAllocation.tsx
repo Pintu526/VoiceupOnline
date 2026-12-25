@@ -5,25 +5,26 @@ import {
   type CampaignPlanWork
 } from "../../backend";
 import { useTranslation } from "../../i18n";
+import { Problem, problemOf, type ProblemKind } from "../../design/problem";
 import { Panel } from "../../ui/Panel";
 
 const labels = {
-  heading: ["Plan work allocation", "योजना कार्य आवंटन", "ଯୋଜନା କାର୍ଯ୍ୟ ବଣ୍ଟନ"],
-  title: ["Work item", "कार्य", "କାର୍ଯ୍ୟ"],
+  heading: ["Who does what", "किसका क्या काम", "କାହାର କି କାମ"],
+  title: ["Task", "कार्य", "କାର୍ଯ୍ୟ"],
   responsible: ["Responsible person", "जिम्मेदार व्यक्ति", "ଦାୟିତ୍ୱପ୍ରାପ୍ତ ବ୍ୟକ୍ତି"],
   jurisdiction: ["Verified jurisdiction", "सत्यापित अधिकार क्षेत्र", "ଯାଞ୍ଚିତ ଅଧିକାର କ୍ଷେତ୍ର"],
   target: ["Target", "लक्ष्य", "ଲକ୍ଷ୍ୟ"],
   progress: ["Reported progress", "दर्ज प्रगति", "ଦାଖଲ ପ୍ରଗତି"],
   starts: ["Start date", "आरंभ तिथि", "ଆରମ୍ଭ ତାରିଖ"],
   due: ["Due date", "अंतिम तिथि", "ଶେଷ ତାରିଖ"],
-  create: ["Create work item", "कार्य बनाएँ", "କାର୍ଯ୍ୟ ସୃଷ୍ଟି କରନ୍ତୁ"],
+  create: ["Give this task", "कार्य बनाएँ", "କାର୍ଯ୍ୟ ସୃଷ୍ଟି କରନ୍ତୁ"],
   reassign: ["Reassign", "फिर से सौंपें", "ପୁଣି ଦାୟିତ୍ୱ ଦିଅନ୍ତୁ"],
   save: ["Save progress", "प्रगति सहेजें", "ପ୍ରଗତି ସଞ୍ଚୟ କରନ୍ତୁ"],
   choose: ["Choose an eligible assignment", "पात्र नियुक्ति चुनें", "ଯୋଗ୍ୟ ନିଯୁକ୍ତି ବାଛନ୍ତୁ"],
-  loading: ["Loading plan work…", "योजना कार्य लोड हो रहा है…", "ଯୋଜନା କାର୍ଯ୍ୟ ଲୋଡ୍ ହେଉଛି…"],
-  empty: ["No work items for this campaign.", "इस अभियान में कोई कार्य नहीं है।", "ଏହି ଅଭିଯାନରେ କୌଣସି କାର୍ଯ୍ୟ ନାହିଁ।"],
-  unavailable: ["Plan work could not be loaded.", "योजना कार्य लोड नहीं हो सका।", "ଯୋଜନା କାର୍ଯ୍ୟ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।"],
-  scope: ["A verified campaign jurisdiction and an eligible Organise assignment are required.", "सत्यापित अभियान क्षेत्र और पात्र Organise नियुक्ति आवश्यक है।", "ଯାଞ୍ଚିତ ଅଭିଯାନ କ୍ଷେତ୍ର ଓ ଯୋଗ୍ୟ Organise ନିଯୁକ୍ତି ଆବଶ୍ୟକ।"],
+  loading: ["Opening the team’s tasks…", "योजना कार्य लोड हो रहा है…", "ଯୋଜନା କାର୍ଯ୍ୟ ଲୋଡ୍ ହେଉଛି…"],
+  empty: ["No tasks yet.", "अभी कोई काम नहीं।", "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି କାମ ନାହିଁ।"],
+  unavailable: ["The team’s tasks could not be opened", "टीम के काम नहीं खुल सके", "ଦଳର କାମ ଖୋଲିପାରିଲା ନାହିଁ"],
+  scope: ["To give out tasks, first choose the campaign’s official area in campaign setup, then add a team member for that area under Organise.", "काम देने के लिए पहले अभियान सेटअप में आधिकारिक क्षेत्र चुनें, फिर Organise में उस क्षेत्र के लिए टीम का सदस्य जोड़ें।", "କାମ ଦେବାକୁ ପ୍ରଥମେ ଅଭିଯାନ ସେଟଅପ୍ ରେ ସରକାରୀ କ୍ଷେତ୍ର ବାଛନ୍ତୁ, ପରେ Organise ରେ ସେହି କ୍ଷେତ୍ର ପାଇଁ ଦଳର ସଦସ୍ୟ ଯୋଡ଼ନ୍ତୁ।"],
   retry: ["Reload work", "कार्य फिर लोड करें", "କାର୍ଯ୍ୟ ପୁଣି ଲୋଡ୍ କରନ୍ତୁ"],
   failed: ["The change could not be saved.", "बदलाव सहेजा नहीं जा सका।", "ପରିବର୍ତ୍ତନ ସଞ୍ଚୟ ହୋଇପାରିଲା ନାହିଁ।"],
   conflict: ["This work item changed. Reload it before editing.", "यह कार्य बदल गया है। संपादन से पहले फिर लोड करें।", "ଏହି କାର୍ଯ୍ୟ ବଦଳିଛି। ସମ୍ପାଦନ ପୂର୍ବରୁ ପୁଣି ଲୋଡ୍ କରନ୍ତୁ।"],
@@ -39,6 +40,7 @@ export function PlanWorkAllocation({ campaignId }: { campaignId: string }) {
   const tr = (key: keyof typeof labels) => labels[key][language === "hi" ? 1 : language === "or" ? 2 : 0];
   const [model, setModel] = useState<CampaignPlanWork | null>(null);
   const [message, setMessage] = useState<keyof typeof labels | null>(null);
+  const [problem, setProblem] = useState<ProblemKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const scope = useRef(0);
@@ -49,9 +51,10 @@ export function PlanWorkAllocation({ campaignId }: { campaignId: string }) {
     const version = ++scope.current;
     setModel(null);
     setMessage(null);
+    setProblem(null);
     void loadCampaignPlanWork(campaignId).then(
       (value) => { if (scope.current === version) setModel(value); },
-      () => { if (scope.current === version) setMessage("unavailable"); }
+      (error) => { if (scope.current === version) { setProblem(problemOf(error)); setMessage("unavailable"); } }
     );
     const unsubscribe = subscribeWorkspaceEditingContextInvalidation(() => {
       scope.current++;
@@ -116,16 +119,17 @@ export function PlanWorkAllocation({ campaignId }: { campaignId: string }) {
 
   return (
     <Panel title={tr("heading")} icon={<ClipboardList />}>
-      {message && <p role="status">{tr(message)}</p>}
-      {!model && (message
+      {problem && message === "unavailable" && <Problem kind={problem} title={tr("unavailable")} onRetry={() => setRefresh((value) => value + 1)} />}
+      {message && !problem && <p role="status">{tr(message)}</p>}
+      {!model && !problem && (message
         ? <button type="button" className="secondary-button" onClick={() => setRefresh((value) => value + 1)}>{tr("retry")}</button>
         : <p role="status">{tr("loading")}</p>)}
       {model && (
         <div className="page-stack" aria-busy={busy}>
           {model.location && <p>{tr("jurisdiction")}: {model.location}</p>}
           {model.canManage && (model.location && model.assignees.length > 0 ? (
-            <form onSubmit={create}>
-              <fieldset className="form-grid" disabled={busy || message === "conflict"}>
+            <form className="v-run-form-host" onSubmit={create}>
+              <fieldset className="v-run-form" disabled={busy || message === "conflict"}>
                 <label>{tr("title")}<input name="title" maxLength={160} required /></label>
                 <label>{tr("responsible")}
                   <select name="assignment" required defaultValue="">
@@ -140,7 +144,7 @@ export function PlanWorkAllocation({ campaignId }: { campaignId: string }) {
               </fieldset>
             </form>
           ) : <p>{tr("scope")}</p>)}
-          {model.work.length === 0 && <p>{tr("empty")}</p>}
+          {model.work.length === 0 && (model.canManage && !(model.location && model.assignees.length > 0) ? null : <p>{tr("empty")}</p>)}
           {model.work.map((item) => (
             <article key={item.id} className="panel">
               <h3>{item.title}</h3>

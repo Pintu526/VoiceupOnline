@@ -186,7 +186,8 @@ export function getAllCommandDescriptors(): GrowthCommandDescriptor[] {
   return descriptors;
 }
 
-const SERVER_PERSISTED_ACT_COMMANDS = new Set<GrowthCommandId>([
+/** The commands the server can carry out and confirm. Every other command needs a provider that is not connected. */
+export const SERVER_PERSISTED_ACT_COMMANDS = new Set<GrowthCommandId>([
   "launch_mission",
   "launch_challenge",
   "create_announcement",

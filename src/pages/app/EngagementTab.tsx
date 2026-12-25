@@ -1,23 +1,19 @@
-import { useMemo, useState } from "react";
-import { RegisterFoot, RegisterSearch, useRegister } from "../../design/more";
-import { BellRing, Copy, Download, Mail, MessageCircle, Printer, QrCode, Send, Share2, Smartphone, Users } from "lucide-react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { Copy, Download, Printer, Share2 } from "lucide-react";
 import type { Campaign, IntegrationSettings, Organization, Signer } from "../../types";
 import type { getCampaignMetrics } from "../../lib";
-import { Panel } from "../../ui/Panel";
+import { StatusText } from "../../design/kit";
+import { RegisterFoot, useRegister } from "../../design/more";
+import { Empty } from "../../design/problem";
+import { SectionTabs } from "../../ui/SectionTabs";
 import { NoCampaignPanel } from "../../ui/NoCampaignPanel";
 import { ReferralQrPreview } from "../../components/ReferralQrPreview";
 import { getConfiguredGrowthShareMessages } from "../../growth/configuration";
 import { getCampaignPublicUrl, renderCampaignMessage } from "../../utils/campaign";
 import { whatsAppLink, smsLink } from "../../utils/links";
-import {
-  REFERRAL_SHARE_POINTS,
-  REFERRAL_SIGNATURE_POINTS,
-  downloadQrPosterSvg,
-  getCampaignReferralUrl,
-  getReferralBadge,
-  getReferralLeaderboard
-} from "../../utils/referrals";
+import { downloadQrPosterSvg, getCampaignReferralUrl, getReferralLeaderboard } from "../../utils/referrals";
 import { useTranslation } from "../../i18n/useTranslation";
+import { phrase } from "../../i18n/phrases";
 import { canonicalFirstLocationLabel } from "../../businessOs/location/persistence/LocationReferenceGovernance.ts";
 
 interface EngagementTabProps {
@@ -27,640 +23,134 @@ interface EngagementTabProps {
   campaignSigners: Signer[];
   metrics: ReturnType<typeof getCampaignMetrics>;
   broadcastMessage: string;
-  setBroadcastMessage: React.Dispatch<React.SetStateAction<string>>;
+  setBroadcastMessage: Dispatch<SetStateAction<string>>;
   copiedMessage: string;
   onCopyText: (text: string) => void;
 }
+type Part = "write" | "share" | "services";
+const refuses = (signer: Signer) => signer.noOngoingCommunications === true;
+const agreed = (signer: Signer) => !refuses(signer) && (signer.smsConsent === true || signer.whatsappConsent === true);
 
-export function EngagementTab({
-  activeCampaign,
-  organization,
-  integrations,
-  campaignSigners,
-  metrics,
-  broadcastMessage,
-  setBroadcastMessage,
-  copiedMessage,
-  onCopyText
-}: EngagementTabProps) {
+export function EngagementTab(props: EngagementTabProps) {
   const { t } = useTranslation();
-  const register = useRegister(campaignSigners, (s) => `${s.name} ${s.phone} ${s.email} ${s.district} ${s.block} ${s.panchayat}`);
-  if (!activeCampaign) {
-    return (
-      <NoCampaignPanel
-        title={t("crm.engagement.noCampaign")}
-        description={t("crm.engagement.noCampaignHelp")}
-      />
-    );
-  }
+  if (!props.activeCampaign) return <NoCampaignPanel title={t("crm.engagement.noCampaign")} description={t("crm.engagement.noCampaignHelp")} />;
+  return <Messages {...props} activeCampaign={props.activeCampaign} />;
+}
 
-  const campaign = activeCampaign;
-  const publicUrl = getCampaignPublicUrl(organization, campaign);
-  const campaignForMessages = { ...campaign, shareUrl: publicUrl };
-  const reportMessage = renderCampaignMessage(
-    activeCampaign.participantUpdateMessage,
-    campaignForMessages,
-    metrics
-  );
-  const effectiveMessage = broadcastMessage || reportMessage;
-  const [selectedSegment, setSelectedSegment] = useState("All supporters");
-  const [selectedTemplate, setSelectedTemplate] = useState("Campaign update");
-  const [selectedChannels, setSelectedChannels] = useState<string[]>(["WhatsApp", "SMS"]);
-  const [scheduledFor, setScheduledFor] = useState("");
-  const [deliveryPriority, setDeliveryPriority] = useState("Normal");
-  const [referrerSearch, setReferrerSearch] = useState("");
-  const [sessionShareClicks, setSessionShareClicks] = useState(0);
-  const supporterSegments = useMemo(
-    () => [
-      {
-        label: "All supporters",
-        displayLabel: t("crm.engagement.segments.all"),
-        count: campaignSigners.length,
-        detail: t("crm.engagement.segments.allHelp")
-      },
-      {
-        label: "Verified supporters",
-        displayLabel: t("crm.engagement.segments.verified"),
-        count: campaignSigners.filter((signer) => signer.status === "verified" || signer.otpVerified).length,
-        detail: t("crm.engagement.segments.verifiedHelp")
-      },
-      {
-        label: "Phone reachable",
-        displayLabel: t("crm.engagement.segments.phone"),
-        count: campaignSigners.filter((signer) => signer.phone).length,
-        detail: t("crm.engagement.segments.phoneHelp")
-      },
-      {
-        label: "Email reachable",
-        displayLabel: t("crm.engagement.segments.email"),
-        count: campaignSigners.filter((signer) => signer.email).length,
-        detail: t("crm.engagement.segments.emailHelp")
-      },
-      {
-        label: "Field collection supporters",
-        displayLabel: t("crm.engagement.segments.field"),
-        count: campaignSigners.filter((signer) => signer.source === "scan" || signer.source === "field").length,
-        detail: t("crm.engagement.segments.fieldHelp")
-      },
-      {
-        label: "Pending verification",
-        displayLabel: t("crm.engagement.segments.pending"),
-        count: campaignSigners.filter((signer) => signer.status === "pending" && !signer.otpVerified).length,
-        detail: t("crm.engagement.segments.pendingHelp")
-      }
-    ],
-    [campaignSigners, t]
-  );
-  const activeSegment = supporterSegments.find((segment) => segment.label === selectedSegment) ?? supporterSegments[0];
-  const messageTemplates = [
-    {
-      label: "Campaign update",
-      displayLabel: t("crm.engagement.templates.update"),
-      message: reportMessage
-    },
-    {
-      label: "Campaign launch",
-      displayLabel: t("crm.engagement.templates.launch"),
-      message: `${activeCampaign.socialShareText || `Support ${activeCampaign.title}`} ${publicUrl}`
-    },
-    {
-      label: "Authority follow-up",
-      displayLabel: t("crm.engagement.templates.authority"),
-      message: `Update on ${activeCampaign.title}: we are preparing the supporter petition for authority follow-up. Track and share: ${publicUrl}`
-    },
-    {
-      label: "Volunteer call",
-      displayLabel: t("crm.engagement.templates.volunteer"),
-      message: `We need volunteers for ${activeCampaign.title}. Help with sharing, field collection, and local follow-up: ${publicUrl}`
-    },
-    {
-      label: "Thank-you",
-      displayLabel: t("crm.engagement.templates.thankYou"),
-      message: renderCampaignMessage(activeCampaign.thankYouMessage, campaignForMessages, metrics)
-    },
-    {
-      label: "Field collection reminder",
-      displayLabel: t("crm.engagement.templates.fieldReminder"),
-      message: `Field team reminder for ${activeCampaign.title}: collect supporter details carefully and route paper sheets for review.`
-    }
-  ];
-  const activeTemplate = messageTemplates.find((template) => template.label === selectedTemplate) ?? messageTemplates[0];
-  const providerSettings = [
-    ["SMS", integrations.smsProvider, integrations.smsSenderId || "Sender ID not set"],
-    ["WhatsApp", integrations.whatsappProvider, integrations.whatsappSenderId || "Sender ID not set"],
-    ["Email", integrations.emailProvider, integrations.emailSender || "Sender email not set"],
-    ["IVR", "Not configured", "Available after setup"],
-    ["Telegram", "Not configured", "Available after setup"],
-    ["Social Media", "Manual share", "Scheduling available after setup"],
-    ["Push", "Not configured", "Available after setup"]
-  ];
-  const communicationChannels = [
-    ["SMS", "Setup needed", Smartphone],
-    ["WhatsApp", "Link sharing active / API setup needed", MessageCircle],
-    ["Email", "Setup needed", Mail],
-    ["IVR", "Setup needed", BellRing],
-    ["Telegram", "Setup needed", Send],
-    ["Social Media", "Share links active", Share2],
-    ["Push", "Setup needed", BellRing]
+/** Write a message and send it from your own phone, or share the campaign page. VoiceUp sends nothing by itself until a message service is connected. */
+function Messages({ activeCampaign, organization, integrations, campaignSigners, metrics, broadcastMessage, setBroadcastMessage, copiedMessage, onCopyText }: EngagementTabProps & { activeCampaign: Campaign }) {
+  const { language } = useTranslation();
+  const say = (english: string) => phrase(language, english);
+  const number = (value: number) => value.toLocaleString(`${language}-IN`);
+  const [part, setPart] = useState<Part>("write");
+  const [group, setGroup] = useState("all");
+  const publicUrl = getCampaignPublicUrl(organization, activeCampaign);
+  const fill = (text: string) => say(text).split("{title}").join(activeCampaign.title).split("{link}").join(publicUrl);
+  const own = (text: string) => renderCampaignMessage(text, { ...activeCampaign, shareUrl: publicUrl }, metrics);
+  const drafts = [
+    ["Progress so far", own(activeCampaign.participantUpdateMessage)],
+    ["Please sign", activeCampaign.socialShareText ? `${activeCampaign.socialShareText} ${publicUrl}` : fill("Please support “{title}”. Sign here: {link}")],
+    ["Taking it to the authority", fill("“{title}”: we are getting ready to hand the petition to the authority. Follow it and share it: {link}")],
+    ["Volunteers wanted", fill("“{title}” needs volunteers to share the page, collect signatures and follow up near you: {link}")],
+    ["Thank you", own(activeCampaign.thankYouMessage)],
+    ["Reminder to the field team", fill("“{title}”: write every detail clearly on the sheet and hand in the sheets for review.")]
   ] as const;
-  const previewMessage = broadcastMessage || activeTemplate.message;
-  const selectedProviderCount = selectedChannels.length;
-  const campaignReferralCode = `ADMIN-${(activeCampaign.slug || "CAMPAIGN").toUpperCase().slice(0, 8)}`;
-  const campaignReferralUrl = getCampaignReferralUrl(organization, activeCampaign, campaignReferralCode);
-  const referralShareMessages = getConfiguredGrowthShareMessages({
-    campaign: activeCampaign,
-    organization,
-    referralLink: campaignReferralUrl
-  });
-  const referralLeaders = useMemo(() => getReferralLeaderboard(campaignSigners), [campaignSigners]);
-  const referredSignatures = campaignSigners.filter((signer) => signer.referredBy || signer.referredByPhoneOrCode).length;
-  const referralConversionRate = campaignSigners.length
-    ? Math.round((referredSignatures / campaignSigners.length) * 100)
-    : 0;
-  const referralPoints = referredSignatures * REFERRAL_SIGNATURE_POINTS + sessionShareClicks * REFERRAL_SHARE_POINTS;
-  const filteredReferralLeaders = referralLeaders.filter((leader) =>
-    `${leader.label} ${leader.code} ${leader.location}`.toLowerCase().includes(referrerSearch.toLowerCase())
-  );
+  const message = broadcastMessage || drafts[0][1];
 
-  function toggleChannel(channel: string) {
-    setSelectedChannels((current) =>
-      current.includes(channel)
-        ? current.filter((item) => item !== channel)
-        : [...current, channel]
-    );
-  }
+  const groups = [
+    ["all", "Everyone with a phone number", (signer: Signer) => Boolean(signer.phone)],
+    ["agreed", "Agreed to receive messages", (signer: Signer) => Boolean(signer.phone) && agreed(signer)],
+    ["verified", "Verified", (signer: Signer) => Boolean(signer.phone) && (signer.status === "verified" || signer.otpVerified)],
+    ["waiting", "Not verified yet", (signer: Signer) => Boolean(signer.phone) && signer.status === "pending" && !signer.otpVerified],
+    ["paper", "Signed on paper", (signer: Signer) => Boolean(signer.phone) && (signer.source === "scan" || signer.source === "field")]
+  ] as const;
+  const people = useRegister(campaignSigners.filter(groups.find(([id]) => id === group)![2]), (signer) => [signer.name, signer.phone, signer.email, canonicalFirstLocationLabel(signer)].join(" "), 10);
 
-  function trackReferralShare() {
-    setSessionShareClicks((current) => current + 1);
-  }
-
-  async function shareReferralNatively() {
-    trackReferralShare();
+  const code = `ADMIN-${(activeCampaign.slug || "CAMPAIGN").toUpperCase().slice(0, 8)}`;
+  const link = getCampaignReferralUrl(organization, activeCampaign, code);
+  const texts = getConfiguredGrowthShareMessages({ campaign: activeCampaign, organization, referralLink: link });
+  const leaders = useMemo(() => getReferralLeaderboard(campaignSigners).filter((leader) => leader.referredSignatures > 0).slice(0, 5), [campaignSigners]);
+  const enc = encodeURIComponent;
+  const places = [
+    ["WhatsApp", whatsAppLink("", texts.whatsapp)], ["Facebook", `https://www.facebook.com/sharer/sharer.php?u=${enc(link)}`], ["X", `https://twitter.com/intent/tweet?text=${enc(texts.social)}`],
+    ["Telegram", `https://t.me/share/url?url=${enc(link)}&text=${enc(texts.social)}`], ["LinkedIn", `https://www.linkedin.com/sharing/share-offsite/?url=${enc(link)}`], [say("Email"), `mailto:?subject=${enc(texts.emailSubject)}&body=${enc(texts.emailBody)}`]
+  ] as const;
+  async function shareHere() {
     if (navigator.share) {
-      try {
-        await navigator.share({
-          title: campaign.title,
-          text: referralShareMessages.social,
-          url: campaignReferralUrl
-        });
-        return;
-      } catch {
-        // Native share was cancelled or unavailable; fall back to copying.
-      }
+      try { await navigator.share({ title: activeCampaign.title, text: texts.social, url: link }); return; } catch { /* closed by the person, or not possible here: copy instead */ }
     }
-    onCopyText(campaignReferralUrl);
+    onCopyText(link);
   }
+  const services = [
+    ["SMS", integrations.smsProvider, integrations.smsSenderId], ["WhatsApp", integrations.whatsappProvider, integrations.whatsappSenderId], ["Email", integrations.emailProvider, integrations.emailSender], ["Voice calls", "Not configured", ""]
+  ] as const;
 
   return (
-    <section className="page-stack">
-      <Panel title={t("crm.engagement.communicationHub")} icon={<Send />}>
-        <div className="communication-hub-grid">
-          <div className="communication-audience-card">
-            <span className="eyebrow">{t("crm.engagement.audienceSelector")}</span>
-            <strong>{activeSegment.count.toLocaleString()} {activeSegment.displayLabel.toLowerCase()}</strong>
-            <p>{activeSegment.detail}</p>
-            <div className="communication-segment-grid">
-              {supporterSegments.map((segment) => (
-                <button
-                  className={selectedSegment === segment.label ? "active" : ""}
-                  key={segment.label}
-                  type="button"
-                  onClick={() => setSelectedSegment(segment.label)}
-                >
-                  <span>{segment.displayLabel}</span>
-                  <strong>{segment.count.toLocaleString()}</strong>
-                </button>
-              ))}
+    <section className="v-run" aria-labelledby="messages-title">
+      <header className="v-run-head">
+        <h1 id="messages-title">{say("Messages and sharing")}</h1>
+        <p>{say("Write once, then send from your own phone or share the campaign page. VoiceUp does not send anything by itself yet.")}</p>
+      </header>
+      <SectionTabs label={say("Parts of messages")} activeTab={part} onChange={(next) => setPart(next as Part)} tabs={[
+        { id: "write", label: say("Write to supporters") }, { id: "share", label: say("Share the campaign page") }, { id: "services", label: say("Message services") }
+      ]} />
+      {copiedMessage && <p className="success-message" role="status">{copiedMessage}</p>}
+
+      {part === "write" && <div className="v-run-part v-write">
+        <section><h2>{say("Your message")}</h2>
+          <label className="v-find"><span>{say("Start from")}</span><select value={drafts.find(([, text]) => text === message)?.[0] ?? ""} onChange={(event) => setBroadcastMessage(drafts.find(([name]) => name === event.target.value)?.[1] ?? "")}>
+            {!drafts.some(([, text]) => text === message) && <option value="">{say("My own words")}</option>}
+            {drafts.map(([name]) => <option key={name} value={name}>{say(name)}</option>)}</select></label>
+          <label className="v-find v-words"><span>{say("Message")}</span><textarea rows={8} value={message} onChange={(event) => setBroadcastMessage(event.target.value)} /></label>
+          <div className="v-run-ways"><button type="button" className="secondary-button" onClick={() => onCopyText(message)}><Copy size={16} aria-hidden="true" /> {say("Copy message")}</button><a className="secondary-link-button" href={whatsAppLink("", message)} target="_blank" rel="noreferrer">{say("Send to a WhatsApp group")}</a></div>
+          <p className="v-run-note">{say("Write only to people who agreed. The links open your own WhatsApp or SMS app; VoiceUp cannot see whether a message arrived.")}</p>
+        </section>
+        <section><h2>{say("Send to")}</h2>
+          {campaignSigners.length === 0 ? <Empty title={say("Nobody has signed yet")}>{say("Share the campaign page or take paper sheets out. Each person appears here as soon as they sign.")}</Empty> : <>
+            <div className="v-run-bar" data-start="">
+              <label className="v-find"><span>{say("Show")}</span><select value={group} onChange={(event) => setGroup(event.target.value)}>{groups.map(([id, name, test]) => <option key={id} value={id}>{say(name)} ({number(campaignSigners.filter(test).length)})</option>)}</select></label>
+              <label className="v-find"><span>{say("Find by name, phone or place")}</span><input type="search" value={people.query} onChange={(event) => people.setQuery(event.target.value)} /></label>
             </div>
-            <p className="info-message">{t("crm.engagement.consentSendingHelp")}</p>
-          </div>
-          <div className="communication-preview-card">
-            <span className="eyebrow">{t("crm.engagement.messagePreview")}</span>
-            <label className="field">
-              <span className="label">{t("crm.engagement.template")}</span>
-              <select value={selectedTemplate} onChange={(event) => setSelectedTemplate(event.target.value)}>
-                {messageTemplates.map((template) => (
-                  <option key={template.label} value={template.label}>{template.displayLabel}</option>
-                ))}
-              </select>
-            </label>
-            <textarea aria-label={t("crm.engagement.template")}
-              rows={5}
-              value={previewMessage}
-              onChange={(event) => setBroadcastMessage(event.target.value)}
-            />
-            <div className="button-row">
-              <button className="secondary-button" type="button" onClick={() => onCopyText(previewMessage)}>
-                {t("crm.engagement.copyPreview")}
-              </button>
-              <button className="secondary-button" type="button" disabled>
-                {t("crm.engagement.scheduleAfterSetup")}
-              </button>
-            </div>
-          </div>
-          <div className="communication-preview-card">
-            <span className="eyebrow">{t("crm.engagement.schedulingUi")}</span>
-            <label className="field">
-              <span className="label">{t("crm.engagement.sendWindow")}</span>
-              <input
-                type="datetime-local"
-                value={scheduledFor}
-                onChange={(event) => setScheduledFor(event.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span className="label">{t("crm.engagement.priority")}</span>
-              <select value={deliveryPriority} onChange={(event) => setDeliveryPriority(event.target.value)}>
-                <option value="Low">{t("crm.engagement.priorityLow")}</option>
-                <option value="Normal">{t("crm.engagement.priorityNormal")}</option>
-                <option value="High">{t("crm.engagement.priorityHigh")}</option>
-              </select>
-            </label>
-            <p>
-              {t("crm.engagement.scheduleUiOnly")} {scheduledFor ? `${t("crm.engagement.preparedFor")} ${new Date(scheduledFor).toLocaleString()}.` : t("crm.engagement.chooseWindow")}
-            </p>
-          </div>
-          <div className="communication-preview-card">
-            <span className="eyebrow">{t("crm.engagement.deliveryHistory")}</span>
-            <strong>{t("crm.engagement.noDelivery")}</strong>
-            <p>{t("crm.engagement.deliveryHelp")}</p>
-            <div className="delivery-status-row">
-              {["queued", "delivered", "failed", "optedOut", "consentBlocked"].map((statusKey) => (
-                <span key={statusKey}>{t(`crm.engagement.status.${statusKey}`)}</span>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="consent-compliance-card">
-          <BellRing size={22} />
-          <div>
-            <strong>{t("crm.engagement.consentWarning")}</strong>
-            <p>{t("crm.engagement.consentWarningHelp")}</p>
-          </div>
-        </div>
-        <div className="engagement-channel-grid">
-          {communicationChannels.map(([label, status, Icon]) => (
-            <article className={selectedChannels.includes(label) ? "engagement-channel-card selected" : "engagement-channel-card"} key={label}>
-              <Icon size={20} />
-              <strong>{label}</strong>
-              <small>{t(`crm.engagement.channelStatus.${label.replace(/\s/g, "").toLowerCase()}`)}</small>
-              <label className="check-row">
-                <input
-                  type="checkbox"
-                  checked={selectedChannels.includes(label)}
-                  onChange={() => toggleChannel(label)}
-                />
-                {t("crm.engagement.includeSetup")}
-              </label>
-              <p>{t("crm.engagement.foundationHelp")}</p>
-            </article>
-          ))}
-        </div>
-        <p className="info-message">
-          {t("crm.engagement.preparedAudience")}: {activeSegment.count.toLocaleString()} {t("crm.common.supporters").toLowerCase()} - {selectedProviderCount} {t("crm.engagement.selectedChannels")} - {t("crm.engagement.priority").toLowerCase()} {t(`crm.engagement.priority${deliveryPriority}`)}. {t("crm.engagement.planningOnly")}
-        </p>
-        <div className="communication-library-grid">
-          {messageTemplates.map((template) => (
-            <button
-              className={selectedTemplate === template.label ? "active" : ""}
-              key={template.label}
-              type="button"
-              onClick={() => {
-                setSelectedTemplate(template.label);
-                setBroadcastMessage(template.message);
-              }}
-            >
-              <strong>{template.displayLabel}</strong>
-              <span>{template.message}</span>
-            </button>
-          ))}
-        </div>
-        <div className="provider-settings-grid">
-          {providerSettings.map(([channel, provider, detail]) => (
-            <article className="provider-settings-card" key={channel}>
-              <span className="eyebrow">{channel}</span>
-              <strong>{provider === "Not configured" ? t("crm.status.setupNeeded") : provider}</strong>
-              <small>{detail}</small>
-            </article>
-          ))}
-        </div>
-      </Panel>
+            {people.total === 0 ? <Empty title={say("Nobody matches")} action={<button type="button" className="secondary-button" onClick={() => { setGroup("all"); people.setQuery(""); }}>{say("Show everyone")}</button>} /> : <>
+              <ul className="v-rows">{people.shown.map((signer) => <li key={signer.id}>
+                <div><strong>{signer.name || say("No name given")}</strong><p>{signer.phone}{agreed(signer) ? "" : `, ${say(refuses(signer) ? "asked for no messages" : "has not agreed to messages")}`}</p></div>
+                {refuses(signer) ? <span /> : <div className="v-run-ways">
+                  <a className="v-quiet" href={whatsAppLink(signer.phone, message)} target="_blank" rel="noreferrer" aria-label={`WhatsApp: ${signer.name || signer.phone}`}>WhatsApp</a>
+                  <a className="v-quiet" href={smsLink(signer.phone, message)} aria-label={`SMS: ${signer.name || signer.phone}`}>SMS</a></div>}
+              </li>)}</ul>
+              <RegisterFoot register={people} /></>}</>}
+        </section>
+      </div>}
 
-      <Panel title={t("referrals.dashboard.title")} icon={<QrCode />}>
-        <div className="referral-dashboard-grid">
-          <div className="referral-metric-card">
-            <span>{t("referrals.dashboard.totalSignatures")}</span>
-            <strong>{referredSignatures.toLocaleString()}</strong>
-            <small>{t("referrals.dashboard.realCount")}</small>
+      {part === "share" && <div className="v-run-part v-write">
+        <section><h2>{say("Your sharing link")}</h2>
+          <p className="v-link"><code>{link}</code></p>
+          <div className="v-run-ways">
+            <button type="button" className="primary-button" onClick={() => onCopyText(link)}><Copy size={16} aria-hidden="true" /> {say("Copy link")}</button>
+            <button type="button" className="secondary-button" onClick={() => void shareHere()}><Share2 size={16} aria-hidden="true" /> {say("Share from this device")}</button>
           </div>
-          <div className="referral-metric-card">
-            <span>{t("referrals.dashboard.shareClicks")}</span>
-            <strong>{sessionShareClicks.toLocaleString()}</strong>
-            <small>{t("referrals.dashboard.sessionOnly")}</small>
+          <h3>{say("Post it on")}</h3>
+          <div className="v-run-ways">{places.map(([name, href]) => <a key={name} className="v-quiet" href={href} target="_blank" rel="noreferrer">{name}</a>)}</div>
+          <h3>{say("Who brought the most people")}</h3>
+          {leaders.length === 0 ? <p className="v-run-note">{say("Nobody has invited anyone yet")}. {say("After signing, each supporter gets a link of their own to share. People who sign through it are counted here.")}</p> :
+            <table className="v-run-table" data-pair=""><tbody>{leaders.map((leader) => <tr key={leader.code}><th scope="row">{leader.label}<small>{leader.location}</small></th><td className="num">{number(leader.referredSignatures)}</td></tr>)}</tbody></table>}
+        </section>
+        <section><h2>{say("QR code for posters")}</h2>
+          <ReferralQrPreview value={link} label={say("Scan to sign")} caption={activeCampaign.title} />
+          <div className="v-run-ways">
+            <button type="button" className="secondary-button" onClick={() => downloadQrPosterSvg({ campaign: activeCampaign, organizationName: organization.name, url: link, referralCode: code })}><Download size={16} aria-hidden="true" /> {say("Download poster")}</button>
+            <button type="button" className="secondary-button" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> {say("Print this page")}</button>
           </div>
-          <div className="referral-metric-card">
-            <span>{t("referrals.dashboard.conversionRate")}</span>
-            <strong>{referralConversionRate}%</strong>
-            <small>{t("referrals.dashboard.conversionHelp")}</small>
-          </div>
-          <div className="referral-metric-card">
-            <span>{t("referrals.dashboard.points")}</span>
-            <strong>{referralPoints.toLocaleString()}</strong>
-            <small>{getReferralBadge(referralPoints)}</small>
-          </div>
-        </div>
+        </section>
+      </div>}
 
-        <div className="qr-sharing-grid">
-          <ReferralQrPreview
-            value={publicUrl}
-            label={t("referrals.dashboard.publicQr")}
-            caption={t("referrals.dashboard.publicUrl")}
-          />
-          <ReferralQrPreview
-            value={campaignReferralUrl}
-            label={t("referrals.dashboard.starterQr")}
-            caption={`${t("referrals.dashboard.code")} ${campaignReferralCode}`}
-          />
-          <div className="qr-poster-preview">
-            <span className="eyebrow">{t("referrals.dashboard.printablePoster")}</span>
-            <strong>{activeCampaign.title}</strong>
-            <p>{activeCampaign.description}</p>
-            <code>{campaignReferralUrl}</code>
-            <small>{organization.name || "Voiceup"} · {activeCampaign.category} · {t("referrals.dashboard.scanToSign")}</small>
-          </div>
-        </div>
-
-        <div className="campaign-link-row referral-route">
-          <span>{t("referrals.dashboard.campaignUrl")}</span>
-          <code>{campaignReferralUrl}</code>
-          <button className="secondary-button" type="button" onClick={() => onCopyText(campaignReferralUrl)}>
-            <Copy size={16} /> {t("referrals.dashboard.copyLink")}
-          </button>
-        </div>
-
-        <div className="public-share-grid referral-admin-share-grid">
-          <a
-            className="secondary-link-button"
-            href={whatsAppLink("", referralShareMessages.whatsapp)}
-            target="_blank"
-            rel="noreferrer"
-            onClick={trackReferralShare}
-          >
-            WhatsApp
-          </a>
-          <a
-            className="secondary-link-button"
-            href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(campaignReferralUrl)}`}
-            target="_blank"
-            rel="noreferrer"
-            onClick={trackReferralShare}
-          >
-            Facebook
-          </a>
-          <a
-            className="secondary-link-button"
-            href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(referralShareMessages.social)}`}
-            target="_blank"
-            rel="noreferrer"
-            onClick={trackReferralShare}
-          >
-            X / Twitter
-          </a>
-          <a
-            className="secondary-link-button"
-            href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(campaignReferralUrl)}`}
-            target="_blank"
-            rel="noreferrer"
-            onClick={trackReferralShare}
-          >
-            LinkedIn
-          </a>
-          <a
-            className="secondary-link-button"
-            href={`https://t.me/share/url?url=${encodeURIComponent(campaignReferralUrl)}&text=${encodeURIComponent(referralShareMessages.social)}`}
-            target="_blank"
-            rel="noreferrer"
-            onClick={trackReferralShare}
-          >
-            Telegram
-          </a>
-          <a
-            className="secondary-link-button"
-            href={`mailto:?subject=${encodeURIComponent(referralShareMessages.emailSubject)}&body=${encodeURIComponent(referralShareMessages.emailBody)}`}
-            onClick={trackReferralShare}
-          >
-            Email
-          </a>
-          <button className="secondary-button" type="button" onClick={shareReferralNatively}>
-            <Share2 size={16} /> {t("referrals.dashboard.nativeShare")}
-          </button>
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={() => {
-              trackReferralShare();
-              downloadQrPosterSvg({
-                campaign: activeCampaign,
-                organizationName: organization.name,
-                url: campaignReferralUrl,
-                referralCode: campaignReferralCode
-              });
-            }}
-          >
-            <Download size={16} /> {t("referrals.dashboard.downloadPoster")}
-          </button>
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={() => {
-              trackReferralShare();
-              window.print();
-            }}
-          >
-            <Printer size={16} /> {t("referrals.dashboard.print")}
-          </button>
-        </div>
-
-        <div className="referral-dashboard-grid">
-          <div className="communication-preview-card">
-            <span className="eyebrow">{t("referrals.dashboard.leaderboard")}</span>
-            <label className="field">
-              <span className="label">{t("referrals.dashboard.searchLabel")}</span>
-              <input
-                value={referrerSearch}
-                onChange={(event) => setReferrerSearch(event.target.value)}
-                placeholder={t("referrals.dashboard.searchPlaceholder")}
-              />
-            </label>
-            <div className="referral-leaderboard">
-              {filteredReferralLeaders.length > 0 ? (
-                filteredReferralLeaders.slice(0, 6).map((leader) => (
-                  <div key={leader.code}>
-                    <strong>{leader.label}</strong>
-                    <span>{leader.referredSignatures.toLocaleString()} {t("referrals.dashboard.referredSignatures")} · {leader.points} {t("growth.common.points")}</span>
-                    <small>{leader.code} · {leader.location}</small>
-                  </div>
-                ))
-              ) : (
-                <p className="info-message">{t("referrals.dashboard.emptyLeaderboard")}</p>
-              )}
-            </div>
-          </div>
-          <div className="communication-preview-card">
-            <span className="eyebrow">{t("referrals.dashboard.intelligence")}</span>
-            <strong>{referralLeaders[0]?.label ?? t("referrals.dashboard.noTopReferrer")}</strong>
-            <p>{t("referrals.dashboard.intelligenceHelp")}</p>
-            <div className="delivery-status-row">
-              <span>{t("referrals.badges.starter")}</span>
-              <span>{t("referrals.badges.promoter")}</span>
-              <span>{t("referrals.badges.topReferrer")}</span>
-              <span>{t("referrals.badges.districtChampion")}</span>
-              <span>{t("referrals.badges.ambassador")}</span>
-            </div>
-            <p className="info-message">
-              {t("referrals.dashboard.privacyHelp")}
-            </p>
-          </div>
-        </div>
-        {copiedMessage && <p className="success-message">{copiedMessage}</p>}
-      </Panel>
-
-      <Panel title={t("crm.engagement.socialPublishing")} icon={<MessageCircle />}>
-        <div className="engagement-grid">
-          <div className="engagement-card">
-            <Share2 size={24} />
-            <h3>{t("crm.engagement.publishSocial")}</h3>
-            <p>{t("crm.engagement.publishSocialHelp")}</p>
-            <div className="button-row">
-              <a
-                className="secondary-link-button"
-                href={whatsAppLink(
-                  "",
-                  referralShareMessages.whatsapp
-                )}
-                target="_blank"
-                rel="noreferrer"
-                onClick={trackReferralShare}
-              >
-                {t("crm.engagement.whatsappShare")}
-              </a>
-              <a
-                className="secondary-link-button"
-                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(publicUrl)}`}
-                target="_blank"
-                rel="noreferrer"
-                onClick={trackReferralShare}
-              >
-                Facebook
-              </a>
-              <a
-                className="secondary-link-button"
-                href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(referralShareMessages.social)}`}
-                target="_blank"
-                rel="noreferrer"
-                onClick={trackReferralShare}
-              >
-                X / Twitter
-              </a>
-              <a
-                className="secondary-link-button"
-                href={`mailto:?subject=${encodeURIComponent(campaign.title)}&body=${encodeURIComponent(effectiveMessage)}`}
-                onClick={trackReferralShare}
-              >
-                Email
-              </a>
-              <a
-                className="secondary-link-button"
-                href={`https://t.me/share/url?url=${encodeURIComponent(publicUrl)}&text=${encodeURIComponent(referralShareMessages.social)}`}
-                target="_blank"
-                rel="noreferrer"
-                onClick={trackReferralShare}
-              >
-                Telegram
-              </a>
-              <a
-                className="secondary-link-button"
-                href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(publicUrl)}`}
-                target="_blank"
-                rel="noreferrer"
-                onClick={trackReferralShare}
-              >
-                LinkedIn
-              </a>
-            </div>
-            <p className="field-hint" style={{ marginTop: 10 }}>
-              Channel status (INR 0 mode): user-initiated share links do <strong>not</strong> confirm delivery. Automated email, SMS, WhatsApp API, and IVR remain disabled unless authorized provider credentials are enabled.
-            </p>
-          </div>
-
-          <div className="engagement-card">
-            <MessageCircle size={24} />
-            <h3>{t("crm.engagement.participantReport")}</h3>
-            <p>{t("crm.engagement.participantReportHelp")}</p>
-            <textarea aria-label={t("crm.engagement.template")}
-              rows={5}
-              value={effectiveMessage}
-              onChange={(e) => setBroadcastMessage(e.target.value)}
-            />
-            <div className="button-row">
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => onCopyText(effectiveMessage)}
-              >
-                {t("crm.engagement.copyUpdate")}
-              </button>
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => setBroadcastMessage(reportMessage)}
-              >
-                {t("crm.engagement.refreshReport")}
-              </button>
-            </div>
-            {copiedMessage && <p className="success-message">{copiedMessage}</p>}
-          </div>
-        </div>
-      </Panel>
-
-      <Panel title={t("crm.engagement.sendParticipants")} icon={<Users />}>
-        {campaignSigners.length === 0 ? (
-          <p>{t("crm.engagement.noParticipants")}</p>
-        ) : (
-          <><RegisterSearch register={register} /><div className="participant-message-list">
-            {register.shown.map((signer) => (
-              <div className="participant-message-card" key={signer.id}>
-                <div>
-                  <strong>{signer.name}</strong>
-                  <span>{signer.phone}</span>
-                  <small>
-                    {canonicalFirstLocationLabel(signer)}
-                  </small>
-                </div>
-                <div className="button-row">
-                  <a
-                    className="secondary-link-button"
-                    href={whatsAppLink(signer.phone, effectiveMessage)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    WhatsApp
-                  </a>
-                  <a
-                    className="secondary-link-button"
-                    href={smsLink(signer.phone, effectiveMessage)}
-                  >
-                    SMS
-                  </a>
-                </div>
-              </div>
-            ))}
-          </div><RegisterFoot register={register} /></>
-        )}
-        <p className="info-message">
-          {t("crm.engagement.bulkDeliveryHelp")}
-        </p>
-      </Panel>
+      {part === "services" && <div className="v-run-part">
+        <p className="v-run-note">{say("With a message service connected, VoiceUp could send to many people at once and show what arrived. Until then nothing is sent, scheduled or counted here.")}</p>
+        <table className="v-run-table"><thead><tr><th>{say("Service")}</th><th>{say("Status")}</th><th>{say("Next step")}</th></tr></thead>
+          <tbody>{services.map(([name, provider, sender]) => { const ready = provider !== "Not configured" && Boolean(provider); return <tr key={name}><th scope="row">{say(name)}{ready && <small>{provider}{sender ? `, ${sender}` : ""}</small>}</th>
+            <td data-label={say("Status")}><StatusText tone={ready ? "wait" : "plain"}>{say(ready ? "Chosen, not sending yet" : "Not connected")}</StatusText></td>
+            <td data-label={say("Next step")}>{say(ready ? "VoiceUp has to confirm the account before messages can go out." : "VoiceUp connects a message service for your workspace when you ask.")}</td></tr>; })}</tbody></table>
+      </div>}
     </section>
   );
 }

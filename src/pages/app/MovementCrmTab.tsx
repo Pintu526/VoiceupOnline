@@ -1,31 +1,12 @@
-import { useMemo, useState } from "react";
-import {
-  BadgeCheck,
-  BellRing,
-  CalendarDays,
-  ClipboardList,
-  GitBranch,
-  HeartPulse,
-  Mail,
-  MapPin,
-  MessageCircle,
-  Network,
-  Phone,
-  Send,
-  Share2,
-  ShieldCheck,
-  Smartphone,
-  Target,
-  UploadCloud,
-  UserRound,
-  UsersRound
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
 import type { AuthorityRule, Campaign, ScanReviewItem, Signer } from "../../types";
-import { Panel } from "../../ui/Panel";
-import { MetricCard } from "../../ui/MetricCard";
-import { Field } from "../../ui/Field";
+import { Facts, StatusText } from "../../design/kit";
+import { RegisterFoot, useRegister } from "../../design/more";
+import { Empty } from "../../design/problem";
+import { SectionTabs } from "../../ui/SectionTabs";
 import { useTranslation } from "../../i18n/useTranslation";
+import { phrase } from "../../i18n/phrases";
+import { isAppointedCoordinator, isVerifiedSupporter } from "../../businessOs/geography/GeographicIntelligenceModel";
 import {
   canonicalFirstLocationLabel,
   locationReferenceDisplay
@@ -38,565 +19,129 @@ interface MovementCrmTabProps {
   campaignSigners: Signer[];
   scanItems: ScanReviewItem[];
   authorities: AuthorityRule[];
+  onOpenOrganise?: () => void;
 }
 
-const volunteerLevels = [
-  ["Supporter", "Signed or joined at least one campaign."],
-  ["Volunteer", "Ready to help with calls, shares, and field work."],
-  ["Senior Volunteer", "Can guide small supporter groups."],
-  ["Ward Coordinator", "Coordinates a ward-level cluster."],
-  ["Panchayat Coordinator", "Coordinates village or panchayat activity."],
-  ["Block Coordinator", "Connects multiple local clusters."],
-  ["District Coordinator", "Owns district-level execution."],
-  ["State Coordinator", "Coordinates statewide campaign activity."],
-  ["National Coordinator", "Supports national movement operations."],
-  ["Movement Leader", "Leads strategy, partnerships, and authority escalation."]
-];
+type Part = "people" | "groups" | "places";
+const daysAgo = (value: string) => { const at = new Date(value).getTime(); return Number.isNaN(at) ? Infinity : Math.floor((Date.now() - at) / 86_400_000); };
+const onPaper = (signer: Signer) => signer.source === "scan" || signer.source === "field";
+const district = (signer: Signer) => locationReferenceDisplay(signer.locationReference, signer, "district");
+const mayWrite = (signer: Signer) => signer.noOngoingCommunications !== true && (signer.smsConsent === true || signer.whatsappConsent === true);
 
-const engagementChannels: Array<[string, string, LucideIcon]> = [
-  ["WhatsApp", "Setup needed", MessageCircle],
-  ["SMS", "Setup needed", Phone],
-  ["Email", "Setup needed", Mail],
-  ["IVR", "Setup needed", BellRing],
-  ["Social media", "Setup needed", Share2],
-  ["Push notification", "Setup needed", Send]
-];
+/** Everyone who signed. Every figure is counted from their records; nothing here is a score or an estimate. */
+export function MovementCrmTab({ campaigns, activeCampaign, signers, campaignSigners, onOpenOrganise }: MovementCrmTabProps) {
+  const { language } = useTranslation();
+  const say = (english: string) => phrase(language, english);
+  const [part, setPart] = useState<Part>("people");
+  const [group, setGroup] = useState("all");
+  const [open, setOpen] = useState("");
+  const people = activeCampaign ? campaignSigners : signers;
 
-function uniqueCount(values: string[]) {
-  return new Set(values.filter(Boolean)).size;
-}
-
-function getDaysAgo(dateValue: string) {
-  const time = new Date(dateValue).getTime();
-  if (Number.isNaN(time)) return 9999;
-  return Math.floor((Date.now() - time) / 86400000);
-}
-
-function getCampaignTitle(campaigns: Campaign[], campaignId: string, fallback: string) {
-  return campaigns.find((campaign) => campaign.id === campaignId)?.title ?? fallback;
-}
-
-export function MovementCrmTab({
-  campaigns,
-  activeCampaign,
-  signers,
-  campaignSigners,
-  scanItems,
-  authorities
-}: MovementCrmTabProps) {
-  const { t } = useTranslation();
-  const [selectedProfileId, setSelectedProfileId] = useState("");
-  const [selectedVolunteerLevel, setSelectedVolunteerLevel] = useState("Volunteer");
-  const [taskOwner, setTaskOwner] = useState("Field lead");
-  const [dailyTarget, setDailyTarget] = useState(25);
-  const movementSigners = activeCampaign ? campaignSigners : signers;
-  const supporterProfiles = useMemo(
-    () =>
-      movementSigners
-        .slice()
-        .sort((a, b) => new Date(b.signedAt).getTime() - new Date(a.signedAt).getTime())
-        .map((signer) => ({
-          ...signer,
-          location: canonicalFirstLocationLabel(signer),
-          campaignsSupported: signers.filter((item) => item.phone && item.phone === signer.phone).length || 1,
-          lastActivity: signer.signedAt,
-          volunteerLevel: "Supporter",
-          tags: [
-            signer.status,
-            signer.source,
-            signer.verificationMethod === "screen_otp"
-              ? "Screen verified; phone and email ownership not verified"
-              : signer.otpVerified
-                ? "Phone verified"
-                : "Phone not verified"
-          ].filter(Boolean)
-        })),
-    [movementSigners, signers]
-  );
-
-  const verifiedCount = movementSigners.filter((signer) => signer.status === "verified" || signer.otpVerified).length;
-  const newSupporters = movementSigners.filter((signer) => getDaysAgo(signer.signedAt) <= 7).length;
-  const inactiveSupporters = movementSigners.filter((signer) => getDaysAgo(signer.signedAt) > 30).length;
-  const communicationReady = movementSigners.filter((signer) => signer.phone || signer.email).length;
-  const districtCoverage = uniqueCount(movementSigners.map((signer) =>
-    locationReferenceDisplay(signer.locationReference, signer, "district").groupingKey
-  ));
-  const stateCoverage = uniqueCount(movementSigners.map((signer) =>
-    locationReferenceDisplay(signer.locationReference, signer, "state").groupingKey
-  ));
-  const authorityReady = Boolean(activeCampaign?.selectedAuthorityId || authorities.length > 0);
-  const campaignScanItems = activeCampaign
-    ? scanItems.filter((item) => item.campaignId === activeCampaign.id)
-    : scanItems;
-  const pendingUploads = campaignScanItems.filter((item) => item.status === "Needs review").length;
-  const approvedUploads = campaignScanItems.filter((item) => item.status === "Approved").length;
-  const rejectedUploads = campaignScanItems.filter((item) => item.status === "Rejected").length;
-  const blockCoverage = uniqueCount(movementSigners.map((signer) =>
-    locationReferenceDisplay(signer.locationReference, signer, "block").groupingKey
-  ));
-  const panchayatCoverage = uniqueCount(movementSigners.map((signer) =>
-    locationReferenceDisplay(signer.locationReference, signer, "panchayat").groupingKey
-  ));
-  const fieldCollectionSupporters = movementSigners.filter(
-    (signer) => signer.source === "scan" || signer.source === "field"
-  ).length;
-
-  const healthChecks = [
-    {
-      label: t("crm.health.supporterGrowth"),
-      score: Math.min(20, movementSigners.length > 0 ? 10 + newSupporters * 2 : 0),
-      suggestion: t("crm.health.bringSupporters")
-    },
-    {
-      label: t("crm.health.verifiedSupporters"),
-      score: movementSigners.length ? Math.round((verifiedCount / movementSigners.length) * 20) : 0,
-      suggestion: t("crm.health.improveVerification")
-    },
-    {
-      label: t("crm.health.locationCoverage"),
-      score: Math.min(20, districtCoverage * 5 + stateCoverage * 3),
-      suggestion: t("crm.health.expandGeography")
-    },
-    {
-      label: t("crm.health.engagementReadiness"),
-      score: movementSigners.length ? Math.round((communicationReady / movementSigners.length) * 20) : 0,
-      suggestion: t("crm.health.collectContacts")
-    },
-    {
-      label: t("crm.health.authorityReadiness"),
-      score: authorityReady ? 20 : 0,
-      suggestion: t("crm.health.attachAuthority")
+  const campaignsOf = useMemo(() => {
+    const byPhone = new Map<string, Set<string>>();
+    for (const signer of signers) if (signer.phone) byPhone.set(signer.phone, (byPhone.get(signer.phone) ?? new Set()).add(signer.campaignId));
+    return (signer: Signer) => [...(byPhone.get(signer.phone) ?? new Set([signer.campaignId]))];
+  }, [signers]);
+  const groups = useMemo(() => {
+    const all: ReadonlyArray<readonly [id: string, label: string, test: (signer: Signer) => boolean]> = [
+      ["all", "Everyone", () => true],
+      ["verified", "Verified", isVerifiedSupporter],
+      ["waiting", "Not verified yet", (signer) => !isVerifiedSupporter(signer)],
+      ["new", "Signed this week", (signer) => daysAgo(signer.signedAt) < 7],
+      ["old", "Signed more than 30 days ago", (signer) => daysAgo(signer.signedAt) > 30],
+      ["online", "Signed online", (signer) => signer.source === "online"],
+      ["paper", "Signed on paper", onPaper],
+      ["again", "Signed more than one campaign", (signer) => campaignsOf(signer).length > 1],
+      ["messages", "Agreed to receive messages", mayWrite],
+      ["help", "Offered to help", (signer) => signer.volunteerInterest === true],
+      ["coordinate", "Asked to be a coordinator", (signer) => Boolean(signer.coordinatorApplication)]
+    ];
+    return all.map(([id, label, test]) => ({ id, label, test, count: people.filter(test).length }));
+  }, [people, campaignsOf]);
+  const rows = useMemo(() => people.filter(groups.find((item) => item.id === group)?.test ?? (() => true))
+    .sort((a, b) => new Date(b.signedAt).getTime() - new Date(a.signedAt).getTime()), [people, groups, group]);
+  const register = useRegister(rows, (signer) => [signer.name, signer.phone, signer.email, canonicalFirstLocationLabel(signer)].join(" "));
+  const places = useMemo(() => {
+    const found = new Map<string, { label: string; people: Signer[] }>();
+    for (const signer of people) {
+      const at = district(signer), row = found.get(at.groupingKey) ?? { label: at.label, people: [] };
+      row.people.push(signer);
+      found.set(at.groupingKey, row);
     }
-  ];
-  const healthScore = healthChecks.reduce((sum, check) => sum + check.score, 0);
+    return [...found].map(([id, { label, people: here }]) => ({
+      id, label, total: here.length, verified: here.filter(isVerifiedSupporter).length,
+      blocks: new Set(here.map((signer) => locationReferenceDisplay(signer.locationReference, signer, "block").label).filter(Boolean)).size,
+      led: here.some(isAppointedCoordinator)
+    })).sort((a, b) => b.total - a.total);
+  }, [people]);
+  const placeList = useRegister(places, (place) => place.label);
 
-  const segments = [
-    [t("crm.segments.byState"), stateCoverage, t("crm.segments.stateValues")],
-    [t("crm.segments.byDistrict"), districtCoverage, t("crm.segments.districtValues")],
-    [t("crm.segments.byCampaign"), uniqueCount(movementSigners.map((signer) => signer.campaignId)), t("crm.segments.campaignSupport")],
-    [t("crm.segments.byCategory"), uniqueCount(campaigns.map((campaign) => campaign.category)), t("crm.segments.categories")],
-    [t("crm.common.volunteers"), 0, t("crm.segments.roleUpgrade")],
-    [t("crm.segments.newSupporters"), newSupporters, t("crm.segments.lastSevenDays")],
-    [t("crm.segments.mostActive"), supporterProfiles.filter((profile) => profile.campaignsSupported > 1).length, t("crm.segments.multipleCampaigns")],
-    [t("crm.segments.inactive"), inactiveSupporters, t("crm.segments.noActivity")],
-    [t("crm.segments.consented"), 0, t("crm.segments.consentLedger")]
-  ];
-
-  const topReferrers = supporterProfiles.slice(0, 3);
-  const selectedProfile = supporterProfiles.find((profile) => profile.id === selectedProfileId);
-  const leaderboard = supporterProfiles
-    .slice()
-    .sort((a, b) => b.campaignsSupported - a.campaignsSupported || Number(b.status === "verified") - Number(a.status === "verified"))
-    .slice(0, 5);
-  const volunteerReadinessScore = Math.min(
-    100,
-    (movementSigners.length > 0 ? 20 : 0) +
-      Math.min(25, verifiedCount * 2) +
-      Math.min(20, districtCoverage * 5) +
-      Math.min(15, fieldCollectionSupporters * 3) +
-      (communicationReady > 0 ? 20 : 0)
-  );
-  const coordinatorGaps = [
-    [t("crm.volunteers.stateCoordinator"), stateCoverage > 0, t("crm.volunteers.stateOwner")],
-    [t("crm.volunteers.districtCoordinator"), districtCoverage > 0, t("crm.volunteers.districtOwner")],
-    [t("crm.volunteers.blockCoordinator"), blockCoverage > 0, t("crm.volunteers.blockOwner")],
-    [t("crm.volunteers.panchayatCoordinator"), panchayatCoverage > 0, t("crm.volunteers.panchayatOwner")],
-    [t("crm.volunteers.wardCoordinator"), panchayatCoverage > 0, t("crm.volunteers.wardOwner")]
-  ];
-  const districtGaps = Array.from(new Set(movementSigners.map((signer) => signer.district).filter(Boolean)))
-    .slice(0, 6)
-    .map((district) => ({
-      label: district,
-      ready: false,
-      detail: t("crm.volunteers.assignDistrict")
-    }));
-  const blockGaps = Array.from(new Set(movementSigners.map((signer) => signer.block).filter(Boolean)))
-    .slice(0, 6)
-    .map((block) => ({
-      label: block,
-      ready: false,
-      detail: t("crm.volunteers.assignBlock")
-    }));
-  const volunteerTasks = [
-    [t("crm.tasks.fieldCollection"), t("crm.tasks.collectSignatures"), t("crm.owners.fieldLead"), t(activeCampaign ? "crm.status.readyAssign" : "crm.status.setupNeeded")],
-    [t("crm.tasks.uploadTracking"), pendingUploads > 0 ? `${t("crm.tasks.review")} ${pendingUploads} ${t("crm.tasks.pendingUploads")}` : t("crm.tasks.uploadSheets"), t("crm.owners.reviewLead"), t("crm.status.realQueue")],
-    [t("crm.tasks.supporterVerification"), t("crm.tasks.contactPending"), t("crm.common.volunteer"), t("crm.status.assignmentAfterSetup")],
-    [t("crm.tasks.authorityFollowup"), t("crm.tasks.prepareFollowup"), t("crm.owners.coordinator"), t(authorityReady ? "crm.status.ready" : "crm.status.needsAuthority")],
-    [t("crm.tasks.communicationPush"), t("crm.tasks.shareUpdate"), t("crm.owners.digitalVolunteer"), t(communicationReady ? "crm.status.ready" : "crm.status.needsContacts")]
-  ];
+  const number = (value: number) => value.toLocaleString(`${language}-IN`);
+  const day = (value: string) => { const at = new Date(value); return Number.isNaN(at.getTime()) ? "—" : at.toLocaleDateString(`${language}-IN`, { day: "numeric", month: "short", year: "numeric" }); };
+  const count = (id: string) => groups.find((item) => item.id === id)?.count ?? 0;
+  const share = people.length ? Math.round((count("verified") / people.length) * 100) : 0;
+  const states = new Set(people.map((signer) => locationReferenceDisplay(signer.locationReference, signer, "state").label).filter(Boolean)).size;
+  const contact = (signer: Signer) => [signer.phone, signer.email].filter(Boolean).join(", ") || say("No phone or email");
+  const show = (id: string) => { setGroup(id); setPart("people"); setOpen(""); register.setQuery(""); };
 
   return (
-    <section className="page-stack movement-crm">
-      <Panel title={t("crm.title")} icon={<Network />}>
-        <div className="movement-hero">
-          <div>
-            <span className="eyebrow">{t("crm.hero.eyebrow")}</span>
-            <h2>{activeCampaign ? activeCampaign.title : t("crm.hero.allCampaigns")}</h2>
-            <p>{t("crm.hero.description")}</p>
-          </div>
-          <div className="movement-health">
-            <span>{t("crm.health.title")}</span>
-            <strong>{healthScore}/100</strong>
-            <small>{t("crm.health.dataHelp")}</small>
-          </div>
-        </div>
+    <section className="v-run" aria-labelledby="people-title">
+      <header className="v-run-head">
+        <h1 id="people-title">{say("People in this campaign")}</h1>
+        <p>{say("Everyone who signed, where they are, and who offered to help.")}</p>
+      </header>
+      <Facts label={say("People in this campaign")} items={[
+        { label: say("Supporters"), value: number(people.length), note: `${number(count("new"))} ${say("new this week")}` },
+        { label: say("Verified"), value: number(count("verified")), note: `${number(share)}% ${say("of all supporters")}` },
+        { label: say("Offered to help"), value: number(count("help")), note: `${number(count("coordinate"))} ${say("asked to coordinate an area")}` },
+        { label: say("Districts reached"), value: number(places.filter((place) => place.label).length), note: `${number(states)} ${say("states")}` }
+      ]} />
+      {people.length === 0 ? <Empty title={say("Nobody has signed yet")}>{say("Share the campaign page or take paper sheets out. Each person appears here as soon as they sign.")}</Empty> : <>
+        <SectionTabs label={say("Parts of the people list")} activeTab={part} onChange={(next) => setPart(next as Part)} tabs={[
+          { id: "people", label: say("People") }, { id: "groups", label: say("Groups") }, { id: "places", label: say("Places") }
+        ]} />
 
-        <div className="metric-grid">
-          <MetricCard icon={<UsersRound />} label={t("crm.common.supporters")} value={movementSigners.length} detail={t("crm.metrics.realRecords")} />
-          <MetricCard icon={<BadgeCheck />} label={t("crm.common.verified")} value={verifiedCount} detail={t("crm.metrics.verifiedOtp")} />
-          <MetricCard icon={<MapPin />} label={t("crm.common.districts")} value={districtCoverage} detail={t("crm.metrics.locationCoverage")} />
-          <MetricCard icon={<GitBranch />} label={t("crm.common.referrals")} value={0} detail={t("crm.metrics.referralTracking")} />
-        </div>
-      </Panel>
+        {part === "people" && <div className="v-run-part">
+          <div className="v-run-bar" data-start="">
+            <label className="v-find"><span>{phrase(language, "Find by name, phone or place")}</span><input type="search" value={register.query} onChange={(event) => register.setQuery(event.target.value)} /></label>
+            <label className="v-find"><span>{say("Show")}</span><select value={group} onChange={(event) => { setGroup(event.target.value); setOpen(""); }}>{groups.map((item) => <option key={item.id} value={item.id}>{say(item.label)} ({number(item.count)})</option>)}</select></label>
+          </div>
+          {register.total === 0 ? <Empty title={say("Nobody matches")} action={<button type="button" className="secondary-button" onClick={() => show("all")}>{say("Show everyone")}</button>} /> : <>
+            <table className="v-run-table"><thead><tr><th>{say("Name")}</th><th>{say("Place")}</th><th>{say("Status")}</th><th>{say("Signed")}</th><th><span className="v-hide">{say("Details")}</span></th></tr></thead>
+              <tbody>{register.shown.map((signer) => <Fragment key={signer.id}>
+                <tr>
+                  <th scope="row">{signer.name || say("No name given")}<small>{contact(signer)}</small></th>
+                  <td data-label={say("Place")}>{canonicalFirstLocationLabel(signer) || say("Not given")}</td>
+                  <td data-label={say("Status")}><StatusText tone={isVerifiedSupporter(signer) ? "ok" : "wait"}>{say(isVerifiedSupporter(signer) ? "Verified" : "Waiting")}</StatusText></td>
+                  <td data-label={say("Signed")}>{day(signer.signedAt)}<small>{say(onPaper(signer) ? "On paper" : "Online")}</small></td>
+                  <td><button type="button" className="v-quiet" aria-expanded={open === signer.id} aria-label={`${say(open === signer.id ? "Close details" : "Details")}: ${signer.name || say("No name given")}`} onClick={() => setOpen(open === signer.id ? "" : signer.id)}>{say(open === signer.id ? "Close details" : "Details")}</button></td>
+                </tr>
+                {open === signer.id && <tr className="v-run-more"><td colSpan={5}><dl>
+                  <div><dt>{say("Campaigns signed")}</dt><dd>{campaignsOf(signer).map((id) => campaigns.find((campaign) => campaign.id === id)?.title ?? id).join(", ")}</dd></div>
+                  <div><dt>{say("Proof of contact")}</dt><dd>{say(signer.phoneOwnershipVerified ? "phone proved" : signer.emailOwnershipVerified ? "email proved" : "phone and email not proved")}</dd></div>
+                  <div><dt>{say("Messages")}</dt><dd>{say(mayWrite(signer) ? "Agreed" : "Not agreed or not asked")}</dd></div>
+                  <div><dt>{say("Invited by")}</dt><dd>{signer.referredBy || say("Came on their own")}</dd></div>
+                  {signer.comment && <div><dt>{say("What they said")}</dt><dd>{signer.comment}</dd></div>}
+                </dl></td></tr>}
+              </Fragment>)}</tbody></table>
+            <RegisterFoot register={register} /></>}
+        </div>}
 
-      <Panel title={t("crm.graph.title")} icon={<GitBranch />}>
-        <div className="movement-graph" aria-label={t("crm.graph.aria")}>
-          {[
-            [t("crm.graph.campaign"), activeCampaign?.title ?? `${campaigns.length} ${t("crm.common.campaigns")}`, "real"],
-            [t("crm.common.supporters"), `${movementSigners.length} ${t("crm.graph.signerRecords")}`, "real"],
-            [t("crm.common.volunteers"), t("crm.graph.rolePipeline"), "ready"],
-            [t("crm.graph.authorities"), `${authorities.length} ${t("crm.graph.authorityRules")}`, "real"],
-            [t("crm.graph.communications"), "SMS, WhatsApp, Email, IVR", "ready"],
-            [t("crm.common.referrals"), t("crm.graph.inviteTracking"), "ready"],
-            [t("crm.graph.events"), t("crm.graph.meetings") , "ready"],
-            [t("crm.graph.documents"), t("crm.graph.letters"), "ready"]
-          ].map(([label, value, state]) => (
-            <div className={state === "real" ? "movement-node real" : "movement-node"} key={label}>
-              <span>{label}</span>
-              <strong>{value}</strong>
-              <small>{t(state === "real" ? "crm.status.realData" : "crm.status.setupNeeded")}</small>
-            </div>
-          ))}
-        </div>
-      </Panel>
+        {part === "groups" && <div className="v-run-part">
+          <table className="v-run-table"><thead><tr><th>{say("Group")}</th><th className="num">{say("People")}</th><th><span className="v-hide">{say("See them")}</span></th></tr></thead>
+            <tbody>{groups.slice(1).map((item) => <tr key={item.id}><th scope="row">{say(item.label)}</th><td className="num" data-label={say("People")}>{number(item.count)}</td>
+              <td>{item.count > 0 && <button type="button" className="v-quiet" aria-label={`${say("See them")}: ${say(item.label)}`} onClick={() => show(item.id)}>{say("See them")}</button>}</td></tr>)}</tbody></table>
+        </div>}
 
-      <Panel title={t("crm.volunteers.operations")} icon={<ShieldCheck />}>
-        <div className="volunteer-ops-hero">
-          <div>
-            <span className="eyebrow">{t("crm.volunteers.dashboard")}</span>
-            <h3>{t("crm.volunteers.manageAcrossLevels")}</h3>
-            <p>{t("crm.volunteers.operationsHelp")}</p>
-          </div>
-          <div className="volunteer-readiness-card">
-            <span>{t("crm.volunteers.readiness")}</span>
-            <strong>{volunteerReadinessScore}/100</strong>
-            <small>{movementSigners.length.toLocaleString()} {t("crm.volunteers.profilesAvailable")}</small>
-          </div>
-        </div>
-
-        <div className="volunteer-ops-grid">
-          <div className="volunteer-ops-card">
-            <UsersRound size={20} />
-            <span>{t("crm.volunteers.profiles")}</span>
-            <strong>{supporterProfiles.length.toLocaleString()}</strong>
-            <small>{t("crm.volunteers.profilesHelp")}</small>
-          </div>
-          <div className="volunteer-ops-card">
-            <Target size={20} />
-            <span>{t("crm.volunteers.dailyTarget")}</span>
-            <strong>{Math.max(25, Math.ceil(Math.max(1, movementSigners.length) * 0.12)).toLocaleString()}</strong>
-            <small>{t("crm.volunteers.targetHelp")}</small>
-          </div>
-          <div className="volunteer-ops-card">
-            <UploadCloud size={20} />
-            <span>{t("crm.tasks.uploadTracking")}</span>
-            <strong>{campaignScanItems.length.toLocaleString()}</strong>
-            <small>{pendingUploads} {t("crm.status.pending")}, {approvedUploads} {t("crm.status.approved")}, {rejectedUploads} {t("crm.status.rejected")}.</small>
-          </div>
-          <div className="volunteer-ops-card">
-            <CalendarDays size={20} />
-            <span>{t("crm.volunteers.attendanceEvents")}</span>
-            <strong>{t("crm.status.setupNeeded")}</strong>
-            <small>{t("crm.volunteers.attendanceHelp")}</small>
-          </div>
-          <div className="volunteer-ops-card">
-            <ClipboardList size={20} />
-            <span>{t("crm.volunteers.fieldPerformance")}</span>
-            <strong>{fieldCollectionSupporters.toLocaleString()}</strong>
-            <small>{t("crm.volunteers.fieldHelp")}</small>
-          </div>
-          <div className="volunteer-ops-card">
-            <MapPin size={20} />
-            <span>{t("crm.volunteers.coordinatorGaps")}</span>
-            <strong>{coordinatorGaps.filter(([, ready]) => !ready).length}</strong>
-            <small>{t("crm.volunteers.gapsHelp")}</small>
-          </div>
-        </div>
-
-        <div className="two-column">
-          <div className="volunteer-task-board">
-            <span className="eyebrow">{t("crm.tasks.assignmentUi")}</span>
-            <div className="volunteer-assignment-controls">
-              <Field label={t("crm.volunteers.level")}>
-                <select value={selectedVolunteerLevel} onChange={(event) => setSelectedVolunteerLevel(event.target.value)}>
-                  {volunteerLevels.map(([level]) => <option key={level} value={level}>{t(`crm.levels.${level.replace(/\s/g, "").toLowerCase()}.label`)}</option>)}
-                </select>
-              </Field>
-              <Field label={t("crm.tasks.suggestedOwner")}>
-                <select value={taskOwner} onChange={(event) => setTaskOwner(event.target.value)}>
-                  {["Field lead", "Volunteer", "Ward Coordinator", "Block Coordinator", "District Coordinator"].map((owner) => (
-                    <option key={owner} value={owner}>{t(`crm.owners.${owner.replace(/\s/g, "").toLowerCase()}`)}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={t("crm.volunteers.dailyTarget")}>
-                <input
-                  type="number"
-                  min="0"
-                  value={dailyTarget}
-                  onChange={(event) => setDailyTarget(Number(event.target.value))}
-                />
-              </Field>
-            </div>
-            {volunteerTasks.map(([task, detail, owner, status]) => (
-              <article className="volunteer-task-card" key={task}>
-                <div>
-                  <strong>{task}</strong>
-                  <p>{detail}</p>
-                  <small>{t("crm.tasks.suggestedOwner")}: {owner} - {t("crm.tasks.planningOwner")}: {taskOwner}</small>
-                </div>
-                <span>{status}</span>
-              </article>
-            ))}
-          </div>
-          <div className="coordinator-gap-board">
-            <span className="eyebrow">{t("crm.volunteers.gapDetection")}</span>
-            {coordinatorGaps.map(([level, ready, detail]) => (
-              <article className={ready ? "coordinator-gap-card ready" : "coordinator-gap-card"} key={String(level)}>
-                <strong>{level}</strong>
-                <small>{detail}</small>
-                <span>{t(ready ? "crm.status.coverageAvailable" : "crm.status.setupNeeded")}</span>
-              </article>
-            ))}
-          </div>
-        </div>
-      </Panel>
-
-      <Panel title={t("crm.mobile.title")} icon={<Smartphone />}>
-        <div className="mobile-volunteer-dashboard">
-          <div className="mobile-volunteer-card">
-            <span>{t("crm.mobile.todayTarget")}</span>
-            <strong>{dailyTarget.toLocaleString()}</strong>
-            <small>{t(`crm.levels.${selectedVolunteerLevel.replace(/\s/g, "").toLowerCase()}.label`)} {t("crm.mobile.planningView")}</small>
-          </div>
-          <div className="mobile-volunteer-card">
-            <span>{t("crm.mobile.uploadsPending")}</span>
-            <strong>{pendingUploads.toLocaleString()}</strong>
-            <small>{t("crm.mobile.reviewBeforeCounting")}</small>
-          </div>
-          <div className="mobile-volunteer-card">
-            <span>{t("crm.mobile.fieldSupporters")}</span>
-            <strong>{fieldCollectionSupporters.toLocaleString()}</strong>
-            <small>{t("crm.mobile.scanManual")}</small>
-          </div>
-          <div className="mobile-volunteer-card">
-            <span>{t("crm.mobile.attendance")}</span>
-            <strong>{t("crm.status.setupNeeded")}</strong>
-            <small>{t("crm.mobile.attendanceHelp")}</small>
-          </div>
-        </div>
-        <div className="two-column">
-          <div className="coordinator-gap-board">
-            <span className="eyebrow">{t("crm.mobile.districtGaps")}</span>
-            {districtGaps.length === 0 && <p className="helper-text">{t("crm.mobile.districtGapsEmpty")}</p>}
-            {districtGaps.map((gap) => (
-              <article className="coordinator-gap-card" key={gap.label}>
-                <strong>{gap.label}</strong>
-                <small>{gap.detail}</small>
-                <span>{t("crm.status.setupNeeded")}</span>
-              </article>
-            ))}
-          </div>
-          <div className="coordinator-gap-board">
-            <span className="eyebrow">{t("crm.mobile.blockGaps")}</span>
-            {blockGaps.length === 0 && <p className="helper-text">{t("crm.mobile.blockGapsEmpty")}</p>}
-            {blockGaps.map((gap) => (
-              <article className="coordinator-gap-card" key={gap.label}>
-                <strong>{gap.label}</strong>
-                <small>{gap.detail}</small>
-                <span>{t("crm.status.setupNeeded")}</span>
-              </article>
-            ))}
-          </div>
-        </div>
-      </Panel>
-
-      <div className="two-column">
-        <Panel title={t("supporters.profiles.title")} icon={<UserRound />}>
-          <div className="supporter-profile-list">
-            {supporterProfiles.slice(0, 8).map((profile) => (
-              <article className="supporter-profile-card" key={profile.id}>
-                <div>
-                  <strong>{profile.name || t("supporters.common.unnamed")}</strong>
-                  <small>{profile.phone || t("supporters.common.noPhone")} - {profile.email || t("supporters.common.noEmail")}</small>
-                </div>
-                <div className="profile-grid">
-                  <span>{t("supporters.fields.location")}</span><strong>{profile.location || t("supporters.common.notCaptured")}</strong>
-                  <span>{t("supporters.fields.occupation")}</span><strong>{t("crm.status.setupNeeded")}</strong>
-                  <span>{t("supporters.fields.organization")}</span><strong>{t("crm.status.setupNeeded")}</strong>
-                  <span>{t("supporters.fields.campaignsSupported")}</span><strong>{profile.campaignsSupported}</strong>
-                  <span>{t("crm.volunteers.level")}</span><strong>{t("crm.levels.supporter.label")}</strong>
-                  <span>{t("supporters.fields.communicationConsent")}</span><strong>{t("crm.status.setupNeeded")}</strong>
-                  <span>{t("supporters.fields.referralCount")}</span><strong>{t("crm.status.setupNeeded")}</strong>
-                  <span>{t("supporters.fields.donationStatus")}</span><strong>{t("crm.status.setupNeeded")}</strong>
-                </div>
-                <div className="template-chip-row">
-                  {profile.tags.map((tag) => <span key={tag}>{tag}</span>)}
-                </div>
-                <small>{t("supporters.fields.lastActivity")}: {new Date(profile.lastActivity).toLocaleDateString()}</small>
-                {profile.comment && <p>{profile.comment}</p>}
-                <button className="secondary-button" type="button" onClick={() => setSelectedProfileId(profile.id)}>
-                  {t("supporters.profiles.open")}
-                </button>
-              </article>
-            ))}
-            {supporterProfiles.length === 0 && <p className="helper-text">{t("supporters.profiles.empty")}</p>}
-          </div>
-          {selectedProfile && (
-            <aside className="supporter-detail-drawer" aria-label={t("supporters.profiles.detailAria")}>
-              <button className="icon-button" type="button" aria-label={t("supporters.profiles.closeAria")} onClick={() => setSelectedProfileId("")}>
-                X
-              </button>
-              <span className="eyebrow">{t("supporters.profiles.profile")}</span>
-              <h3>{selectedProfile.name || t("supporters.common.unnamed")}</h3>
-              <p>{selectedProfile.phone || t("supporters.common.noPhone")} - {selectedProfile.email || t("supporters.common.noEmail")}</p>
-              <div className="profile-grid">
-                <span>{t("supporters.fields.location")}</span><strong>{selectedProfile.location || t("supporters.common.notCaptured")}</strong>
-                <span>{t("crm.volunteers.level")}</span><strong>{t("crm.levels.supporter.label")}</strong>
-                <span>{t("supporters.fields.tags")}</span><strong>{selectedProfile.tags.join(", ")}</strong>
-                <span>{t("supporters.fields.journey")}</span><strong>{t("supporters.profiles.volunteerPath")}</strong>
-                <span>{t("supporters.fields.referralTree")}</span><strong>{t("supporters.profiles.afterReferrals")}</strong>
-                <span>{t("supporters.fields.consentReadiness")}</span><strong>{t(selectedProfile.phone || selectedProfile.email ? "supporters.profiles.contactAvailable" : "supporters.profiles.needsContact")}</strong>
-              </div>
-            </aside>
-          )}
-        </Panel>
-
-        <Panel title={t("crm.timeline.title")} icon={<HeartPulse />}>
-          <div className="movement-timeline">
-            {supporterProfiles.slice(0, 6).map((profile) => (
-              <div className="timeline-item real" key={profile.id}>
-                <span>{t("crm.timeline.signedCampaign")}</span>
-                <strong>{profile.name || t("supporters.common.supporter")} {t("crm.timeline.signed")} {getCampaignTitle(campaigns, profile.campaignId, t("crm.timeline.unknownCampaign"))}</strong>
-                <small>{new Date(profile.signedAt).toLocaleString()}</small>
-              </div>
-            ))}
-            {[
-              "invitedSupporters",
-              "joinedWhatsapp",
-              "attendedMeeting",
-              "becameVolunteer",
-              "organizedEvent",
-              "contactedAuthority"
-            ].map((itemKey) => (
-              <div className="timeline-item" key={itemKey}>
-                <span>{t(`crm.timeline.${itemKey}`)}</span>
-                <strong>{t("crm.timeline.setupMilestone")}</strong>
-                <small>{t("crm.timeline.trackingHelp")}</small>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-
-      <Panel title={t("crm.volunteers.management")} icon={<ShieldCheck />}>
-        <div className="volunteer-level-grid">
-          {volunteerLevels.map(([level, description], index) => (
-            <article className={index === 0 ? "volunteer-level-card active" : "volunteer-level-card"} key={level}>
-              <span>{index + 1}</span>
-              <strong>{t(`crm.levels.${level.replace(/\s/g, "").toLowerCase()}.label`)}</strong>
-              <p>{t(`crm.levels.${level.replace(/\s/g, "").toLowerCase()}.description`)}</p>
-            </article>
-          ))}
-        </div>
-      </Panel>
-
-      <div className="two-column">
-        <Panel title={t("crm.segments.title")} icon={<UsersRound />}>
-          <div className="segment-builder-card">
-            <span className="eyebrow">{t("crm.segments.builder")}</span>
-            <strong>{t("crm.segments.buildAudience")}</strong>
-            <div className="template-chip-row">
-              {["state", "district", "campaign", "verified", "newSupporters", "inactive"].map((filterKey) => (
-                <span key={filterKey}>{t(`crm.segments.filters.${filterKey}`)}</span>
-              ))}
-            </div>
-            <p className="helper-text">{t("crm.segments.persistenceHelp")}</p>
-          </div>
-          <div className="segment-grid">
-            {segments.map(([label, value, detail]) => (
-              <button className="segment-card" type="button" key={label}>
-                <span>{label}</span>
-                <strong>{Number(value).toLocaleString()}</strong>
-                <small>{detail}</small>
-              </button>
-            ))}
-          </div>
-        </Panel>
-
-        <Panel title={t("crm.engagement.title")} icon={<MessageCircle />}>
-          <div className="engagement-channel-grid">
-            {engagementChannels.map(([label, status, Icon]) => (
-              <article className="engagement-channel-card" key={String(label)}>
-                <Icon size={20} />
-                <strong>{label}</strong>
-                <small>{t("crm.status.setupNeeded")}</small>
-                <p>{t("crm.engagement.audience")}: {movementSigners.length.toLocaleString()} {t("crm.common.supporters").toLowerCase()}</p>
-                <p>{t("crm.engagement.foundationHelp")}</p>
-              </article>
-            ))}
-          </div>
-        </Panel>
-      </div>
-
-      <div className="two-column">
-        <Panel title={t("crm.leaderboard.title")} icon={<BadgeCheck />}>
-          <div className="leaderboard-list">
-            {leaderboard.length === 0 && <p className="helper-text">{t("crm.leaderboard.empty")}</p>}
-            {leaderboard.map((profile, index) => (
-              <div className="leaderboard-row" key={profile.id}>
-                <span>{index + 1}</span>
-                <div>
-                  <strong>{profile.name || t("supporters.common.unnamed")}</strong>
-                  <small>{profile.campaignsSupported} {t("crm.leaderboard.campaignTouchpoints")} - {t(profile.status === "verified" ? "crm.status.verified" : "crm.status.pending")}</small>
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="helper-text">{t("crm.leaderboard.rankingHelp")}</p>
-        </Panel>
-
-        <Panel title={t("referrals.network.title")} icon={<Share2 />}>
-          <div className="referral-network">
-            {topReferrers.map((profile, index) => (
-              <div className="referral-node" key={profile.id}>
-                <strong>{index + 1}. {profile.name || t("supporters.common.supporter")}</strong>
-                <small>{t("referrals.network.countAfterSharing")}</small>
-              </div>
-            ))}
-            <p className="helper-text">
-              {t("referrals.network.trackingHelp")}
-            </p>
-          </div>
-        </Panel>
-
-        <Panel title={t("crm.integration.title")} icon={<ShieldCheck />}>
-          <div className="campaign-integration-grid">
-            <div><span>{t("crm.integration.existingSupporters")}</span><strong>{campaignSigners.length.toLocaleString()}</strong></div>
-            <div><span>{t("crm.integration.potentialAudience")}</span><strong>{signers.length.toLocaleString()}</strong></div>
-            <div><span>{t("crm.integration.nearbyVolunteers")}</span><strong>{t("crm.status.setupNeeded")}</strong></div>
-            <div><span>{t("crm.integration.suggestedCoordinators")}</span><strong>{t("crm.status.setupNeeded")}</strong></div>
-            <div><span>{t("crm.health.authorityReadiness")}</span><strong>{t(authorityReady ? "crm.status.ready" : "crm.status.needsRoute")}</strong></div>
-            <div><span>{t("crm.analytics.communicationReadiness")}</span><strong>{communicationReady.toLocaleString()} {t("crm.integration.reachable")}</strong></div>
-          </div>
-          <div className="quality-suggestions">
-            <span className="eyebrow">{t("crm.health.suggestions")}</span>
-            {healthChecks.filter((check) => check.score < 15).map((check) => (
-              <p key={check.label}>{check.suggestion}</p>
-            ))}
-          </div>
-        </Panel>
-      </div>
+        {part === "places" && <div className="v-run-part">
+          {onOpenOrganise && places.some((place) => !place.led) && <div className="v-run-bar"><button type="button" className="secondary-button" onClick={onOpenOrganise}>{say("Appoint coordinators in Organise")}</button></div>}
+          <table className="v-run-table"><thead><tr><th>{say("District")}</th><th className="num">{say("People")}</th><th className="num">{say("Verified")}</th><th className="num">{say("Blocks")}</th><th>{say("Coordinator")}</th></tr></thead>
+            <tbody>{placeList.shown.map((place) => <tr key={place.id}><th scope="row">{place.label || say("District not given")}</th>
+              <td className="num" data-label={say("People")}>{number(place.total)}</td><td className="num" data-label={say("Verified")}>{number(place.verified)}</td><td className="num" data-label={say("Blocks")}>{number(place.blocks)}</td>
+              <td data-label={say("Coordinator")}><StatusText tone={place.led ? "ok" : "plain"}>{say(place.led ? "Appointed" : "Nobody yet")}</StatusText></td></tr>)}</tbody></table>
+          <RegisterFoot register={placeList} />
+        </div>}
+      </>}
     </section>
   );
 }

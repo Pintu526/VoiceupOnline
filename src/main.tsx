@@ -8,6 +8,7 @@ import "./design/index.css";
 import "./styles.css";
 import "./pages/civic-ink.css";
 import "./design/workspace.css";
+import "./design/run.css";
 
 initMonitoring();
 

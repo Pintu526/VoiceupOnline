@@ -274,4 +274,10 @@ select exists (select 1 from supabase_migrations.schema_migrations where version
 \else
 \echo FORWARD_PENDING 20261225070000
 \endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261226001000') as fwd_20261226001000 \gset
+\if :fwd_20261226001000
+\echo FORWARD_APPLIED 20261226001000
+\else
+\echo FORWARD_PENDING 20261226001000
+\endif
 rollback;

@@ -1,3 +1,4 @@
+import { daysAfter, indiaDay } from "../../utils/indiaDay";
 import { getSupporterAuthClient } from "../../supporterAuth";
 import { phrase } from "../../i18n/phrases";
 import { isBackendConfigured } from "../../backend";
@@ -154,9 +155,7 @@ const wizardSteps = [
 ];
 
 function addDays(dateValue: string, days: number) {
-  const baseDate = dateValue ? new Date(`${dateValue}T00:00:00`) : new Date();
-  baseDate.setDate(baseDate.getDate() + days);
-  return baseDate.toISOString().slice(0, 10);
+  return daysAfter(dateValue || indiaDay(), days);
 }
 
 function slugifyCampaignTitle(value: string) {

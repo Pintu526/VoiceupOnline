@@ -1,3 +1,4 @@
+import { indiaDay } from "../../utils/indiaDay";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Download, Plus } from "lucide-react";
 import type { AuditLogEntry, Campaign, ScanReviewItem, Signer } from "../../types";
@@ -38,7 +39,7 @@ const types: Record<ProveEvidenceCategory, string> = {
 };
 const sure = { verified: ["Verified", "ok"], reported: ["Reported, not checked", "wait"], unverified: ["Not verified", "plain"], unavailable: ["Original not available", "bad"] } as const;
 const steps = { planned: ["Not started", "plain"], in_progress: ["In progress", "brand"], evidence_submitted: ["Evidence handed in", "wait"], verified: ["Verified", "ok"], blocked: ["Stuck", "bad"] } as const;
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => indiaDay();
 
 /** What the campaign can show, and how sure each figure is. */
 export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }: ProveModuleTabProps) {

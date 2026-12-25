@@ -1,3 +1,4 @@
+import { indiaDay } from "../utils/indiaDay.ts";
 import type { AuthorityRule } from "../types.ts";
 
 export interface IndividualAppealPdfInput {
@@ -201,7 +202,7 @@ export async function renderIndividualAppealPdfBlob(input: IndividualAppealPdfIn
   const { jsPDF } = await import("jspdf");
 
   const language = input.language ?? "en";
-  const dateIso = input.dateIso ?? new Date().toISOString().slice(0, 10);
+  const dateIso = input.dateIso ?? indiaDay();
   const recipientLines = [...new Set(
     [input.recipient.name, input.recipient.position, input.recipient.department]
       .map((v) => (v ?? "").replace(/[\r\n]+/g, " ").trim())

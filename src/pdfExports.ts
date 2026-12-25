@@ -1,3 +1,4 @@
+import { indiaDay } from "./utils/indiaDay";
 import { jsPDF } from "jspdf";
 import type { AuthorityRule, Campaign, IntegrationSettings, Organization, Signer } from "./types";
 import {
@@ -501,7 +502,7 @@ function drawStatisticsDashboard(doc: jsPDF, context: ReportContext) {
   drawPageTitle(doc, "Statistics Dashboard", "Infographic-style readout from existing supporter, scan, authority, and communication data.");
 
   const rejected = context.signers.filter((signer) => signer.status === "rejected").length;
-  const todayKey = new Date().toISOString().slice(0, 10);
+  const todayKey = indiaDay();
   const todayGrowth = context.dailyTotals[todayKey] ?? 0;
   const manual = context.signers.filter((signer) => signer.source === "field").length;
 

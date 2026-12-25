@@ -1,3 +1,4 @@
+import { indiaDay } from "../../utils/indiaDay";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Download, Plus } from "lucide-react";
 import type { Campaign, Organization } from "../../types";
@@ -43,7 +44,7 @@ const happened: Record<string, string> = {
   "budget.created": "Budget line added or changed", "budget.archived": "Budget line removed", "entry.recorded": "Entry written in",
   "entry.approve": "Entry approved", "entry.reconcile": "Entry matched to its record", "entry.unreconcile": "Match undone", "entry.void": "Entry cancelled"
 };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => indiaDay();
 
 /** The campaign's money book. Amounts are written in by the team; nothing here takes a payment. */
 export function FundModuleTab({ organization, activeCampaign }: FundModuleTabProps) {

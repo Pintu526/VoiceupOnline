@@ -132,5 +132,12 @@ begin
     raise exception 'FAIL invitation role hardening missing or reachable by anon (20261225070000)';
   end if;
   raise notice 'PASS invitation role hardening (20261225070000)';
+  select count(*) into n from supabase_migrations.schema_migrations where version = '20261226001000';
+  if n <> 1 then raise exception 'FAIL forward migration 20261226001000 not recorded'; end if;
+  if exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace where (s.nspname = 'engine' or s.nspname = 'public' and starts_with(p.proname, 'voiceup_engine_'))
+      and p.prokind = 'f' and p.prosrc ~* '\mcurrent_date\M' and not coalesce('TimeZone=Asia/Kolkata' = any(p.proconfig), false)) then
+    raise exception 'FAIL an Engine function does not count its day in India (20261226001000)';
+  end if;
+  raise notice 'PASS the day in India (20261226001000)';
 end $smoke$;
 rollback;

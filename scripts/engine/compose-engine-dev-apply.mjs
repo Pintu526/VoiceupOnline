@@ -49,7 +49,8 @@ export const ENGINE_DEV_FORWARD = [
   { version: "20261224185000", name: "engine_partners_and_rollout" },
   { version: "20261224186000", name: "engine_rules_and_reminders" },
   { version: "20261224187000", name: "engine_leads_times_and_cases" },
-  { version: "20261225070000", name: "engine_invitation_role_hardening" }
+  { version: "20261225070000", name: "engine_invitation_role_hardening" },
+  { version: "20261226001000", name: "engine_india_day" }
 ];
 
 const readMigration = (file) => readFileSync(new URL(`../../supabase/migrations/${file}`, import.meta.url), "utf8");

@@ -1,5 +1,6 @@
 import type { Signer } from "../../types";
 import { getValidSignedAt } from "../../lib";
+import { daysAfter, indiaDay } from "../../utils/indiaDay";
 import type {
   GrowthAnalyticsDomainModel,
   GrowthChannel,
@@ -9,10 +10,6 @@ import type {
   ReferralDomainModel
 } from "../types";
 import { getGrowthChannel } from "./referralService";
-
-function startOfDay(date: Date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
 
 function daysAgo(dateValue: string) {
   const time = new Date(dateValue).getTime();
@@ -32,14 +29,13 @@ function getTrendLabel(date: Date) {
 }
 
 function buildTrends(signers: Signer[]): GrowthTrendPoint[] {
-  const today = startOfDay(new Date());
+  const today = indiaDay();
+  const dayOf = signers.map((signer) => { const at = getValidSignedAt(signer); return at ? indiaDay(at) : ""; });
   return Array.from({ length: 14 }, (_, index) => {
-    const date = new Date(today);
-    date.setDate(today.getDate() - (13 - index));
-    const dayKey = date.toISOString().slice(0, 10);
-    const daySigners = signers.filter((signer) => getValidSignedAt(signer)?.slice(0, 10) === dayKey);
+    const dayKey = daysAfter(today, index - 13);
+    const daySigners = signers.filter((_signer, at) => dayOf[at] === dayKey);
     return {
-      label: getTrendLabel(date),
+      label: getTrendLabel(new Date(`${dayKey}T12:00:00`)),
       signatures: daySigners.length,
       referrals: daySigners.filter((signer) => getGrowthChannel(signer) === "referral").length
     };

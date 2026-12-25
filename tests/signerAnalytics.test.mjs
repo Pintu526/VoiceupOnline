@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { groupSignersByDay } from "../src/lib.ts";
+import { indiaDay } from "../src/utils/indiaDay.ts";
 import { getMonthlySignerCount } from "../src/utils/subscription.ts";
 const growthAnalyticsSource = readFileSync(new URL("../src/growth/services/analyticsService.ts", import.meta.url), "utf8");
 
@@ -13,9 +14,9 @@ const asSigner = (value) => value;
 
 test("date analytics preserve valid signers and ignore missing, empty, and invalid signedAt values", () => {
   const signers = [asSigner(valid), asSigner(missing), asSigner(empty), asSigner(invalid)];
-  assert.deepEqual(groupSignersByDay(signers), { [valid.signedAt.slice(0, 10)]: 1 });
+  assert.deepEqual(groupSignersByDay(signers), { [indiaDay(valid.signedAt)]: 1 });
   assert.equal(getMonthlySignerCount(signers), 1);
-  assert.match(growthAnalyticsSource, /getValidSignedAt\(signer\)\?\.slice\(0, 10\)/);
+  assert.match(growthAnalyticsSource, /const at = getValidSignedAt\(signer\); return at \? indiaDay\(at\) : ""/);
   assert.match(growthAnalyticsSource, /return signedAt \? daysAgo\(signedAt\) <= 7 : false/);
 });
 

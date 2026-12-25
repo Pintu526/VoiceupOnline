@@ -1,3 +1,4 @@
+import { indiaDay } from "./utils/indiaDay.ts";
 import type { AuthorityRule, Campaign, ScanReviewItem, Signer } from "./types";
 import { createObservedLocationReference } from "./businessOs/location/persistence/LocationReferenceGovernance.ts";
 import {
@@ -44,7 +45,7 @@ export function groupSignersByDay(signers: Signer[]) {
   return signers.reduce<Record<string, number>>((accumulator, signer) => {
     const signedAt = getValidSignedAt(signer);
     if (!signedAt) return accumulator;
-    const day = signedAt.slice(0, 10);
+    const day = indiaDay(signedAt);
     accumulator[day] = (accumulator[day] ?? 0) + 1;
     return accumulator;
   }, {});

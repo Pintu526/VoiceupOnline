@@ -1,3 +1,4 @@
+import { daysAfter, indiaDay } from "../utils/indiaDay";
 import { canPreviewDeferredCampaignOperations, isCampaignModuleAvailable } from "../entitlements/campaignModuleReadiness";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -106,9 +107,7 @@ const AiCampaignCopilot = lazy(() => import("../pages/app/AiCampaignCopilot"));
 type AiReviewState = Record<string, "accepted" | "rejected" | "editing">;
 
 function addDays(dateValue: string, days: number) {
-  const baseDate = dateValue ? new Date(`${dateValue}T00:00:00`) : new Date();
-  baseDate.setDate(baseDate.getDate() + days);
-  return baseDate.toISOString().slice(0, 10);
+  return daysAfter(dateValue || indiaDay(), days);
 }
 
 function slugifyCampaignTitle(value: string) {

@@ -77,7 +77,7 @@ export function GrowthFunnelCohortsPanel({ campaignSigners }: GrowthFunnelCohort
         {cohorts.length === 0 ? (
           <p className="field-hint">No participation records available for cohort breakdown yet.</p>
         ) : (
-          <div className="table-scroll" style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+          <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
             <table className="data-table">
               <thead><tr><th>Cohort (ISO Week)</th><th>Total</th><th>Verified</th><th>Paper Scans</th><th>Referral-Attributed</th><th>Verification %</th></tr></thead>
               <tbody>

@@ -14,3 +14,6 @@
 .v-facts dd { margin: 0; font-size: 1.55rem; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .v-facts dd small { display: block; font-size: .88rem; font-weight: 400; color: var(--v-muted); line-height: 1.35; }
 @media (max-width: 30rem) { .v-facts { grid-template-columns: 1fr 1fr; } .v-facts > div:nth-child(n+3) { border-block-start: 1px solid var(--v-line); } }
+
+.v-find { display: grid; gap: .3rem; max-inline-size: 26rem; font-weight: 550; margin-block: 0 .9rem; } .v-find input { min-block-size: 2.75rem; font: inherit; font-weight: 400; border: 1px solid var(--v-control); border-radius: var(--v-r1); padding: .4rem .7rem; background: var(--v-surface); color: var(--v-text); }
+.v-more { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding-block: .9rem; color: var(--v-muted); }

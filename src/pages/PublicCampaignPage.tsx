@@ -2506,7 +2506,7 @@ export function PublicCampaignPage({
 
   const accountToolbar = (
       <div className="public-page-language-toolbar" aria-label="Language selector">
-        {petitionDesign && <a className="pt-brand" href="/campaignOS"><ProductMark product="campaign" size={28} /><span>CampaignOS</span></a>}
+        {petitionDesign && <a className="pt-brand" href="/campaignOS" aria-label="CampaignOS"><ProductMark product="campaign" size={28} /><span>CampaignOS</span></a>}
         {supporterSession ? (
           <div className="gsaa-account-menu-anchor">
             <button
@@ -2627,7 +2627,8 @@ export function PublicCampaignPage({
         </header>
       )}
     <section
-      className={petitionDesign ? "public-layout public-campaign-modern public-campaign-v2 v-petition" : "public-layout public-campaign-modern public-campaign-v2"}
+      className="public-layout public-campaign-modern public-campaign-v2"
+      data-petition={petitionDesign || undefined}
       data-wizard-step={wizardStep}
       data-goudhan-experience={isGoudhanExperience ? "true" : undefined}
       data-gaumata-host={isGaumataCampaignExperience ? "true" : undefined}
@@ -2638,7 +2639,7 @@ export function PublicCampaignPage({
         <article
           className={`public-campaign-v2-hero ${campaignHeroArtwork ? "campaign-page campaign-page-with-media" : "campaign-page"}`}
           style={{
-            backgroundImage: displayCampaign.heroImage && !petitionDesign
+            backgroundImage: displayCampaign.heroImage
               ? !premiumPresentation
                 ? `linear-gradient(135deg, rgba(4, 13, 31, 0.82), rgba(4, 13, 31, 0.46)), url(${campaignHeroArtwork})`
                 : undefined

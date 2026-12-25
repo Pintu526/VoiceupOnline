@@ -14,8 +14,8 @@ export function SiteHeader({ product = "os", name = "VoiceUp", home = "/", links
     <a className="st-skip" href="#main">{siteWord(language, "skip")}</a>
     <div className="st-bar">
       <a className="st-brand" href={home} aria-label={home === "/" ? siteWord(language, "home") : name}><ProductMark product={product} size={34} /><span>{name}</span></a>
-      <button className="st-menu" type="button" aria-expanded={open} aria-controls="st-links" onClick={() => setOpen(value => !value)}>{open ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}<span>{siteWord(language, "menu")}</span></button>
-      <nav id="st-links" className="st-links" aria-label={name}>{links}</nav>
+      {links && <button className="st-menu" type="button" aria-expanded={open} aria-controls="st-links" onClick={() => setOpen(value => !value)}>{open ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}<span>{siteWord(language, "menu")}</span></button>}
+      {links && <nav id="st-links" className="st-links" aria-label={name}>{links}</nav>}
       <div className="st-tools"><LanguageSwitcher />{account}</div>
     </div>
   </header>;

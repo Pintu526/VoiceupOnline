@@ -5,6 +5,7 @@ import { readSupporterEnrollmentContinuation } from "../supporterEnrollmentConti
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, BriefcaseBusiness, KeyRound, LockKeyhole, Mail, Megaphone, Moon, ShieldCheck, Sun, UserPlus } from "lucide-react";
 import { LanguageSwitcher } from "../i18n";
+import "./site/signIn.css";
 import { useTranslation } from "../i18n/useTranslation";
 import { PasswordField } from "../ui/PasswordField";
 import {

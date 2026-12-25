@@ -307,7 +307,7 @@ export function FundModuleTab({ organization, activeCampaign }: FundModuleTabPro
           {budgetVsActual.length === 0 ? (
             <p className="field-hint">No budget lines recorded for this campaign yet.</p>
           ) : (
-            <div className="table-scroll" style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
               <table className="data-table">
                 <thead><tr><th>Category</th><th>Planned</th><th>Actual Spend</th><th>Remaining</th><th>Utilization</th><th>Notes</th><th /></tr></thead>
                 <tbody>
@@ -369,7 +369,7 @@ export function FundModuleTab({ organization, activeCampaign }: FundModuleTabPro
           {serverState.entries.length === 0 ? (
             <p className="field-hint">No ledger entries recorded yet.</p>
           ) : (
-            <div className="table-scroll" style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
               <table className="data-table">
                 <thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Description</th><th>Party</th><th>Mode</th><th>Reference</th><th>Amount</th><th>Status</th></tr></thead>
                 <tbody>
@@ -403,7 +403,7 @@ export function FundModuleTab({ organization, activeCampaign }: FundModuleTabPro
           {serverState.entries.length === 0 ? (
             <p className="field-hint">Record contribution or expenditure entries to approve and reconcile.</p>
           ) : (
-            <div className="table-scroll" style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
               <table className="data-table">
                 <thead><tr><th>Date</th><th>Description</th><th>Amount</th><th>Status</th><th>Settlement</th><th>Actions</th></tr></thead>
                 <tbody>
@@ -453,7 +453,7 @@ export function FundModuleTab({ organization, activeCampaign }: FundModuleTabPro
           {serverState.auditEvents.length === 0 ? (
             <p className="field-hint">No audit events recorded yet.</p>
           ) : (
-            <div className="table-scroll" style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
               <table className="data-table">
                 <thead><tr><th>Timestamp</th><th>Entity</th><th>Action</th><th>Entity ID</th></tr></thead>
                 <tbody>

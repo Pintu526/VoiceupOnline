@@ -267,7 +267,7 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
           <p className="field-hint">
             Verified, reported, and unverified evidence are strictly separated. Personal contact details are masked in exports.
           </p>
-          <div className="table-scroll" style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+          <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
             <table className="data-table">
               <thead><tr><th>Evidence Class</th><th>Count</th><th>Integrity Standard</th></tr></thead>
               <tbody>
@@ -319,7 +319,7 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
           {(serverState?.evidenceItems.length ?? 0) === 0 ? (
             <p className="field-hint">No server evidence items recorded yet.</p>
           ) : (
-            <div className="table-scroll" style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
               <table className="data-table">
                 <thead><tr><th>Date</th><th>Category</th><th>Title</th><th>State</th><th>Reference</th><th>Actions</th></tr></thead>
                 <tbody>
@@ -372,7 +372,7 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
           {(serverState?.milestones.length ?? 0) === 0 ? (
             <p className="field-hint">No milestones recorded yet.</p>
           ) : (
-            <div className="table-scroll" style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
               <table className="data-table">
                 <thead><tr><th>Title</th><th>Target</th><th>Status</th><th>Due</th><th>Outcome</th></tr></thead>
                 <tbody>
@@ -428,7 +428,7 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
           {campaignAudits.length === 0 && (serverState?.fundAuditFeed.length ?? 0) === 0 ? (
             <p className="field-hint">No audit entries visible in this workspace scope yet.</p>
           ) : (
-            <div className="table-scroll" style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <div className="table-scroll" tabIndex={0} style={{ width: "100%", maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
               <table className="data-table">
                 <thead><tr><th>Time</th><th>Source</th><th>Action</th><th>Summary</th></tr></thead>
                 <tbody>

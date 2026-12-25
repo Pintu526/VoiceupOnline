@@ -1588,7 +1588,7 @@ export function AppShell({
                     <>
                       {canUseAiCopilot && (
                         <button
-                          className="secondary-button"
+                          className="secondary-button shell-create"
                           type="button"
                           onClick={requestAiCampaignCreation}
                         >
@@ -1596,7 +1596,7 @@ export function AppShell({
                         </button>
                       )}
                       <button
-                        className="secondary-button"
+                        className="secondary-button shell-create"
                         type="button"
                         onClick={requestCreateCampaign}
                       >

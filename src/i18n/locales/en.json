@@ -4438,7 +4438,7 @@
       "verifyingOtp": "Verifying your email code...",
       "otpRequestFailed": "Email sign-in could not be started. Try again.",
       "otpVerificationFailed": "The email code is invalid or expired. Request a new one.",
-      "authorizationHelp": "Roles and campaign access are resolved from authoritative server records after authentication.",
+      "authorizationHelp": "After you sign in, you see only the campaigns and workspaces your account may open.",
       "secureAccess": "Secure account access",
       "signIn": "Sign in",
       "create": "Create account",

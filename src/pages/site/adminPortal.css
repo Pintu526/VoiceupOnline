@@ -1,0 +1,8 @@
+.ap-page { min-block-size: 100dvh; background: var(--v-surface); color: var(--v-text); }
+.ap-page main { max-inline-size: 66rem; margin-inline: auto; padding: clamp(1.8rem, 5vw, 4rem) clamp(1rem, 4vw, 2rem); }
+.ap-page main h1 { font-size: clamp(2rem, 4vw, 3.1rem); font-weight: 720; line-height: 1.05; letter-spacing: -.015em; margin: 0; } .ap-page main > .ap-help { color: var(--v-muted); font-size: 1.15rem; margin: .6rem 0 2rem; max-inline-size: 40rem; }
+.ap-page ul { list-style: none; margin: 0; padding: 0; border-block-end: 1px solid var(--v-line); } .ap-page li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .6rem 1.4rem; align-items: center; padding-block: 1.6rem; border-block-start: 1px solid var(--v-line); }
+.ap-page h2 { font-size: 1.45rem; font-weight: 680; margin: 0; line-height: 1.2; } .ap-page li p { margin: .2rem 0 0; } .ap-page li small { display: block; color: var(--v-muted); font-size: .95rem; margin-block-start: .3rem; }
+.ap-page li > a { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 3rem; padding-inline: 1.2rem; border-radius: var(--v-r1); background: var(--v-brand); color: var(--v-on-brand); font-weight: 620; text-decoration: none; } .ap-page li > a:hover { background: var(--v-brand-deep); }
+.ap-out { font: inherit; font-weight: 600; min-block-size: 2.75rem; padding-inline: 1rem; border: 1px solid var(--v-control); border-radius: var(--v-r1); background: none; color: inherit; cursor: pointer; }
+@media (max-width: 46rem) { .ap-page li { grid-template-columns: auto minmax(0, 1fr); align-items: start; } .ap-page li > a { grid-column: 1 / -1; justify-content: space-between; } }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { RegisterFoot, RegisterSearch, useRegister } from "../../design/more";
 import { BellRing, Copy, Download, Mail, MessageCircle, Printer, QrCode, Send, Share2, Smartphone, Users } from "lucide-react";
 import type { Campaign, IntegrationSettings, Organization, Signer } from "../../types";
 import type { getCampaignMetrics } from "../../lib";
@@ -43,6 +44,7 @@ export function EngagementTab({
   onCopyText
 }: EngagementTabProps) {
   const { t } = useTranslation();
+  const register = useRegister(campaignSigners, (s) => `${s.name} ${s.phone} ${s.email} ${s.district} ${s.block} ${s.panchayat}`);
   if (!activeCampaign) {
     return (
       <NoCampaignPanel
@@ -242,7 +244,7 @@ export function EngagementTab({
                 ))}
               </select>
             </label>
-            <textarea
+            <textarea aria-label={t("crm.engagement.template")}
               rows={5}
               value={previewMessage}
               onChange={(event) => setBroadcastMessage(event.target.value)}
@@ -595,7 +597,7 @@ export function EngagementTab({
             <MessageCircle size={24} />
             <h3>{t("crm.engagement.participantReport")}</h3>
             <p>{t("crm.engagement.participantReportHelp")}</p>
-            <textarea
+            <textarea aria-label={t("crm.engagement.template")}
               rows={5}
               value={effectiveMessage}
               onChange={(e) => setBroadcastMessage(e.target.value)}
@@ -625,8 +627,8 @@ export function EngagementTab({
         {campaignSigners.length === 0 ? (
           <p>{t("crm.engagement.noParticipants")}</p>
         ) : (
-          <div className="participant-message-list">
-            {campaignSigners.map((signer) => (
+          <><RegisterSearch register={register} /><div className="participant-message-list">
+            {register.shown.map((signer) => (
               <div className="participant-message-card" key={signer.id}>
                 <div>
                   <strong>{signer.name}</strong>
@@ -653,7 +655,7 @@ export function EngagementTab({
                 </div>
               </div>
             ))}
-          </div>
+          </div><RegisterFoot register={register} /></>
         )}
         <p className="info-message">
           {t("crm.engagement.bulkDeliveryHelp")}

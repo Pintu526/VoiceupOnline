@@ -47,7 +47,7 @@ function TrendBars({ trends }: { trends: GrowthTrendPoint[] }) {
   const { t } = useTranslation();
   const maxValue = Math.max(1, ...trends.map((point) => point.signatures));
   return (
-    <div className="growth-trend-bars" aria-label={t("growth.analytics.trendAria")}>
+    <div className="growth-trend-bars" role="group" aria-label={t("growth.analytics.trendAria")}>
       {trends.map((point) => (
         <div className="growth-trend-bar" key={point.label}>
           <span

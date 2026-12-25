@@ -10,7 +10,7 @@ export function MiniTrend({ values, ariaLabel }: MiniTrendProps) {
 
   const max = Math.max(1, ...values);
   return (
-    <div className="growth-mini-trend" aria-label={ariaLabel}>
+    <div className="growth-mini-trend" role="img" aria-label={ariaLabel}>
       {values.map((value, index) => (
         <span
           key={`${value}-${index}`}

@@ -111,6 +111,8 @@ export function CampaignEngagementHub({ viewModel }: CampaignEngagementHubProps)
               <button
                 key={item}
                 type="button"
+                role="tab"
+                aria-selected={filter === item}
                 className={filter === item ? "active" : ""}
                 onClick={() => setFilter(item)}
               >

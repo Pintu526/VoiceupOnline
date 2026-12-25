@@ -10539,7 +10539,7 @@ button.secondary-link-button {
   align-items: end;
   display: grid;
   gap: 4px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, calc((100% - 7rem) / 8))), 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   height: 46px;
 }
 

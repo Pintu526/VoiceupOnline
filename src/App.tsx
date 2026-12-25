@@ -1,4 +1,5 @@
 import { loadCampaignAdminOperationalState } from "./backend";
+import { AdminPortalPage } from "./pages/AdminPortalPage";
 import { loadCampaignStudioEditor, saveCampaignStudioDraft, saveCampaignStudioEditor } from "./backend";
 import { sameStudioConfiguration, studioConfigurationFromCampaign } from "./campaignStudio/editor";
 import { useTranslation } from "./i18n";
@@ -5094,60 +5095,7 @@ function App() {
     /^\/admin\/?$/.test(window.location.pathname) &&
     new URLSearchParams(window.location.search).get("tab") !== "saas"
   ) {
-    return (
-      <main style={{ minHeight: "100vh", background: "#f1f5f9", color: "#0f172a" }}>
-        <header style={{ background: "#0f172a", color: "#fff", padding: "24px 5%" }}>
-          <a href="/" style={{ color: "#cbd5e1" }}>VoiceUp Business OS</a>
-          <h1 style={{ fontSize: "28px", margin: "12px 0 4px" }}>
-            VoiceUp Administration
-          </h1>
-          <p>Global product governance</p>
-          <button type="button" onClick={() => void logoutAppAdmin()}>Sign out</button>
-        </header>
-        <section style={{ padding: "32px 5%", maxWidth: 1440, margin: "auto" }}>
-          <h2 style={{ fontSize: "24px", marginBottom: 8 }}>
-            Products and applications
-          </h2>
-          <p style={{ color: "#475569", marginBottom: 24 }}>
-            Select a product to manage its authorized administrative workspace.
-          </p>
-          <div style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
-            gap: 20
-          }}>
-            <article style={{
-              background: "#fff", border: "1px solid #cbd5e1",
-              borderRadius: 16, padding: 24
-            }}>
-              <small>CAMPAIGN MANAGEMENT</small>
-              <h2 style={{ fontSize: 24, margin: "12px 0" }}>CampaignOS</h2>
-              <p>Campaign catalogue, customer workspaces and campaign governance.</p>
-              <a href="/campaignOS/admin" style={{
-                display: "inline-block", marginTop: 20, padding: "12px 20px",
-                background: "#0f766e", color: "#fff", borderRadius: 8
-              }}>Open CampaignOS Admin</a>
-            </article>
-            <article style={{ background: "#fff", border: "1px solid #cbd5e1", borderRadius: 16, padding: 24 }}>
-              <h2>Platform configuration</h2>
-              <p>Existing subscription, integration and platform settings.</p>
-              <a href="/admin?tab=saas">Open platform configuration</a>
-            </article>
-            <article style={{
-              background: "#fff", border: "1px solid #cbd5e1",
-              borderRadius: 16, padding: 24
-            }}>
-              <small>APPLICATION PLATFORM</small>
-              <h2 style={{ fontSize: 24, margin: "12px 0" }}>VoiceUp Engine</h2>
-              <p>Runtime-configurable applications and reusable Business OS capabilities.</p>
-              <p style={{ marginTop: 20, color: "#475569" }}>
-                Administrative integration pending
-              </p>
-            </article>
-          </div>
-        </section>
-      </main>
-    );
+    return <AdminPortalPage onSignOut={() => void logoutAppAdmin()} />;
   }
 
   if (isAppRoute && !canAccessCustomerWorkspace) {

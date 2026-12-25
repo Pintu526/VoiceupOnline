@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RegisterFoot, RegisterSearch, useRegister } from "../../design/more";
 import { BarChart3, BookOpen, ClipboardCopy, Download, FileCheck2, FileText, MapPin, Printer, RadioTower, Users } from "lucide-react";
 import type { AuthorityRule, Campaign, IntegrationSettings, Organization, ScanReviewItem, Signer } from "../../types";
 import type { getCampaignMetrics } from "../../lib";
@@ -77,6 +78,7 @@ export function ReportsTab({
     Object.keys(districtTotals).length +
     Object.keys(blockTotals).length +
     Object.keys(panchayatTotals).length;
+  const register = useRegister(campaignSigners, (s) => `${s.name} ${s.phone} ${s.email} ${s.district} ${s.block} ${s.panchayat}`);
   const verifiedCount = campaignSigners.filter((signer) => signer.status === "verified" || signer.otpVerified).length;
   const communicationReady = campaignSigners.filter((signer) => signer.phone || signer.email).length;
   const authorityReady = authorityMatch ? t("reports.status.ready") : t("reports.status.needsAuthority");
@@ -532,7 +534,7 @@ export function ReportsTab({
         {campaignSigners.length === 0 ? (
           <p>{t("reports.register.empty")}</p>
         ) : (
-          <div className="table-wrap">
+          <><RegisterSearch register={register} /><div className="table-wrap" tabIndex={0}>
             <table>
               <thead>
                 <tr>
@@ -553,7 +555,7 @@ export function ReportsTab({
                 </tr>
               </thead>
               <tbody>
-                {campaignSigners.map((signer) => (
+                {register.shown.map((signer) => (
                   <tr key={signer.id}>
                     <td>
                       <strong>{signer.name}</strong>
@@ -573,6 +575,7 @@ export function ReportsTab({
                     <td>{signer.source}</td>
                     <td>
                       <select
+                        aria-label={`${t("reports.register.status")}: ${signer.name}`}
                         value={signer.status}
                         onChange={(e) =>
                           onUpdateSignerStatus(signer.id, e.target.value as Signer["status"])
@@ -605,7 +608,7 @@ export function ReportsTab({
                 ))}
               </tbody>
             </table>
-          </div>
+          </div><RegisterFoot register={register} /></>
         )}
       </Panel>
     </section>

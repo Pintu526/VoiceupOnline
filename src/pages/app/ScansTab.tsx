@@ -1908,9 +1908,18 @@ export function ScansTab({
             {secureFieldUploadAvailable ? "Secure field-upload access is active." : secureFieldUploadMessage}
           </p>
         )}
-        {scanMessage && scanMessage !== secureFieldUploadMessage && (
-          <p className={scanMessage.toLowerCase().includes("failed") || scanMessage.toLowerCase().includes("unavailable") ? "error-message" : "info-message"}>{scanMessage}</p>
-        )}
+        {scanMessage && scanMessage !== secureFieldUploadMessage && (() => {
+          const isError = /failed|unavailable|enter a supporter|before creating/i.test(scanMessage);
+          return (
+            <p
+              className={isError ? "error-message" : "info-message"}
+              role={isError ? "alert" : "status"}
+              aria-live={isError ? "assertive" : "polite"}
+            >
+              {scanMessage}
+            </p>
+          );
+        })()}
       </Panel>
 
       <Panel title={t("scans.manual.title")} icon={<Plus />}>

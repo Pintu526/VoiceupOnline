@@ -3593,6 +3593,14 @@ function App() {
   function createManualScanItem() {
     if (!activeCampaign) { setScanMessage("Create a campaign before adding scanned signatures."); return; }
     const baseItem = createScanReviewItem(activeCampaign.id, "manual-scan-entry.txt", scanText);
+    if (
+      !baseItem.parsedSigner.name.trim() &&
+      !baseItem.parsedSigner.phone.trim() &&
+      !baseItem.parsedSigner.email.trim()
+    ) {
+      setScanMessage("Enter a supporter name, phone number, or email before creating a manual review item.");
+      return;
+    }
     const workspaceId = secureFieldUploadAccess.workspaceId || getCurrentWorkspaceId();
     const uploadFingerprint = buildUploadFingerprint({
       workspaceId,

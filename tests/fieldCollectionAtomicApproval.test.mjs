@@ -298,3 +298,17 @@ test("upload, OCR, review creation, public signing and authentication remain iso
   assert.doesNotMatch(publicSource, /approve_voiceup_scan_review_item|voiceup_scan_review_items/);
   assert.doesNotMatch(authSource, /approve_voiceup_scan_review_item|voiceup_scan_review_items/);
 });
+
+test("createManualScanItem rejects completely blank manual review entries", () => {
+  const appSource = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  const manualSource = appSource.slice(
+    appSource.indexOf("function createManualScanItem"),
+    appSource.indexOf("function updateScanParsedSigner")
+  );
+  assert.match(manualSource, /!baseItem\.parsedSigner\.name\.trim\(\)/);
+  assert.match(manualSource, /!baseItem\.parsedSigner\.phone\.trim\(\)/);
+  assert.match(manualSource, /!baseItem\.parsedSigner\.email\.trim\(\)/);
+  assert.match(manualSource, /Enter a supporter name, phone number, or email before creating a manual review item\./);
+  const scansTabSource = readFileSync(new URL("../src/pages/app/ScansTab.tsx", import.meta.url), "utf8");
+  assert.match(scansTabSource, /role=\{isError \? "alert" : "status"\}/);
+});

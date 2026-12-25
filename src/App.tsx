@@ -395,7 +395,7 @@ function getInitialWorkspaceTab():
   | "ideas" {
   if (typeof window === "undefined") return "command";
   const queryTab = new URLSearchParams(window.location.search).get("tab");
-  const validTabs = new Set(["dashboard", "command", "plan", "fund", "prove", "campaigns", "public", "movement", "coordinators", "growth", "gaupoints", "scans", "reports", "engagement", "activity", "saas"]);
+  const validTabs = new Set(["dashboard", "command", "plan", "act", "fund", "prove", "campaigns", "public", "movement", "coordinators", "growth", "gaupoints", "scans", "reports", "engagement", "activity", "saas"]);
   if (queryTab && validTabs.has(queryTab)) return queryTab as ReturnType<typeof getInitialWorkspaceTab>;
   return "command";
 }

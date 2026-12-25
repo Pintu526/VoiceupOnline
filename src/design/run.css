@@ -81,3 +81,8 @@ a.v-quiet { display: inline-flex; align-items: center; }
 .v-shell > .main .coordinator-network .coordinator-view-tabs { flex-wrap: nowrap; } .v-shell > .main .coordinator-network .coordinator-lifecycle-timeline { overflow: hidden; } .v-shell > .main .coordinator-network .coordinator-card-actions { flex-direction: row; justify-content: start; flex-wrap: nowrap; } .v-shell > .main .coordinator-network .coordinator-card-actions > * { inline-size: auto; }
 @media (max-width: 61.9rem) { .v-shell > .main .coordinator-network .coordinator-card-actions { grid-column: 1 / -1; } }
 @media (min-width: 62rem) { .v-shell > .main .coordinator-network .coordinator-geography-form .india-location-fields { display: grid; grid-template-columns: 1fr 1fr; } }
+@media (max-width: 47.9rem) { .v-run-table .v-status { white-space: normal; align-items: baseline; } }
+.v-shell > .main .page-stack > .v-run-block > h2 { font-size: 1.2rem; font-weight: 650; margin: 0 0 .4rem; }
+.civic-not-found { margin: 0; padding: .75rem 1rem; background: #fdf0d2; color: #14233b; text-align: center; font-weight: 550; line-height: 1.45; }
+.onboarding-stop { display: block; } .onboarding-stop p { margin: 0 0 .7rem; } .onboarding-stop button { white-space: nowrap; background: #fff; }
+@media (max-width: 47.9rem) { .v-shell > .main .dashboard-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 0; } .v-shell > .main .dashboard-metrics .metric-card { border: 0; border-block-start: 1px solid var(--v-line); padding: .7rem .6rem .7rem 0; } }

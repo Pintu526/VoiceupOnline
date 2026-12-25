@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "../i18n/useTranslation";
-import { civicInkText } from "./civicInkCopy";
+import { civicInkText, onboardingMessage } from "./civicInkCopy";
 import { trapTabKey } from "./civicInkUtils";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -399,6 +399,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const [emailOtpRequested, setEmailOtpRequested] = useState(false);
   const [otpPolicy, setOtpPolicy] = useState<OnboardingOtpPolicy>(DEFAULT_ONBOARDING_OTP_POLICY);
   const [otpPolicyReady, setOtpPolicyReady] = useState(false);
+  const [policyTry, setPolicyTry] = useState(0);
   const [selectedOtpChannel, setSelectedOtpChannel] = useState<OnboardingOtpChannel>("email");
   const [otpMessageStatus, setOtpMessageStatus] = useState<"info" | "success" | "error">("info");
   const [resendSeconds, setResendSeconds] = useState(0);
@@ -440,7 +441,13 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     if (!open) return;
     setDraft(loadDraft());
     trackEvent("onboarding_opened", { path: tracking.landingPath });
+    return () => { operationsRef.current.invalidate(); };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     let active = true;
+    setOtpMessage("");
     setOtpPolicyReady(false);
     void getOnboardingOtpPolicy()
       .then((policy) => {
@@ -456,8 +463,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         setOtpMessageStatus("error");
         setOtpMessage(error instanceof Error ? error.message : "Verification policy is unavailable.");
       });
-    return () => { active = false; operationsRef.current.invalidate(); };
-  }, [open]);
+    return () => { active = false; };
+  }, [open, policyTry]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -935,7 +942,10 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
             {step === 0 && (
               <form className="onboarding-form" onSubmit={submitBasics} noValidate>
                 {!otpPolicyReady && (
-                  <p role="status">{otpMessage || civicInkText(language, "loadingPolicy")}</p>
+                  otpMessage ? <div className="error-message onboarding-stop" role="alert">
+                    <p>{onboardingMessage(language, "Signing up cannot start yet.")} {onboardingMessage(language, otpMessage)}</p>
+                    <button className="secondary-button" type="button" onClick={function readPolicyAgain() { setPolicyTry((current) => current + 1); }}>{onboardingMessage(language, "Try again")}</button>
+                  </div> : <p role="status">{civicInkText(language, "loadingPolicy")}</p>
                 )}
                 {otpPolicyReady && otpPolicy.verificationRequired && availableOtpChannels.length === 0 && (
                   <p role="alert">{civicInkText(language, "noVerificationChannel")}</p>
@@ -1055,7 +1065,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                 </label>
 
                 {!otpPolicy.verificationRequired && otpMessageStatus === "error" && otpMessage && (
-                  <p className="error-message" role="alert">{otpMessage}</p>
+                  <p className="error-message" role="alert">{onboardingMessage(language, otpMessage)}</p>
                 )}
                 <div className="onboarding-actions">
                   <span><ShieldCheck size={16} /> {t("phase3.autoSave")}</span>
@@ -1070,7 +1080,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
               <section className="onboarding-verification">
                 {false && availableOtpChannels.length > 1 && (
                   <label className="field">
-                    <span className="label">Choose one verification channel</span>
+                    <span className="label">{onboardingMessage(language, "Choose one verification channel")}</span>
                     <select
                       value={selectedOtpChannel}
                       onChange={(event) => {
@@ -1091,7 +1101,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                         </option>
                       ))}
                     </select>
-                    <small>Only one successful verification is required.</small>
+                    <small>{onboardingMessage(language, "Only one successful verification is required.")}</small>
                   </label>
                 )}
                 <div className="verification-card">
@@ -1110,8 +1120,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                 <div className="otp-provider-card">
                   <div>
                     <strong>{selectedOtpChannel === "email"
-                      ? "VoiceUp account verification"
-                      : selectedOtpChannel === "sms" ? "MSG91 SMS verification" : "WhatsApp verification"}</strong>
+                      ? onboardingMessage(language, "VoiceUp account verification")
+                      : onboardingMessage(language, selectedOtpChannel === "sms" ? "SMS verification" : "WhatsApp verification")}</strong>
                     <span>{selectedOtpChannel === "email"
                       ? civicInkText(language, emailOtpRequested ? "codeRequested" : "requestEmailCode")
                       : `We will send one code by ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"}.`}</span>
@@ -1150,7 +1160,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     {otpMessageStatus === "error"
                       ? <AlertCircle size={16} />
                       : otpMessageStatus === "success" ? <CheckCircle2 size={16} /> : <ShieldCheck size={16} />}
-                    {otpMessage}
+                    {onboardingMessage(language, otpMessage)}
                   </p>
                 )}
 
@@ -1231,9 +1241,9 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   </div>
                 </div>
 
-                {copyMessage && <p className="success-message">{copyMessage}</p>}
+                {copyMessage && <p className="success-message">{onboardingMessage(language, copyMessage)}</p>}
 
-                <div className="share-option-grid" aria-label="Share campaign">
+                <div className="share-option-grid" aria-label={onboardingMessage(language, "Share campaign")}>
                   <a
                     className="secondary-link-button"
                     href={`https://www.facebook.com/sharer/sharer.php?u=${encodedShareUrl}`}

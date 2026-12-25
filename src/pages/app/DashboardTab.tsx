@@ -26,6 +26,7 @@ import { Hero } from "../../components/Hero";
 import { EmptyWorkspace } from "../../components/EmptyWorkspace";
 import { VoiceUpStoryCarousel, type VoiceUpStoryAction } from "../../components/VoiceUpStoryCarousel";
 import type { Organization } from "../../types";
+import { phrase } from "../../i18n/phrases";
 import { useTranslation } from "../../i18n";
 
 interface DashboardTabProps {
@@ -49,8 +50,6 @@ interface DashboardTabProps {
   onUpgradePlan: () => void;
   isCampaignAdminRoute: boolean;
 }
-
-const helpPanels = ["studio", "authority", "field", "crm", "copilot"] as const;
 
 const quickStartSteps: Array<[string, LucideIcon]> = [
   ["organization", Building2],
@@ -135,7 +134,7 @@ export function DashboardTab({
   onUpgradePlan,
   isCampaignAdminRoute
 }: DashboardTabProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const displayCampaign = activeCampaign ?? {
     ...PLACEHOLDER_CAMPAIGN,
     title: t("campaignAdmin.dashboard.freeze.placeholderTitle"),
@@ -200,14 +199,6 @@ export function DashboardTab({
   ];
   const quickStartProgress = Math.round(
     (quickStartItems.filter((item) => item.ready).length / quickStartItems.length) * 100
-  );
-  const movementBrainScore = Math.min(
-    100,
-    (campaigns.length > 0 ? 20 : 0) +
-      (metrics.total > 0 ? 20 : 0) +
-      (metrics.verified > 0 ? 20 : 0) +
-      (authorityMatch ? 20 : 0) +
-      (activeCampaign?.shareUrl ? 20 : 0)
   );
   const lowParticipationHints = [
     metrics.total === 0 ? t("campaignAdmin.dashboard.freeze.hints.noSupporters") : "",
@@ -315,17 +306,13 @@ export function DashboardTab({
           </div>
         </Panel>
       )}
-      {!isCampaignAdminRoute && !isTrialWorkspace && (
+      {!isCampaignAdminRoute && !isTrialWorkspace && CAMPAIGN_MODULE_READINESS.aiCopilot && (
       <div className="ai-entry-strip">
         <div>
           <span className="eyebrow">{t("campaignAdmin.dashboard.aiCopilot")}</span>
           <strong>{t("campaignAdmin.dashboard.aiCopilotHelp")}</strong>
         </div>
-        {!CAMPAIGN_MODULE_READINESS.aiCopilot ? (
-          <button className="secondary-button" type="button" disabled>
-            <Sparkles size={18} /> Coming Soon
-          </button>
-        ) : createCampaignBlockReason || !canUseAiCopilot ? (
+        {createCampaignBlockReason || !canUseAiCopilot ? (
           <button className="primary-button" type="button" onClick={onUpgradePlan}>
             <Globe2 size={18} /> {t("campaignAdmin.dashboard.freeze.upgradePlan")}
           </button>
@@ -443,43 +430,10 @@ export function DashboardTab({
         />
       </div>
 
-      {!isTrialWorkspace && (
-      <Panel title={t("campaignAdmin.dashboard.suggestions")} icon={<Sparkles />}>
-        <div className="movement-brain-panel">
-          <div className="movement-brain-score">
-            <span className="eyebrow">{t("campaignAdmin.dashboard.health")}</span>
-            <strong>{movementBrainScore}/100</strong>
-            <small>{t("campaignAdmin.dashboard.suggestionsHelp")}</small>
-          </div>
-          <div className="movement-brain-grid">
-            <div>
-              <span>{t("campaignAdmin.dashboard.health")}</span>
-              <strong>{t(movementBrainScore >= 70 ? "campaignAdmin.dashboard.shareReady" : "campaignAdmin.dashboard.needsAttention")}</strong>
-              <p>{activeCampaign?.title ?? t("campaignAdmin.dashboard.freeze.unlockInsights")}</p>
-            </div>
-            <div>
-              <span>{t("campaignAdmin.dashboard.lowParticipation")}</span>
-              <strong>{t(Object.keys(dailyTotals).length ? "campaignAdmin.dashboard.freeze.monitorTrend" : "campaignAdmin.dashboard.freeze.noTrend")}</strong>
-              <p>{t("campaignAdmin.dashboard.locationHelp")}</p>
-            </div>
-            <div>
-              <span>{t("campaignAdmin.dashboard.authorityFollowUp")}</span>
-              <strong>{authorityMatch ? t("campaignAdmin.dashboard.freeze.confidence").replace("{score}", String(authorityMatch.score)) : t("campaignAdmin.dashboard.freeze.needsRoute")}</strong>
-              <p>{authorityMatch ? authorityMatch.authority.name : t("campaignAdmin.dashboard.freeze.confirmAuthority")}</p>
-            </div>
-            <div>
-              <span>{t("campaignAdmin.dashboard.nextAction")}</span>
-              <strong>{lowParticipationHints[0] ?? t("campaignAdmin.dashboard.freeze.keepMomentum")}</strong>
-              <p>{t("campaignAdmin.dashboard.nextActionHelp")}</p>
-            </div>
-          </div>
-          <div className="quality-suggestions">
-            {lowParticipationHints.map((hint) => <p key={hint}>{hint}</p>)}
-            {lowParticipationHints.length === 0 && <p>{t("campaignAdmin.dashboard.readyForSharing")}</p>}
-          </div>
-        </div>
-      </Panel>
-      )}
+      {activeCampaign && <section className="v-run-block">
+        <h2>{phrase(language, "What to do next")}</h2>
+        {lowParticipationHints.length === 0 ? <p>{t("campaignAdmin.dashboard.readyForSharing")}</p> : <ul className="v-rows">{lowParticipationHints.map((hint) => <li key={hint}><div>{hint}</div></li>)}</ul>}
+      </section>}
 
       {!isCampaignAdminRoute && !activeCampaign && (
         <EmptyWorkspace
@@ -491,22 +445,9 @@ export function DashboardTab({
         />
       )}
 
-      {!isTrialWorkspace && (
-      <Panel title={t("campaignAdmin.dashboard.contextualHelp")} icon={<SearchCheck />}>
-        <div className="help-panel-grid">
-          {helpPanels.map((key) => (
-            <div className="help-panel-card" key={key}>
-              <strong>{t(`campaignAdmin.dashboard.freeze.help.${key}.title`)}</strong>
-              <p>{t(`campaignAdmin.dashboard.freeze.help.${key}.text`)}</p>
-            </div>
-          ))}
-        </div>
-      </Panel>
-      )}
-
       <div className="two-column dashboard-insights">
         <Panel title={t("campaignAdmin.dashboard.dailyStatus")} icon={<CalendarDays />}>
-          <BarList data={dailyTotals} emptyLabel={t("campaignAdmin.dashboard.noSignerActivity")} />
+          <BarList data={Object.fromEntries(Object.entries(dailyTotals).sort((a, b) => a[0].localeCompare(b[0])).slice(-14))} emptyLabel={t("campaignAdmin.dashboard.noSignerActivity")} />
         </Panel>
         <Panel title={t("campaignAdmin.dashboard.authorityRouting")} icon={<Landmark />}>
           {authorityMatch ? (
@@ -514,12 +455,6 @@ export function DashboardTab({
               <strong>{authorityMatch.authority.name}</strong>
               <span>{authorityMatch.authority.department}</span>
               <span>{authorityMatch.authority.email}</span>
-              <div className="progress">
-                <div style={{ width: `${authorityMatch.score}%` }} />
-              </div>
-              <small>
-                {t("campaignAdmin.dashboard.freeze.routingConfidence").replace("{score}", String(authorityMatch.score))}
-              </small>
             </div>
           ) : (
             <p>{t("campaignAdmin.dashboard.noAuthorityRule")}</p>

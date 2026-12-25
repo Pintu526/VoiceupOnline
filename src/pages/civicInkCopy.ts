@@ -1,3 +1,5 @@
+import { phrase } from "../i18n/phrases.ts";
+import { problemOf, problemSentence } from "../design/problemKind.ts";
 // Presentation strings for the UX layer. Routes, access checks and data are unchanged.
 // Hindi and Odia strings need native-speaker review before release.
 export type CivicInkLanguage = "en" | "hi" | "or";
@@ -41,4 +43,16 @@ export function civicInkText(language: CivicInkLanguage, key: keyof typeof copy)
 
 export function civicInkCount(language: CivicInkLanguage, count: number): string {
   return shown[languageIndex[language]].replace("{n}", String(count));
+}
+
+/** A message of the sign-up steps in the reader's language, with a next step where the service gave only a technical reason. */
+export function onboardingMessage(language: string, message: string): string {
+  const sent = /^(SMS|WhatsApp) code sent to (.+)\.$/.exec(message); if (sent) return `${phrase(language, "Code sent by")} ${sent[1]}: ${sent[2]}`;
+  const wait = /^Please wait (\d+)s/.exec(message); if (wait) return `${phrase(language, "Wait before asking for another code:")} ${wait[1]}`;
+  const made = /^(Mobile|WhatsApp number) verified\./.exec(message); if (made) return phrase(language, "Number proved. Your workspace is being made…");
+  if (/^Requesting /.test(message)) return phrase(language, "Requesting account verification code...");
+  if (/^Request the .+ code first\.$/.test(message)) return phrase(language, "Ask for a code first.");
+  if (/did not verify ownership/.test(message)) return phrase(language, "The number could not be proved. Ask for a new code.");
+  const known = phrase(language, message); if (known !== message) return known;
+  const kind = problemOf(message); if (kind === "no_server") return phrase(language, "This copy of VoiceUp is not joined to its server, so an account cannot be made here."); return kind === "unknown" ? message : problemSentence(kind, language);
 }

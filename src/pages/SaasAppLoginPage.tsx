@@ -81,7 +81,7 @@ export function SaasAppLoginPage({
               <Megaphone size={24} />
             </div>
             <div>
-              <strong>Voiceup Global</strong>
+              <strong>VoiceUp Business OS</strong>
               <span>{t("workspace.login.enterpriseOperations")}</span>
             </div>
           </div>
@@ -116,7 +116,7 @@ export function SaasAppLoginPage({
             <div>
               <CheckCircle2 size={18} />
               <span>{t("workspace.login.operations")}</span>
-              <strong>{t("workspace.login.productionReady")}</strong>
+              <strong>{t("workspace.login.protected")}</strong>
             </div>
           </div>
         </div>

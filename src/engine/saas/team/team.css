@@ -1,0 +1,9 @@
+.eq-sale .es-rows li > label { inline-size: 9rem; }
+.eq-sheet { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 1rem; padding: 0; list-style: none; }
+.eq-sheet li { display: grid; justify-items: center; gap: .25rem; text-align: center; border: 1px dashed #8b968e; padding: .75rem; break-inside: avoid; background: #fff; color: #000; }
+.eq-sheet svg { inline-size: 7.5rem; block-size: 7.5rem; }
+.eq-notes p { margin: 0; padding: .75rem 1rem; border-inline-start: 4px solid #8a5a00; background: #fff6df; color: #1b1b1f; }
+.eq-notes p + p { border-block-start: 1px solid #e7d7ae; }
+.eq-notes p[data-kind="problem"] { border-color: #a3261b; background: #fdecea; }
+.eq-notes p[data-kind="solved"] { border-color: #1f6b3a; background: #e6f4ea; }
+@media print { body:has(.eq-labels[data-printing][open]) * { visibility: hidden; } .eq-labels[data-printing][open] .eq-sheet, .eq-labels[data-printing][open] .eq-sheet * { visibility: visible; } .eq-labels[data-printing][open] .eq-sheet { position: absolute; inset: 0; } }

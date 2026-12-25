@@ -382,7 +382,7 @@ test("R1 shell routing: owner console, application areas by path and by verified
   assert.equal(at("/engine/goudhan", "voiceup-staging.pages.dev").kind, "runtime");
   assert.deepEqual(at("/provider", "Shop.Example.org."), { kind: "runtime", target: { host: "shop.example.org" }, area: "provider", base: "" });
   assert.deepEqual(at("/", "goudhan.voiceup.live"), { kind: "runtime", target: { host: "goudhan.voiceup.live" }, area: "public", base: "" });
-  for (const host of ["localhost", "voiceup.live", "www.voiceup.live", "x.vercel.app", "voiceup-staging.pages.dev"]) assert.ok(isPlatformHost(host), host);
+  for (const host of ["localhost", "voiceup.live", "www.voiceup.live", "x.vercel.app", "voiceup-staging.pages.dev", "engine-staging.netlify.app", "seller.localhost"]) assert.ok(isPlatformHost(host), host);
   assert.equal(areaPath("/engine/goudhan", "public"), "/engine/goudhan");
   assert.equal(areaPath("/engine/goudhan", "admin", "members"), "/engine/goudhan/admin/members");
   assert.equal(areaPath("", "public"), "/");
@@ -659,8 +659,13 @@ test("R2 to R1 on native PostgreSQL: owner draft published, installed, upgraded 
     await rpcVia(user)("voiceup_engine_set_active_version", { p_installation_id: first.installationId, p_version: 1, p_expected_version: 2, p_reason: "rollback: data check" });
     assert.deepEqual(await counts(), before, "no business or configuration rows created or removed by rollback");
     assert.deepEqual((await db.admin.query("SELECT source, revision FROM engine.owner_draft ORDER BY application_id")).rows, draftsBefore, "owner drafts untouched");
-    assert.equal((await db.admin.query("SELECT count(*)::int n FROM pg_tables WHERE schemaname IN ('engine', 'public') AND tablename ~ '(order|payment|ledger|booking)'")).rows[0].n, 0,
-      "no Engine financial or transaction tables exist yet, so nothing financial can be reversed (re-check when R5-R10 add them)");
+    // Re-checked on 24 Dec 2026: 20261224093000 adds engine.trade_order. That a release change leaves its rows as they
+    // are is asserted on real orders in engineMarketplaceOperations.test.mjs; no other transaction table exists.
+    // 20261224150000 and 20261224151000 add five more, and 20261224160000 to 20261224164000 seven; a release change cannot reach any of them, because the functions that make it never name one.
+    const trade = ["booking", "booking_way", "drop_order", "ledger_entry", "order_detail", "order_from", "order_mark", "order_pay_choice", "order_payment", "order_refund", "order_time", "partner_order", "partner_payment", "payment_account", "payment_event", "payment_intent", "payment_refund", "purchase_order", "repeat_order", "trade_order"];
+    assert.deepEqual((await db.admin.query("SELECT tablename FROM pg_tables WHERE schemaname IN ('engine', 'public') AND tablename ~ '(order|payment|ledger|booking)' ORDER BY 1")).rows.map((r) => r.tablename), trade);
+    const changers = (await db.admin.query("SELECT prosrc FROM pg_proc WHERE proname IN ('set_active_version', 'voiceup_engine_set_active_version', 'voiceup_engine_saas_set_release')")).rows;
+    assert.ok(changers.length >= 4); for (const { prosrc } of changers) assert.doesNotMatch(prosrc, new RegExp(`engine\\.(${trade.join("|")})\\b`));
 
     // An outsider cannot publish over the owner's draft.
     const outsiderCtx = { actor: outsider.id, serviceRpc: rpcVia(svc), userRpc: rpcVia(other) };

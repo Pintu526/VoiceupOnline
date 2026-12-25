@@ -1,7 +1,8 @@
 // R1 application runtime: renders an installed application at /engine/<slug> (or on a verified host) from its active
 // release. Public pages need no account; account, seller, provider and admin areas need a session and are admitted by
 // the database (voiceup_engine_portal); their data is read only through authorization-scoped functions.
-import { useEffect, useMemo, useState } from "react";
+import { signInHref } from "../platform/signIn";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { getVoiceupSupabaseClient } from "../../voiceupSupabaseClient";
 import { createEnginePlatformClient } from "../platform/client";
 import { toEngineError } from "../platform/commands";
@@ -13,13 +14,21 @@ import { composeRuntime, offeredAreas, parseRuntimeProjection, pickLocale, regis
 import { translateRuntime, type RuntimeKey } from "./copy";
 import { catalogCardProps, rendererFor } from "./renderers";
 import type { ServerImpact } from "./upgradeImpact";
+import { localeOptions, type Locale } from "../ui/copy";
 import "../../businessOs/design/tokens.css";
 import "./runtime.css";
+import { brandStyle } from "../saas/look/brand";
+import "../saas/look/look.css";
 
 type RuntimeRoute = Extract<ShellRoute, { kind: "runtime" }>;
 type Client = ReturnType<typeof createEnginePlatformClient>;
 type Load = { state: "loading" } | { state: "ready"; projection: RuntimeProjection } |
   { state: "error"; message: RuntimeKey };
+
+// Loaded only by installations a SaaS business has licensed as marketplaces.
+const area = <K extends "PublicSite" | "BuyerArea" | "SellerArea" | "JoinArea" | "MarketplaceAdmin">(name: K) =>
+  lazy(() => import("../saas/MarketplaceAreas").then((module) => ({ default: module[name] })));
+const PublicSite = area("PublicSite"), BuyerArea = area("BuyerArea"), SellerArea = area("SellerArea"), JoinArea = area("JoinArea"), MarketplaceAdmin = area("MarketplaceAdmin"), Logo = lazy(() => import("../saas/look/Look"));
 
 const bundledRegistry = createEngineRegistry(installedContracts);
 
@@ -99,8 +108,8 @@ function RollbackPanel({ api, projection, active, versions, t }: { api: NonNulla
   </section>;
 }
 
-function AreaPanel({ area, projection, api, t }: { area: Exclude<RuntimeArea, "public">; projection: RuntimeProjection;
-  api: NonNullable<ReturnType<typeof platform>>; t: (key: RuntimeKey) => string }) {
+function AreaPanel({ area, projection, api, t, base, locale }: { area: Exclude<RuntimeArea, "public">; projection: RuntimeProjection;
+  api: NonNullable<ReturnType<typeof platform>>; t: (key: RuntimeKey) => string; base: string; locale: Locale }) {
   const [view, setView] = useState<{ state: "loading" } | { state: "signin" } | { state: "denied" } | { state: "error" } |
     { state: "ready"; roles: { role: string; scope: string[] }[]; admin?: { status: string; activeVersion: number;
       deployments: { toVersion: number; reason: string; at: string }[]; members: { membershipId: string; role: string; status: string }[] } }>({ state: "loading" });
@@ -127,15 +136,21 @@ function AreaPanel({ area, projection, api, t }: { area: Exclude<RuntimeArea, "p
     return () => { live = false; };
   }, [area, projection.installationId]);
   if (view.state === "loading") return <p role="status">{t("loading")}</p>;
-  if (view.state === "signin") return <p>{t("signIn")} <a href="/login">{t("signInLink")}</a></p>;
+  if (view.state === "signin") return <p>{t("signIn")} <a href={signInHref()}>{t("signInLink")}</a></p>;
+  if (view.state === "denied" && projection.marketplace && (area === "seller" || area === "provider")) return <Suspense fallback={<p role="status">{t("loading")}</p>}>
+    <JoinArea installationId={projection.installationId} slug={projection.slug} base={base} locale={locale} kind={area === "seller" ? "product" : "service"} /></Suspense>;
   if (view.state === "denied") return <p role="alert">{t("noAccess")}</p>;
   if (view.state === "error") return <p role="alert">{t("failed")}</p>;
+  const trade = { installationId: projection.installationId, slug: projection.slug, base, locale };
   return <div className="er-area">
+    {projection.marketplace && <Suspense fallback={<p role="status">{t("loading")}</p>}>
+      {area === "account" ? <BuyerArea {...trade} /> : area === "admin" ? <MarketplaceAdmin {...trade} industry={projection.application.key} />
+        : <SellerArea {...trade} kind={area === "seller" ? "product" : "service"} />}</Suspense>}
     <section><h2>{t("roles")}</h2>
       {view.roles.length ? <ul>{view.roles.map((r) => <li key={`${r.role}-${r.scope.join("/")}`}>
         {r.role} · {r.scope.length ? r.scope.join(" / ") : t("wholeApplication")}</li>)}</ul> : <p>{t("noRoles")}</p>}
     </section>
-    {(area === "seller" || area === "provider") && <p className="er-notice">{t("operationsPending")}</p>}
+    {!projection.marketplace && (area === "seller" || area === "provider") && <p className="er-notice">{t("operationsPending")}</p>}
     {view.admin && <>
       <section><h2>{t("status")}</h2><p>{view.admin.status} · {t("version")} {view.admin.activeVersion}</p></section>
       <section><h2>{t("members")}</h2><ul>{view.admin.members.map((m) => <li key={m.membershipId}>{m.role} · {m.status}</li>)}</ul></section>
@@ -159,7 +174,7 @@ export default function RuntimeApplication({ route }: { route: RuntimeRoute }) {
     api.client.runtime(route.target).then((value) => {
       if (!live) return;
       const projection = parseRuntimeProjection(value);
-      document.title = projection.application.name;
+      document.title = projection.marketplace?.name ?? projection.application.name;
       setLoad({ state: "ready", projection });
     }).catch((error) => {
       if (!live) return;
@@ -187,28 +202,37 @@ export default function RuntimeApplication({ route }: { route: RuntimeRoute }) {
   } catch { composed = { ok: false, issues: [] } as unknown as ReturnType<typeof composeRuntime>; }
   const type = registry.applicationTypes.get(projection.configuration.applicationType);
   const areas = offeredAreas(type?.offerings ?? []);
-  const name = projection.application.name;
+  const name = projection.marketplace?.name ?? projection.application.name;
+  const appLocale: Locale = locale === "hi" || locale === "or" ? locale : "en";
   let body;
   if (!composed.ok) body = <p role="alert">{t("failed")}</p>;
   else if (!areas.includes(route.area)) body = <p role="alert">{t("pageMissing")}</p>;
   else if (route.area === "public") {
     const page = route.page ? composed.pages.find((p) => p.slug === route.page) : composed.pages[0];
     const purpose = composed.configuration.capabilities.get(ownerPins.smartLocation)?.purpose;
-    body = page ? <><h1>{page.title ?? name}</h1>
+    // In a marketplace the owner's own pages come first; an address the release does not know may be one of them.
+    body = projection.marketplace && (!page || page === composed.pages[0]) ? <Suspense fallback={<p role="status">{t("loading")}</p>}><PublicSite installationId={projection.installationId} slug={projection.slug} base={route.base} locale={appLocale} name={name} tagline={projection.marketplace.branding.tagline} page={page ? undefined : route.page} /></Suspense>
+      : page ? <><h1>{page.title ?? name}</h1>
       {typeof purpose==="string" && page===composed.pages[0] && <EngineLocation
         key={JSON.stringify([projection.installationId, projection.version, purpose])}
         purpose={purpose} locale={locale}/>}
       <Components page={page} t={t} /></> : <p role="alert">{t("pageMissing")}</p>;
-  } else body = <><h1>{t(route.area)}</h1><AreaPanel area={route.area} projection={projection} api={api!} t={t} /></>;
-  return <div className="vu-design er-shell" data-mode="light" lang={locale}>
+  } else body = <><h1>{t(route.area)}</h1><AreaPanel area={route.area} projection={projection} api={api!} t={t} base={route.base} locale={appLocale} /></>;
+  return <div className="vu-design er-shell" data-mode="light" lang={locale} data-marketplace={projection.marketplace ? "" : undefined} data-type={projection.marketplace?.branding.type} data-corners={projection.marketplace?.branding.corners}
+    style={projection.marketplace ? brandStyle(projection.marketplace.branding) : undefined}>
     <header className="er-header">
-      <a className="er-brand" href={areaPath(route.base, "public")}>{name}</a>
+      <a className="er-brand" href={areaPath(route.base, "public")}>{projection.marketplace?.branding.logo && <Suspense fallback={null}><Logo id={projection.marketplace.branding.logo} /></Suspense>}{name}</a>
       <span className="er-label">{t(projection.readinessLabel === "production_certified" ? "productionLabel" : "previewLabel")}</span>
       <nav aria-label={t("areas")}>
         {composed.ok && composed.pages.length > 1 && composed.pages.map((p) =>
           <a key={p.slug} href={areaPath(route.base, "public", p.slug)}
             aria-current={route.area === "public" && (route.page ?? composed.pages[0].slug) === p.slug ? "page" : undefined}>{p.title}</a>)}
-        {areas.map((area) => <a key={area} href={areaPath(route.base, area)} aria-current={route.area === area && !route.page ? "page" : undefined}>{t(area)}</a>)}
+        {projection.marketplace && Object.keys(projection.configuration.locales).length > 1 && localeOptions.filter(([key]) => key in projection.configuration.locales).map(([key, label]) => {
+          const here = new URL(location.href);
+          here.searchParams.set("lang", key);
+          return <a key={key} lang={key} href={here.pathname + here.search} aria-current={locale === key ? "true" : undefined}>{label}</a>;
+        })}
+        {areas.map((area) => <a key={area} href={areaPath(route.base, area) + (requested ? `?lang=${locale}` : "")} aria-current={route.area === area && !route.page ? "page" : undefined}>{t(area)}</a>)}
       </nav>
     </header>
     <main id="engine-content" className="er-main">{body}</main>

@@ -1,0 +1,30 @@
+// Every word on the newer screens exists in English, Hindi and Odia, with the same places for names and numbers.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buyingCopy } from "../src/engine/saas/buying/copy.ts";
+import { stockCopy } from "../src/engine/saas/stock/copy.ts";
+import { policyCopy } from "../src/engine/saas/policy/copy.ts";
+import { catalogueCopy } from "../src/engine/saas/catalogue/copy.ts";
+import { leadCopy } from "../src/engine/saas/leads/copy.ts";
+import { makeCopy } from "../src/engine/saas/make/copy.ts";
+import { ruleCopy } from "../src/engine/saas/rules/copy.ts";
+import { partnerCopy } from "../src/engine/saas/partners/copy.ts";
+import { teamCopy } from "../src/engine/saas/team/copy.ts";
+import { helperCopy } from "../src/engine/saas/helper/copy.ts";
+import { customerCopy } from "../src/engine/saas/customers/copy.ts";
+import { insightCopy } from "../src/engine/saas/insight/copy.ts";
+import { lookCopy } from "../src/engine/saas/look/copy.ts";
+import { serviceCopy } from "../src/engine/saas/services/copy.ts";
+import { trustCopy } from "../src/engine/saas/trust/copy.ts";
+import { supplyCopy } from "../src/engine/saas/supply/copy.ts";
+import { growthCopy } from "../src/engine/saas/growth/copy.ts";
+import { placesCopy } from "../src/engine/saas/places/copy.ts";
+import { mediaCopy } from "../src/engine/saas/media/copy.ts";
+import { helpCopy } from "../src/engine/saas/help/copy.ts";
+import { billingCopy } from "../src/engine/saas/billing/copy.ts";
+import { shippingCopy } from "../src/engine/saas/shipping/copy.ts";
+import { pageCopy } from "../src/engine/saas/pages/copy.ts";
+import { waysCopy } from "../src/engine/saas/ways/copy.ts";
+import { formCopy } from "../src/engine/saas/forms/copy.ts";
+test("wording", () => { for (const [name, copy] of Object.entries({ ruleCopy, leadCopy, makeCopy, partnerCopy, teamCopy, helperCopy, customerCopy, insightCopy, lookCopy, serviceCopy, trustCopy, supplyCopy, growthCopy, placesCopy, mediaCopy, helpCopy, billingCopy, shippingCopy, pageCopy, waysCopy, catalogueCopy, buyingCopy, stockCopy, policyCopy, formCopy })) for (const [k, row] of Object.entries(copy)) {
+  assert.equal(row.length, 3, `${name}.${k}`); assert.match(row[1], /[\u0900-\u097f]/, `${name}.${k} Hindi`); assert.match(row[2], /[\u0b00-\u0b7f]/, `${name}.${k} Odia`); assert.equal(new Set(row.map((x) => (x.match(/\{\w+\}/g) ?? []).sort().join())).size, 1, `${name}.${k} places`); assert.ok(row.every((x) => x.trim() === x && !/\p{Pd}{1}(?<=—)/u.test(x)), `${name}.${k}`); } });

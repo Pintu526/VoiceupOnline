@@ -24,7 +24,7 @@ const pageSlug = /^[a-z][a-z0-9-]{0,62}$/;
 export function isPlatformHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, "");
   return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "voiceup.live" || host === "www.voiceup.live" ||
-    host.endsWith(".pages.dev") || host.endsWith(".vercel.app");
+    host.endsWith(".localhost") || host.endsWith(".pages.dev") || host.endsWith(".netlify.app") || host.endsWith(".vercel.app");
 }
 
 function areaAndPage(segments: string[]): { area: RuntimeArea; page?: string } | undefined {

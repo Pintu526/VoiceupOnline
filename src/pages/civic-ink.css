@@ -573,7 +573,7 @@ body:has(.onboarding-backdrop) {
   .civic-ink-home .button-row .landing-signin-dropdown { left: auto; right: 0; width: max-content; min-width: 190px; }
   .civic-ink-home .global-nav .language-switcher { padding-inline: .35rem; min-width: 0; }
   .civic-ink-home .global-nav .language-switcher svg { display: none; }
-  .civic-ink-home .global-nav .language-switcher select { width: 5.2rem; min-width: 0; padding-inline: .3rem; }
+  .civic-ink-home .global-nav .language-switcher select { width: auto; min-width: 0; max-width: 7rem; padding-inline: .35rem; white-space: nowrap; }
 }
 @media (max-width: 480px) {
   /* The full name is the page heading directly below, so the tagline gives way to a single-row header. */
@@ -586,6 +586,6 @@ body:has(.onboarding-backdrop) {
   .civic-ink-home .global-brand strong { white-space: nowrap; }
   .civic-ink-home .global-brand .brand-mark { width: 2rem; height: 2rem; flex: none; }
   .civic-ink-home .global-nav > .button-row { gap: .25rem; }
-  .civic-ink-home .global-nav .language-switcher select { width: 4rem; }
+  .civic-ink-home .global-nav .language-switcher select { width: auto; max-width: 6.2rem; font-size: .84rem; padding-inline: .25rem; }
   .civic-ink-home .global-nav .button-row .landing-signin-trigger { padding-inline: .45rem; gap: .2rem; }
 }

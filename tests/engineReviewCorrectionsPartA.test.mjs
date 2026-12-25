@@ -118,14 +118,14 @@ test("ENG-IR-004: deployment script uses the pinned CLI, checks it before any da
   assert.match(ps, /-e SUPABASE_ACCESS_TOKEN `/, "token forwarded by name only");
   assert.doesNotMatch(ps, /SUPABASE_ACCESS_TOKEN=/);
   assert.match(ps, /check-version/);
-  assert.match(ps, /node scripts\/engine\/supabase-cli\.mjs verify-project \$ProjectRef\n/);
+  assert.match(ps, /node scripts\/engine\/supabase-cli\.mjs verify-project \$ProjectRef\r?\n/);
   assert.match(ps, /\$ProjectRef = 'ravweavcfrpiykfgtmbf'/);
   assert.doesNotMatch(ps, /projects list|check-project/, "no account-wide project listing");
   for (const [, args] of ps.matchAll(/^.*Invoke-Supabase(?:Raw)? ([a-z-][^\n]*)$/gm)) {
     assert.ok(/^--version/.test(args) || /--project-ref \$ProjectRef/.test(args), `CLI call names the project: ${args}`);
   }
   assert.match(ps, /if \(\$identity -eq 4\) \{ throw [^\n]*token is kept/, "a network failure keeps the token");
-  assert.match(ps, /if \(\$identity -ne 0\) \{\n\s+Remove-Item Env:SUPABASE_ACCESS_TOKEN/, "a refused token is cleared");
+  assert.match(ps, /if \(\$identity -ne 0\) \{\r?\n\s+Remove-Item Env:SUPABASE_ACCESS_TOKEN/, "a refused token is cleared");
   assert.match(ps, /VOICEUP_SUPABASE_CMD/);
   assert.match(ps, /SUPABASE_CLI_IMAGE/);
   const deploy = ps.slice(ps.indexOf("  'Deploy' {"));

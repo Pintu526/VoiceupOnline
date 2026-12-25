@@ -6,6 +6,7 @@ import type { Blueprint, ContractKey, EngineContracts, Json, Offering } from "..
 import { composeBlueprintPreview } from "../preview.ts";
 import { createEngineRegistry, type EngineRegistry } from "../registry.ts";
 import type { RuntimeArea } from "./route.ts";
+import { brandOk, type Brand } from "../saas/look/brand.ts";
 
 export interface RuntimeProjection {
   installationId: string;
@@ -23,6 +24,8 @@ export interface RuntimeProjection {
   };
   /** Contracts pinned by the active release (forward migration 20261221090000). Absent from older servers. */
   contracts?: EngineContracts;
+  /** Present when the installation is a marketplace licensed by a SaaS business (20261224090000). */
+  marketplace?: { name: string; branding: Brand };
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -52,6 +55,10 @@ export function parseRuntimeProjection(value: unknown): RuntimeProjection {
   if (value.contracts !== undefined) {
     const k = value.contracts;
     if (!isRecord(k) || !["applicationTypes", "capabilities", "services", "components"].every((f) => Array.isArray(k[f]))) fail("contracts");
+  }
+  if (value.marketplace !== undefined) {
+    const m = value.marketplace;
+    if (!isRecord(m) || typeof m.name !== "string" || !isRecord(m.branding) || !brandOk(m.branding)) fail("marketplace");
   }
   return value as unknown as RuntimeProjection;
 }

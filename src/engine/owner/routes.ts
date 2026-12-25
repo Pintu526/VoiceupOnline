@@ -2,6 +2,7 @@ export const draftId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-
 
 export type OwnerRoute =
   | { view: "home" | "create" | "apps" | "admin" | "missing" }
+  | { view: "saas"; id?: string }
   | { view: "edit" | "preview" | "studio"; id: string };
 
 export function isEnginePath(pathname: string): boolean {
@@ -14,6 +15,8 @@ export function engineRoute(pathname: string): OwnerRoute {
   if (path === "/engine/create") return { view: "create" };
   if (path === "/engine/apps") return { view: "apps" };
   if (path === "/engine/admin") return { view: "admin" };
+  const saas = path.match(/^\/engine\/apps\/saas(?:\/([^/]+))?$/);
+  if (saas && (saas[1] === undefined || draftId.test(saas[1]))) return { view: "saas", ...(saas[1] ? { id: saas[1] } : {}) };
   const match = path.match(/^\/engine\/apps\/([^/]+)\/(edit|preview|studio)$/);
   if (match && draftId.test(match[1])) return { view: match[2] as "edit" | "preview" | "studio", id: match[1] };
   return { view: "missing" };

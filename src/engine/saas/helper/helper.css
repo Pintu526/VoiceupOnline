@@ -1,0 +1,6 @@
+.eh-help { display: grid; gap: .5rem; justify-items: start; margin-block: .25rem; }
+.eh-help > .es-panel { inline-size: 100%; }
+.eh-help > .es-panel:focus { outline: 3px solid var(--vu-focus, #0b63b0); outline-offset: 2px; }
+.eh-help h4 { margin-block: .75rem .25rem; }
+.eh-together { display: grid; gap: .5rem; margin-block-end: 1rem; }
+.eh-order { padding-inline-start: 0; list-style: none; }

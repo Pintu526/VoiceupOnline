@@ -236,6 +236,7 @@ switch ($Step) {
   }
   'Functions' {
     Invoke-Supabase functions deploy voiceup-engine --project-ref $ProjectRef --use-api
+    Invoke-Supabase functions deploy voiceup-engine-payments --project-ref $ProjectRef --use-api # practice payments, no money
   }
   'Smoke' {
     Invoke-Psql (Join-Path $Root 'supabase\verification\engine_foundation_dev_smoke.sql') | Out-Null
@@ -245,7 +246,7 @@ switch ($Step) {
     # CLI, version and project identity first (read-only), so nothing is applied if the Edge deployment cannot follow.
     Initialize-SupabaseCli
     Invoke-Apply (Invoke-Preflight)
-    try { Invoke-Supabase functions deploy voiceup-engine --project-ref $ProjectRef --use-api }
+    try { Invoke-Supabase functions deploy voiceup-engine --project-ref $ProjectRef --use-api; Invoke-Supabase functions deploy voiceup-engine-payments --project-ref $ProjectRef --use-api }
     catch { throw "Edge Function deployment failed ($($_.Exception.Message)). Applied migrations are recorded in the ledger and will not be re-applied; run the same command again to resume." }
     Invoke-Psql (Join-Path $Root 'supabase\verification\engine_foundation_dev_smoke.sql') | Out-Null
     Write-Host 'Engine deployed to Development. Expect only PASS lines above and a final ROLLBACK.'

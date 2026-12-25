@@ -7,7 +7,7 @@
   "kind": "functional",
   "origin": "competitive",
   "priority": "should",
-  "status": "NOT IMPLEMENTED",
+  "status": "NATIVE VERIFIED",
   "source": {
    "document": "Competitive evidence review 21 Dec 2026",
    "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
@@ -23,7 +23,7 @@
   "businessOs": "Supporter media moderation queue (R14 reuse column)",
   "engine": "Draft/publish exists for application DNA only, not for listings",
   "reuse": "Reuse the moderation queue and the R4 state machine for listing states",
-  "gap": "No listing entity or listing moderation",
+  "gap": "None for approval itself; no images to moderate yet",
   "improvement": "Listing states draft > pending_review > published | rejected with reason; per-installation setting",
   "capabilities": [
    "family:commerce.catalog@1.0.0",
@@ -38,7 +38,12 @@
    "With approval disabled, listings publish immediately",
    "An unapproved listing cannot be added to a cart (server check)"
   ],
-  "evidence": [],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineMarketplaceOperations: listings need the operator's approval"
+   }
+  ],
   "workPackage": "R6"
  },
  {
@@ -49,7 +54,7 @@
   "kind": "functional",
   "origin": "competitive",
   "priority": "could",
-  "status": "NOT IMPLEMENTED",
+  "status": "PARTIALLY IMPLEMENTED",
   "source": {
    "document": "Competitive evidence review 21 Dec 2026",
    "reference": "docs/engine/COMPETITIVE_EVIDENCE.md"
@@ -65,7 +70,7 @@
   "businessOs": "None found in this review",
   "engine": "None",
   "reuse": "R4 state machine with offer/counter-offer transitions; R7 order created from accepted quote",
-  "gap": "No quote or negotiation flow",
+  "gap": "Sealed, revisable quotations and binding orders work; no counter-offer",
   "improvement": "Quote entity with expiry, counter-offers, acceptance that converts to an order at the agreed price",
   "capabilities": [
    "family:commerce.quotes@1.0.0"
@@ -78,7 +83,12 @@
    "Expired quotes cannot be accepted",
    "Every transition is audited with actor and price"
   ],
-  "evidence": [],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineMarketplaceOperations: reverse marketplace"
+   }
+  ],
   "workPackage": "R7"
  },
  {
@@ -403,7 +413,7 @@
   "kind": "functional",
   "origin": "confirmed",
   "priority": "must",
-  "status": "NOT IMPLEMENTED",
+  "status": "NATIVE VERIFIED",
   "source": {
    "document": "Goudhan handover",
    "reference": "GD-02"
@@ -431,7 +441,7 @@
   "businessOs": "Location schema (R6 reuse column)",
   "engine": "Offerable-item model planned (EXECUTION_PLAN section 2)",
   "reuse": "One offerable item (variant or service definition) offered by many sellers",
-  "gap": "Catalogue tables not built (ENG-14b)",
+  "gap": "No common product master (COM01)",
   "improvement": "Offerable items, offers per seller with price and stock or capacity",
   "capabilities": [
    "family:commerce.catalog@1.0.0"
@@ -441,7 +451,12 @@
    "Two sellers offer the same variant with different prices (QA-05)",
    "A seller edits only its own offers (isolation probe)"
   ],
-  "evidence": [],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineMarketplaceOperations: listings, service lifecycle"
+   }
+  ],
   "workPackage": "R6"
  },
  {
@@ -538,7 +553,7 @@
   "kind": "functional",
   "origin": "confirmed",
   "priority": "must",
-  "status": "NOT IMPLEMENTED",
+  "status": "PARTIALLY IMPLEMENTED",
   "source": {
    "document": "Engine specification",
    "reference": "QA-06"
@@ -554,7 +569,7 @@
   "businessOs": "None found in this review",
   "engine": "None",
   "reuse": "Transactional reservation shared with booking capacity holds",
-  "gap": "No stock tables",
+  "gap": "Stock and concurrency work; no timed hold during checkout",
   "improvement": "Stock per offer with reservation, release on timeout, decrement on payment",
   "capabilities": [
    "family:commerce.inventory@1.0.0"
@@ -564,7 +579,12 @@
    "Concurrent last-unit checkout: exactly one succeeds (QA-06)",
    "Expired reservations release stock"
   ],
-  "evidence": [],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineMarketplaceOperations: orders: the last unit is sold once"
+   }
+  ],
   "workPackage": "R6"
  },
  {
@@ -779,7 +799,7 @@
   "kind": "functional",
   "origin": "confirmed",
   "priority": "must",
-  "status": "NOT IMPLEMENTED",
+  "status": "PARTIALLY IMPLEMENTED",
   "source": {
    "document": "TopicWise handover",
    "reference": "TW-013-017"
@@ -801,7 +821,7 @@
   "businessOs": "Location schema",
   "engine": "Runtime renders configured pages only",
   "reuse": "Postgres full-text and geography first (zero added cost)",
-  "gap": "No search",
+  "gap": "Keyword, category, place, price and kind work; no availability filter or suggestions",
   "improvement": "Search over published offers with filters and distance",
   "capabilities": [
    "family:commerce.search@1.0.0"
@@ -811,7 +831,12 @@
    "Search returns only published offers of this installation",
    "p75 search response under 500 ms for 10,000 offers (NF-01)"
   ],
-  "evidence": [],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineMarketplaceOperations: search, filters and the listing limit"
+   }
+  ],
   "workPackage": "R6"
  },
  {
@@ -925,7 +950,7 @@
   "businessOs": "Business OS design system",
   "engine": "Runtime seller and provider areas with database admission (R1)",
   "reuse": "Areas exist; R3 generated administration fills them",
-  "gap": "Seller area has no tools",
+  "gap": "No messaging, analytics or statements",
   "improvement": "Generated seller screens from entity metadata (R3)",
   "capabilities": [
    "family:commerce.sellers@1.0.0"
@@ -939,6 +964,10 @@
    {
     "kind": "native",
     "ref": "engineRuntimeOwnerJourney: native journey (area admission)"
+   },
+   {
+    "kind": "native",
+    "ref": "engineMarketplaceOperations: listings, orders, requests, own plan"
    }
   ],
   "workPackage": "R6"
@@ -1385,7 +1414,7 @@
   "kind": "functional",
   "origin": "confirmed",
   "priority": "must",
-  "status": "NOT IMPLEMENTED",
+  "status": "PARTIALLY IMPLEMENTED",
   "source": {
    "document": "TopicWise handover",
    "reference": "TW-010, TW-011"
@@ -1401,7 +1430,7 @@
   "businessOs": "Role applications and approvals; document intelligence",
   "engine": "Memberships granted by installation administrators (FW3)",
   "reuse": "Reuse the Business OS role application workflow per installation",
-  "gap": "No installation-level application form",
+  "gap": "Application, approval and verification mark work; no document review",
   "improvement": "Application form from entity metadata, review queue, grant membership on approval",
   "capabilities": [
    "family:identity.onboarding@1.0.0"
@@ -1411,7 +1440,12 @@
    "Approval grants exactly the requested role within the reviewer's scope (no escalation)",
    "Rejection is audited with a reason"
   ],
-  "evidence": [],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineMarketplaceOperations: sellers register themselves"
+   }
+  ],
   "workPackage": "R10"
  },
  {
@@ -1764,7 +1798,7 @@
   "businessOs": "Business OS design tokens",
   "engine": "Manufacturing profiles and industry presentation (src/engine/manufacturingProfiles.ts)",
   "reuse": "Profiles become certified templates of DNA plus requirement sets",
-  "gap": "Templates are previews, not certified compositions",
+  "gap": "Six blueprints; each needs its industry-specific fields (R3)",
   "improvement": "Certified template = DNA + requirement set + certification evidence",
   "capabilities": [
    "family:manufacturing.templates@1.0.0"
@@ -1774,7 +1808,12 @@
    "Starting from a template produces a valid, publishable DNA in one step",
    "Template requirement sets appear in the coverage report"
   ],
-  "evidence": [],
+  "evidence": [
+   {
+    "kind": "test",
+    "ref": "engineSaasInterface: every industry blueprint"
+   }
+  ],
   "workPackage": "R15"
  },
  {
@@ -2057,7 +2096,7 @@
   "kind": "non-functional",
   "origin": "confirmed",
   "priority": "must",
-  "status": "NOT IMPLEMENTED",
+  "status": "PARTIALLY IMPLEMENTED",
   "source": {
    "document": "Owner strategic review 21 Dec 2026",
    "reference": "Section 5 (non-functional)"
@@ -2066,7 +2105,7 @@
   "businessOs": "Entitlements (src/entitlements)",
   "engine": "None",
   "reuse": "See improvement",
-  "gap": "No quotas",
+  "gap": "Marketplaces, administrators, sellers, providers and listings are limited; storage and API use are not",
   "improvement": "Entitlements per installation plan (R11)",
   "capabilities": [
    "family:platform.operations@1.0.0"
@@ -2076,7 +2115,12 @@
    "Plan defines limits (installations, offers, storage, messages); exceeding a limit is refused with a stable error",
    "Quota usage visible to the installation administrator"
   ],
-  "evidence": [],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineCommercialHierarchy: quantity limit, seats; engineMarketplaceOperations: listing limit"
+   }
+  ],
   "workPackage": "R11"
  },
  {
@@ -2308,7 +2352,7 @@
   "kind": "non-functional",
   "origin": "confirmed",
   "priority": "must",
-  "status": "NOT IMPLEMENTED",
+  "status": "PARTIALLY IMPLEMENTED",
   "source": {
    "document": "Owner strategic review 21 Dec 2026",
    "reference": "Section 5 (non-functional)"
@@ -2317,7 +2361,7 @@
   "businessOs": "Workspaces",
   "engine": "Installations per workspace",
   "reuse": "See improvement",
-  "gap": "No reseller tier",
+  "gap": "Reseller hierarchy, isolation and branding work; no logo upload or custom domain routing",
   "improvement": "Reseller workspace hierarchy with scoped administration",
   "capabilities": [
    "family:platform.operations@1.0.0"
@@ -2327,7 +2371,12 @@
    "A reseller tenant manufactures and manages applications for its own customers without seeing other resellers",
    "Each application can hide VoiceUp branding when its plan allows"
   ],
-  "evidence": [],
+  "evidence": [
+   {
+    "kind": "native",
+    "ref": "engineCommercialHierarchy: six marketplaces A to F; the SaaS owner cannot enter an owned marketplace"
+   }
+  ],
   "workPackage": "R11"
  }
 ]

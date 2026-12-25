@@ -16,8 +16,8 @@ begin
   raise notice 'PASS engine schema not reachable by anon or authenticated';
   select count(*) into n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
     where s.nspname = 'public' and p.proname like 'voiceup\_engine\_%' and has_function_privilege('anon', p.oid, 'execute');
-  if n <> 1 then raise exception 'FAIL anon can execute % Engine functions (expected 1: runtime)', n; end if;
-  raise notice 'PASS anon executes only voiceup_engine_runtime';
+  if n <> 38 then raise exception 'FAIL anon can execute % Engine functions (expected 38: the public reading functions, and counting a visit)', n; end if;
+  raise notice 'PASS anon executes only the 38 public functions';
   select count(*) into n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
     where s.nspname = 'public' and p.proname like 'voiceup\_engine\_%' and pg_get_function_identity_arguments(p.oid) like 'p_actor%'
       and has_function_privilege('authenticated', p.oid, 'execute');
@@ -88,5 +88,49 @@ begin
     raise exception 'FAIL final review corrections ENG-IR-011/012/013 missing';
   end if;
   raise notice 'PASS final review corrections (20261222130000)';
+  select count(*) into n from supabase_migrations.schema_migrations where version = '20261224090000';
+  if n <> 1 then raise exception 'FAIL forward migration 20261224090000 not recorded'; end if;
+  if to_regclass('engine.licence_grant') is null
+     or has_table_privilege('authenticated', 'engine.commercial_subscription', 'select')
+     or has_function_privilege('anon', 'public.voiceup_engine_saas_provision_marketplace(uuid,jsonb,text)', 'execute')
+     or has_function_privilege('authenticated', 'engine.apply_grants(uuid,uuid,uuid,jsonb,boolean)', 'execute')
+     or position('marketplace_live' in pg_get_functiondef('public.voiceup_engine_runtime(text,text)'::regprocedure)) = 0 then
+    raise exception 'FAIL commercial hierarchy missing or reachable without its functions';
+  end if;
+  raise notice 'PASS commercial hierarchy (20261224090000)';
+  select count(*) into n from supabase_migrations.schema_migrations where version = '20261224093000';
+  if n <> 1 then raise exception 'FAIL forward migration 20261224093000 not recorded'; end if;
+  if to_regclass('engine.trade_order') is null
+     or has_table_privilege('authenticated', 'engine.quotation', 'select')
+     or has_function_privilege('anon', 'public.voiceup_engine_market_place_order(uuid,integer,bigint,jsonb,timestamptz,text)', 'execute')
+     or not has_function_privilege('anon', 'public.voiceup_engine_market_browse(text,jsonb)', 'execute') then
+    raise exception 'FAIL marketplace operations missing or wrongly granted';
+  end if;
+  raise notice 'PASS marketplace operations (20261224093000)';
+  select count(*) into n from supabase_migrations.schema_migrations where version in ('20261224150000', '20261224151000');
+  if n <> 2 then raise exception 'FAIL forward migrations 20261224150000 and 20261224151000 not recorded'; end if;
+  if to_regclass('engine.checkout') is null or to_regclass('engine.ledger_entry') is null
+     or has_table_privilege('authenticated', 'engine.order_detail', 'select')
+     or not has_function_privilege('anon', 'public.voiceup_engine_market_listing(uuid)', 'execute') then
+    raise exception 'FAIL checkout, bookings or after-sales missing or wrongly granted';
+  end if;
+  raise notice 'PASS checkout, bookings and after-sales (20261224150000, 20261224151000)';
+  select count(*) into n from supabase_migrations.schema_migrations where version in ('20261224160000', '20261224161000', '20261224162000', '20261224163000', '20261224164000', '20261224165000', '20261224166000', '20261224167000', '20261224168000', '20261224169000', '20261224170000', '20261224171000', '20261224172000', '20261224173000', '20261224174000', '20261224175000', '20261224176000', '20261224177000', '20261224178000', '20261224179000', '20261224180000', '20261224181000', '20261224182000', '20261224183000', '20261224184000', '20261224185000', '20261224186000', '20261224187000');
+  if n <> 28 then raise exception 'FAIL forward migrations 20261224160000 to 20261224187000 not all recorded'; end if;
+  if to_regclass('engine.workflow_run') is null or to_regclass('engine.payment_intent') is null or to_regclass('engine.purchase_order') is null or to_regclass('engine.stock_lot') is null or to_regclass('engine.connection') is null
+     or has_table_privilege('authenticated', 'engine.connection', 'select') or has_table_privilege('authenticated', 'engine.payment_account', 'select')
+     or has_function_privilege('authenticated', 'public.voiceup_engine_connection_call(text,text,jsonb)', 'execute') or not has_function_privilege('service_role', 'public.voiceup_engine_workflow_tick(integer)', 'execute')
+     or not has_function_privilege('service_role', 'public.voiceup_engine_run_due()', 'execute') or has_function_privilege('authenticated', 'public.voiceup_engine_run_due()', 'execute') or has_table_privilege('authenticated', 'engine.customer_note', 'select') or has_table_privilege('anon', 'engine.trust_paper', 'select')
+     or exists (select 1 from engine.payment_account where mode <> 'test') then
+    raise exception 'FAIL automation, payments, buying teams, stock, policies or connections missing or wrongly granted';
+  end if;
+  raise notice 'PASS automation to customers (20261224160000 to 20261224187000)';
+  select count(*) into n from supabase_migrations.schema_migrations where version = '20261225070000';
+  if n <> 1 then raise exception 'FAIL forward migration 20261225070000 not recorded'; end if;
+  if position('invitation_role_invalid' in pg_get_functiondef('public.voiceup_engine_saas_accept_invitation(uuid)'::regprocedure)) = 0
+     or has_function_privilege('anon', 'public.voiceup_engine_saas_accept_invitation(uuid)', 'execute') then
+    raise exception 'FAIL invitation role hardening missing or reachable by anon (20261225070000)';
+  end if;
+  raise notice 'PASS invitation role hardening (20261225070000)';
 end $smoke$;
 rollback;

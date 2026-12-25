@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VoiceUp Engine: own the platform, license the marketplaces</title>
+<meta name="description" content="Create a marketplace platform under your own brand, then license it to one business owner after another.">
+<link rel="icon" href="voiceup-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main" data-t="skip"></a>
+<header class="top">
+  <a class="brand" href="#main" aria-label="VoiceUp Engine"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#d99b52"/><stop offset=".5" stop-color="#245bc3"/><stop offset="1" stop-color="#087f78"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#g)"/><path d="M6 13h5l14-6v17l-14-6H6zM11 18l2 7h-3l-2-7" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg><b>VoiceUp</b><i></i><span>Engine</span></a>
+  <nav class="links"><a data-link="voiceup" hidden>← VoiceUp</a><a href="#demos" data-t="navDemos"></a><a href="#money" data-t="navMoney"></a><a href="#what" data-t="navHow"></a><a data-link="saas" data-t="navMine" hidden></a></nav>
+  <div class="tools">
+    <button id="introBtn" class="ghost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg><span data-t="intro"></span></button>
+    <div class="music"><button id="musicBtn" class="ghost" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm10-2a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span id="musicTxt"></span></button><input id="vol" type="range" min="0" max="100"></div>
+    <select id="lang"><option value="en">English</option><option value="hi">हिन्दी</option><option value="or">ଓଡ଼ିଆ</option></select>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+  <section class="hero">
+    <div class="say"><h1><span data-t="h1a"></span> <em data-t="h1b"></em></h1><p class="pitch" data-t="pitch"></p><p class="lead" data-t="lead"></p>
+      <div class="cta"><button class="solid" data-create data-t="ctaCreate"></button><a class="line" href="#demos" data-t="ctaDemos"></a></div><p class="fine" data-t="qualify"></p></div>
+    <div class="maker" aria-labelledby="tryH">
+      <div class="shop" id="shop" aria-hidden="true"></div>
+      <form id="maker"><h2 id="tryH" data-t="tryTitle"></h2>
+        <label class="f"><span data-t="tryName"></span><input id="mName" maxlength="26" autocomplete="off"></label>
+        <fieldset><legend data-t="tryModel"></legend><div class="seg" id="mModel"></div></fieldset>
+        <fieldset><legend data-t="tryColour"></legend><div class="sw" id="mColour"></div></fieldset>
+        <p class="fine" data-t="tryNote"></p></form>
+    </div>
+  </section>
+  <section class="gains" id="gains"></section>
+  <section id="demos" class="demos">
+    <div class="dhead"><div><h2 data-t="demosH"></h2><p data-t="demosP"></p></div>
+      <div class="ed"><label for="edSel" data-t="edition"></label><select id="edSel"></select><button id="prev" class="sq"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button><button id="next" class="sq"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button></div></div>
+    <div id="tabs" class="tabs" role="tablist"></div>
+    <div id="roles" role="group"></div>
+    <div id="stage" role="tabpanel" tabindex="-1"></div>
+    <div id="dots" class="dots"></div>
+  </section>
+  <section id="money" class="money"><div class="wh"><h2 data-t="simH"></h2><p data-t="simP"></p></div><div class="sim"><div id="simIn"></div><div id="simOut" aria-live="polite"></div></div><p class="fine" data-t="simNote"></p></section>
+  <section id="what" class="what"><div class="wh"><h2 data-t="howH"></h2><p data-t="howP"></p></div><div class="caps"><div id="capTabs" role="tablist"></div><div id="capBody" role="tabpanel"></div></div>
+    <div class="beyond"><h3 data-t="beyondH"></h3><p data-t="beyond"></p></div></section>
+  <section class="end"><h2 data-t="endH"></h2><button class="solid" data-create data-t="ctaCreate"></button></section>
+</main>
+<footer><b>VoiceUp Engine</b><a data-link="voiceup" hidden>VoiceUp</a><a data-link="apps" data-t="navApps" hidden></a><p data-t="foot"></p></footer>
+<aside id="voice" class="voice" hidden><p id="sub" aria-live="polite"></p><div class="vb"><button id="vPlay"></button><button id="vStop" data-t="stop"></button><button id="vAgain" data-t="replay"></button><button id="vText" aria-expanded="false" aria-controls="script" data-t="transcript"></button></div><div id="script" hidden></div></aside>
+<dialog id="dlg" aria-labelledby="dlgH"><div id="dlgBody"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="config.js"></script><script src="ui.js"></script><script src="data.js"></script><script src="saas-data.js"></script><script src="cues.js"></script><script src="voiceup-audio.js"></script><script src="app.js"></script>
+</body></html>

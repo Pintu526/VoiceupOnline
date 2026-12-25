@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Layers, Plus, Settings2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Plus, Settings2 } from "lucide-react";
 import { Button } from "../../businessOs/design/Primitives";
 import { OwnerPreview } from "./OwnerPreview";
 import { ConfirmAction } from "./ConfirmAction";
@@ -13,6 +13,7 @@ import { engineRoute } from "./routes";
 import { LiveApplications } from "./LiveApplications";
 import { deleteAccountDraft, mergeDrafts, saveAccountDraft } from "./accountDrafts";
 import { useOwnerAccount, type OwnerAccount } from "./useOwnerAccount";
+import { translateSaas } from "../saas/copy";
 import "../../businessOs/design/tokens.css";
 import "../ui/studio.css";
 import "./owner.css";
@@ -39,10 +40,11 @@ const CreateApplication = lazy(() => import("./CreateApplication")
 const Studio = lazy(() => import("../ui/Studio")
   .then(({ Studio }) => ({ default: Studio }))
   .catch(() => ({ default: StudioUnavailable })));
-function AdminUnavailable({ t }: { t: OwnerTranslate }) {
+function AdminUnavailable({ t }: { t: OwnerTranslate; locale: Locale }) {
   return <main className="eo-guide" id="engine-content"><p role="alert">{t("adminUnavailable")}</p></main>;
 }
 const EngineAdmin = lazy(() => import("./EngineAdmin").catch(() => ({ default: AdminUnavailable })));
+const SaasConsole = lazy(() => import("../saas/SaasConsole").catch(() => ({ default: ({ locale }: { locale: Locale }) => <SetupUnavailable locale={locale} /> })));
 const localeKey = "voiceup.engine.owner.locale.v1";
 
 function initialLocale(search: URLSearchParams): Locale {
@@ -61,11 +63,13 @@ function Header({ locale, setLocale, t, showLanguage }: {
   return (
     <header className="eo-header">
       <div className="eo-header-inner">
-        <a className="eo-brand" href="/engine" aria-label={t("home")}>
-          <span><Layers aria-hidden="true" size={22} /></span><strong>VoiceUp <b>Engine</b></strong>
+        <a className="eo-brand" href="/engine" aria-label={`VoiceUp Engine, ${t("home")}`}>
+          <span><img src="/voiceup-mark.svg" alt="" aria-hidden="true" width={40} height={40} /></span><strong>VoiceUp <b>Engine</b></strong>
         </a>
         <nav aria-label={t("home")}>
+          {/^\/engine\/?$/.test(location.pathname) && <a href="/#products">← VoiceUp</a>}
           <a href="/engine/apps" aria-current={location.pathname === "/engine/apps" ? "page" : undefined}>{t("apps")}</a>
+          <a href="/engine/apps/saas" aria-current={location.pathname.startsWith("/engine/apps/saas") ? "page" : undefined}>{translateSaas(locale)("saasTitle")}</a>
           {showLanguage && <select aria-label={t("language")} value={locale} onChange={(event) => {
             if (isLocale(event.target.value)) setLocale(event.target.value);
           }}>
@@ -217,9 +221,9 @@ export default function OwnerApplication() {
   const account = useOwnerAccount();
   const requestedModel = search.get("model");
   const listed = mergeDrafts(account.drafts, stored.drafts);
-  const draft = "id" in route ? listed.find(({ id }) => id === route.id) : undefined;
+  const draft = "id" in route && route.view !== "saas" ? listed.find(({ id }) => id === route.id) : undefined;
   // Account drafts load asynchronously; an edit link must not show "missing" before they arrive.
-  const waiting = "id" in route && !draft && account.status === "checking";
+  const waiting = "id" in route && route.view !== "saas" && !draft && account.status === "checking";
   useEffect(() => {
     document.documentElement.lang = locale;
     const url = new URL(location.href);
@@ -227,14 +231,19 @@ export default function OwnerApplication() {
       url.searchParams.delete("lang");
       history.replaceState(history.state, "", url);
     }
-    document.title = `${draft?.name ?? t(route.view === "home" ? "home" : route.view === "apps" ? "apps" : route.view === "admin" ? "adminTitle" : "create")} | VoiceUp Engine`;
+    document.title = `${draft?.name ?? (route.view === "saas" ? translateSaas(locale)("saasTitle") : undefined) ?? t(route.view === "home" ? "home" : route.view === "apps" ? "apps" : route.view === "admin" ? "adminTitle" : "create")} | VoiceUp Engine`;
     try { localStorage.setItem(localeKey, locale); } catch { /* The current selection stays active. */ }
   }, [locale, route.view, draft?.name]);
   let content;
   if (route.view === "home") content = <Home locale={locale} t={t} />;
   else if (route.view === "admin") {
     content = <Suspense fallback={<main className="eo-guide" id="engine-content"><p role="status">{t("adminChecking")}</p></main>}>
-      <EngineAdmin t={t} />
+      <EngineAdmin t={t} locale={locale} />
+    </Suspense>;
+  }
+  else if (route.view === "saas") {
+    content = <Suspense fallback={<main className="eo-guide" id="engine-content"><p role="status">{t("loadingGuide")}</p></main>}>
+      <SaasConsole key={route.id ?? "list"} businessId={route.id} locale={locale} />
     </Suspense>;
   }
   else if (route.view === "create" || (route.view === "edit" && draft)) {

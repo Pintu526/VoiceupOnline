@@ -3,7 +3,7 @@ import type { Locale } from "../ui/copy.ts";
 const copy = {
   adminSignOutFailed: ["Sign-out could not be completed. You may still be signed in; try again.", "साइन आउट पूरा नहीं हो सका। आप अब भी साइन इन हो सकते हैं; फिर कोशिश करें।", "ସାଇନ୍ ଆଉଟ୍ ସମ୍ପୂର୍ଣ୍ଣ ହେଲା ନାହିଁ। ଆପଣ ଏବେ ବି ସାଇନ୍ ଇନ୍ ଥାଇପାରନ୍ତି; ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"],
   adminTitle: ["Engine administration", "इंजन प्रशासन", "ଇଞ୍ଜିନ୍ ପ୍ରଶାସନ"],
-  adminIntro: ["Read-only view of what the Engine currently offers. Customer applications and drafts are not shown here.", "इंजन में अभी क्या उपलब्ध है, इसका केवल-पढ़ने वाला दृश्य। ग्राहक ऐप और मसौदे यहाँ नहीं दिखते।", "ଇଞ୍ଜିନ୍‌ରେ ବର୍ତ୍ତମାନ କ’ଣ ଉପଲବ୍ଧ ତାହାର କେବଳ-ପଠନ ଦୃଶ୍ୟ। ଗ୍ରାହକ ଆପ୍ ଓ ମସଦା ଏଠାରେ ଦେଖାଯାଏ ନାହିଁ।"],
+  adminIntro: ["What the Engine offers, and the customers who license it. A customer's marketplaces and trade are not shown here.", "इंजन क्या देता है और किन ग्राहकों के पास उसका लाइसेंस है। ग्राहक के मार्केटप्लेस और कारोबार यहाँ नहीं दिखते।", "ଇଞ୍ଜିନ୍ କ'ଣ ଦିଏ ଓ କେଉଁ ଗ୍ରାହକଙ୍କ ପାଖରେ ଏହାର ଲାଇସେନ୍ସ ଅଛି। ଗ୍ରାହକଙ୍କ ମାର୍କେଟପ୍ଲେସ୍ ଓ ବ୍ୟବସାୟ ଏଠାରେ ଦେଖାଯାଏ ନାହିଁ।"],
   adminChecking: ["Checking administrative access…", "प्रशासनिक पहुँच जाँची जा रही है…", "ପ୍ରଶାସନିକ ପ୍ରବେଶ ଯାଞ୍ଚ ହେଉଛି…"],
   adminSignInTitle: ["Sign in to Engine administration", "इंजन प्रशासन में साइन इन करें", "ଇଞ୍ଜିନ୍ ପ୍ରଶାସନରେ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ"],
   adminEmail: ["Email", "ईमेल", "ଇମେଲ୍"],
@@ -22,7 +22,7 @@ const copy = {
   hero: ["Your business. Its own app.", "आपके कारोबार का अपना ऐप।", "ଆପଣଙ୍କ ବ୍ୟବସାୟର ନିଜସ୍ୱ ଆପ୍।"],
   intro: ["Start with an idea. Build a customer preview for what you sell, the services you offer, or both.", "एक विचार से शुरू करें। अपने उत्पादों, सेवाओं या दोनों के लिए ग्राहकों का पूर्वावलोकन बनाएँ।", "ଏକ ଧାରଣାରୁ ଆରମ୍ଭ କରନ୍ତୁ। ଉତ୍ପାଦ, ସେବା କିମ୍ବା ଉଭୟ ପାଇଁ ଗ୍ରାହକ ପୂର୍ବଦର୍ଶନ ତିଆରି କରନ୍ତୁ।"],
   sample: ["Example application", "उदाहरण ऐप", "ନମୁନା ଆପ୍"],
-  exampleName: ["Cedar & Clay", "सीडर और क्ले", "ସିଡାର ଓ କ୍ଲେ"],
+  exampleName: ["Utkal Home Decor", "उत्कल होम डेकोर", "ଉତ୍କଳ ହୋମ୍ ଡେକୋର୍"],
   exampleIdea: ["Handmade ceramics for everyday moments.", "रोज़मर्रा के लिए हाथ से बने मिट्टी के बर्तन।", "ଦୈନନ୍ଦିନ ବ୍ୟବହାର ପାଇଁ ହାତ ତିଆରି ମାଟି ପାତ୍ର।"],
   exampleFirst: ["Stoneware cups", "मिट्टी के कप", "ମାଟି କପ୍"],
   exampleSecond: ["Hand-glazed bowls", "हाथ से चमकाए कटोरे", "ହାତରେ ଚମକ ଦିଆ ପାତ୍ର"],

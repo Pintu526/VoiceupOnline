@@ -1,0 +1,8 @@
+.ea-editor { max-inline-size: 56rem; }
+.ea-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
+.ea-steps > li { display: grid; gap: .8rem; margin: 0; }
+.ea-steps header { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+.ea-steps h4 { margin: 0; }
+.ea-steps .es-pair > *, .ea-steps .ec-line > * { min-inline-size: 0; }
+.ea-steps select { inline-size: 100%; min-inline-size: 0; }
+.ea-builder{display:grid;gap:1.25rem;align-items:start}@media(min-width:1080px){.ea-builder:has(.ea-preview){grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}.ea-preview{position:sticky;top:1rem}}.ea-preview [data-phone]{max-width:22rem}

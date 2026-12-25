@@ -60,14 +60,14 @@ Specification statements superseded by verified current state: section 23 and th
 | ID | Requirement | Tag | Capability family | Status |
 | --- | --- | --- | --- | --- |
 | GD-01 | Runtime-configured marketplace under Engine; no fork | C | Engine platform | PARTIALLY IMPLEMENTED (FW1–FW3) |
-| GD-02 | Multi-seller e-commerce; seller product and price upload | C | Product commerce | NOT IMPLEMENTED |
-| GD-03 | Easy image upload; categories and subcategories | C | Product commerce, media | NOT IMPLEMENTED |
+| GD-02 | Multi-seller e-commerce; seller product and price upload | C | Product commerce | PARTIALLY IMPLEMENTED (several sellers, listings, prices, stock, orders and approval, native verified 24 Dec 2026; no cart or online payment) |
+| GD-03 | Easy image upload; categories and subcategories | C | Product commerce, media | PARTIALLY IMPLEMENTED (categories and subcategories; no image upload) |
 | GD-04 | Payment gateway | C | Finance | NOT IMPLEMENTED (provider and merchant model undecided) |
 | GD-05 | Dropshipping | C | Distribution | NOT IMPLEMENTED |
 | GD-06 | Referral marketing; achievement gifts (wording to confirm) | C | Referral and rewards | NOT IMPLEMENTED |
 | GD-07 | MLM | C | Referral and rewards | BLOCKED (legal review; payouts disabled) |
 | GD-08 | Geography administrators set local pricing and taxation | C | Party and access, finance | PARTIALLY IMPLEMENTED (geographic scope grants, FW3); pricing and tax not built |
-| GD-09 | Runtime-configurable SaaS for different geographies | C | Engine platform | PARTIALLY IMPLEMENTED (installations per workspace, FW2) |
+| GD-09 | Runtime-configurable SaaS for different geographies | C | Engine platform | PARTIALLY IMPLEMENTED (territory and category licences from one release, native verified 24 Dec 2026; below state level only where canonical geography is loaded) |
 | GD-10 | World-class UI/UX, phase-wise go-live, AI wherever useful | C | Experience, AI | NOT IMPLEMENTED |
 | GD-11 | Portals, hierarchy, taxonomy, search, inventory, settlements, logistics, B2B, AI catalogue (appendix A sections 6–13) | P | Various | Proposed; not approved requirements |
 
@@ -101,7 +101,7 @@ Specification statements superseded by verified current state: section 23 and th
 | TW-024 | Cancellation | P | Workflow | Service marketplace | NOT IMPLEMENTED |
 | TW-025 | Payments | D | Gateway | Business OS | NOT IMPLEMENTED |
 | TW-026 | Commissions | P | Ledger/pricing | Service marketplace | NOT IMPLEMENTED |
-| TW-027 | Subscriptions | P | Entitlements | Business OS | NOT IMPLEMENTED |
+| TW-027 | Subscriptions | P | Entitlements | Business OS | PARTIALLY IMPLEMENTED (agreements, renewal, grace, expiry and limits at three levels, native verified; no online collection) |
 | TW-028 | Geographical administration | P | Location/roles | Business OS | PARTIALLY IMPLEMENTED (geographic scope grants, FW3) |
 | TW-029 | Multilingual EN/HI/OD | P | Locale engine | Business OS | NOT IMPLEMENTED |
 | TW-030 | Referral marketing | P | Referral | Business OS | NOT IMPLEMENTED |
@@ -109,7 +109,7 @@ Specification statements superseded by verified current state: section 23 and th
 | TW-032 | AI student assistance | P | AI gateway | Education adapter | NOT IMPLEMENTED |
 | TW-033 | AI teacher assistance | P | AI gateway | Education adapter | NOT IMPLEMENTED |
 | TW-034 | Responsive premium UI | D | Design system | Business OS | NOT IMPLEMENTED |
-| TW-035 | SaaS licensing | D | Tenant registry | Engine platform | PARTIALLY IMPLEMENTED (tenant installations without fork, FW2) |
+| TW-035 | SaaS licensing | D | Tenant registry | Engine platform | NATIVE VERIFIED (SaaS owners license independent marketplaces, 24 Dec 2026) |
 | TW-036 | Pricing/availability comparison | P | Marketplace search | Service marketplace | NOT IMPLEMENTED |
 | TW-037 | SEO and sharing metadata | D | UI shell | Engine platform | NOT IMPLEMENTED |
 | TW-038 | Password recovery | IV | Auth | Business OS | NOT IMPLEMENTED |
@@ -167,8 +167,8 @@ The atomic register is `docs/engine/requirements/COMPETITIVE_REQUIREMENTS.json` 
 
 | ID | Exact requirement | Evidence (class) | Work package | Status |
 | --- | --- | --- | --- | --- |
-| CX-01 | Operator approval of new or changed listings before they become visible to buyers | Sharetribe (D) | R6 | NOT IMPLEMENTED |
-| CX-02 | Price negotiation and request-for-quote transactions between buyer and seller | Sharetribe (D) | R7 | NOT IMPLEMENTED |
+| CX-01 | Operator approval of new or changed listings before they become visible to buyers | Sharetribe (D) | R6 | NATIVE VERIFIED |
+| CX-02 | Price negotiation and request-for-quote transactions between buyer and seller | Sharetribe (D) | R7 | PARTIALLY IMPLEMENTED |
 | CX-03 | Bookings with more than one seat per time slot | Sharetribe (D), Arcadier (C) | R10 | NOT IMPLEMENTED |
 | CX-04 | Audited operator impersonation for support, with the user's consent and a visible banner | Sharetribe (D) | R3 | NOT IMPLEMENTED |
 | CX-05 | Seller KYC/KYB through the payment provider's hosted onboarding | Mirakl via Adyen and Mollie connectors (T) | R8 | NOT IMPLEMENTED |
@@ -194,7 +194,7 @@ Measurable acceptance criteria for every NF ID are in the JSON register. Summary
 | NF-05 | Backward compatibility | Pinned releases render unchanged after upgrades; breaking upgrades confirmed; exact rollback | NATIVE VERIFIED (AR-03) |
 | NF-06 | Tenant isolation | 132-case direct-access matrix; generated cross-installation probes | NATIVE VERIFIED (FW3) |
 | NF-07 | Noisy-neighbour protection | Per-installation rate limits; load test keeps others within budget | NOT IMPLEMENTED |
-| NF-08 | Tenant quotas | Plan limits refused with stable errors | NOT IMPLEMENTED |
+| NF-08 | Tenant quotas | Plan limits refused with stable errors | PARTIALLY IMPLEMENTED |
 | NF-09 | Portability and recovery | Restore drill within RPO/RTO; export re-import | NOT IMPLEMENTED |
 | NF-10 | API versioning | Versioned endpoints, 12-month support | NOT IMPLEMENTED |
 | NF-11 | Extensibility without forks | No application-specific branches (test); signed webhooks | NOT IMPLEMENTED |
@@ -202,7 +202,7 @@ Measurable acceptance criteria for every NF ID are in the JSON register. Summary
 | NF-13 | Financial integrity | Balanced double entry; zero unexplained reconciliation differences | NOT IMPLEMENTED |
 | NF-14 | Upgrade safety | Historical migrations hash-pinned; forward migrations with rollback; staging rehearsal | SOURCE VERIFIED |
 | NF-15 | Multi-language | Runtime and owner chrome en/hi/or; DNA locales with fallback | PARTIALLY IMPLEMENTED |
-| NF-16 | White label and reseller | Reseller isolation; plan-controlled branding | NOT IMPLEMENTED |
+| NF-16 | White label and reseller | Reseller isolation; plan-controlled branding | PARTIALLY IMPLEMENTED |
 | NF-17 | Reliability | Runtime availability >= 99.5% monthly on staging before Production; RPO <= 24 h, RTO <= 4 h by drill; idempotent owner commands | PARTIALLY IMPLEMENTED (idempotency native verified) |
 
 ### R2 closure and AR verification (21 Dec 2026, final functional closure)
@@ -294,3 +294,18 @@ Development deployment is prepared and native-verified (`scripts/engine/deploy-e
 | R2 | Publishing again upgrades the same installation with an audited reason; an address owned by another application stops before anything is published | R2 publish journey; native journey | PASS |
 | R2 | Failures report stage and stable code; internal errors never reach the UI | R2 failing stage | PASS (unit) |
 | R2 | My applications lists only the caller's valid installations with their address | native journey | PASS (native) |
+
+## SaaS manufacturing increment (24 Dec 2026)
+
+The full list of 357 mandated capabilities, each with its status and gap, is `docs/engine/ENGINE_CAPABILITY_REGISTER.md`. This table adds only what changed.
+
+| Package | Acceptance criterion | Test | Result |
+| --- | --- | --- | --- |
+| L2 | A customer starts a SaaS business from a blueprint without VoiceUp staff; repeats and races create it once | engineCommercialHierarchy | PASS (native) |
+| L2 | Six marketplaces, A to F, from one release with different owners, areas and categories | engineCommercialHierarchy | PASS (native) |
+| L2 | Exclusive rights never overlap, including after expiry and renewal | engineCommercialHierarchy | PASS (native) |
+| L2 | Suspension or expiry at VoiceUp, SaaS or marketplace level acts at once and deletes nothing | engineCommercialHierarchy | PASS (native) |
+| L2 | One upgrade and one rollback for every marketplace; trading records unchanged | both suites | PASS (native) |
+| L3–L4 | Application, approval, listing, order, quotation, verification and participant plans inside licensed rights | engineMarketplaceOperations | PASS (native) |
+| UI | VoiceUp, SaaS owner, marketplace owner, seller and buyer complete the journey in separate browsers; EN, HI and OR at 390, 820 and 1440 px | tests/manual/engine-saas-browser.mjs | PASS (local) |
+| Hosted | Development deployment of 20261224090000 and 20261224093000 | – | NOT EXECUTED: waits for independent review |

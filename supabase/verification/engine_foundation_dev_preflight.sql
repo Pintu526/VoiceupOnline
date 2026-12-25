@@ -76,4 +76,202 @@ select exists (select 1 from supabase_migrations.schema_migrations where version
 \else
 \echo FORWARD_PENDING 20261222130000
 \endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224090000') as fwd_20261224090000 \gset
+\if :fwd_20261224090000
+\echo FORWARD_APPLIED 20261224090000
+\else
+\echo FORWARD_PENDING 20261224090000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224093000') as fwd_20261224093000 \gset
+\if :fwd_20261224093000
+\echo FORWARD_APPLIED 20261224093000
+\else
+\echo FORWARD_PENDING 20261224093000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224150000') as fwd_20261224150000 \gset
+\if :fwd_20261224150000
+\echo FORWARD_APPLIED 20261224150000
+\else
+\echo FORWARD_PENDING 20261224150000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224151000') as fwd_20261224151000 \gset
+\if :fwd_20261224151000
+\echo FORWARD_APPLIED 20261224151000
+\else
+\echo FORWARD_PENDING 20261224151000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224160000') as fwd_20261224160000 \gset
+\if :fwd_20261224160000
+\echo FORWARD_APPLIED 20261224160000
+\else
+\echo FORWARD_PENDING 20261224160000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224161000') as fwd_20261224161000 \gset
+\if :fwd_20261224161000
+\echo FORWARD_APPLIED 20261224161000
+\else
+\echo FORWARD_PENDING 20261224161000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224162000') as fwd_20261224162000 \gset
+\if :fwd_20261224162000
+\echo FORWARD_APPLIED 20261224162000
+\else
+\echo FORWARD_PENDING 20261224162000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224163000') as fwd_20261224163000 \gset
+\if :fwd_20261224163000
+\echo FORWARD_APPLIED 20261224163000
+\else
+\echo FORWARD_PENDING 20261224163000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224164000') as fwd_20261224164000 \gset
+\if :fwd_20261224164000
+\echo FORWARD_APPLIED 20261224164000
+\else
+\echo FORWARD_PENDING 20261224164000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224165000') as fwd_20261224165000 \gset
+\if :fwd_20261224165000
+\echo FORWARD_APPLIED 20261224165000
+\else
+\echo FORWARD_PENDING 20261224165000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224166000') as fwd_20261224166000 \gset
+\if :fwd_20261224166000
+\echo FORWARD_APPLIED 20261224166000
+\else
+\echo FORWARD_PENDING 20261224166000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224167000') as fwd_20261224167000 \gset
+\if :fwd_20261224167000
+\echo FORWARD_APPLIED 20261224167000
+\else
+\echo FORWARD_PENDING 20261224167000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224168000') as fwd_20261224168000 \gset
+\if :fwd_20261224168000
+\echo FORWARD_APPLIED 20261224168000
+\else
+\echo FORWARD_PENDING 20261224168000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224169000') as fwd_20261224169000 \gset
+\if :fwd_20261224169000
+\echo FORWARD_APPLIED 20261224169000
+\else
+\echo FORWARD_PENDING 20261224169000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224170000') as fwd_20261224170000 \gset
+\if :fwd_20261224170000
+\echo FORWARD_APPLIED 20261224170000
+\else
+\echo FORWARD_PENDING 20261224170000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224171000') as fwd_20261224171000 \gset
+\if :fwd_20261224171000
+\echo FORWARD_APPLIED 20261224171000
+\else
+\echo FORWARD_PENDING 20261224171000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224172000') as fwd_20261224172000 \gset
+\if :fwd_20261224172000
+\echo FORWARD_APPLIED 20261224172000
+\else
+\echo FORWARD_PENDING 20261224172000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224173000') as fwd_20261224173000 \gset
+\if :fwd_20261224173000
+\echo FORWARD_APPLIED 20261224173000
+\else
+\echo FORWARD_PENDING 20261224173000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224174000') as fwd_20261224174000 \gset
+\if :fwd_20261224174000
+\echo FORWARD_APPLIED 20261224174000
+\else
+\echo FORWARD_PENDING 20261224174000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224175000') as fwd_20261224175000 \gset
+\if :fwd_20261224175000
+\echo FORWARD_APPLIED 20261224175000
+\else
+\echo FORWARD_PENDING 20261224175000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224176000') as fwd_20261224176000 \gset
+\if :fwd_20261224176000
+\echo FORWARD_APPLIED 20261224176000
+\else
+\echo FORWARD_PENDING 20261224176000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224177000') as fwd_20261224177000 \gset
+\if :fwd_20261224177000
+\echo FORWARD_APPLIED 20261224177000
+\else
+\echo FORWARD_PENDING 20261224177000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224178000') as fwd_20261224178000 \gset
+\if :fwd_20261224178000
+\echo FORWARD_APPLIED 20261224178000
+\else
+\echo FORWARD_PENDING 20261224178000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224179000') as fwd_20261224179000 \gset
+\if :fwd_20261224179000
+\echo FORWARD_APPLIED 20261224179000
+\else
+\echo FORWARD_PENDING 20261224179000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224180000') as fwd_20261224180000 \gset
+\if :fwd_20261224180000
+\echo FORWARD_APPLIED 20261224180000
+\else
+\echo FORWARD_PENDING 20261224180000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224181000') as fwd_20261224181000 \gset
+\if :fwd_20261224181000
+\echo FORWARD_APPLIED 20261224181000
+\else
+\echo FORWARD_PENDING 20261224181000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224182000') as fwd_20261224182000 \gset
+\if :fwd_20261224182000
+\echo FORWARD_APPLIED 20261224182000
+\else
+\echo FORWARD_PENDING 20261224182000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224183000') as fwd_20261224183000 \gset
+\if :fwd_20261224183000
+\echo FORWARD_APPLIED 20261224183000
+\else
+\echo FORWARD_PENDING 20261224183000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224184000') as fwd_20261224184000 \gset
+\if :fwd_20261224184000
+\echo FORWARD_APPLIED 20261224184000
+\else
+\echo FORWARD_PENDING 20261224184000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224185000') as fwd_20261224185000 \gset
+\if :fwd_20261224185000
+\echo FORWARD_APPLIED 20261224185000
+\else
+\echo FORWARD_PENDING 20261224185000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224186000') as fwd_20261224186000 \gset
+\if :fwd_20261224186000
+\echo FORWARD_APPLIED 20261224186000
+\else
+\echo FORWARD_PENDING 20261224186000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261224187000') as fwd_20261224187000 \gset
+\if :fwd_20261224187000
+\echo FORWARD_APPLIED 20261224187000
+\else
+\echo FORWARD_PENDING 20261224187000
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261225070000') as fwd_20261225070000 \gset
+\if :fwd_20261225070000
+\echo FORWARD_APPLIED 20261225070000
+\else
+\echo FORWARD_PENDING 20261225070000
+\endif
 rollback;

@@ -293,7 +293,17 @@ test("after all migrations, no later function replacement has dropped an earlier
       "public.voiceup_engine_certify_release(uuid,text,text)": [/automated_reviewer/, /self_certification/, /evidence_stale/, /acceptance_not_passed/, /dependencies_not_certified/], // 007
       "public.voiceup_engine_provision_installation(text,integer,text,text,text,text)": [/pg_advisory_xact_lock/, /provisioning_request/, /idempotency_version_unknown/], // 008, 011
       "engine.portal_access(uuid,uuid,text)": [/portal_action/, /portal_confirmation/], // 009, 012
-      "public.voiceup_engine_runtime(text,text)": [/capabilityConfiguration/, /public_contract/, /ETag/, /private, no-cache/, /W\//], // AR-03, AR-04, 010
+      "public.voiceup_engine_runtime(text,text)": [/capabilityConfiguration/, /public_contract/, /ETag/, /private, no-cache/, /W\//, /marketplace_live/], // AR-03, AR-04, 010, 20261224090000
+      "public.voiceup_engine_portal(uuid,text)": [/portal_access/, /portal_not_offered/, /marketplace_live/], // 009, 20261224090000
+      "engine.marketplace_usage(uuid)": [/portal_holders/, /engine\.listing/], // 20261224090000, 20261224093000
+      "public.voiceup_engine_market_browse(text,jsonb)": [/marketplace_live/, /invalid_filter/, /installation_unavailable/, /marketplace_not_found/, /limit 24/], // 20261224093000, replaced by 20261224151000
+      "public.voiceup_engine_market_place_order(uuid,integer,bigint,jsonb,timestamptz,text)": [/for update/, /price_changed/, /insufficient_stock/, /own_listing/, /not_delivered_here/, /idempotency_key_reused/], // 20261224093000, replaced by 20261224150000
+      "engine.export_sections(text)": [/'workflows', 'tasks', 'forms', 'listingAnswers'/, /'schedules', 'listingAnswers', 'quotationHistory', 'agreements', 'warehouses'/, /'saved', 'requestAnswers', 'teams'/, /'rentals', 'memberships', 'repeatOrders', 'records', 'parcels', 'addresses', 'helpRequests'/, /'pageImages', 'parcels', 'policies'/], // 20261224161000, replaced by 20261224164000 and 20261224165000
+      "engine.export_extra(text,text)": [/purchaseOrders/, /quotationHistory/, /stockLedger/, /digitalKeys/, /collectionItem|collection_item/, /parcel_event/, /policy_version/, /help_request/, /m\.role = ''admin''/], // the same
+      "engine.price_cart(uuid,uuid,text[],text,jsonb)": [/engine\.live_price/, /engine\.weight_fee/, /rental_terms/, /insufficient_stock/, /no_delivery/, /coupon_used_up/, /The discount is shared over the eligible lines/], // 20261224150000, replaced last by 20261224177000
+      "engine.live_price(uuid,uuid,integer,text[],uuid)": [/engine\.member_price/, /engine\.unit_price/], // 20261224176000: one price for every way of buying
+      "engine.repeat_once(engine.repeat_order)": [/for update/, /out_of_stock/, /dearer/, /require_policies/, /engine\.weight_fee/], // 20261224169000, replaced by 20261224171000
+      "engine.export_allowed(text,uuid,uuid)": [/is_installation_admin_any_state/, /saas_can/, /participant_profile/, /buying_member/], // 20261224161000, replaced by 20261224164000
       "public.voiceup_engine_publish_version(uuid,text,bigint,text,jsonb,jsonb)": [/engine\.portal\.seller\.access/, /roles_do_not_match_dna/, /for update/, /version_reused/] // 009, 013
     };
     for (const [signature, patterns] of Object.entries(required)) {
@@ -311,6 +321,18 @@ test("after all migrations, no later function replacement has dropped an earlier
       }
     }
     const covered = new Set(Object.keys(required).map((s) => s.slice(0, s.indexOf("("))));
+    // From 20261224175000 on, the check is made by machine: every refusal, lock and permission check that an earlier version of a function had
+    // must still be in the version that runs, unless it is written down here why not.
+    // 20261224176000 lets a helper with that duty, inside the own area, do what only the owner did: the check became one of the duty checks.
+    const duty = /engine\.(may|has_duty|require_duty|require_whole_duty)\(/, byDuty = new Set(["engine.my_goods", "engine.my_help", "engine.order_side", ...["help", "help_messages", "help_step", "media_waiting", "moderate_review", "review_listing", "reviews"].map((x) => `public.voiceup_engine_market_${x}`)]);
+    const guards = (body) => new Set([...body.matchAll(/engine\.fail\('\d{3}', '([a-z_]+)'/g)].map((x) => x[1]).concat([...body.matchAll(/engine\.(require_[a-z_]+|is_operator|owns_membership|can|eligible_supplier|my_[a-z_]+)\(/g)].map((x) => `engine.${x[1]}(`), body.includes("for update") ? ["for update"] : [], body.includes("pg_advisory_xact_lock") ? ["pg_advisory_xact_lock"] : []));
+    let checked = 0; const lost = new Set();
+    for (const [name, in_] of definitions) if (in_.size > 1 && [...in_].some((m) => m >= "20261224175000")) {
+      const running = (await db.admin.query("SELECT string_agg(pg_get_functiondef(p.oid), ' ') d FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname || '.' || p.proname = $1", [name])).rows[0].d;
+      for (const m of in_) { const sql = db.migration(m); for (const x of sql.matchAll(new RegExp(`create (?:or replace )?function ${name.replaceAll(".", "\\.")}\\(`, "g"))) { const tag = /\bas\s+(\$\w*\$)/.exec(sql.slice(x.index))[1], from = sql.indexOf(tag, x.index) + tag.length; for (const g of guards(sql.slice(from, sql.indexOf(tag, from)))) { checked += 1; if (!running.includes(g) && !(name === "engine.pays_for" && g === "engine.owns_membership(" && running.includes("engine.member_account(s.membership_id) = engine.actor_account(auth.uid())")) /* 20261224184000: a helper acts for the shop, but only the owner of the membership pays */ && !(byDuty.has(name) && /^engine\.(can|is_operator|require_operator)\($/.test(g) && duty.test(running))) lost.add(`${name}: ${g}`); } } }
+      covered.add(name);
+    }
+    assert.deepEqual([...lost], [], "an earlier guard is gone"); assert.ok(checked > 150, `${checked} guards compared`);
     assert.deepEqual([...definitions].filter(([name, in_]) => in_.size > 1 && !covered.has(name)).map(([name]) => name), []);
     assert.equal((await db.admin.query("SELECT count(*)::int n FROM pg_trigger WHERE NOT tgisinternal AND tgenabled <> 'D' AND tgname IN ('application_version_approval', 'application_version_immutable', 'certification_evidence_append_only', 'provisioning_request_append_only', 'membership_end_portal_confirmations')")).rows[0].n, 5);
   } finally { await db.stop(); }

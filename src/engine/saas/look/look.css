@@ -1,0 +1,51 @@
+/* The look an owner chose, on a licensed marketplace's pages. Everything follows five values, so no page needs its own styles. */
+.er-shell[data-marketplace] { --vu-accent: var(--es-brand); --vu-hover: color-mix(in srgb, var(--es-brand) 86%, #000); --vu-pressed: color-mix(in srgb, var(--es-brand) 72%, #000); --vu-focus: var(--es-brand); --el-radius: .9rem; --vu-radius-control: .6rem; background: var(--es-paper, #fff); }
+.er-shell[data-marketplace][data-corners="square"] { --el-radius: .15rem; --vu-radius-control: .1rem; }
+.er-shell[data-marketplace][data-corners="round"] { --el-radius: 1.5rem; --vu-radius-control: 1.4rem; }
+.er-shell[data-marketplace] .er-header { border-block-start: 0; border-block-end: 1px solid color-mix(in srgb, var(--es-brand) 16%, transparent); position: sticky; inset-block-start: 0; z-index: 20; background: color-mix(in srgb, var(--es-paper, #fff) 94%, transparent); backdrop-filter: blur(10px); }
+.er-shell[data-marketplace] .er-brand { display: inline-flex; align-items: center; gap: .6rem; font-size: 1.35rem; }
+.er-logo, .er-brand .ep-image { inline-size: 2.25rem; block-size: 2.25rem; object-fit: contain; border-radius: .55rem; }
+.er-shell[data-marketplace] .er-header nav a:hover { color: var(--es-brand); }
+.er-shell[data-marketplace] .er-main { inline-size: min(82rem, 100%); }
+.er-shell[data-marketplace][data-type="serif"] :is(h1, h2, h3, .er-brand) { font-family: Georgia, "Times New Roman", "Engine Devanagari", "Engine Odia", serif; letter-spacing: -.01em; }
+.er-shell[data-marketplace][data-type="round"] :is(h1, h2, h3, .er-brand) { font-family: ui-rounded, "Nunito", "Trebuchet MS", "Engine Devanagari", "Engine Odia", system-ui, sans-serif; }
+.er-shell[data-marketplace] :is(.es-panel, .es-market, .es-listings > li, .ep-records > li) { border-radius: var(--el-radius); border-color: color-mix(in srgb, var(--es-brand) 15%, #fff); }
+.er-shell[data-marketplace] .es-check input { accent-color: var(--es-brand); }
+.er-shell[data-marketplace] :is(.es-verified, .es-tabs button[aria-selected="true"]) { color: var(--es-brand); }
+.er-shell[data-marketplace] .ec-chart li { background: var(--es-brand); }
+.er-shell[data-marketplace] .er-footer { background: var(--es-brand); color: #fff; opacity: 1; border: 0; margin-block-start: 3rem; }
+/* The shop: pictures first, the price in the marketplace's colour, one clear button. */
+.er-shell[data-marketplace] .es-listings > li { display: flex; flex-direction: column; align-items: flex-start; padding: 0 0 1.1rem; overflow: hidden; gap: .4rem; transition: box-shadow .18s, transform .18s; }
+.er-shell[data-marketplace] .es-listings > li > :not(.ec-card-picture, .em-card) { margin-inline: 1.1rem; }
+.er-shell[data-marketplace] .es-listings > li > :first-child:not(.em-card) { margin-block-start: 1.1rem; }
+.er-shell[data-marketplace] .es-listings > li:has(a:hover) { box-shadow: 0 10px 28px color-mix(in srgb, var(--es-brand) 16%, transparent); }
+.er-shell[data-marketplace] .es-listings .es-price { color: var(--es-brand); font-size: 1.35rem; }
+.er-shell[data-marketplace] .es-listings > li > a.vu-button { align-self: stretch; margin-block-start: auto; }
+@media (prefers-reduced-motion: no-preference) { .er-shell[data-marketplace] .es-listings > li:has(a:hover) { transform: translateY(-2px); } }
+/* The owner's pages. The first part of a page that starts with a picture beside words is its opening. */
+.er-shell[data-marketplace] .ep-page { gap: clamp(1.8rem, 4vw, 3.4rem); }
+.er-shell[data-marketplace] .ep-columns { align-items: center; gap: clamp(1.4rem, 4vw, 3.6rem); }
+.er-shell[data-marketplace] .ep-columns .ep-image { inline-size: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: calc(var(--el-radius) * 1.5); }
+.er-shell[data-marketplace] .ep-block > h2, .er-shell[data-marketplace] .ep-columns h2 { font-size: clamp(1.5rem, 2.6vw, 2.2rem); line-height: 1.15; text-wrap: balance; }
+.er-shell[data-marketplace] .ep-block:first-child > .ep-columns h2 { font-size: clamp(2.1rem, 5vw, 3.8rem); line-height: 1.05; color: var(--es-brand); }
+.er-shell[data-marketplace] .ep-block:first-child > .ep-columns .ep-text { font-size: 1.15rem; max-inline-size: 34rem; }
+.er-shell[data-marketplace] .ep-columns > div:has(> p > .vu-button) { display: flex; flex-wrap: wrap; gap: .9rem; } .er-shell[data-marketplace] .ep-columns > div:has(> p > .vu-button) > :not(p) { flex: 1 1 100%; }
+.er-shell[data-marketplace] a.vu-button { text-decoration: none; }
+.er-shell[data-marketplace] .ep-block:empty { display: none; }
+.er-shell[data-marketplace] main a:not(.vu-button) { color: var(--es-brand); }
+.er-shell[data-marketplace] .er-notice { background: color-mix(in srgb, var(--es-brand) 7%, var(--es-paper, #fff)); }
+@media (min-width: 40rem) { .er-shell[data-marketplace] .es-filters .es-search { grid-column: span 2; } }
+.er-shell[data-marketplace] .ep-block .vu-button { padding-inline: 1.3rem; }
+.er-shell[data-marketplace] .ep-facts { border-block: 1px solid color-mix(in srgb, var(--es-brand) 20%, transparent); padding-block: 1.4rem; gap: 1.4rem 2.5rem; }
+.er-shell[data-marketplace] .ep-facts dd { color: var(--es-brand); }
+.er-shell[data-marketplace] .ep-menu { border-color: color-mix(in srgb, var(--es-brand) 16%, transparent); }
+.er-shell[data-marketplace] .ep-menu + h1:has(+ .ep-page .ep-block:first-child > .ep-columns) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.ek-kinds { list-style: none; margin: 0 0 1.2rem; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+.ek-kinds button { font: inherit; font-weight: 600; min-block-size: 2.75rem; padding: .4rem 1.1rem; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--es-brand) 30%, #fff); background: #fff; color: inherit; cursor: pointer; }
+.ek-kinds button[aria-pressed="true"] { background: var(--es-brand); border-color: var(--es-brand); color: #fff; }
+/* The owner's tools for it */
+.el-set { display: inline-flex; border: 1px solid #8b968e; border-radius: 99px; overflow: hidden; } .el-set i { inline-size: 1.6rem; block-size: 1.6rem; }
+.el-sample { min-block-size: 0; border: 1px solid #dfe3dc; border-radius: .9rem; padding: 1.4rem; display: grid; gap: .7rem; justify-items: start; } .el-sample h3 { font-size: 1.5rem; }
+.el-designs { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 1rem; } .el-designs li { display: grid; gap: 1.2rem; align-items: center; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); } .el-designs img { inline-size: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: .9rem; } .el-designs li > div { display: grid; gap: .6rem; justify-items: start; } .el-designs :is(h3, p) { margin: 0; }
+.ek-fold > .es-panel { border: 0; padding: 1rem 0 0; margin: 0; } .es-panel > summary { font-weight: 650; font-size: 1.05rem; cursor: pointer; }
+.er-shell[data-marketplace] .ep-menu a { text-decoration: none; }

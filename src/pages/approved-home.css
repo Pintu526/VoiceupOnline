@@ -1,0 +1,132 @@
+/* Keep the preview's native element defaults independent of app-wide resets. */
+#approved-home :where(*:not(.brand-mark, .brand-mark *)) { all: revert; }
+html:has(#approved-home), body:has(#approved-home), #root:has(#approved-home) { margin:0; padding:0; max-width:none; background:white; }
+#approved-home { font-size:16px; line-height:normal; letter-spacing:normal; font-family:Inter,system-ui,-apple-system,sans-serif; color:#132740; background:#fff; scroll-behavior:smooth; --navy:#102743; --blue:#245bc3; --teal:#087f78}
+#approved-home *  { box-sizing:border-box}
+#approved-home a  { color:inherit; text-decoration:none}
+#approved-home button, #approved-home a  { touch-action:manipulation}
+#approved-home a:focus-visible, #approved-home button:focus-visible  { outline:3px solid #e8a62b; outline-offset:4px}
+#approved-home header  { position:sticky; top:0; background:#fff; z-index:10; border-bottom:1px solid #dce5ee}
+#approved-home nav, #approved-home .wrap  { max-width:1240px; margin:auto; padding-inline:32px}
+#approved-home nav  { display:flex; align-items:center; justify-content:space-between; min-height:72px; gap:20px}
+#approved-home .brand  { display:flex; align-items:center; gap:10px; font-size:23px; font-weight:800; line-height:1.1}
+#approved-home .brand small  { display:block; font-size:9px; letter-spacing:1.8px; color:#5b7188; margin-top:5px}
+#approved-home .navlinks, #approved-home .actions  { display:flex; align-items:center; gap:20px; flex-wrap:wrap}
+#approved-home .navlinks  { font-size:14px; font-weight:600}
+#approved-home .btn  { display:inline-flex; align-items:center; justify-content:center; border-radius:8px; padding:12px 18px; font-weight:700; font-size:14px; min-height:44px}
+#approved-home .dark  { background:var(--navy); color:white}
+#approved-home .white  { background:white; color:var(--navy)}
+#approved-home .outline  { border:1px solid #7895b2; color:white}
+#approved-home .blue  { background:var(--blue); color:white}
+#approved-home .teal  { background:var(--teal); color:white}
+#approved-home .hero  { background:radial-gradient(ellipse at 90% 0%,#1c5271,transparent 55%),linear-gradient(115deg,#0a1b35,#142f52); color:white; padding:64px 0}
+#approved-home .hero-grid  { display:grid; grid-template-columns:1fr 1fr; gap:52px; align-items:center}
+#approved-home .eyebrow, #approved-home .kicker  { font-size:11px; letter-spacing:2px; font-weight:800}
+#approved-home .eyebrow  { color:#8fe0d2}
+#approved-home .kicker  { color:#087f78}
+#approved-home h1  { font-size:clamp(36px,4.5vw,65px); line-height:1.06; letter-spacing:-2px; margin:18px 0}
+#approved-home h1 em  { font-style:normal; color:#8fe0d2}
+#approved-home p  { line-height:1.6; margin:10px 0 20px}
+#approved-home .hero p  { color:#c9d9e9; font-size:17px}
+#approved-home .architecture  { padding:20px; border:1px solid #ffffff30; border-radius:18px; background:#ffffff08}
+#approved-home .industries, #approved-home .platforms  { display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
+#approved-home .industries span  { background:#244866; border:1px solid #527c98; border-radius:8px; padding:16px 5px; text-align:center; font-size:12px}
+#approved-home .platforms  { grid-template-columns:1fr 1fr}
+#approved-home .platforms div, #approved-home .foundation  { padding:20px 8px; text-align:center; border-radius:10px; font-weight:750; background:#2859a1}
+#approved-home .platforms div+div  { background:#08766f}
+#approved-home .architecture small  { display:block; font-size:11px; color:#e1edf6; margin-top:7px; font-weight:400}
+#approved-home .foundation  { background:linear-gradient(110deg,#27496e,#235b6b); border:1px solid #7298b0}
+#approved-home .connector  { height:24px; width:2px; background:#80cfc9; margin:auto}
+#approved-home .section  { padding-block:42px; scroll-margin-top:90px}
+#approved-home h2  { font-size:clamp(25px,3vw,36px); letter-spacing:-.8px; margin:9px 0 22px; line-height:1.15}
+#approved-home h3  { font-size:26px; margin:10px 0}
+#approved-home .products  { display:grid; grid-template-columns:1fr 1fr; gap:20px}
+#approved-home .product  { border:1px solid #dbe5f1; border-radius:16px; overflow:hidden; display:flex; flex-direction:column}
+#approved-home .product-copy  { padding:24px; flex:1}
+#approved-home .campaign  { background:#f1f6ff}
+#approved-home .engine  { background:#effaf7}
+#approved-home .tag  { font-size:10px; letter-spacing:1.4px; font-weight:800; color:#245bc3}
+#approved-home .engine .tag  { color:#087f78}
+#approved-home .textlink  { display:inline-block; font-size:13px; font-weight:700; color:#245bc3; margin:12px}
+#approved-home .preview  { margin:0 24px 24px; background:white; border:1px solid #c9d9e8; border-radius:10px; overflow:hidden}
+#approved-home .previewbar  { background:#183554; color:#a9c7e4; padding:9px 12px; font-size:10px}
+#approved-home .previewbar span  { margin-left:12px; color:white}
+#approved-home .mock  { display:grid; grid-template-columns:90px 1fr; min-height:160px; font-size:12px}
+#approved-home .mock aside  { background:#e8eff8; padding:10px; line-height:1.8; color:#36516d}
+#approved-home .mock>div, #approved-home .engine-mock  { padding:14px}
+#approved-home .metrics, #approved-home .mockcards  { display:flex; gap:8px; margin:10px 0}
+#approved-home .metrics span, #approved-home .mockcards span  { flex:1; background:#edf3fa; border-radius:6px; padding:10px; font-size:11px}
+#approved-home .bars  { height:44px; display:flex; gap:8px; align-items:end}
+#approved-home .bars i  { flex:1; background:#5486d1; height:40%; border-radius:3px 3px 0 0}
+#approved-home .bars i:nth-child(2n)  { height:65%}
+#approved-home .bars i:last-child  { height:90%}
+#approved-home .preview small  { color:#65758a; font-size:10px}
+#approved-home .engine-mock  { min-height:160px; font-size:12px}
+#approved-home .mockcards span  { background:#e2f4ee; color:#075c54; min-height:70px}
+#approved-home .band  { background:#f3f7fa; border-block:1px solid #e0e8ef}
+#approved-home .tabs  { display:grid; grid-template-columns:repeat(6,1fr); gap:8px}
+#approved-home .tabs button  { font:inherit; font-size:14px; font-weight:700; color:var(--accent); background:white; border:1px solid #d7e1ec; border-top:3px solid var(--accent); border-radius:8px; padding:14px 5px; cursor:pointer}
+#approved-home .tabs button[aria-selected=true]  { background:var(--accent); color:white}
+#approved-home .stage  { background:white; border:1px solid #dce5ee; border-radius:12px; margin-top:12px; padding:24px; min-height:135px}
+#approved-home .stage h3  { font-size:21px; margin:0}
+#approved-home .stage p  { margin:8px 0}
+#approved-home .chips  { display:flex; flex-wrap:wrap; gap:8px}
+#approved-home .chips span  { background:#edf2f8; border-radius:6px; padding:7px 10px; font-size:12px}
+#approved-home .apps, #approved-home .services  { display:grid; grid-template-columns:repeat(3,1fr); gap:12px}
+#approved-home .app, #approved-home .service  { border:1px solid #dce5ee; border-radius:12px; padding:18px; background:white}
+#approved-home .app  { border-top:4px solid var(--accent)}
+#approved-home .app strong, #approved-home .service strong  { display:block}
+#approved-home .app p, #approved-home .service p  { font-size:13px; color:#53677c; margin:7px 0}
+#approved-home .status  { font-size:11px; color:#5c6572; font-weight:700}
+#approved-home .muted  { color:#53677c}
+#approved-home .fine  { font-size:12px; margin-bottom:0}
+#approved-home .closing  { display:flex; align-items:center; justify-content:space-between; gap:20px}
+#approved-home .closing h2  { margin-bottom:0}
+#approved-home footer  { background:#102743; color:white; padding:24px 0}
+#approved-home footer .wrap  { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap}
+#approved-home footer span  { font-size:12px; color:#c5d6e6}
+@media(max-width:760px) { #approved-home nav, #approved-home .wrap  { padding-inline:18px}
+#approved-home nav  { flex-wrap:wrap; gap:8px; padding-block:10px}
+#approved-home .navlinks  { gap:12px; font-size:12px}
+#approved-home .hero  { padding:36px 0}
+#approved-home .hero-grid, #approved-home .products  { grid-template-columns:1fr; gap:24px}
+#approved-home .tabs, #approved-home .apps, #approved-home .services  { grid-template-columns:repeat(2,1fr)}
+#approved-home .section  { padding-block:30px; scroll-margin-top:140px}
+#approved-home .closing  { align-items:start; flex-direction:column}
+#approved-home .industries span  { font-size:10px}
+#approved-home .actions  { gap:8px}
+}
+@media(prefers-reduced-motion:reduce) { html:has(#approved-home) { scroll-behavior:auto}
+}
+
+
+#approved-home .navlinks {margin-left:auto}
+#approved-home .landing-signin-menu {position:relative}
+#approved-home .landing-signin-trigger {font:inherit;font-weight:700;background:var(--navy);color:white;border:0;border-radius:8px;min-height:44px;padding:12px 18px;cursor:pointer;font-size:14px}
+#approved-home .landing-signin-trigger svg, #approved-home .language-switcher svg {display:none}
+#approved-home .landing-signin-dropdown {position:absolute;right:0;top:100%;min-width:180px;background:white;border:1px solid #dce5ee;border-radius:8px;box-shadow:0 6px 20px #10274320}
+#approved-home .landing-signin-dropdown a {display:block;padding:14px}
+#approved-home .landing-signin-dropdown a:hover {background:#f1f6ff}
+#approved-home .language-switcher select {font:inherit;font-size:13px;color:var(--navy);background:white;border:0;cursor:pointer;min-height:36px}
+#approved-home .sr-only, #approved-home .skip:not(:focus) {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#approved-home .skip:focus {position:fixed;top:5px;left:5px;background:white;z-index:11;padding:10px}
+#approved-home #lifecycle, #approved-home .product {scroll-margin-top:80px}
+#approved-home .app a:hover, #approved-home footer a:hover, #approved-home .muted a:hover {text-decoration:underline}
+#approved-home .hero::after {content:none}
+#approved-home :is(.products,.mock,.mockcards,.metrics,.apps,.services)>* {min-width:0;overflow-wrap:anywhere}
+#approved-home:not(:lang(en)) :is(.hero-grid,.industries,.platforms)>* {min-width:0;overflow-wrap:anywhere}
+#approved-home:lang(hi) :is(h1,h2), #approved-home:lang(or) :is(h1,h2) {letter-spacing:normal;line-height:1.25}
+@media(max-width:760px) {
+ #approved-home .navlinks {order:3;width:100%;margin:0;justify-content:space-between}
+ #approved-home #lifecycle, #approved-home .product {scroll-margin-top:140px}
+}
+@media(max-width:420px) {
+ #approved-home .navlinks {gap:6px}
+ #approved-home .landing-signin-trigger {padding-inline:10px}
+}
+
+@media (width > 760px) {
+  #approved-home .product { display:grid; grid-row:span 3; grid-template-rows:subgrid; row-gap:0 }
+  #approved-home .product-copy { display:grid; grid-row:span 2; grid-template-rows:subgrid; row-gap:0 }
+  #approved-home .product-actions { grid-row:2 }
+}

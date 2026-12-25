@@ -1,7 +1,5 @@
-import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
-  ArrowRight,
   BriefcaseBusiness,
   ChevronDown,
   Landmark,
@@ -25,14 +23,8 @@ import {
 } from "./OnboardingWizard";
 import { MarketingApplicationGateways } from "./MarketingGateways";
 import { voiceUpProducts } from "./voiceUpProducts";
+import { ApprovedHome } from "./ApprovedHome";
 import { marketingApplicationDefinitions, resolveMarketingApplicationPath, type MarketingApplicationKey } from "./marketingApplications";
-import {
-  BusinessApplicationDirectory,
-  BusinessApplicationCarousel,
-  BusinessOsHeroCards,
-  BusinessOsLifecycle,
-  SharedPlatformServices
-} from "./BusinessOsLandingSections";
 
 interface MarketingHomePageProps {
   theme: "light" | "dark";
@@ -119,7 +111,7 @@ function HeaderMenu({ id, className = "", label, links }: {
         type="button"
         className="landing-signin-trigger"
         ref={triggerRef}
-        aria-controls={id}
+        aria-controls={open ? id : undefined}
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
       >
@@ -142,16 +134,13 @@ export function MarketingHomePage({
   theme,
   setTheme,
   onboardingOpen,
-  onOpenOnboarding,
   onCloseOnboarding,
   onCompleteOnboarding
 }: MarketingHomePageProps) {
   const { language, t } = useTranslation();
-  const isVoiceUpHome = window.location.pathname === "/";
   const [showBackToTop, setShowBackToTop] = useState(false);
   const mainTargetRef = useRef<HTMLElement | null>(null);
   const focusMainOnRender = useRef(false);
-  const reduceMotion = useReducedMotion();
   const [landingView, setLandingView] = useState<LandingView>(() => getLandingViewFromPath(window.location.pathname));
   const [activeApplicationKey, setActiveApplicationKey] = useState<MarketingApplicationKey | undefined>(() => getApplicationKeyFromPath(window.location.pathname));
 
@@ -192,32 +181,6 @@ export function MarketingHomePage({
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  function trackLandingAction(eventName: string, context: string) {
-    if (typeof window !== "undefined" && window.va) {
-      window.va(eventName, {
-        context,
-        page: "landing",
-        language
-      });
-    }
-  }
-
-  function organizeApplication(applicationKey: MarketingApplicationKey) {
-    trackLandingAction("landing_organize_clicked", `application_carousel_${applicationKey}`);
-    navigateLanding(`/applications/${applicationKey}/team`, "application-team", applicationKey);
-  }
-
-  function startApplication(applicationKey: MarketingApplicationKey) {
-    trackLandingAction("landing_start_clicked", `application_carousel_${applicationKey}`);
-    navigateLanding(`/applications/${applicationKey}/act`, "application-act", applicationKey);
-  }
-
-  function scrollToApplication(applicationKey: string, context: string) {
-    trackLandingAction("landing_application_learn_more_clicked", context);
-    const targetKey = applicationKey as MarketingApplicationKey;
-    navigateLanding(`/applications/${targetKey}`, "application-detail", targetKey);
-  }
-
   function openCampaignAdminLogin(campaignSlug: string, openCoordinatorTab: boolean) {
     const normalizedSlug = campaignSlug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
     if (!normalizedSlug) return;
@@ -242,9 +205,7 @@ export function MarketingHomePage({
       .filter(Boolean)
   }));
 
-  const landingApplications = businessOsApplications.filter((application) => application.key !== "voiceup");
   const routeResolution = resolveMarketingApplicationPath(window.location.pathname);
-  const productApplicationKeys = voiceUpProducts.map((product) => product.applicationKey);
   const featuredProducts = voiceUpProducts.filter((product) => product.featured);
 
   const publicHeader = (
@@ -325,101 +286,11 @@ export function MarketingHomePage({
     );
   }
 
-  return (
-    <main className="marketing-home global-landing civic-ink-home">
-      <a className="civic-skip" href="#top">{civicInkText(language, "skip")}</a>
-      {publicHeader}
-      {!isKnownLandingPath(window.location.pathname) && (
-        <p className="civic-not-found" role="status">{civicInkText(language, "pageNotFound")}</p>
-      )}
-
-      <section className="global-hero business-os-hero" id="top" tabIndex={-1} ref={mainTargetRef}>
-        <div className="business-os-hero-ambient" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
-        <motion.div
-          className="global-hero-content"
-          initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-        >
-          <span className="eyebrow">{t("landing.businessOs.hero.eyebrow")}</span>
-          <h1>{t("landing.businessOs.hero.title")}</h1>
-          <p className="business-os-hero-tagline">{t("landing.businessOs.hero.tagline")}</p>
-          <p className="business-os-hero-description">{t("landing.businessOs.hero.description")}</p>
-          <div className="business-os-hero-lines">
-            <span>{t("landing.businessOs.hero.lines.organise")}</span>
-            <span>{t("landing.businessOs.hero.lines.launch")}</span>
-            <span>{t("landing.businessOs.hero.lines.operate")}</span>
-            <span>{t("landing.businessOs.hero.lines.impact")}</span>
-          </div>
-          <div className="business-os-hero-actions" aria-label={t("landing.businessOs.directory.entryPoints")}>
-            {featuredProducts.slice(0, 1).map((product) => (
-              <a key={product.key} className="business-os-hero-primary" href={product.href(language)}>
-                {product.openLabel[language]} <ArrowRight size={17} aria-hidden="true" />
-              </a>
-            ))}
-            {isVoiceUpHome ? featuredProducts.slice(1).map((product) => (
-              <a key={product.key} href={`#${product.sectionId}`}>{product.name} <ArrowRight size={17} aria-hidden="true" /></a>
-            )) : <a href="/applications">{t("landing.businessOs.directory.exploreApplications")}</a>}
-          </div>
-          <BusinessOsHeroCards t={t} />
-        </motion.div>
-      </section>
-
-      {isVoiceUpHome ? <div className="business-os-product-hierarchy" aria-label="VoiceUp Business OS">
-        {voiceUpProducts.map((product) => (
-          <section key={product.key} id={product.sectionId} className="business-os-section business-os-product" aria-labelledby={`${product.sectionId}-title`}>
-            <div className="business-os-section-heading">
-              <h2 id={`${product.sectionId}-title`}>{product.name}</h2>
-              {product.summaryKey && <p>{t(product.summaryKey)}</p>}
-              <a href={product.href(language)}>{product.openLabel[language]} <ArrowRight size={17} aria-hidden="true" /></a>
-              {product.start && <a href={product.start.href}>{t(product.start.labelKey)} <ArrowRight size={17} aria-hidden="true" /></a>}
-            </div>
-          </section>
-        ))}
-        <BusinessApplicationDirectory
-          applications={landingApplications.filter(({ key }) => !productApplicationKeys.includes(key))}
-          t={t}
-          portfolio={{ title: t("landing.saas.applications.title"), description: civicInkText(language, "plannedApplications") }}
-        />
-      </div> : <>
-        <BusinessApplicationDirectory applications={landingApplications} t={t} />
-        <BusinessOsLifecycle t={t} />
-        <BusinessApplicationCarousel
-          applications={landingApplications.filter((application) => application.hasDetailPage !== false)}
-          campaignImageUrl={heroImage}
-          t={t}
-          onOrganise={organizeApplication}
-          onLearnMore={(applicationKey) => scrollToApplication(applicationKey, `application_carousel_${applicationKey}`)}
-          onStart={startApplication}
-        />
-      </>}
-      {isVoiceUpHome && <BusinessOsLifecycle t={t} />}
-      <SharedPlatformServices t={t} />
-
-      <footer className="marketing-footer global-footer">
-        <a href="/privacy">{t("landing.footer.privacy")}</a>
-        <a href="/terms">{t("landing.footer.terms")}</a>
-        <a href="/refund">{t("landing.footer.refund")}</a>
-        <a href="/data-deletion">{t("landing.footer.dataDeletion")}</a>
-        <span>{t("landing.freeze.footerTagline")}</span>
-      </footer>
-      <OnboardingWizard
-        open={onboardingOpen}
-        onClose={onCloseOnboarding}
-        onComplete={onCompleteOnboarding}
-      />
-      <button
-        type="button"
-        className={`back-to-top-button ${showBackToTop ? "is-visible" : ""}`}
-        onClick={scrollToTopSafely}
-        aria-label={t("landing.gateways.backToTop")}
-      >
-        ↑
-      </button>
-    </main>
-  );
+  return <>
+    {!isKnownLandingPath(window.location.pathname) && (
+      <p className="civic-not-found" role="status">{civicInkText(language, "pageNotFound")}</p>
+    )}
+    <ApprovedHome products={featuredProducts} account={<HeaderMenu id="landing-signin-links" label={t("landing.signIn.title")} links={signInEntries} />} />
+    <OnboardingWizard open={onboardingOpen} onClose={onCloseOnboarding} onComplete={onCompleteOnboarding} />
+  </>;
 }

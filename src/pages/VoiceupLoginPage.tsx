@@ -1,3 +1,4 @@
+import { VoiceUpMark } from "../components/VoiceUpMark";
 import { EmailCodePasswordRecovery } from "../components/EmailCodePasswordRecovery";
 import { SupporterEnrollmentForm } from "../components/SupporterEnrollmentForm";
 import { readSupporterEnrollmentContinuation } from "../supporterEnrollmentContinuation.ts";
@@ -39,6 +40,7 @@ import {
   PAPER_ACTIVATION_LOCALE_COPY
 } from "../paperActivationClaim.ts";
 import { getCampaignLoginPath, getCampaignPublicPath, readCampaignAuthContext, readPaperActivationTokenFromSearch } from "../campaignAuthContext.ts";
+import { engineReturn } from "../engine/platform/signIn.ts";
 import { claimPaperSupporterActivation } from "../backend.ts";
 import { DependentAccountRegistration } from "../components/DependentAccountRegistration";
 
@@ -193,6 +195,13 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
     setMessage(t(manifest.hasAuthorizedAccess ? "account.login.chooseDestination" : "account.login.noAccess"));
   }
 
+  // Somebody who came from a VoiceUp Engine page goes back to it. Only plain /engine/ addresses of this site are accepted.
+  function continueAfterSignIn(manifest: VoiceupAccessManifest) {
+    const enginePath = campaignContext ? null : engineReturn(window.location.search);
+    if (enginePath) window.location.assign(enginePath);
+    else routeAuthenticatedManifest(manifest);
+  }
+
   async function finishAuthentication(expected: SupporterIdentity, isCurrent = () => true) {
     if (!isCurrent()) return;
     if (expected.dependentAccount) {
@@ -215,7 +224,7 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
     if (manifest.user.id !== expected.id || current?.id !== expected.id) {
       throw new AccountAccessError("authentication_required");
     }
-    routeAuthenticatedManifest(manifest);
+    continueAfterSignIn(manifest);
   }
 
   async function resumeEnrollment(identity: SupporterIdentity) {
@@ -250,7 +259,7 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
         }
         const manifest = await (campaignContext ? loadVoiceupAccessManifest() : loadAccountEntryAccessManifest());
         const current = await getCurrentSupporterIdentity();
-        if (active && manifest.user.id === identity.id && current?.id === identity.id) routeAuthenticatedManifest(manifest);
+        if (active && manifest.user.id === identity.id && current?.id === identity.id) continueAfterSignIn(manifest);
       } catch {
         // An absent or expired session leaves the normal sign-in form available.
       } finally {
@@ -374,7 +383,7 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
         <div className="login-hero-panel">
           <div className="account-login-toolbar">
             <div className="brand login-brand">
-              <div className="brand-mark"><Megaphone size={24} /></div>
+              <VoiceUpMark />
               <div><strong>VoiceUp</strong><span>Business OS</span></div>
             </div>
             <div className="civic-login-settings">

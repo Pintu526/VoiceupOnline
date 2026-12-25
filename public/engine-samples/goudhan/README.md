@@ -1,0 +1,1 @@
+Pictures for the Goudhan ready design. Every picture is an original 3D still life made for VoiceUp (see `public/engine-home/ASSET-PROVENANCE.md`); the mark is our own drawing. They show no real product, person or place. A seller replaces them with photographs of the real goods.

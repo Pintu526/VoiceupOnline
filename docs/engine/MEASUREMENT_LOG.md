@@ -158,3 +158,15 @@ Writing the code and native tests took 32 minutes of agent time, against a plann
 | Public page tests | Three source checks updated to the null-safe form of commit `b2e3ea3`; no application change |
 | Full regression on PostgreSQL 16.16 | All 303 test files: 2,345 tests, 2,334 passed, 11 skipped, 0 failed |
 | Not verified | Windows after this increment; hosted Development |
+
+## Increment 13 — SaaS manufacturing (24 Dec 2026)
+
+| Measure | Value |
+| --- | --- |
+| Server, one release to three trading marketplaces | 544, 515 and 539 ms (three runs) |
+| Automated browser, start of the business to an independently administered marketplace | 8,083, 8,219, 7,491 and 9,120 ms; 42 button presses for the whole five-person journey |
+| Human time | Not measured |
+| Engine suites | 162 tests, 160 passed, 0 failed, 2 skipped |
+| Other suites | 2,254 tests, 2,183 passed, 1 failed (`businessOsLanding`, failing before this increment), 70 skipped; 61 of the skipped run with PGlite, all passed |
+| TypeScript, production build | 0 errors; passed |
+| Not verified | Hosted Development, Windows, Safari, Firefox, real phones |

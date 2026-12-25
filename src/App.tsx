@@ -4897,7 +4897,13 @@ function App() {
       setTheme={setTheme}
       onboardingOpen={onboardingOpen}
       onOpenOnboarding={() => setOnboardingOpen(true)}
-      onCloseOnboarding={() => setOnboardingOpen(false)}
+      onCloseOnboarding={() => {
+        if (getIsStartRoute()) {
+          window.history.replaceState(null, "", "/#products");
+          requestAnimationFrame(() => document.getElementById("products")?.scrollIntoView());
+        }
+        setOnboardingOpen(false);
+      }}
       onCompleteOnboarding={completeOnboardingCampaign}
     />
   );

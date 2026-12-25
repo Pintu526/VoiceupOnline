@@ -24,9 +24,10 @@ body:has(> #root > .engine-owner) { margin: 0; }
 .engine-owner .eo-brand, .engine-owner .eo-header nav, .engine-owner .eo-back { display: inline-flex; align-items: center; gap: .7rem; }
 .engine-owner .eo-brand { text-decoration: none; min-block-size: 2.75rem; }
 .engine-owner .eo-brand span {
-  display: grid; place-items: center; background: var(--eo-forest); color: #edf4d3;
-  border-radius: .72rem; inline-size: 2.65rem; block-size: 2.65rem;
+  display: grid; place-items: center; background: transparent;
+  border-radius: .72rem; inline-size: 2.5rem; block-size: 2.5rem; overflow: hidden;
 }
+.engine-owner .eo-brand span img { display: block; inline-size: 100%; block-size: 100%; }
 .engine-owner .eo-brand b { color: var(--vu-accent); font-weight: 550; }
 .engine-owner .eo-header nav { flex-wrap: wrap; max-inline-size: 100%; }
 .engine-owner .eo-header nav a { font-weight: 650; font-size: .95rem; text-decoration: none; padding: .55rem .25rem; }

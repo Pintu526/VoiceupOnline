@@ -13,6 +13,8 @@ import { capabilitySources } from "../businessRegistry";
 import type { OwnerKey, OwnerTranslate } from "./copy";
 import { GovernanceAdministrationPanel } from "../../businessOs/governance/GovernanceAdministrationPanel";
 import { EngineApplicationManager } from "./EngineApplicationManager";
+import { PlatformPanel } from "../saas/PlatformPanel";
+import type { Locale } from "../ui/copy";
 
 const stateLabel: Record<string, OwnerKey> = {
   existing: "existingReadiness",
@@ -25,7 +27,7 @@ const scopeLabel: Record<string, OwnerKey> = {
   campaign: "scopeCampaign"
 };
 
-export default function EngineAdmin({ t }: { t: OwnerTranslate }) {
+export default function EngineAdmin({ t, locale }: { t: OwnerTranslate; locale: Locale }) {
   const [epoch, setEpoch] = useState(0);
   const admission = useAdministrativeAdmission(
     "engine",
@@ -120,6 +122,7 @@ export default function EngineAdmin({ t }: { t: OwnerTranslate }) {
       {signOutFailed && <p role="alert">{t("adminSignOutFailed")}</p>}
       <p>{t("adminIntro")}</p>
       <p>{t(admission.admission === "platform_owner" ? "adminAccessPlatform" : "adminAccessApplication")}</p>
+      <PlatformPanel locale={locale} />
       <GovernanceAdministrationPanel
         applicationId="engine"
         scope={admission.admission === "platform_owner" ? "platform" : "application"}

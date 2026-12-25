@@ -339,6 +339,10 @@ const publicSigningCopyEn = {
   chooseVerification: "Choose campaign verification",
   googleOrGuest: "Continue with Google (recommended) or use guest signing",
   screenCodeLabel: "On-screen code",
+  existingTitle: "Already signed this campaign?",
+  existingAction: "Sign in to your existing account",
+  existingHelp: "Use Google, an email code or your password to access your signature. An on-screen code cannot verify account ownership.",
+  welcomeBack: "Welcome back",
   smsCodeLabel: "SMS code",
   requestVerification: "Continue to verification",
   otpTitle: "Complete verification",
@@ -420,6 +424,10 @@ const publicSigningCopy: Record<Language, typeof publicSigningCopyEn> = {
     chooseVerification: "अभियान का सत्यापन तरीका चुनें",
     googleOrGuest: "Google से जारी रखें (सुझाया गया) या अतिथि के रूप में हस्ताक्षर करें",
     screenCodeLabel: "स्क्रीन पर दिखाया गया कोड",
+    existingTitle: "क्या आप इस अभियान पर पहले ही हस्ताक्षर कर चुके हैं?",
+    existingAction: "अपने मौजूदा खाते में साइन इन करें",
+    existingHelp: "अपने हस्ताक्षर देखने के लिए Google, ईमेल कोड या पासवर्ड का उपयोग करें। स्क्रीन पर दिखने वाला कोड खाते का स्वामित्व प्रमाणित नहीं करता।",
+    welcomeBack: "फिर से स्वागत है",
     smsCodeLabel: "एसएमएस कोड",
     requestVerification: "सत्यापन के लिए आगे बढ़ें",
     otpTitle: "सत्यापन पूरा करें",
@@ -498,6 +506,10 @@ const publicSigningCopy: Record<Language, typeof publicSigningCopyEn> = {
     chooseVerification: "ଅଭିଯାନର ଯାଞ୍ଚ ପଦ୍ଧତି ବାଛନ୍ତୁ",
     googleOrGuest: "Google ସହ ଜାରି ରଖନ୍ତୁ (ସୁପାରିଶ କରାଯାଇଛି) କିମ୍ବା ଅତିଥି ଭାବେ ସହି କରନ୍ତୁ",
     screenCodeLabel: "ପରଦାରେ ଦେଖାଯାଉଥିବା କୋଡ୍",
+    existingTitle: "ଏହି ଅଭିଯାନରେ ପୂର୍ବରୁ ସ୍ୱାକ୍ଷର କରିଛନ୍ତି କି?",
+    existingAction: "ଆପଣଙ୍କ ପୂର୍ବ ଖାତାରେ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ",
+    existingHelp: "ନିଜ ସ୍ୱାକ୍ଷର ଦେଖିବା ପାଇଁ Google, ଇମେଲ୍ କୋଡ୍ କିମ୍ବା ପାସୱାର୍ଡ ବ୍ୟବହାର କରନ୍ତୁ। ପରଦାର କୋଡ୍ ଖାତାର ମାଲିକାନା ପ୍ରମାଣ କରେ ନାହିଁ।",
+    welcomeBack: "ପୁଣି ସ୍ୱାଗତ",
     smsCodeLabel: "ଏସଏମଏସ କୋଡ୍",
     requestVerification: "ଯାଞ୍ଚ ପାଇଁ ଆଗକୁ ବଢ଼ନ୍ତୁ",
     otpTitle: "ଯାଞ୍ଚ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ",
@@ -1295,7 +1307,7 @@ export function PublicCampaignPage({
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [enrollAccount, setEnrollAccount] = useState(!supporterSession);
+  const [enrollAccount, setEnrollAccount] = useState(false);
   const [enrollmentPhone, setEnrollmentPhone] = useState("");
   const [emailLoginAvailable, setEmailLoginAvailable] = useState(true);
   const [mobileLoginAvailable, setMobileLoginAvailable] = useState(true);
@@ -3577,12 +3589,12 @@ export function PublicCampaignPage({
               <section className="public-supporter-lookup-state" aria-label="Existing supporter account access">
                 <ShieldCheck size={20} aria-hidden="true" />
                 <div>
-                  <strong>Already signed this campaign?</strong>
-                  <p>Use your existing VoiceUp account (Google, email code, or password) to access your signature. An on-screen signing code does not verify account ownership.</p>
+                  <strong>{copy.existingTitle}</strong>
+                  <p>{copy.existingHelp}</p>
                   <button className="secondary-button" type="button" onClick={() => {
                     setAccountMenuOpen(false);
                     setAuthPopoverOpen(true);
-                  }}>Sign in to your existing account</button>
+                  }}>{copy.existingAction}</button>
                 </div>
               </section>
               <div className="wizard-copy">
@@ -3903,7 +3915,7 @@ export function PublicCampaignPage({
                 </div>
                 <span className="eyebrow">{t("public.returning.eyebrow")}</span>
                 <h3 id="public-returning-supporter-heading" ref={stepHeadingRef} tabIndex={-1}>
-                  {t("public.returning.title")}
+                  {copy.welcomeBack} — {campaign.title}
                 </h3>
                 <strong>{t("public.returning.recorded")}</strong>
                 <p>{t("public.returning.help")}</p>
@@ -4052,7 +4064,9 @@ export function PublicCampaignPage({
                     </p>
                   </>
                 ) : null}
-                <p>{t("public.success.returnLater")}</p>
+                <p>{publicForm.verificationMethod === "phone_otp" && verificationPolicy.smsEnabled
+                  ? t("public.success.returnLater")
+                  : copy.existingHelp}</p>
               </section>
 
               {lastSignedSigner &&

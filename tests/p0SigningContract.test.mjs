@@ -20,6 +20,16 @@ test("screen OTP cannot establish ownership and existing signers can choose all 
   assert.match(auth, /provider: "google"/);
   assert.match(auth, /type SignInMethod = "password" \| "email_otp"/);
 });
+test("guest signing keeps account and communications optional and uses campaign-specific return guidance", () => {
+  assert.match(page, /\[enrollAccount, setEnrollAccount\] = useState\(false\)/);
+  assert.match(page, /\[communicationConsent, setCommunicationConsent\] = useState\(false\)/);
+  assert.match(page, /checked=\{enrollAccount\} onChange=\{\(event\) => setEnrollAccount\(event.target.checked\)/);
+  assert.match(page, /verificationMethod === "phone_otp" && verificationPolicy.smsEnabled\s*\? t\("public.success.returnLater"\)\s*: copy.existingHelp/);
+  assert.match(page, /\{copy.welcomeBack\} — \{campaign.title\}/);
+  for (const key of ["existingTitle", "existingAction", "existingHelp", "welcomeBack"]) {
+    assert.equal(page.split(key + ": ").length - 1, 3);
+  }
+});
 test("authenticated account routing finishes before notifying parent", () => {
   const flow = auth.split('async function finishAuthenticatedRouting')[1].split('useEffect(() =>')[0];
   assert.doesNotMatch(flow, /resolveAuthenticatedSupporterRouting/);

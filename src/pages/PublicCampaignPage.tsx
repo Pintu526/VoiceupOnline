@@ -1410,8 +1410,14 @@ export function PublicCampaignPage({
   const movementRequestResultRef = useRef<HTMLHeadingElement>(null);
   const previousWizardStepRef = useRef<SigningStepId>(wizardStep);
   const hasSignedCampaign = lastSignedSigner?.campaignId === campaign.id;
-  const individualAppealRecipient = isBackendConfigured && lastSignedSigner
-    ? getIndividualAppealRecipient(publicAuthorityOptions, lastSignedSigner, campaign.id)
+  const owned = supporterSession?.dashboard;
+  const appealSigner = ownedCampaignSignature && owned && owned.account.campaignId === campaign.id &&
+    owned.account.supporterId === owned.supporter.id
+    ? { ...owned.supporter, status: "verified" as const, campaignId: owned.account.campaignId,
+        selectedAuthorityId: owned.supporter.selectedAuthorityId ?? "" }
+    : hasSignedCampaign ? lastSignedSigner : null;
+  const individualAppealRecipient = isBackendConfigured && appealSigner
+    ? getIndividualAppealRecipient(publicAuthorityOptions, appealSigner, campaign.id)
     : null;
   const reminderWorkspaceId = organization?.id || "";
   const reminderPreferences = reminderWorkspaceId ? (
@@ -1420,16 +1426,16 @@ export function PublicCampaignPage({
       <CitizenReminderPreferencesPanel workspaceId={reminderWorkspaceId} campaignId={campaign.id} />
     </details>
   ) : null;
-  const individualAppeal = individualAppealRecipient && lastSignedSigner ? (
+  const individualAppeal = individualAppealRecipient && appealSigner ? (
     <IndividualAppealLetter
-      key={JSON.stringify([campaign.id, lastSignedSigner.id, individualAppealRecipient])}
+      key={JSON.stringify([campaign.id, appealSigner.id, appealSigner.selectedAuthorityId, individualAppealRecipient])}
       recipient={individualAppealRecipient}
       campaignTitle={displayCampaign.title}
       appeal={displayCampaign.appealContent || displayCampaign.description}
-      supporterName={lastSignedSigner.name}
-      ownership={{ campaignId: campaign.id, supporterId: lastSignedSigner.id, recipientId: lastSignedSigner.selectedAuthorityId }}
+      supporterName={appealSigner.name}
+      ownership={{ campaignId: campaign.id, supporterId: appealSigner.id, recipientId: appealSigner.selectedAuthorityId }}
     />
-  ) : hasSignedCampaign ? (
+  ) : appealSigner ? (
     <section className="public-supporter-lookup-state" role="status" aria-live="polite">
       <ShieldCheck size={20} aria-hidden="true" />
       <div>
@@ -3180,6 +3186,7 @@ export function PublicCampaignPage({
             authorizedCoordinator={supporterSession.authorizedCoordinator}
           />
         )}
+        {!neutralSubmissionReceived && ownedCampaignSignature && individualAppeal}
         {paperActivation?.valid && paperActivation.campaignId === campaign.id && (
           <section className="public-secure-access-note" role="status" aria-live="polite">
             <CheckCircle2 size={22} aria-hidden="true" />
@@ -4010,7 +4017,7 @@ export function PublicCampaignPage({
                   {t("public.returning.privacy")}
                 </p>
               </section>
-              {individualAppeal}
+              {!ownedCampaignSignature && individualAppeal}
             </div>
           )}
 
@@ -4104,7 +4111,7 @@ export function PublicCampaignPage({
                 </>
               )}
 
-              {individualAppeal}
+              {!ownedCampaignSignature && individualAppeal}
               {reminderPreferences}
               <section className="public-post-sign-next" aria-labelledby="public-campaign-journey-heading">
                 <div className="public-section-heading">

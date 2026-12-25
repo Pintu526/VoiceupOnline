@@ -99,6 +99,7 @@ export interface SupporterDashboardModel {
     status: string;
     signedAt: string;
     languagePreference: string;
+    selectedAuthorityId?: string;
     referralCode: string;
     location: Record<string, string>;
   };
@@ -304,6 +305,7 @@ function parseDashboard(value: unknown): SupporterDashboardModel | null {
       status: stringValue(value.supporter.status),
       signedAt: stringValue(value.supporter.signedAt),
       languagePreference: stringValue(value.supporter.languagePreference),
+      selectedAuthorityId: stringValue(value.supporter.selectedAuthorityId),
       referralCode: stringValue(value.supporter.referralCode),
       location
     },

@@ -210,6 +210,11 @@ test("owner dashboard RPC receives only the opaque account id and rejects malfor
   const client = rpcClient(data);
   const dashboard = await loadOwnedSupporterDashboard(accountId, client);
   assert.equal(dashboard.supporter.referralCode, "VU-ABC123");
+  assert.equal(dashboard.supporter.selectedAuthorityId, "");
+  const routed = await loadOwnedSupporterDashboard(accountId, rpcClient({
+    ...data, supporter: { ...data.supporter, selectedAuthorityId: "office-1" }
+  }));
+  assert.equal(routed.supporter.selectedAuthorityId, "office-1");
   assert.deepEqual(client.calls, [{
     name: "voiceup_read_owned_supporter_dashboard",
     parameters: { p_account_id: accountId }

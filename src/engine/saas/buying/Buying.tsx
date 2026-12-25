@@ -1,4 +1,5 @@
 // Buying for an organisation: requests, approvals, budgets, suppliers, agreements and purchase orders. The database decides every step.
+import { today } from "../today";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "../../../businessOs/design/Primitives";
 import { toEngineError } from "../../platform/commands";
@@ -28,7 +29,6 @@ function useDesk(c: Commerce, currency: string, reload: () => Promise<void>) {
   const run = async (name: string, args: Record<string, unknown>) => { setBusy(true); setMessage(undefined); try { await rpc(c.saas, name, args); await reload(); setMessage({ kind: "ok", text: t("saved") }); return true; } catch (e) { const x = toEngineError(e); setMessage({ kind: "error", text: explainBuying(x, t, money) }); if (/_conflict$|_closed$/.test(x.code)) await reload(); return false; } finally { setBusy(false); } };
   return { t, busy, message, money, run };
 }
-const today = () => new Date().toISOString().slice(0, 10);
 const tone: Record<Request["status"], string> = { waiting: "pending", approved: "active", quoting: "pending", ordered: "completed", refused: "rejected", cancelled: "cancelled" };
 
 /** The whole desk in a buyer's account. Without a team it is one closed line, so ordinary buyers are not bothered. */

@@ -1,4 +1,5 @@
 // What a buyer sees between finding something and having ordered it: the offer, its options and free times, the basket.
+import { today } from "../today";
 import { signInHref } from "../../platform/signIn";
 import { ContactFields } from "../shipping/ContactFields";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -80,11 +81,11 @@ function BuyPanel({ l, place, signedIn, onBasket, c }: { l: ListingDetail; place
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 export function TimePicker({ listingId, party, chosen, onChange, single = false, c }: { listingId: string; party: number; chosen: string[]; onChange: (starts: string[]) => void; single?: boolean; c: Commerce }) {
   const { t, locale, api } = c;
-  const today = new Date().toISOString().slice(0, 10);
-  const [from, setFrom] = useState(today);
+  const now = today();
+  const [from, setFrom] = useState(now);
   const free = useLoad(() => api.slots(listingId, from, 7), [api, listingId, from]);
   return <Loaded value={free} c={c}>{(f) => { const days = new Map<string, typeof f.slots>(); for (const s of f.slots) { const day = formatDay(s.startsAt, locale, f.timezone); days.set(day, [...(days.get(day) ?? []), s]); }
-    return <div className="ec-times" role="group" aria-label={t("chooseTimes")}><div className="es-actions"><Button variant="outline" disabled={from <= today} onClick={() => setFrom(addDays(from, -7))}>{t("earlier")}</Button><Button variant="outline" onClick={() => setFrom(addDays(from, 7))}>{t("later")}</Button></div>
+    return <div className="ec-times" role="group" aria-label={t("chooseTimes")}><div className="es-actions"><Button variant="outline" disabled={from <= now} onClick={() => setFrom(addDays(from, -7))}>{t("earlier")}</Button><Button variant="outline" onClick={() => setFrom(addDays(from, 7))}>{t("later")}</Button></div>
       <p className="es-help">{t("timesIn", { z: zoneName(f.timezone, locale) })}</p>
       {!days.size ? <p>{t("noTimes")}</p> : [...days].map(([day, slots]) => <div key={day}><h4>{day}</h4><div className="es-actions">{slots.map((s) => { const on = chosen.includes(s.startsAt); return <button key={s.startsAt} type="button" className="ec-time" aria-pressed={on} disabled={s.places < party}
         onClick={() => onChange(single ? [s.startsAt] : on ? chosen.filter((x) => x !== s.startsAt) : [...chosen, s.startsAt])}>{formatClock(s.startsAt, locale, f.timezone)}{f.capacity > 1 && <small>{t("places", { n: formatNumber(s.places, locale) })}</small>}</button>; })}</div></div>)}</div>; }}</Loaded>;
@@ -98,7 +99,7 @@ function BookingPanel({ l, signedIn, place, onPlace, c }: { l: ListingDetail; si
   const [contact, setContact] = useState(blankContact);
   const [round, setRound] = useState(0);
   const [done, setDone] = useState(false);
-  const info = useLoad(() => api.slots(l.listingId, new Date().toISOString().slice(0, 10), 1), [api, l.listingId]);
+  const info = useLoad(() => api.slots(l.listingId, today(), 1), [api, l.listingId]);
   const action = useRun(t);
   const keyFor = useRequestKey(), rpc = useRpc(c), ways = useWays(l.listingId, c), [how, setHow] = useState<Chosen>({}), W = translateService(locale);
   const people = wholeNumber(party, 1000) || 0, extra = (ways.data?.ways.find((x) => x.way === how.way)?.extraMinor ?? 0) * chosen.length, home = how.way === "home";

@@ -1,4 +1,5 @@
 // Points, gifts, invitations, partners, packages, promoted goods and offers. The database decides about points, money and who may see what.
+import { today } from "../today";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "../../../businessOs/design/Primitives";
 import { createStandaloneQrSvg } from "../../../utils/qr";
@@ -11,7 +12,7 @@ import { ContactFields } from "../shipping/ContactFields";
 import { growthRefusal, translateGrowth, type GrowthKey } from "./copy";
 
 const useGrowth = (c: Commerce, reload?: () => Promise<void>) => { const t = translateGrowth(c.locale); return { t, n: (x: number) => formatNumber(x, c.locale), money: (m: number, currency = "INR") => formatMoney(m, currency, c.locale), at: { p_installation_id: c.inst }, ...useDo(c, { done: t("done"), refused: (code) => t(growthRefusal[code] ?? "xGeneric"), reload }) }; };
-const codeName = (inst: string) => `voiceup-engine-via-${inst}`, today = () => new Date().toISOString().slice(0, 10);
+const codeName = (inst: string) => `voiceup-engine-via-${inst}`;
 
 /** Keeps the code of the link a visitor came by until they sign in, then tells the marketplace once and tells the visitor what it means. */
 export function Arrival({ signedIn, c }: { signedIn: boolean; c: Commerce }) {

@@ -1,4 +1,5 @@
 // Digital goods, lending, member plans and repeating orders. The database decides about access, days, prices and money.
+import { today } from "../today";
 import { signInHref } from "../../platform/signIn";
 import { ContactFields } from "../shipping/ContactFields";
 import { useState } from "react";
@@ -13,7 +14,7 @@ import { useRequestKey } from "../shared";
 import { translateWays, waysRefusal, type WaysKey } from "./copy";
 
 const useWays = (c: Commerce, currency: string, reload?: () => Promise<void>) => { const t = translateWays(c.locale), money = (m: number) => formatMoney(m, currency, c.locale); return { t, money, n: (x: number) => formatNumber(x, c.locale), ...useDo(c, { done: t("done"), refused: (code, detail) => t(waysRefusal[code] ?? "xGeneric", { m: /^\d+$/.test(detail ?? "") ? money(Number(detail)) : "" }), reload }) }; };
-const today = () => new Date().toISOString().slice(0, 10), addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10), noon = (d: string) => `${d}T12:00:00`;
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10), noon = (d: string) => `${d}T12:00:00`;
 /** Saves received bytes as a file. The kind comes from the database, which checked it when the seller added the file. */
 function keepFile(name: string, mime: string, base64: string) { const bytes = Uint8Array.from(atob(base64), (x) => x.charCodeAt(0)), url = URL.createObjectURL(new Blob([bytes], { type: mime })), a = document.createElement("a"); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
 

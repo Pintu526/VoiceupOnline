@@ -227,11 +227,11 @@ export default function RuntimeApplication({ route }: { route: RuntimeRoute }) {
         {composed.ok && composed.pages.length > 1 && composed.pages.map((p) =>
           <a key={p.slug} href={areaPath(route.base, "public", p.slug)}
             aria-current={route.area === "public" && (route.page ?? composed.pages[0].slug) === p.slug ? "page" : undefined}>{p.title}</a>)}
-        {projection.marketplace && Object.keys(projection.configuration.locales).length > 1 && localeOptions.filter(([key]) => key in projection.configuration.locales).map(([key, label]) => {
+        {projection.marketplace && Object.keys(projection.configuration.locales).length > 1 && <span className="er-langs">{localeOptions.filter(([key]) => key in projection.configuration.locales).map(([key, label]) => {
           const here = new URL(location.href);
           here.searchParams.set("lang", key);
           return <a key={key} lang={key} href={here.pathname + here.search} aria-current={locale === key ? "true" : undefined}>{label}</a>;
-        })}
+        })}</span>}
         {areas.map((area) => <a key={area} href={areaPath(route.base, area) + (requested ? `?lang=${locale}` : "")} aria-current={route.area === area && !route.page ? "page" : undefined}>{t(area)}</a>)}
       </nav>
     </header>

@@ -76,7 +76,7 @@ function Businesses({ saas, user, locale, t }: { saas: Saas; user: string; local
       {data.businesses.length ? <ul className="es-rows">{data.businesses.map((b) => <li key={b.businessId}><Building2 aria-hidden="true" size={22} />
         <div><strong>{b.name}</strong><small>{b.live ? t("live") : t("paused")}</small></div><a className="vu-button" data-variant="outline" href={`/engine/apps/saas/${b.businessId}`}>{t("open")}<ArrowRight size={16} aria-hidden="true" /></a></li>)}</ul>
         : <p className="eo-empty">{t("noBusinesses")}</p>}
-      <section className="es-panel"><h2>{t("startBusiness")}</h2>
+      <section className="es-panel es-begin"><h2>{t("startBusiness")}</h2>
         {!data.blueprints.length || !data.plans.length ? <p>{t("noBlueprints")}</p> : !data.workspaces.length ? <p>{t("noWorkspace")}</p>
           : <CreateBusiness saas={saas} blueprints={data.blueprints} plans={data.plans} workspaces={data.workspaces} onMade={load} locale={locale} t={t} />}</section>
     </>}

@@ -1,6 +1,6 @@
 import { purposes, type Purpose } from "../../businessOs/location/smart/model";
 import { copy as locationCopy } from "../../businessOs/location/smart/copy";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button, Field } from "../../businessOs/design/Primitives";
 import type { Locale } from "../ui/copy";
@@ -171,11 +171,18 @@ export function CreateApplication({ initial, preferredModel, locale, t, save, ac
     </label>;
   }
 
+  // The application beside the questions, from what has been written so far; samples stand in for the rest. Never saved from here.
+  const live = useMemo(() => {
+    if (stage === 3) return undefined;
+    const offers = form.offerings.trim() || t("sampleOffers").split("|").join("\n");
+    const draft = fromForm("00000000-0000-4000-8000-000000000000", { ...form, idea: form.idea.trim() || t("ideaPlaceholder"), name: form.name.trim() || t("nameless"), offerings: offers, locationPurpose: undefined });
+    try { return draft && makeExperience(draft, locale).preview.ok ? draft : undefined; } catch { return undefined; }
+  }, [form, stage, locale, t]);
   const titles = ["ideaTitle", "featuresStep", "detailsTitle", "review"] as const;
   const fieldErrors = ["invalidIdea", "invalidName", "invalidOfferings"];
   const used = showResumed || edited;
   return (
-    <main className={`eo-guide ${stage === 3 ? "eo-wide" : ""}`} id="engine-content">
+    <main className={`eo-guide eo-wide ${live ? "eo-beside" : ""}`} id="engine-content">
       <ol className="eo-steps" aria-label={t("create")}>
         {stages.map((step, index) => <li key={step} aria-current={index === stage ? "step" : undefined} data-done={index < stage}>
           {index < stage ? <button type="button" disabled={busy} onClick={() => advance(index as GuideStage)}>
@@ -272,6 +279,7 @@ export function CreateApplication({ initial, preferredModel, locale, t, save, ac
         {used && <p className="eo-guide-note">{t(canRecover ? "resumeHelp" : "resumeUnavailable")}</p>}
         <p className="eo-footnote">{t(accountSaving ? "savesToAccount" : "savesToBrowser")}</p>
       </form>
+      {live && <aside className="eo-live" aria-label={t("besideTitle")}><h2>{t("besideTitle")}</h2><p>{t("liveHelp")}</p><div className="eo-live-screen" inert><OwnerPreview draft={live} locale={locale} t={t} example /></div></aside>}
       {resetOpen && <ConfirmAction title={t("resetGuide")} message={t("confirmReset")} confirmLabel={t("resetGuide")}
         t={t} cancelTarget={resetTrigger.current} fallback={heading.current}
         onDismiss={() => setResetOpen(false)} onConfirm={reset} />}

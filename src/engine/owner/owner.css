@@ -195,3 +195,24 @@ body:has(> #root > .engine-owner) { margin: 0; }
 .eo-publish select, .eo-publish input { min-height: 2.75rem; font: inherit; }
 .eo-address { display: flex; align-items: center; gap: .25rem; font-weight: 400; }
 .eo-address input { flex: 1; }
+
+/* ---- Guided creation: questions on the left, the application itself on the right while it is being described. ------ */
+.engine-owner .eo-guide h1 { font-size: clamp(1.9rem, 3.2vw, 2.7rem); font-weight: 700; color: var(--v-ink); text-wrap: balance; }
+.engine-owner .eo-guide { padding-block-start: clamp(1.1rem, 3vw, 2rem); }
+.engine-owner .eo-steps li { font-size: .98rem; padding: .5rem .25rem .3rem 0; } .engine-owner .eo-steps li > span, .engine-owner .eo-steps button > span { display: inline; margin-inline-end: .5rem; }
+.eo-live { margin-block-start: 2rem; border-block-start: 1px solid var(--v-line); padding-block-start: 1.2rem; min-inline-size: 0; } .engine-owner .eo-live > h2 { margin: 0; font-size: 1.12rem; font-weight: 620; } .engine-owner .eo-live > p { margin: .15rem 0 .9rem; color: var(--v-muted); font-size: .95rem; }
+.eo-live-screen { max-block-size: 42rem; overflow: hidden; border: 1px solid var(--v-line); border-radius: var(--v-r2); background: #fff; } .engine-owner .eo-live .engine-preview-frame { border: 0; border-radius: 0; inline-size: 100%; } .eo-live .eo-preview { margin: 0; }
+@media (min-width: 64rem) {
+  .engine-owner .eo-beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30rem); column-gap: 3.5rem; grid-template-rows: repeat(4, auto) 1fr; align-items: start; }
+  .engine-owner .eo-beside > .eo-steps { grid-column: 1 / -1; } .engine-owner .eo-beside > :not(.eo-steps, .eo-live) { grid-column: 1; }
+  .engine-owner .eo-beside > .eo-live { grid-column: 2; grid-row: 2 / span 5; margin: 0; border: 0; padding: 0; position: sticky; inset-block-start: 1.2rem; }
+}
+/* A business owner's console */
+.engine-owner .es-console > h1, .engine-owner .es-console header h1 { font-size: clamp(1.9rem, 3.2vw, 2.7rem); }
+@media (max-width: 47rem) {
+  .engine-owner .eo-header-inner { position: relative; } .engine-owner .eo-header nav { inline-size: 100%; gap: 1.4rem; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 0; } .engine-owner .eo-header nav a { padding: .5rem 0; white-space: nowrap; }
+  .engine-owner .eo-header select { position: absolute; inset-block-start: .7rem; inset-inline-end: 1rem; }
+  .engine-owner .eo-steps li { overflow-wrap: normal; font-size: .95rem; min-inline-size: 0; } .engine-owner .eo-steps { grid-template-columns: repeat(4, minmax(2.75rem, 1fr)); }
+  .engine-owner .eo-steps li:not([aria-current="step"]) { font-size: 0; } .engine-owner .eo-steps li:not([aria-current="step"]) span { font-size: .95rem; } .engine-owner .eo-steps li:not([aria-current="step"]) button { font-size: 0; min-inline-size: 2.75rem; }
+  .engine-owner .eo-steps { grid-template-columns: none; display: flex; } .engine-owner .eo-steps li { flex: 1 0 2.75rem; } .engine-owner .eo-steps li[aria-current="step"] { flex-grow: 4; white-space: nowrap; }
+}

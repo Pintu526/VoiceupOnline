@@ -88,18 +88,24 @@ function validateStateChange(previousState: any, nextState: any) {
   const organization = nextState?.organization;
   const subscriptionReason = subscriptionBlockReason(organization);
   if (subscriptionReason) {
-    throw new Error(subscriptionReason);
+    throw jsonResponse({ error: subscriptionReason, code: "subscription_inactive" }, 403);
   }
 
   const previousCampaigns = getCampaigns(previousState);
   const nextCampaigns = getCampaigns(nextState);
   const planLimit = getPlanLimit(organization?.plan);
   if (planLimit !== "Unlimited" && nextCampaigns.length > planLimit) {
-    throw new Error(`The ${organization?.plan ?? "current"} plan allows ${planLimit} campaign(s).`);
+    throw jsonResponse({
+      error: `The ${organization?.plan ?? "current"} plan allows ${planLimit} campaign(s).`,
+      code: "plan_limit_exceeded"
+    }, 403);
   }
 
   if (nextCampaigns.length > previousCampaigns.length && planLimit !== "Unlimited" && previousCampaigns.length >= planLimit) {
-    throw new Error(`Campaign creation requires an upgraded plan.`);
+    throw jsonResponse({
+      error: "Campaign creation requires an upgraded plan.",
+      code: "plan_limit_exceeded"
+    }, 403);
   }
 }
 

@@ -341,6 +341,7 @@ const publicSigningCopyEn = {
   appealPendingTitle: "Official petition recipient pending confirmation",
   appealPendingBody: "Your support is recorded. Your individual appeal letter (.txt and .pdf) will be ready to download here once this campaign confirms its official authority. No petition has been sent.",
   campaignGuide: "Campaign Guide",
+  continueLabel: "Continue",
   levelLabels: {
     country: "National",
     state: "State",
@@ -438,6 +439,7 @@ const publicSigningCopy: Record<Language, typeof publicSigningCopyEn> = {
     appealPendingTitle: "आधिकारिक याचिका प्राप्तकर्ता की पुष्टि लंबित है",
     appealPendingBody: "आपका समर्थन दर्ज हो गया है। अभियान द्वारा आधिकारिक अधिकारी की पुष्टि होते ही आपका व्यक्तिगत अपील पत्र (.txt और .pdf) यहाँ डाउनलोड के लिए उपलब्ध होगा। अभी कोई याचिका नहीं भेजी गई है।",
     campaignGuide: "अभियान गाइड",
+    continueLabel: "आगे बढ़ें",
     levelLabels: {
       country: "राष्ट्रीय",
       state: "राज्य",
@@ -532,6 +534,7 @@ const publicSigningCopy: Record<Language, typeof publicSigningCopyEn> = {
     appealPendingTitle: "ସରକାରୀ ଆବେଦନ ପ୍ରାପକଙ୍କ ପୁଷ୍ଟି ବାକି ଅଛି",
     appealPendingBody: "ଆପଣଙ୍କ ସମର୍ଥନ ରେକର୍ଡ ହୋଇଛି। ଅଭିଯାନ ଦ୍ୱାରା ସରକାରୀ କର୍ତ୍ତୃପକ୍ଷଙ୍କ ପୁଷ୍ଟି ହେବା ପରେ ଆପଣଙ୍କ ବ୍ୟକ୍ତିଗତ ଆବେଦନ ପତ୍ର (.txt ଏବଂ .pdf) ଏଠାରେ ଡାଉନଲୋଡ୍ ପାଇଁ ଉପଲବ୍ଧ ହେବ। ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ଆବେଦନ ପଠାଯାଇ ନାହିଁ।",
     campaignGuide: "ଅଭିଯାନ ଗାଇଡ୍",
+    continueLabel: "ଆଗକୁ ବଢ଼ନ୍ତୁ",
     levelLabels: {
       country: "ଜାତୀୟ",
       state: "ରାଜ୍ୟ",
@@ -3493,7 +3496,7 @@ export function PublicCampaignPage({
               )}
               {directParticipation ? (
                 <button className="primary-button" type="button" disabled={supporterRoutingChecking || supporterRoutingError || !phoneReady} onClick={handleDirectParticipationContinue}>
-                  Continue <ArrowRight size={18} />
+                  {copy.continueLabel} <ArrowRight size={18} />
                 </button>
               ) : (
                 <button className="primary-button" type="button" disabled={sendingOtp || supporterRoutingChecking || supporterRoutingError || !phoneReady} aria-busy={sendingOtp || supporterRoutingChecking} onClick={() => void handleSendOtpWizard()}>

@@ -1121,7 +1121,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   <div>
                     <strong>{selectedOtpChannel === "email"
                       ? onboardingMessage(language, "VoiceUp account verification")
-                      : onboardingMessage(language, selectedOtpChannel === "sms" ? "SMS verification" : "WhatsApp verification")}</strong>
+                      : onboardingMessage(language, selectedOtpChannel === "sms" ? "MSG91 SMS verification" : "WhatsApp verification")}</strong>
                     <span>{selectedOtpChannel === "email"
                       ? civicInkText(language, emailOtpRequested ? "codeRequested" : "requestEmailCode")
                       : `We will send one code by ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"}.`}</span>

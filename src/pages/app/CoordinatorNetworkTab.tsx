@@ -1081,7 +1081,7 @@ export function CoordinatorNetworkTab({
                 {filteredCoordinators.map((coordinator) => (
                   <article key={coordinator.id} className="coordinator-directory-card">
                     <button
-                      aria-label={`${say("Open")}: ${coordinator.fullName}`}
+                      aria-label={`${coordinator.fullName}, ${t(`coordinatorProfile.roles.${coordinator.role}`)}`}
                       className="coordinator-profile-trigger"
                       type="button"
                       onClick={() => void showProfilePhoto(coordinator)}

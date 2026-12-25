@@ -23,7 +23,10 @@ import {
 } from "./OnboardingWizard";
 import { MarketingApplicationGateways } from "./MarketingGateways";
 import { voiceUpProducts } from "./voiceUpProducts";
-import { ApprovedHome } from "./ApprovedHome";
+import { HomePage } from "./site/HomePage";
+import { DirectoryPage } from "./site/DirectoryPage";
+import { siteWord } from "./site/copy";
+import { SiteFooter, SiteHeader } from "./site/SiteFrame";
 import { marketingApplicationDefinitions, resolveMarketingApplicationPath, type MarketingApplicationKey } from "./marketingApplications";
 
 interface MarketingHomePageProps {
@@ -208,28 +211,19 @@ export function MarketingHomePage({
   const routeResolution = resolveMarketingApplicationPath(window.location.pathname);
   const featuredProducts = voiceUpProducts.filter((product) => product.featured);
 
+  const productsMenu = (
+    <HeaderMenu
+      id="landing-product-links"
+      className="landing-products-menu"
+      label={civicInkText(language, "products")}
+      links={voiceUpProducts.map((product) => ({ key: product.key, href: product.href(language), label: product.name }))}
+    />
+  );
+  const accountMenu = <HeaderMenu id="landing-signin-links" label={t("landing.signIn.title")} links={signInEntries} />;
   const publicHeader = (
-    <header className="global-nav">
-      <a className="global-brand" href="/" aria-label={t("landing.nav.homeAria")}>
-        <span className="brand-mark">
-          <Megaphone size={24} />
-        </span>
-        <span>
-          <strong>VoiceUp</strong>
-          <small>{t("landing.saas.hero.title")}</small>
-        </span>
-      </a>
-      <nav className="global-nav-links" aria-label={t("landing.nav.sectionsAria")}>
-        <HeaderMenu
-          id="landing-product-links"
-          className="landing-products-menu"
-          label={civicInkText(language, "products")}
-          links={voiceUpProducts.map((product) => ({ key: product.key, href: product.href(language), label: product.name }))}
-        />
-        <a href="/applications">{t("landing.saas.applications.title")}</a>
-      </nav>
-      <div className="button-row">
-        <LanguageSwitcher />
+    <SiteHeader
+      links={<>{productsMenu}<a href="/applications" aria-current={landingView === "applications" ? "page" : undefined}>{siteWord(language, "applications")}</a></>}
+      account={<>
         {/* The public landing pages have no dark styles yet, so the control is hidden here only.
             Theme state, saved preference and the control on other pages are unchanged. */}
         {landingThemeControlVisible && (
@@ -243,15 +237,31 @@ export function MarketingHomePage({
             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
         )}
-        <HeaderMenu id="landing-signin-links" label={t("landing.signIn.title")} links={signInEntries} />
-      </div>
-    </header>
+        {accountMenu}
+      </>}
+    />
+  );
+
+  const gateways = (page: Exclude<LandingView, "landing">) => (
+    <MarketingApplicationGateways
+      page={page}
+      applications={businessOsApplications}
+      activeApplicationKey={activeApplicationKey}
+      onBackToLanding={() => navigateLanding("/", "landing")}
+      onBackToApplications={() => navigateLanding("/applications", "applications", activeApplicationKey)}
+      onOpenApplicationDetail={(applicationKey) => navigateLanding(`/applications/${applicationKey}`, "application-detail", applicationKey)}
+      onOpenActGateway={(applicationKey) => navigateLanding(`/applications/${applicationKey}/act`, "application-act", applicationKey)}
+      onOpenTeamGateway={(applicationKey) => navigateLanding(`/applications/${applicationKey}/team`, "application-team", applicationKey)}
+      onCampaignAdminLogin={openCampaignAdminLogin}
+      onStartFreeTrial={() => window.location.assign("/start")}
+      t={t}
+      heroImageUrl={heroImage}
+    />
   );
 
   if (landingView !== "landing") {
     return (
-      <main className="marketing-home global-landing civic-ink-home">
-        <a className="civic-skip" href="#landing-main">{civicInkText(language, "skip")}</a>
+      <main className="marketing-home global-landing civic-ink-home st-page" id="main" data-product="os">
         {publicHeader}
         <section id="landing-main" tabIndex={-1} ref={mainTargetRef} className="civic-main-target">
         {landingView !== "applications" && (routeResolution.kind === "unavailable" || routeResolution.kind === "not-found") ? (
@@ -259,22 +269,15 @@ export function MarketingHomePage({
             <h1>{routeResolution.kind === "unavailable" ? `${routeResolution.application.directoryCopy?.name ?? routeResolution.application.key} — ${t("landing.saas.status.COMING SOON")}` : civicInkText(language, "applicationNotFound")}</h1>
             <a href="/applications">{t("landing.gateways.backToSelector")}</a>
           </div>
-        ) : <MarketingApplicationGateways
-          page={landingView === "applications" ? "applications" : landingView}
+        ) : landingView === "applications" ? <DirectoryPage
+          products={voiceUpProducts}
           applications={businessOsApplications}
-          activeApplicationKey={activeApplicationKey}
-          onBackToLanding={() => navigateLanding("/", "landing")}
-          onBackToApplications={() => navigateLanding("/applications", "applications", activeApplicationKey)}
-          onOpenApplicationDetail={(applicationKey) => navigateLanding(`/applications/${applicationKey}`, "application-detail", applicationKey)}
-          onOpenActGateway={(applicationKey) => navigateLanding(`/applications/${applicationKey}/act`, "application-act", applicationKey)}
-          onOpenTeamGateway={(applicationKey) => navigateLanding(`/applications/${applicationKey}/team`, "application-team", applicationKey)}
-          onCampaignAdminLogin={openCampaignAdminLogin}
-          onStartFreeTrial={() => window.location.assign("/start")}
-          t={t}
-          heroImageUrl={heroImage}
-        />}
+          onOpen={(key) => navigateLanding(`/applications/${key}`, "application-detail", key as MarketingApplicationKey)}
+          onTeam={() => navigateLanding("/applications/campaign/team", "application-team", "campaign")}
+          tour={gateways("applications")}
+        /> : gateways(landingView)}
         </section>
-        <button
+        <SiteFooter />        <button
           type="button"
           className={`back-to-top-button ${showBackToTop ? "is-visible" : ""}`}
           onClick={scrollToTopSafely}
@@ -290,7 +293,7 @@ export function MarketingHomePage({
     {!isKnownLandingPath(window.location.pathname) && (
       <p className="civic-not-found" role="status">{civicInkText(language, "pageNotFound")}</p>
     )}
-    <ApprovedHome products={featuredProducts} account={<HeaderMenu id="landing-signin-links" label={t("landing.signIn.title")} links={signInEntries} />} />
+    <HomePage products={featuredProducts} menu={productsMenu} account={accountMenu} />
     <OnboardingWizard open={onboardingOpen} onClose={onCloseOnboarding} onComplete={onCompleteOnboarding} />
   </>;
 }

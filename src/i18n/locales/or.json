@@ -1890,15 +1890,15 @@
       "progressLabel": "କ୍ଷେତ୍ର ସଂଗ୍ରହ କାର୍ଯ୍ୟପ୍ରବାହ",
       "stepLabel": "ପଦକ୍ଷେପ",
       "steps": {
-        "captureUpload": "କ୍ୟାପଚର / ଅପଲୋଡ୍",
-        "aiReview": "AI ସମୀକ୍ଷା",
-        "humanVerify": "ମାନବ ଯାଞ୍ଚ",
+        "captureUpload": "ତାଲିକା ଯୋଡ଼ନ୍ତୁ",
+        "aiReview": "କ'ଣ ପଢ଼ାଗଲା ଦେଖନ୍ତୁ",
+        "humanVerify": "ସୁଧାରନ୍ତୁ",
         "approve": "ଅନୁମୋଦନ"
       },
       "notDetected": "ଚିହ୍ନଟ ହୋଇନାହିଁ",
       "confidence": {
-        "high": "ଉଚ୍ଚ ବିଶ୍ୱାସ",
-        "low": "କମ୍ ବିଶ୍ୱାସ",
+        "high": "ଭରା ହୋଇଛି",
+        "low": "ଏହା ଯାଞ୍ଚ କରନ୍ତୁ",
         "missing": "ଅନୁପସ୍ଥିତ"
       },
       "verifyFields": "ଫିଲ୍ଡ ଯାଞ୍ଚ କରନ୍ତୁ",

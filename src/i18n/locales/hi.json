@@ -1890,15 +1890,15 @@
       "progressLabel": "फील्ड संग्रह कार्यप्रवाह",
       "stepLabel": "चरण",
       "steps": {
-        "captureUpload": "कैप्चर / अपलोड",
-        "aiReview": "AI समीक्षा",
-        "humanVerify": "मानव सत्यापन",
+        "captureUpload": "सूची जोड़ें",
+        "aiReview": "क्या पढ़ा गया देखें",
+        "humanVerify": "सुधारें",
         "approve": "स्वीकृत करें"
       },
       "notDetected": "नहीं मिला",
       "confidence": {
-        "high": "उच्च विश्वास",
-        "low": "कम विश्वास",
+        "high": "भरा हुआ",
+        "low": "इसे जाँचें",
         "missing": "अनुपस्थित"
       },
       "verifyFields": "फ़ील्ड सत्यापित करें",

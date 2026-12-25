@@ -55,6 +55,7 @@ import type {
 } from "../../geography";
 import { Panel } from "../../ui/Panel";
 import { Field } from "../../ui/Field";
+import { CampaignPreview } from "./CampaignPreview";
 import { NoCampaignPanel } from "../../ui/NoCampaignPanel";
 import { IndiaLocationFields } from "../../components/IndiaLocationFields";
 import { GlobalLocationFields } from "../../components/GlobalLocationFields";
@@ -849,13 +850,14 @@ export function CampaignsTab({
           <CampaignStudioRevisionEditor key={activeCampaign.id} campaignId={activeCampaign.id}
             onPublished={onStudioCampaignPublished} />
         ) : campaignDraft ? (
-          <form className="campaign-wizard" onSubmit={onSaveCampaign}>
+          <form className="campaign-wizard" data-step={wizardSteps[activeStep]} onSubmit={onSaveCampaign}>
             <div className="campaign-wizard-progress" aria-label={t("campaignAdmin.studio.progressAria")}>
               {wizardSteps.map((step, index) => (
                 <button
                   key={step}
                   type="button"
                   className={index === activeStep ? "active" : ""}
+                  data-done={index < activeStep || undefined}
                   aria-current={index === activeStep ? "step" : undefined}
                   onClick={() => setActiveStep(index)}
                 >
@@ -2781,6 +2783,7 @@ export function CampaignsTab({
               </div>
             )}
 
+            {["organisation", "details", "supporterForm", "media"].includes(wizardSteps[activeStep]) && <CampaignPreview draft={campaignDraft} authorities={authorities} />}
             <div className="campaign-wizard-actions">
               <button
                 className="secondary-button"
@@ -2818,7 +2821,8 @@ export function CampaignsTab({
         )}
       </Panel>
 
-      <Panel title={t("campaignAdmin.authority.rules")} icon={<Landmark />}>
+      {/* The rules belong to the Authorities step. Below every step they looked like part of the title or the dates. */}
+      {(!campaignDraft || wizardSteps[activeStep] === "authorities") && <Panel title={t("campaignAdmin.authority.rules")} icon={<Landmark />}>
         {isBackendConfigured && activeCampaign && authorityWorkspaceId && (
           <OdishaAuthorityDiscoveryPanel key={JSON.stringify([authorityWorkspaceId, activeCampaign.id, activeCampaign.title,
             activeCampaign.objectives, activeCampaign.description, activeCampaign.appealContent, activeCampaign.locationReference])}
@@ -2948,7 +2952,7 @@ export function CampaignsTab({
             </div>
           ))}
         </div>
-      </Panel>
+      </Panel>}
     </section>
   );
 }

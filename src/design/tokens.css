@@ -1,0 +1,24 @@
+/* VoiceUp design values, shared by Business OS, CampaignOS, Engine and the applications Engine makes.
+   A product changes only --v-brand and its companions. A licensed marketplace keeps its own brand colours. */
+:root {
+  --v-ink: #14233b; --v-text: #14233b; --v-muted: #4b5a70; --v-line: #d5dde7; --v-control: #7f8da1;
+  --v-surface: #ffffff; --v-mist: #f1f4f8; --v-sunk: #e6ebf2;
+  --v-brand: #1f47c7; --v-brand-deep: #17369a; --v-brand-tint: #e8edfd; --v-on-brand: #ffffff;
+  --v-mark: #f5b02e; --v-mark-tint: #fef3d9; --v-mark-ink: #7a4a00;
+  --v-ok: #0b6650; --v-ok-tint: #e1f1ec; --v-bad: #b42318; --v-bad-tint: #fdeceb;
+  --v-r1: 6px; --v-r2: 10px; --v-float: 0 12px 32px rgb(20 35 59 / 18%);
+  --v-font: "Anek", "Nirmala UI", system-ui, "Segoe UI", sans-serif;
+  --v-fast: 120ms; --v-move: 200ms;
+}
+:root[data-theme="dark"] {
+  --v-text: #eef2f8; --v-muted: #aebacb; --v-line: #2b3b55; --v-control: #8494ac;
+  --v-surface: #15223a; --v-mist: #0e1829; --v-sunk: #1e2e4a; --v-ink: #0a1322;
+  --v-brand: #9db4ff; --v-brand-deep: #bccbff; --v-brand-tint: #223462; --v-on-brand: #0e1829;
+  --v-mark-tint: #3a2c0d; --v-mark-ink: #ffd88a; --v-ok: #7ad9bb; --v-ok-tint: #12362d; --v-bad: #ffaaa2; --v-bad-tint: #421a18;
+  --v-float: 0 12px 32px rgb(0 0 0 / 50%);
+}
+[data-product="campaign"] { --v-brand: #1f47c7; --v-brand-deep: #17369a; --v-brand-tint: #e8edfd; }
+:root[data-theme="dark"] [data-product="campaign"] { --v-brand: #9db4ff; --v-brand-deep: #bccbff; --v-brand-tint: #223462; }
+[data-product="engine"] { --v-brand: #0b6650; --v-brand-deep: #084c3c; --v-brand-tint: #e1f1ec; }
+[data-product="os"] { --v-brand: #14233b; --v-brand-deep: #0a1322; --v-brand-tint: #e6ebf2; }
+@media (prefers-reduced-motion: reduce) { :root { --v-fast: 0ms; --v-move: 0ms; } }

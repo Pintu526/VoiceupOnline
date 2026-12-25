@@ -15,6 +15,7 @@ import {
   HandCoins,
   Landmark,
   Megaphone,
+  Menu,
   MessageCircle,
   Moon,
   Network,
@@ -64,6 +65,8 @@ import { GROWTH_FEATURE_FLAGS } from "../growth/constants";
 import type { GrowthRuntimeState, GrowthShareContext, GrowthSupporterSnapshot } from "../growth/lifecycle";
 import type { SupporterGrowthPortalModel } from "../growth/tree";
 import { useTranslation } from "../i18n";
+import { ProductMark, StatusText } from "../design/kit";
+import { shellWord } from "./shellCopy";
 import { isGoudhanProductionCampaign } from "../config/goudhanProduction";
 import {
   PlatformCampaignCatalogPanel,
@@ -472,7 +475,7 @@ export function AppShell({
   onLogoutCampaignAdmin,
   onLogoutAppAdmin
 }: AppShellProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [aiCopilotOpen, setAiCopilotOpen] = useState(false);
   const [aiDraftAppliedFocusKey, setAiDraftAppliedFocusKey] = useState(0);
   const [aiUndoDraft, setAiUndoDraft] = useState<Campaign | null>(null);
@@ -1384,64 +1387,24 @@ export function AppShell({
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-      <div className="app-shell">
+      <div className="app-shell v-shell" data-product="campaign">
         {mobileNavOpen && <button type="button" className="campaign-mobile-backdrop" tabIndex={-1} aria-label="Close navigation" onClick={() => { setMobileNavOpen(false); document.getElementById("campaign-mobile-menu")?.focus(); }} />}
         <aside id="campaign-shell-navigation" className={`sidebar${mobileNavOpen ? " mobile-nav-open" : ""}`}>
           <button type="button" className="mobile-nav-close" onClick={() => { setMobileNavOpen(false); document.getElementById("campaign-mobile-menu")?.focus(); }} aria-label="Close navigation">×</button>
           <div className="brand">
-  <div className="brand-mark">
-    <Megaphone size={24} />
-  </div>
+  <ProductMark product="campaign" size={32} />
   <div>
-    <strong>VoiceUp Global</strong>
-    <span>{t("campaignAdmin.shell.tagline")}</span>
+    <strong>CampaignOS</strong>
+    <span>{organization.name || t("campaignAdmin.shell.tagline")}</span>
   </div>
 </div>
           <nav className="nav">
-            <span className="nav-section-label">{t("framework.nav.section")}</span>
             <NavButton icon={<Crosshair />} label={t("framework.nav.commandCenter")} tab="command" activeTab={activeTab} onClick={requestTabChange} />
+            <NavButton icon={<Megaphone />} label={t("campaignAdmin.nav.campaigns")} tab="campaigns" activeTab={activeTab} onClick={requestTabChange} />
+            <span className="nav-section-label">{shellWord(language, "run")}</span>
             <NavButton icon={<Network />} label={t("framework.nav.organize")} tab="coordinators" activeTab={activeTab} onClick={requestTabChange} />
             <NavButton icon={<Megaphone />} label={t("framework.nav.plan")} tab="plan" activeTab={activeTab} onClick={requestTabChange} />
             {canPreviewDeferredCampaignOperations() && <NavButton icon={<Globe2 />} label={t("framework.nav.act")} tab="act" activeTab={activeTab} onClick={requestTabChange} />}
-            {hasWorkspaceFeature("public_signing") && (
-              null
-            )}
-            <NavButton icon={<HandCoins />} label={t("framework.nav.fund")} tab="fund" activeTab={activeTab} onClick={requestTabChange} />
-            <NavButton icon={<Landmark />} label={t("framework.nav.prove")} tab="prove" activeTab={activeTab} onClick={requestTabChange} />
-            {canOpenGrowthModule && (
-              <NavButton icon={<TrendingUp />} label={t("framework.nav.grow")} tab="growth" activeTab={activeTab} onClick={requestTabChange} />
-            )}
-            {!isCampaignAdminRoute && canAccessPlatformAdmin && (
-              <NavButton icon={<WalletCards />} label={t("framework.nav.settings")} tab="saas" activeTab={activeTab} onClick={requestTabChange} />
-            )}
-            <span className="nav-section-label">{t("framework.nav.connectedModules")}</span>
-            <NavButton icon={<Megaphone />} label={t("campaignAdmin.nav.campaigns")} tab="campaigns" activeTab={activeTab} onClick={requestTabChange} />
-            {hasWorkspaceFeature("public_signing") && <NavButton icon={<Globe2 />} label="Public Campaign" tab="public" activeTab={activeTab} onClick={requestTabChange} />}
-            <NavButton
-              icon={<BarChart3 />}
-              label={t("campaignAdmin.nav.dashboard")}
-              tab="dashboard"
-              activeTab={activeTab}
-              onClick={requestTabChange}
-            />
-            {gauPointsReadOnlyEnabled && activeCampaign?.id && (
-              <NavButton
-                icon={<Star />}
-                label="GauPoints"
-                tab="gaupoints"
-                activeTab={activeTab}
-                onClick={requestTabChange}
-              />
-            )}
-            {hasWorkspaceFeature("movement_crm") && (
-              <NavButton
-                icon={<UsersRound />}
-                label={t("campaignAdmin.nav.movementCrm")}
-                tab="movement"
-                activeTab={activeTab}
-                onClick={requestTabChange}
-              />
-            )}
             {canUseFieldCollection && (
               <NavButton
                 icon={<FileScan />}
@@ -1451,11 +1414,18 @@ export function AppShell({
                 onClick={requestTabChange}
               />
             )}
-            {canUseReports && (
+            <NavButton icon={<HandCoins />} label={t("framework.nav.fund")} tab="fund" activeTab={activeTab} onClick={requestTabChange} />
+            <NavButton icon={<Landmark />} label={t("framework.nav.prove")} tab="prove" activeTab={activeTab} onClick={requestTabChange} />
+            {canOpenGrowthModule && (
+              <NavButton icon={<TrendingUp />} label={t("framework.nav.grow")} tab="growth" activeTab={activeTab} onClick={requestTabChange} />
+            )}
+            <span className="nav-section-label">{shellWord(language, "people")}</span>
+            {hasWorkspaceFeature("public_signing") && <NavButton icon={<Globe2 />} label={shellWord(language, "publicPage")} tab="public" activeTab={activeTab} onClick={requestTabChange} />}
+            {hasWorkspaceFeature("movement_crm") && (
               <NavButton
-                icon={<FileText />}
-                label={t("campaignAdmin.nav.reports")}
-                tab="reports"
+                icon={<UsersRound />}
+                label={t("campaignAdmin.nav.movementCrm")}
+                tab="movement"
                 activeTab={activeTab}
                 onClick={requestTabChange}
               />
@@ -1465,6 +1435,32 @@ export function AppShell({
                 icon={<MessageCircle />}
                 label={t("campaignAdmin.nav.engagement")}
                 tab="engagement"
+                activeTab={activeTab}
+                onClick={requestTabChange}
+              />
+            )}
+            {gauPointsReadOnlyEnabled && activeCampaign?.id && (
+              <NavButton
+                icon={<Star />}
+                label="GauPoints"
+                tab="gaupoints"
+                activeTab={activeTab}
+                onClick={requestTabChange}
+              />
+            )}
+            <span className="nav-section-label">{shellWord(language, "account")}</span>
+            <NavButton
+              icon={<BarChart3 />}
+              label={t("campaignAdmin.nav.dashboard")}
+              tab="dashboard"
+              activeTab={activeTab}
+              onClick={requestTabChange}
+            />
+            {canUseReports && (
+              <NavButton
+                icon={<FileText />}
+                label={t("campaignAdmin.nav.reports")}
+                tab="reports"
                 activeTab={activeTab}
                 onClick={requestTabChange}
               />
@@ -1479,6 +1475,9 @@ export function AppShell({
               />
             )}
             {!isCampaignAdminRoute && canAccessPlatformAdmin && (
+              <NavButton icon={<WalletCards />} label={t("framework.nav.settings")} tab="saas" activeTab={activeTab} onClick={requestTabChange} />
+            )}
+            {!isCampaignAdminRoute && canAccessPlatformAdmin && (
               <>
                 <NavButton
                   icon={<Sparkles />}
@@ -1490,6 +1489,13 @@ export function AppShell({
               </>
             )}
           </nav>
+          <div className="shell-tools">
+            <LanguageSwitcher />
+            {!isCampaignAdminRoute && <button className="secondary-button icon-button" type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={t("settings.shell.toggleColorTheme")}>
+              {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+            </button>}
+            {isAppRoute && !isCampaignAdminRoute && <button className="secondary-button" type="button" onClick={onLogoutAppAdmin}>{t("settings.shell.logout")}</button>}
+          </div>
           <div className="sidebar-card">
             <span className="eyebrow">{t("campaignAdmin.shell.currentPlan")}</span>
             <strong>{organization.plan}</strong>
@@ -1507,7 +1513,7 @@ export function AppShell({
 
 
           <header className="topbar">
-            <button id="campaign-mobile-menu" type="button" className="mobile-nav-toggle" aria-label="Campaign navigation" aria-controls="campaign-shell-navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}>☰</button>
+            <button id="campaign-mobile-menu" type="button" className="mobile-nav-toggle" aria-label="Campaign navigation" aria-controls="campaign-shell-navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}><Menu size={22} aria-hidden="true" /></button>
             <div className="topbar-context">
               <span className="eyebrow">
                 {isCampaignAdminRoute
@@ -1529,7 +1535,7 @@ export function AppShell({
                   aria-expanded={campaignSelectorOpen}
                   onClick={() => setCampaignSelectorOpen(true)}
                 >
-                  <span>{campaignFormMode === "create" ? "New draft" : activeCampaign ? getCampaignSelectorStatus(activeCampaign) : "Campaign Manager"}</span>
+                  <StatusText tone={campaignFormMode !== "create" && activeCampaign && getCampaignSelectorStatus(activeCampaign) === "Published" ? "ok" : "wait"}>{campaignFormMode === "create" ? "New draft" : activeCampaign ? getCampaignSelectorStatus(activeCampaign) : "Campaign Manager"}</StatusText>
                   <strong>
                     {campaignFormMode === "create"
                       ? campaignDraft?.title || "New unsaved campaign"
@@ -1608,11 +1614,11 @@ export function AppShell({
                   <Command size={18} />
                 </button>
                 {/* Language selector for quick access */}
-                <div style={{ display: "flex", alignItems: "center", marginLeft: 8 }}>
+                <div className="shell-wide">
                   <LanguageSwitcher />
                 </div>
                 <button
-                  className="secondary-button icon-button"
+                  className="secondary-button icon-button shell-wide"
                   type="button"
                   onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
                   title={t("settings.shell.toggleTheme")}
@@ -1622,7 +1628,7 @@ export function AppShell({
                 </button>
                 {isAppRoute && (
                   <button
-                    className="secondary-button"
+                    className="secondary-button shell-wide"
                     type="button"
                     onClick={onLogoutAppAdmin}
                   >
@@ -2069,7 +2075,7 @@ export function AppShell({
           <NavButton icon={<Megaphone />} label={t("framework.nav.plan")} tab="plan" activeTab={activeTab} onClick={requestTabChange} />
             {canPreviewDeferredCampaignOperations() && <NavButton icon={<Globe2 />} label={t("framework.nav.act")} tab="act" activeTab={activeTab} onClick={requestTabChange} />}
           {hasWorkspaceFeature("public_signing") && null}
-          <button type="button" aria-controls="campaign-shell-navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}><span aria-hidden="true">•••</span><span>{t("framework.nav.connectedModules")}</span></button>
+          <button type="button" aria-controls="campaign-shell-navigation" aria-expanded={mobileNavOpen} onClick={() => setMobileNavOpen(!mobileNavOpen)}><span aria-hidden="true">•••</span><span>{shellWord(language, "more")}</span></button>
         </nav>
       </div>
       {canUseAiCopilot && aiCopilotOpen && (

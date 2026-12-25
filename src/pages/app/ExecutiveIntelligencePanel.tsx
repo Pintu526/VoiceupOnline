@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, BarChart3, ClipboardList } from "lucide-react";
 import { getCurrentWorkspaceId, loadCampaignPlanWork, subscribeWorkspaceEditingContextInvalidation, type CampaignPlanWork } from "../../backend";
 import { getFieldCollectionPortalContext, type FieldCollectionPortalContextResponse } from "../../fieldCollection/portalClient";
 import type { CoordinatorNetworkSnapshot } from "../../coordinators/types";
@@ -7,6 +6,7 @@ import type { AuditLogEntry, Campaign, ConfirmationQueueItem, ScanReviewItem, Si
 import { useTranslation } from "../../i18n/useTranslation";
 import { aggregateExecutive, campaignTarget, reportingVariance, type Range } from "./executiveIntelligence";
 import { intelligenceCopy, type IntelligenceLabel } from "./executiveIntelligenceCopy";
+import { commandWord } from "./command/copy";
 import "./executiveIntelligence.css";
 
 export interface ExecutiveSources {
@@ -159,16 +159,19 @@ export function ExecutiveIntelligencePanel({
   const chart = facts.trend.map(point => ({ ...point, value: cumulative ? total += point.value : point.value }));
   const highest = chart.reduce((max, point) => Math.max(max, point.value), 1);
   const line = chart.map((point, i) => (chart.length === 1 ? 300 : 10 + 580 * i / (chart.length - 1)) + "," + (92 - 79 * point.value / highest)).join(" ");
-  const shown = phase === "all" ? groups : groups.filter(group => group.phase === phase);
-  const summaries: Array<[IntelligenceLabel, Value]> = [["records", facts.count], ["verified", facts.status.verified],
-    ["remaining", target.remaining], ["localPending", paper?.backlog ?? noPaper],
-    ["serverPending", operational?.pendingReviewRows ?? authField], ["overdue", facts.plan?.overdue ?? authPlan],
-    ["referrals", facts.people.referred], ["unmatched", facts.unmatched]];
-
+  const word = (key: Parameters<typeof commandWord>[1]) => commandWord(language, key);
+  const headline: Record<Phase, IntelligenceLabel[]> = {
+    foundation: ["records", "consent"], organize: ["coordinators", "jurisdictions"], plan: ["work", "overdue"],
+    act: ["online", "field", "localPending"], fund: ["donations"], prove: ["verified", "pending"], grow: ["referrals", "referralRate"]
+  };
+  const parts = executivePhases.filter(key => phase === "all" || phase === key).map(key => {
+    const own = groups.filter(group => group.phase === key);
+    const known = own.flatMap(group => group.metrics).filter(([metric, value]) => headline[key].includes(metric) &&
+      value !== null && !([label("unavailable"), label("restricted"), label("loading")] as string[]).includes(String(value)));
+    return { key, own, known };
+  });
   return <section className="exec-intelligence" aria-label={label("intelligence")}>
-    <header><h3><BarChart3 size={18} /> {label("intelligence")}</h3>{sources.openReports && <button type="button" onClick={sources.openReports}>{label("reports")} <ArrowRight size={15} /></button>}</header>
-    <div className="exec-intelligence-summary">{summaries.map(([key, value]) =>
-      <article key={key}><span>{label(key)}</span><strong>{n(value)}</strong></article>)}</div>
+    <header><h3>{word(mode === "performance" ? "figures" : "parts")}</h3>{sources.openReports && <button type="button" className="cc-link" onClick={sources.openReports}>{label("reports")}</button>}</header>
     {mode === "performance" && <section className="exec-intelligence-chart">
       <header><h4>{label("trend")}</h4><label><input type="checkbox" checked={cumulative} onChange={event => setCumulative(event.target.checked)} /> {label("cumulative")}</label></header>
       <p>{label("previous")} <strong>{n(facts.previous, "insufficient")}</strong> · {label("variance")} <strong>{n(variance.absolute, "insufficient")}{variance.percent === null ? "" : " (" + fmt(variance.percent, true) + "%)"}</strong></p>
@@ -179,16 +182,16 @@ export function ExecutiveIntelligencePanel({
       </svg><details><summary>{label("detail")}</summary><ul>{chart.map(point => <li key={point.date}>{date(point.date)}{facts.bucketDays > 1 ? " – " + date(Math.min(range.end - 1, point.date + (facts.bucketDays - 1) * 86_400_000)) : ""} <strong>{fmt(point.value)}</strong></li>)}</ul></details></> :
         <p>{label("insufficient")}</p>}
     </section>}
-    <nav aria-label={label("intelligence")}>{(["all", ...executivePhases] as const).map(key =>
-      <button type="button" aria-pressed={phase === key} key={key} onClick={() => setPhase(key)}>{label(key)}</button>)}</nav>
-    <div className="exec-intelligence-groups">{shown.map(({ phase: key, title, metrics, note, action }, i) =>
-      <details key={key + (title ?? "") + i} open={phase !== "all" || key === "act" && !!title}>
-        <summary><ClipboardList size={16} /> {label(title ?? key)}</summary>
-        <div className="exec-intelligence-metrics">{metrics.map(([metric, value, missing]) => <div key={metric}>
-          <span>{label(metric)}</span><strong>{n(value, missing)}</strong>
-        </div>)}</div>
+    {mode === "performance" && <nav aria-label={label("intelligence")}>{(["all", ...executivePhases] as const).map(key =>
+      <button type="button" aria-pressed={phase === key} key={key} onClick={() => setPhase(key)}>{label(key)}</button>)}</nav>}
+    <div className="cc-parts">{parts.map(({ key, own, known }) => <details key={key} open={mode === "performance" && phase === key}>
+      <summary><strong>{label(key)}</strong><span>{known.length ? known.map(([metric, value]) => <span key={metric}>{label(metric)} <b>{n(value)}</b></span>) : word("notHere")}</span></summary>
+      {own.map(({ title, metrics, note, action }, i) => <div className="cc-part" key={(title ?? "") + i}>
+        {title && <h4>{label(title)}</h4>}
+        <dl>{metrics.map(([metric, value, missing]) => <div key={metric}><dt>{label(metric)}</dt><dd>{n(value, missing)}</dd></div>)}</dl>
         {metrics === goals && target.progress !== null && <progress max={100} value={Math.min(target.progress, 100)} aria-label={label("progress")} />}
-        <footer>{note && <small>{note}</small>}{(action ?? onNavigate[key]) && <button type="button" onClick={action ?? onNavigate[key]}>{label("correct")} <ArrowRight size={14} /></button>}</footer>
-      </details>)}</div>
+        <footer>{note && <small>{note}</small>}{(action ?? onNavigate[key]) && <button type="button" className="secondary-button" onClick={action ?? onNavigate[key]}>{label("correct")}</button>}</footer>
+      </div>)}
+    </details>)}</div>
   </section>;
 }

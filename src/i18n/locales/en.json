@@ -1890,15 +1890,15 @@
       "progressLabel": "Field collection workflow",
       "stepLabel": "Step",
       "steps": {
-        "captureUpload": "Capture / Upload",
-        "aiReview": "AI Review",
-        "humanVerify": "Human Verify",
+        "captureUpload": "Add the sheet",
+        "aiReview": "See what was read",
+        "humanVerify": "Correct it",
         "approve": "Approve"
       },
       "notDetected": "Not detected",
       "confidence": {
-        "high": "High confidence",
-        "low": "Low confidence",
+        "high": "Filled in",
+        "low": "Check this",
         "missing": "Missing"
       },
       "verifyFields": "Verify fields",
@@ -4198,7 +4198,7 @@
     "nav": {
       "section": "Campaign Command Center",
       "commandCenter": "Command Center",
-      "organize": "Organize",
+      "organize": "Organise",
       "plan": "Plan",
       "act": "Act",
       "fund": "Fund",

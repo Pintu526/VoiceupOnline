@@ -1,3 +1,4 @@
+import { FieldDeskTask, FieldQueue } from "./FieldDesk";
 import { PaperLocation } from "../../fieldCollection/PaperLocation";
 import { paperTargets } from "../../businessOs/location/smart/model";
 import { assignDocumentedResidence } from "../../businessOs/location/persistence/paperLocation";
@@ -1169,7 +1170,8 @@ export function ScansTab({
   }
 
   return (
-    <section className="page-stack" style={{ minWidth: 0, maxWidth: "100%" }}>
+    <section className="page-stack fd-page" style={{ minWidth: 0, maxWidth: "100%" }}>
+      <FieldDeskTask waiting={reviewQueueItems.length} onCheck={() => { setWizardApprovalSuccess(false); setFieldCollectionStep(3); }} onAdd={() => { setWizardApprovalSuccess(false); setFieldCollectionStep(1); }} />
       <div className="field-card" aria-label="Field collection status summary" style={{ display: "grid", gap: 8, padding: "10px 14px" }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: "0.88rem", alignItems: "center" }}>
@@ -1319,6 +1321,9 @@ export function ScansTab({
         </div>
       )}
       <Panel title={t("scans.workflow.title")} icon={<FileScan />}>
+        <div className="fd-desk">
+        <FieldQueue items={reviewQueueItems} selectedId={fieldCollectionStep > 1 ? currentReviewItem?.id : undefined} duplicates={new Set(duplicateReviewItems.map((entry) => entry.id))}
+          onSelect={(index) => { setWizardApprovalSuccess(false); setReviewIndex(index); setFieldCollectionStep(3); }} />
         <div className="field-collection-wizard">
           <div className="field-collection-stepper" aria-label={t("scans.workflow.progressLabel")}>
             {([
@@ -1479,7 +1484,7 @@ export function ScansTab({
                           <span>{t(`scans.fields.${label}`)}</span>
                           <strong>{currentReviewItem.parsedSigner[field] || t("scans.workflow.notDetected")}</strong>
                           <small data-confidence={confidence.level}>
-                            {confidence.score}% {t(`scans.workflow.confidence.${confidence.level}`)}
+                            {t(`scans.workflow.confidence.${confidence.level}`)}
                           </small>
                         </div>
                       );
@@ -1606,7 +1611,7 @@ export function ScansTab({
                             />
                           </Field>
                           <small data-confidence={confidence.level}>
-                            {confidence.score}% {t(`scans.workflow.confidence.${confidence.level}`)}
+                            {t(`scans.workflow.confidence.${confidence.level}`)}
                           </small>
                         </div>
                       );
@@ -1673,6 +1678,7 @@ export function ScansTab({
               )}
             </div>
           )}
+        </div>
         </div>
       </Panel>
 

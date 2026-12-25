@@ -1,32 +1,7 @@
-import { motion, useReducedMotion } from "framer-motion";
-import {
-  ArrowRight,
-  BadgeCheck,
-  BarChart3,
-  Bot,
-  BriefcaseBusiness,
-  CheckCircle2,
-  FileCheck2,
-  Globe2,
-  HandCoins,
-  HeartHandshake,
-  LayoutDashboard,
-  Megaphone,
-  Moon,
-  Network,
-  QrCode,
-  ScanLine,
-  ShieldCheck,
-  Sparkles,
-  Sun,
-  TrendingUp,
-  UsersRound,
-  type LucideIcon
-} from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useState } from "react";
 import {
   campaignReadinessLabels,
-  campaignShowcaseCopy,
   campaignShowcaseModules,
   campaignShowcaseTracks,
   type CampaignReadinessStatus,
@@ -35,36 +10,11 @@ import {
 } from "../campaignShowcaseCatalog";
 import { campaignCapabilityAssessments } from "../campaignCompletion";
 import { GOUDHAN_CAMPAIGN_SLUG } from "../config/goudhanProduction";
-import { LanguageSwitcher, useTranslation } from "../i18n";
-import { civicInkCount, civicInkText } from "./civicInkCopy";
-
-const pillarIcons: Record<CampaignShowcaseTrack, LucideIcon> = {
-  organize: UsersRound,
-  plan: BriefcaseBusiness,
-  act: Megaphone,
-  fund: HandCoins,
-  prove: FileCheck2,
-  grow: TrendingUp,
-  businessOs: ShieldCheck
-};
-
-const moduleIcons: Record<string, LucideIcon> = {
-  "organizations-workspaces": LayoutDashboard,
-  "volunteers-coordinators": Network,
-  "roles-permissions": ShieldCheck,
-  "resources-locations": Globe2,
-  "campaign-lifecycle": Megaphone,
-  "campaign-settings-branding": Sparkles,
-  "six-step-signing": CheckCircle2,
-  "otp-verification": BadgeCheck,
-  "field-collection": ScanLine,
-  "paper-signature-scanning": ScanLine,
-  "qr-whatsapp-social": QrCode,
-  "progress-analytics": BarChart3,
-  "shared-reporting": BarChart3,
-  "ai-copilot": Bot,
-  "merchant-partner-foundations": HeartHandshake
-};
+import { useTranslation } from "../i18n";
+import { civicInkCount } from "./civicInkCopy";
+import { StatusText } from "../design/kit";
+import { SiteFooter, SiteHeader } from "./site/SiteFrame";
+import "./site/campaignos.css";
 
 const pillarDestinations: Partial<Record<CampaignShowcaseTrack, string>> = {
   organize: "/app?tab=coordinators",
@@ -112,6 +62,38 @@ const supplementalCapabilities: ReadonlyArray<CampaignShowcaseModule> = [
 
 // Localized presentation copy only; routes, access checks and campaign data are unchanged.
 const campaignOsUiCopy = {
+  "For the VoiceUp platform owner only.": { hi: "केवल VoiceUp प्लेटफ़ॉर्म स्वामी के लिए।", or: "କେବଳ VoiceUp ପ୍ଲାଟଫର୍ମ ମାଲିକଙ୍କ ପାଇଁ।" },
+  "Manage one campaign that you have been given.": { hi: "आपको सौंपा गया एक अभियान सँभालें।", or: "ଆପଣଙ୍କୁ ଦିଆଯାଇଥିବା ଗୋଟିଏ ଅଭିଯାନ ପରିଚାଳନା କରନ୍ତୁ।" },
+  "Set up a new campaign with step-by-step help.": { hi: "चरण-दर-चरण मदद से नया अभियान बनाएँ।", or: "ସୋପାନ ଅନୁସାରେ ସହାୟତା ସହ ନୂଆ ଅଭିଯାନ ଗଢ଼ନ୍ତୁ।" },
+  "See your signatures, certificates and preferences.": { hi: "अपने हस्ताक्षर, प्रमाणपत्र और पसंद देखें।", or: "ନିଜ ସ୍ୱାକ୍ଷର, ପ୍ରମାଣପତ୍ର ଏବଂ ପସନ୍ଦ ଦେଖନ୍ତୁ।" },
+  "Read a campaign, sign it and share it.": { hi: "अभियान पढ़ें, हस्ताक्षर करें और साझा करें।", or: "ଅଭିଯାନ ପଢ଼ନ୍ତୁ, ସ୍ୱାକ୍ଷର କରନ୍ତୁ ଏବଂ ସେୟାର କରନ୍ତୁ।" },
+  "Take your cause from one voice to a signed petition.": { hi: "एक आवाज़ से हस्ताक्षरित याचिका तक अपनी बात पहुँचाएँ।", or: "ଗୋଟିଏ ସ୍ୱରରୁ ସ୍ୱାକ୍ଷରିତ ଆବେଦନ ପର୍ଯ୍ୟନ୍ତ ନିଜ କଥା ପହଞ୍ଚାନ୍ତୁ।" },
+  "Publish a petition, bring in paper signatures from the field, organise coordinators by area and see every day whether you will reach the goal.": { hi: "याचिका प्रकाशित करें, फ़ील्ड से कागज़ी हस्ताक्षर जोड़ें, क्षेत्र के अनुसार समन्वयक संगठित करें और हर दिन देखें कि लक्ष्य पूरा होगा या नहीं।", or: "ଆବେଦନ ପ୍ରକାଶ କରନ୍ତୁ, କ୍ଷେତ୍ରରୁ କାଗଜ ସ୍ୱାକ୍ଷର ଯୋଡ଼ନ୍ତୁ, ଅଞ୍ଚଳ ଅନୁସାରେ ସଂଯୋଜକ ସଂଗଠିତ କରନ୍ତୁ ଏବଂ ଲକ୍ଷ୍ୟ ପୂରଣ ହେବ କି ନାହିଁ ପ୍ରତିଦିନ ଦେଖନ୍ତୁ।" },
+  "Start a campaign": { hi: "अभियान शुरू करें", or: "ଅଭିଯାନ ଆରମ୍ଭ କରନ୍ତୁ" },
+  "See a live campaign": { hi: "चालू अभियान देखें", or: "ଚାଲୁ ଅଭିଯାନ ଦେଖନ୍ତୁ" },
+  "How it works": { hi: "यह कैसे काम करता है", or: "ଏହା କିପରି କାମ କରେ" },
+  "What it can do": { hi: "यह क्या कर सकता है", or: "ଏହା କ'ଣ କରିପାରେ" },
+  "Way in": { hi: "प्रवेश", or: "ପ୍ରବେଶ" },
+  "Try the sheet. Type a name and sign.": { hi: "सूची आज़माएँ। नाम लिखें और हस्ताक्षर करें।", or: "ତାଲିକା ପରଖନ୍ତୁ। ନାମ ଲେଖି ସ୍ୱାକ୍ଷର କରନ୍ତୁ।" },
+  "Your name": { hi: "आपका नाम", or: "ଆପଣଙ୍କ ନାମ" },
+  "Sign": { hi: "हस्ताक्षर करें", or: "ସ୍ୱାକ୍ଷର କରନ୍ତୁ" },
+  "signatures": { hi: "हस्ताक्षर", or: "ସ୍ୱାକ୍ଷର" },
+  "Sample sheet with invented names. Nothing you type is saved or sent.": { hi: "काल्पनिक नामों वाली नमूना सूची। आप जो लिखते हैं वह सहेजा या भेजा नहीं जाता।", or: "କାଳ୍ପନିକ ନାମ ଥିବା ନମୁନା ତାଲିକା। ଆପଣ ଯାହା ଲେଖନ୍ତି ତାହା ସଞ୍ଚିତ ବା ପଠାଯାଏ ନାହିଁ।" },
+  "To the Transport Department": { hi: "परिवहन विभाग की सेवा में", or: "ପରିବହନ ବିଭାଗଙ୍କୁ" },
+  "Safer roads for every school": { hi: "हर स्कूल के लिए सुरक्षित सड़कें", or: "ପ୍ରତ୍ୟେକ ବିଦ୍ୟାଳୟ ପାଇଁ ସୁରକ୍ଷିତ ରାସ୍ତା" },
+  "A campaign in six parts": { hi: "छह भागों में अभियान", or: "ଛଅ ଭାଗରେ ଅଭିଯାନ" },
+  "Most campaigns go through them in this order. Each part is a place in the workspace.": { hi: "ज़्यादातर अभियान इसी क्रम में चलते हैं। हर भाग कार्यक्षेत्र में एक स्थान है।", or: "ଅଧିକାଂଶ ଅଭିଯାନ ଏହି କ୍ରମରେ ଚାଲେ। ପ୍ରତ୍ୟେକ ଭାଗ କାର୍ଯ୍ୟକ୍ଷେତ୍ରରେ ଏକ ସ୍ଥାନ।" },
+  "Open in the workspace": { hi: "कार्यक्षेत्र में खोलें", or: "କାର୍ଯ୍ୟକ୍ଷେତ୍ରରେ ଖୋଲନ୍ତୁ" },
+  "Know by breakfast whether you are on pace": { hi: "सुबह ही जान लें कि गति ठीक है या नहीं", or: "ସକାଳୁ ଜାଣନ୍ତୁ ଗତି ଠିକ୍ ଅଛି କି ନାହିଁ" },
+  "The Command Center compares today's count with the pace you need, names the day you will reach the goal, and lists what is waiting for you.": { hi: "कमांड सेंटर आज की गिनती की तुलना ज़रूरी गति से करता है, लक्ष्य पूरा होने का दिन बताता है और आपके लंबित काम दिखाता है।", or: "କମାଣ୍ଡ ସେଣ୍ଟର ଆଜିର ଗଣନାକୁ ଆବଶ୍ୟକ ଗତି ସହ ତୁଳନା କରେ, ଲକ୍ଷ୍ୟ ପୂରଣ ହେବାର ଦିନ କହେ ଏବଂ ବାକି କାମ ଦେଖାଏ।" },
+  "Anyone can sign, on any phone": { hi: "कोई भी, किसी भी फ़ोन पर हस्ताक्षर कर सकता है", or: "ଯେକେହି, ଯେକୌଣସି ଫୋନରେ ସ୍ୱାକ୍ଷର କରିପାରିବେ" },
+  "Six short steps in English, Hindi or Odia. The signer's name appears on the letter as they type it, and the authority it goes to is named at the top.": { hi: "अंग्रेज़ी, हिन्दी या ओड़िआ में छह छोटे चरण। नाम लिखते ही वह पत्र पर दिखता है, और पत्र किसे जाएगा यह ऊपर लिखा होता है।", or: "ଇଂରାଜୀ, ହିନ୍ଦୀ ବା ଓଡ଼ିଆରେ ଛଅଟି ଛୋଟ ସୋପାନ। ନାମ ଲେଖିବା ମାତ୍ରେ ତାହା ପତ୍ରରେ ଦେଖାଯାଏ, ଏବଂ ପତ୍ର କାହାକୁ ଯିବ ତାହା ଉପରେ ଲେଖାଥାଏ।" },
+  "Campaign catalogue and customer workspaces, for authorised VoiceUp staff.": { hi: "अभियान सूची और ग्राहक कार्यक्षेत्र, अधिकृत VoiceUp कर्मचारियों के लिए।", or: "ଅଭିଯାନ ତାଲିକା ଓ ଗ୍ରାହକ କାର୍ଯ୍ୟକ୍ଷେତ୍ର, ଅନୁମୋଦିତ VoiceUp କର୍ମଚାରୀଙ୍କ ପାଇଁ।" },
+  "Status of every part": { hi: "हर भाग की स्थिति", or: "ପ୍ରତ୍ୟେକ ଭାଗର ସ୍ଥିତି" },
+  "What works today, what is being built and what is only planned.": { hi: "आज क्या काम करता है, क्या बन रहा है और क्या केवल नियोजित है।", or: "ଆଜି କ'ଣ କାମ କରେ, କ'ଣ ତିଆରି ହେଉଛି ଏବଂ କ'ଣ କେବଳ ଯୋଜନାରେ ଅଛି।" },
+  "Show all": { hi: "सभी दिखाएँ", or: "ସମସ୍ତ ଦେଖାନ୍ତୁ" },
+  "Choose your way in": { hi: "अपना प्रवेश चुनें", or: "ନିଜ ପ୍ରବେଶ ବାଛନ୍ତୁ" },
+  "Everyone comes in by their own door, and sees only what is theirs.": { hi: "हर व्यक्ति अपने प्रवेश से आता है और केवल अपना ही देखता है।", or: "ପ୍ରତ୍ୟେକେ ନିଜ ପ୍ରବେଶ ଦେଇ ଆସନ୍ତି ଏବଂ କେବଳ ନିଜର ଦେଖନ୍ତି।" },
   "by VoiceUp Business OS": { hi: "VoiceUp Business OS द्वारा", or: "VoiceUp Business OS ଦ୍ୱାରା" },
   "CampaignOS sections": { hi: "CampaignOS अनुभाग", or: "CampaignOS ବିଭାଗ" },
   "Operating model": { hi: "संचालन मॉडल", or: "ପରିଚାଳନା ମଡେଲ୍" },
@@ -177,151 +159,105 @@ function moduleHref(moduleId: string, tab?: string, action?: string) {
   return tab ? `/app?tab=${tab}` : "";
 }
 
+/** The petition sheet itself is the opening: a visitor can sign it, so the product explains itself. */
+function SignatureSheet({ language }: { language: "en" | "hi" | "or" }) {
+  const w = (key: keyof typeof campaignOsUiCopy) => campaignOsText(language, key);
+  const [name, setName] = useState(""); const [added, setAdded] = useState<string[]>([]);
+  const names = [...sampleNames[language], ...added]; const shown = names.slice(-6);
+  return <form className="co-sheet" onSubmit={event => { event.preventDefault(); const next = name.trim().slice(0, 40); if (next) { setAdded(list => [...list, next]); setName(""); } }}>
+    <p className="co-to">{w("To the Transport Department")}</p>
+    <h2>{w("Safer roads for every school")}</h2>
+    <ol start={SAMPLE_BEFORE + names.length - shown.length + 1}>{shown.map((person, i) => { const own = names.length - shown.length + i >= sampleNames[language].length; return <li key={names.length - shown.length + i} data-own={own || undefined}><span>{SAMPLE_BEFORE + names.length - shown.length + i + 1}</span>{person}</li>; })}</ol>
+    <p className="co-count" aria-live="polite"><strong>{(SAMPLE_BEFORE + names.length).toLocaleString(language === "en" ? "en-IN" : language)}</strong> {w("signatures")}</p>
+    <label htmlFor="co-name">{w("Try the sheet. Type a name and sign.")}</label>
+    <div><input id="co-name" value={name} maxLength={40} autoComplete="off" placeholder={w("Your name")} onChange={event => setName(event.target.value)} /><button type="submit">{w("Sign")}</button></div>
+    <small>{w("Sample sheet with invented names. Nothing you type is saved or sent.")}</small>
+  </form>;
+}
+const SAMPLE_BEFORE = 654;
+const sampleNames = {
+  en: ["Anita Sample", "Ravi Example", "Farida Specimen", "Joseph Demo", "Sasmita Sample"],
+  hi: ["अनीता नमूना", "रवि उदाहरण", "फ़रीदा नमूना", "जोसेफ़ उदाहरण", "सस्मिता नमूना"],
+  or: ["ଅନୀତା ନମୁନା", "ରବି ଉଦାହରଣ", "ଫରିଦା ନମୁନା", "ଯୋସେଫ୍ ଉଦାହରଣ", "ସସ୍ମିତା ନମୁନା"]
+};
+const FIRST_ROWS = 8;
+const partName = (title: string) => /^[A-Z]+$/.test(title) ? title === "ORGANIZE" ? "Organise" : title[0] + title.slice(1).toLowerCase() : title === "BUSINESS OS" ? "Business OS" : title;
+const order = { operational: 0, development: 1, planned: 2 } as Record<string, number>;
+
 export function CampaignOsLandingPage({ theme, onToggleTheme }: { theme?: "light" | "dark"; onToggleTheme?: () => void } = {}) {
   const { language, t } = useTranslation();
-  const reduceMotion = useReducedMotion();
+  const w = (key: keyof typeof campaignOsUiCopy) => campaignOsText(language, key);
   const [activeTrack, setActiveTrack] = useState<CampaignShowcaseTrack | "all">("all");
+  const [all, setAll] = useState(false);
   const pillars = campaignShowcaseTracks.filter((track) => track.id !== "businessOs");
   const capabilityModules = [...campaignShowcaseModules, ...supplementalCapabilities];
   const assessmentById = new Map(campaignCapabilityAssessments.map((assessment) => [assessment.id, assessment]));
-  const visibleModules = activeTrack === "all"
-    ? capabilityModules
-    : capabilityModules.filter((module) => module.track === activeTrack);
+  const rank = (module: CampaignShowcaseModule) => order[availability[assessmentById.get(module.id)?.actualStatus ?? module.status].className];
+  const visibleModules = (activeTrack === "all" ? capabilityModules : capabilityModules.filter((module) => module.track === activeTrack)).slice().sort((a, b) => rank(a) - rank(b));
+  const rows = all || activeTrack !== "all" ? visibleModules : visibleModules.slice(0, FIRST_ROWS);
+  const doors = [
+    [w("Public visitor"), w("Read a campaign, sign it and share it."), `/c/${GOUDHAN_CAMPAIGN_SLUG}`],
+    [w("Supporter"), w("See your signatures, certificates and preferences."), "/account"],
+    [w("Campaign creator"), w("Set up a new campaign with step-by-step help."), "/start"],
+    [w("Campaign Admin"), w("Manage one campaign that you have been given."), "/applications/campaign/act"],
+    [language === "hi" ? "CampaignOS \u092A\u094D\u0930\u0936\u093E\u0938\u0915" : language === "or" ? "CampaignOS \u0B2A\u0B4D\u0B30\u0B36\u0B3E\u0B38\u0B15" : "CampaignOS Admin", w("Campaign catalogue and customer workspaces, for authorised VoiceUp staff."), "/campaignOS/admin"],
+    [w("VoiceUp Platform Admin"), w("For the VoiceUp platform owner only."), "/admin"]
+  ];
 
   return (
-    <main className="campaignos-landing civic-ink-campaignos">
-      <a className="civic-skip" href="#campaignos-main">{civicInkText(language, "skip")}</a>
-      <header className="campaignos-nav">
-        <a className="campaignos-brand" href="/" aria-label="VoiceUp Business OS home">
-          <span><Megaphone size={20} /></span>
-          <div><strong>CampaignOS</strong><small>{campaignOsText(language, "by VoiceUp Business OS")}</small></div>
-        </a>
-        <nav aria-label={campaignOsText(language, "CampaignOS sections")}>
-          <a href="#operating-model">{campaignOsText(language, "Operating model")}</a>
-          <a href="#capabilities">{campaignOsText(language, "Capabilities")}</a>
-          <a href="#roles">{campaignOsText(language, "Access")}</a>
-        </nav>
-        <div className="campaignos-nav-actions">
-          <LanguageSwitcher />
-          {onToggleTheme && (
-            <button className="civic-theme-toggle" type="button" onClick={onToggleTheme} aria-label={t("landing.nav.toggleTheme")}>
-              {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-            </button>
-          )}
-          <a href="/">VoiceUp <ArrowRight size={14} aria-hidden="true" /></a>
-        </div>
-      </header>
+    <div className="st-page co-page" data-product="campaign">
+      <SiteHeader product="campaign" name="CampaignOS" home="/campaignOS"
+        links={<><a href="#operating-model">{w("How it works")}</a><a href="#capabilities">{w("What it can do")}</a><a href="#roles">{w("Way in")}</a><a href="/">VoiceUp</a></>}
+        account={<>{onToggleTheme && (
+          <button className="civic-theme-toggle co-theme" type="button" onClick={onToggleTheme} aria-label={t("landing.nav.toggleTheme")}>
+            {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+          </button>
+        )}<a className="st-button" href="/login">{t("landing.signIn.title")}</a></>} />
+      <main id="main" tabIndex={-1}>
+        <section className="co-hero"><div>
+          <h1>{w("Take your cause from one voice to a signed petition.")}</h1>
+          <p>{w("Publish a petition, bring in paper signatures from the field, organise coordinators by area and see every day whether you will reach the goal.")}</p>
+          <p className="st-actions"><a className="st-button" href="/start">{w("Start a campaign")}</a><a className="st-more" href={`/c/${GOUDHAN_CAMPAIGN_SLUG}`}>{w("See a live campaign")}</a></p>
+        </div><SignatureSheet language={language} /></section>
 
-      <section className="campaignos-hero" id="campaignos-main" tabIndex={-1}>
-        <div className="campaignos-hero-glow" aria-hidden="true" />
-        <motion.div className="campaignos-hero-copy" initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.48 }}>
-          <span className="campaignos-kicker"><Sparkles size={15} /> VoiceUp Business OS</span>
-          <h1>CampaignOS <em>{campaignOsText(language, "\u2014 From an Idea to a Movement.")}</em></h1>
-          <p>{campaignOsText(language, "Plan, launch, mobilize and prove public campaigns from one governed command system\u2014connecting teams, supporters, field evidence, communications and growth.")}</p>
-          <div className="campaignos-hero-actions">
-            <a className="campaignos-primary" href={`/c/${GOUDHAN_CAMPAIGN_SLUG}`}>{campaignOsText(language, "Explore Campaigns")} <ArrowRight size={17} /></a>
-            <a href="/start">{campaignOsText(language, "Create Campaign")}</a>
-            <a href="/account">{campaignOsText(language, "Supporter Account")}</a>
-            <a href="/applications/campaign/act">{campaignOsText(language, "Campaign Admin")}</a>
-            <a href="/campaignOS/admin">
-              {language === "hi"
-                ? "CampaignOS \u092A\u094D\u0930\u0936\u093E\u0938\u0915"
-                : language === "or"
-                  ? "CampaignOS \u0B2A\u0B4D\u0B30\u0B36\u0B3E\u0B38\u0B15"
-                  : "CampaignOS Admin"}
-            </a>
-          </div>
-          <p className="campaignos-access-note"><ShieldCheck size={15} aria-hidden="true" /> {campaignOsText(language, "Protected workspaces retain their existing identity, role, plan and campaign-scope checks.")}</p>
-        </motion.div>
-        <motion.div className="campaignos-command-visual" initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.55, delay: 0.08 }} role="group" aria-label={campaignOsText(language, "CampaignOS command system illustration")}>
-          <div className="campaignos-visual-top"><span /><span /><span /><strong>{campaignOsText(language, "CAMPAIGN COMMAND CENTER")}</strong></div>
-          <div className="campaignos-visual-core"><Megaphone size={30} /><strong>{campaignOsText(language, "One campaign.")}<br />{campaignOsText(language, "One operating picture.")}</strong></div>
-          <div className="campaignos-visual-orbit">
-            {pillars.map((pillar, index) => {
-              const Icon = pillarIcons[pillar.id];
-              return <span key={pillar.id} style={{ "--orbit-index": index } as React.CSSProperties}><Icon size={16} /> {pillar.title[language]}</span>;
-            })}
-          </div>
-          <div className="campaignos-visual-footer"><span>{campaignOsText(language, "People")}</span><span>{campaignOsText(language, "Evidence")}</span><span>{campaignOsText(language, "Action")}</span><span>{campaignOsText(language, "Growth")}</span></div>
-        </motion.div>
-      </section>
-
-      <section className="campaignos-section campaignos-pillars" id="operating-model" aria-labelledby="campaignos-pillars-title">
-        <div className="campaignos-section-heading">
-          <span>{campaignOsText(language, "THE OPERATING MODEL")}</span>
-          <h2 id="campaignos-pillars-title">{campaignOsText(language, "Every stage of movement building, connected.")}</h2>
-          <p>{campaignOsText(language, "The six-pillar model reflects modules already present in the CampaignOS workspace and clearly distinguishes protected or planned areas.")}</p>
-        </div>
-        <div className="campaignos-pillar-flow">
-          {pillars.map((pillar, index) => {
-            const Icon = pillarIcons[pillar.id];
+        <section className="st-wrap co-parts" id="operating-model">
+          <div><h2>{w("A campaign in six parts")}</h2><p>{w("Most campaigns go through them in this order. Each part is a place in the workspace.")}</p></div>
+          <ol>{pillars.map((pillar, index) => {
             const destination = pillarDestinations[pillar.id];
-            return (
-              <article key={pillar.id}>
-                <span className="campaignos-pillar-number">0{index + 1}</span>
-                <span className="campaignos-pillar-icon"><Icon size={22} /></span>
-                <h3>{pillar.title[language]}</h3>
-                <p>{pillar.description[language]}</p>
-                {destination ? <a href={destination}>{campaignOsText(language, "Open protected module")} <ArrowRight size={14} /></a> : <span className="campaignos-planned-label">{campaignOsText(language, "Planned workflows")}</span>}
-              </article>
-            );
-          })}
-        </div>
-      </section>
+            return <li key={pillar.id}><span aria-hidden="true">{index + 1}</span><div><h3>{partName(pillar.title[language])}</h3><p>{pillar.description[language]}</p></div>
+              {destination ? <a className="st-more" href={destination} aria-label={`${w("Open in the workspace")}: ${partName(pillar.title[language])}`}>{w("Open in the workspace")}</a> : <StatusText>{w("Planned workflows")}</StatusText>}</li>;
+          })}</ol>
+        </section>
 
-      <section className="campaignos-section campaignos-capabilities" id="capabilities" aria-labelledby="campaignos-capabilities-title">
-        <div className="campaignos-section-heading is-light">
-          <span>{campaignOsText(language, "EVIDENCE-BASED DIRECTORY")}</span>
-          <h2 id="campaignos-capabilities-title">{campaignOsText(language, "The real Command Center capability map.")}</h2>
-          <p>{campaignShowcaseCopy.description[language]}</p>
-        </div>
-        <div className="campaignos-filters" role="group" aria-label={campaignOsText(language, "Filter capabilities by operating pillar")}>
-          <button className={activeTrack === "all" ? "active" : ""} type="button" aria-pressed={activeTrack === "all"} onClick={() => setActiveTrack("all")}>{campaignOsText(language, "All capabilities")}<span className="campaignos-filter-count">{capabilityModules.length}</span></button>
-          {campaignShowcaseTracks.map((track) => <button className={activeTrack === track.id ? "active" : ""} key={track.id} type="button" aria-pressed={activeTrack === track.id} onClick={() => setActiveTrack(track.id)}>{track.title[language]}<span className="campaignos-filter-count">{capabilityModules.filter((module) => module.track === track.id).length}</span></button>)}
-        </div>
-        <p className="civic-sr-only" role="status">{civicInkCount(language, visibleModules.length)}</p>
-        <div className="campaignos-capability-grid">
-          {visibleModules.map((module, index) => {
+        <section className="co-show"><figure className="co-show-wide"><img src="/site/command.webp" alt="" width="1200" height="750" loading="lazy" /><figcaption><h2>{w("Know by breakfast whether you are on pace")}</h2><p>{w("The Command Center compares today's count with the pace you need, names the day you will reach the goal, and lists what is waiting for you.")}</p></figcaption></figure>
+          <figure className="co-show-phone"><img src="/site/petition-phone.webp" alt="" width="390" height="780" loading="lazy" /><figcaption><h2>{w("Anyone can sign, on any phone")}</h2><p>{w("Six short steps in English, Hindi or Odia. The signer's name appears on the letter as they type it, and the authority it goes to is named at the top.")}</p></figcaption></figure></section>
+
+        <section className="st-wrap co-capabilities" id="capabilities">
+          <div className="co-heading"><h2>{w("Status of every part")}</h2><p>{w("What works today, what is being built and what is only planned.")}</p></div>
+          <div className="co-filters" role="group" aria-label={w("Filter capabilities by operating pillar")}>
+            <button type="button" aria-pressed={activeTrack === "all"} onClick={() => setActiveTrack("all")}>{w("All capabilities")} <span>{capabilityModules.length}</span></button>
+            {campaignShowcaseTracks.map((track) => <button key={track.id} type="button" aria-pressed={activeTrack === track.id} onClick={() => setActiveTrack(track.id)}>{partName(track.title[language])} <span>{capabilityModules.filter((module) => module.track === track.id).length}</span></button>)}
+          </div>
+          <p className="civic-sr-only" role="status">{civicInkCount(language, visibleModules.length)}</p>
+          <ul>{rows.map((module) => {
             const actualStatus = assessmentById.get(module.id)?.actualStatus ?? module.status;
             const status = availability[actualStatus];
-            const Icon = moduleIcons[module.id] ?? pillarIcons[module.track];
             const href = actualStatus === "notStarted" || actualStatus === "blocked" ? "" : moduleHref(module.id, module.tab, module.action);
-            return (
-              <motion.article key={module.id} initial={reduceMotion ? false : { opacity: 0, y: 12 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.2 }} transition={{ delay: (index % 6) * 0.025 }}>
-                <div className="campaignos-capability-top"><span><Icon size={18} /></span><b className={`campaignos-status ${status.className}`}>{campaignOsText(language, status.label as "Operational" | "Development" | "Planned")}</b></div>
-                <small>{campaignShowcaseTracks.find((track) => track.id === module.track)?.title[language]} · {campaignReadinessLabels[actualStatus][language]}</small>
-                <h3>{module.title[language]}</h3>
-                <p>{module.description[language]}</p>
-                {module.blockedReason && <p className="campaignos-blocked-reason">{module.blockedReason[language]}</p>}
-                {href ? <a href={href}>{module.id === "gsaa-public-campaign" ? campaignOsText(language, "Open public campaign") : campaignOsText(language, "Enter protected workspace")} <ArrowRight size={14} /></a> : <span className="campaignos-no-action">{campaignOsText(language, "No live entry until available")}</span>}
-              </motion.article>
-            );
-          })}
-        </div>
-      </section>
+            return <li key={module.id}>
+              <div><h3>{href ? <a href={href}>{module.title[language]}</a> : module.title[language]}</h3><p>{module.description[language]}</p>{module.blockedReason && <p className="co-blocked">{module.blockedReason[language]}</p>}</div>
+              <span className="co-track">{partName(campaignShowcaseTracks.find((track) => track.id === module.track)?.title[language] ?? "")}</span>
+              <span title={campaignReadinessLabels[actualStatus][language]}><StatusText tone={status.className === "operational" ? "ok" : status.className === "development" ? "wait" : "plain"}>{campaignOsText(language, status.label as "Operational" | "Development" | "Planned")}</StatusText></span>
+            </li>;
+          })}</ul>
+          {rows.length < visibleModules.length && <button type="button" className="st-more" onClick={() => setAll(true)}>{w("Show all")} ({visibleModules.length})</button>}
+        </section>
 
-      <section className="campaignos-section campaignos-roles" id="roles" aria-labelledby="campaignos-roles-title">
-        <div className="campaignos-section-heading">
-          <span>{campaignOsText(language, "ROLE-BASED ENTRY")}</span>
-          <h2 id="campaignos-roles-title">{campaignOsText(language, "The right door for every participant.")}</h2>
-          <p>{campaignOsText(language, "Each entry uses an existing route and keeps Campaign Admin access separate from VoiceUp Platform administration.")}</p>
-        </div>
-        <div className="campaignos-role-grid">
-          {[
-            [campaignOsText(language, "Public visitor"), campaignOsText(language, "Explore the live public campaign journey."), `/c/${GOUDHAN_CAMPAIGN_SLUG}`, Globe2],
-            [campaignOsText(language, "Supporter"), campaignOsText(language, "Sign in and open owner-scoped supporter access."), "/account", HeartHandshake],
-            [campaignOsText(language, "Campaign creator"), campaignOsText(language, "Start the existing guided campaign onboarding."), "/start", Sparkles],
-            [campaignOsText(language, "Campaign Admin"), campaignOsText(language, "Choose a campaign and enter its campaign-scoped admin route."), "/applications/campaign/act", Megaphone],
-            [campaignOsText(language, "VoiceUp Platform Admin"), campaignOsText(language, "Platform-owner administration only—not Campaign Admin."), "/admin", ShieldCheck]
-          ].map(([title, description, href, Icon]) => {
-            const RoleIcon = Icon as LucideIcon;
-            return <article key={title as string}><RoleIcon size={22} /><h3>{title as string}</h3><p>{description as string}</p><a href={href as string}>{campaignOsText(language, "Continue")} <ArrowRight size={14} /></a></article>;
-          })}
-        </div>
-        <div className="campaignos-boundary"><ShieldCheck size={22} /><div><strong>{campaignOsText(language, "Administration boundary")}</strong><p><code>/admin</code>{campaignOsText(language, " remains exclusively the VoiceUp Platform Admin gate. Campaign administrators use campaign-specific ")}<code>/admin/:slug</code>{campaignOsText(language, " routes reached through the Campaign Admin gateway.")}</p></div></div>
-      </section>
-
-      <footer className="campaignos-footer"><a href="/">← VoiceUp Business OS</a><span>{campaignOsText(language, "CampaignOS \u00b7 Governed campaigns from idea to movement")}</span></footer>
-    </main>
+        <section className="co-doors" id="roles"><div className="st-wrap">
+          <div><h2>{w("Choose your way in")}</h2><p>{w("Everyone comes in by their own door, and sees only what is theirs.")}</p></div>
+          <ul>{doors.map(([title, description, href]) => <li key={href}><a href={href}><strong>{title}</strong><span>{description}</span></a></li>)}</ul>
+        </div></section>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

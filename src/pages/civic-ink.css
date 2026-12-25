@@ -1,25 +1,25 @@
 /* VoiceUp UX layer: route-scoped and additive. Tokens and ops header retained from Cloud "Civic Ink";
    everything else rebuilt for the current markup. */
 :is(.civic-ink-home, .civic-ink-campaignos, .civic-ink-login, .civic-ink-account, .civic-ink-onboarding, .command-center, .coordinator-network, .campaign-wizard) {
-  --civic-navy: #123a8c;
-  --civic-saffron: #f28c28;
-  --civic-surface: #fff;
-  --civic-tone: #edf2fa;
-  --civic-ink: #15233e;
-  --civic-muted: #46566d;
-  --civic-line: #c9d3e1;
-  --civic-link: #123a8c;
-  --civic-focus: #1d56ac;
+  --civic-navy: var(--v-ink);
+  --civic-saffron: var(--v-mark);
+  --civic-surface: var(--v-surface);
+  --civic-tone: var(--v-mist);
+  --civic-ink: var(--v-text);
+  --civic-muted: var(--v-muted);
+  --civic-line: var(--v-line);
+  --civic-link: var(--v-brand);
+  --civic-focus: var(--v-brand);
   overflow-wrap: anywhere;
 }
 :root[data-theme="dark"] :is(.civic-ink-home, .civic-ink-campaignos, .civic-ink-login, .civic-ink-account, .civic-ink-onboarding, .command-center, .coordinator-network, .campaign-wizard) {
-  --civic-surface: #142034;
-  --civic-tone: #1c2b46;
-  --civic-ink: #f1f5ff;
-  --civic-muted: #c0cee3;
-  --civic-line: #495a76;
-  --civic-link: #aac8ff;
-  --civic-focus: #ffbc78;
+  --civic-surface: var(--v-surface);
+  --civic-tone: var(--v-mist);
+  --civic-ink: var(--v-text);
+  --civic-muted: var(--v-muted);
+  --civic-line: var(--v-line);
+  --civic-link: var(--v-brand);
+  --civic-focus: var(--v-brand);
 }
 
 /* Focus visibility everywhere in scope */
@@ -44,10 +44,10 @@
   z-index: 250;
   transform: translateY(-150%);
   padding: .65rem 1rem;
-  border-radius: .5rem;
+  border-radius: var(--v-r1);
   background: var(--civic-surface, #fff);
   color: var(--civic-link, #123a8c);
-  box-shadow: 0 8px 24px #0b122040;
+  box-shadow: none;
 }
 .civic-skip:focus { transform: none; }
 .civic-main-target { display: block; }
@@ -64,7 +64,7 @@
   display: inline-grid; place-items: center; flex: none;
   min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: .45rem;
   background: var(--civic-surface); color: var(--civic-link);
-  border: 1px solid var(--civic-line); border-radius: .55rem; cursor: pointer;
+  border: 1px solid var(--civic-line); border-radius: var(--v-r1); cursor: pointer;
 }
 .civic-login-settings { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .civic-ink-login .account-login-toolbar { flex-wrap: wrap; }
@@ -75,7 +75,7 @@
 .civic-carousel-bar { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; justify-content: center; margin-block-start: .85rem; }
 .civic-carousel-toggle { display: inline-flex; align-items: center; gap: .45rem; min-block-size: 2.75rem; }
 .civic-carousel-progress { display: block; flex: 1 1 6rem; max-inline-size: 14rem; block-size: 4px; border-radius: 999px; background: var(--civic-line); overflow: hidden; }
-.civic-carousel-progress > span { display: block; block-size: 100%; background: linear-gradient(90deg, var(--civic-saffron), var(--civic-navy)); transform-origin: left center; transform: scaleX(0); }
+.civic-carousel-progress > span { display: block; block-size: 100%; background: var(--v-surface); transform-origin: left center; transform: scaleX(0); }
 .civic-ink-home .business-application-dots button {
   box-sizing: border-box; min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: 1rem; background-clip: content-box;
 }
@@ -98,7 +98,7 @@
 .civic-ink-onboarding .onboarding-progress { position: relative; }
 .civic-ink-onboarding .onboarding-progress::after {
   content: ""; position: absolute; inset-inline: 0; inset-block-end: 0; block-size: 3px;
-  background: linear-gradient(90deg, var(--civic-saffron), var(--civic-navy));
+  background: var(--v-surface);
   transform-origin: left center; transform: scaleX(var(--onboarding-progress, 0));
 }
 
@@ -108,7 +108,7 @@
 .coordinator-network .coordinator-view-tabs, .campaign-wizard .campaign-wizard-progress { display: flex; flex-wrap: wrap; gap: .45rem; }
 .command-center .vboss-overview-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .6rem; }
 .command-center .vboss-overview-strip > div { min-inline-size: 0; }
-.civic-operation-header { display: flex; align-items: center; justify-content: space-between; gap: .65rem; flex-wrap: wrap; margin-block-end: .8rem; padding: .85rem 1rem; border: 1px solid var(--civic-line); border-radius: .8rem; background: var(--civic-surface); }
+.civic-operation-header { display: flex; align-items: center; justify-content: space-between; gap: .65rem; flex-wrap: wrap; margin-block-end: .8rem; padding: .85rem 1rem; border: 1px solid var(--civic-line); border-radius: var(--v-r2); background: var(--civic-surface); }
 
 @media (max-width: 42rem) {
   .civic-ink-onboarding .onboarding-progress { grid-template-columns: repeat(3, minmax(0, 1fr)); display: grid; }
@@ -121,7 +121,7 @@
   .command-center :is(.vboss-command-grid > *, .vboss-overview-strip > div) { transition: transform .2s ease, box-shadow .2s ease; }
   .civic-ink-home :is(.business-directory-card, .business-platform-service-grid article):hover,
   .civic-ink-campaignos :is(.campaignos-capability-grid article, .campaignos-role-grid article, .campaignos-pillar-flow article):hover,
-  .command-center :is(.vboss-command-grid > *):hover { transform: translateY(-3px); box-shadow: 0 14px 34px #0b122026; }
+  .command-center :is(.vboss-command-grid > *):hover { transform: translateY(-3px); box-shadow: none; }
   .civic-ink-onboarding .onboarding-progress::after { transition: transform .4s ease; }
   .civic-ink-onboarding .success-hero svg { animation: civic-pop .6s cubic-bezier(.2, 1.4, .4, 1) both; }
   @keyframes civic-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
@@ -209,7 +209,7 @@
 }
 
 .civic-ink-onboarding .onboarding-topbar .eyebrow {
-  font-size: .72rem;
+  font-size: 0.84rem;
   line-height: 1.2;
   margin: 0;
 }
@@ -231,7 +231,7 @@
   min-height: 32px;
   gap: 5px;
   padding: 4px 6px;
-  font-size: .76rem;
+  font-size: 0.84rem;
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
@@ -322,7 +322,7 @@
 }
 
 .civic-ink-onboarding .onboarding-form > .onboarding-actions > span {
-  font-size: .8rem;
+  font-size: 0.84rem;
 }
 
 .civic-ink-onboarding :is(button, input, select) {
@@ -349,7 +349,7 @@
     min-width: 0;
     min-height: 28px;
     padding: 3px 4px;
-    font-size: .72rem;
+    font-size: 0.84rem;
   }
 
   .civic-ink-onboarding .onboarding-content {
@@ -417,7 +417,7 @@ body:has(.onboarding-backdrop) {
 
 .civic-ink-onboarding .onboarding-language-bar button {
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--v-r1);
   background: transparent;
   color: inherit;
   padding: 4px 12px;
@@ -428,7 +428,7 @@ body:has(.onboarding-backdrop) {
 
 .civic-ink-onboarding .onboarding-language-bar button[aria-pressed="true"] {
   border-color: currentColor;
-  font-weight: 700;
+  font-weight: 600;
   box-shadow: inset 0 -3px currentColor;
 }
 
@@ -557,7 +557,7 @@ body:has(.onboarding-backdrop) {
 .civic-ink-home { overflow-x: clip; }
 .civic-ink-home :is(#top, .business-os-section) { scroll-margin-block-start: 5rem; }
 .civic-ink-home .global-footer a { min-block-size: 2.75rem; display: inline-flex; align-items: center; }
-.civic-ink-home .business-capability-status { margin-inline-start: .45rem; color: #475467; font-size: .68rem; font-weight: 700; }
+.civic-ink-home .business-capability-status { margin-inline-start: .45rem; color: #475467; font-size: 0.84rem; font-weight: 600; }
 .civic-ink-home .business-platform-services .business-capability-status { display: block; margin: .15rem 0 0; }
 .civic-ink-home .civic-not-found { margin: 0; padding: .75rem 1rem; background: #fff; color: #101828; border-block-end: 1px solid var(--civic-line); text-align: center; }
 @media (max-width: 980px) {
@@ -586,6 +586,6 @@ body:has(.onboarding-backdrop) {
   .civic-ink-home .global-brand strong { white-space: nowrap; }
   .civic-ink-home .global-brand .brand-mark { width: 2rem; height: 2rem; flex: none; }
   .civic-ink-home .global-nav > .button-row { gap: .25rem; }
-  .civic-ink-home .global-nav .language-switcher select { width: auto; max-width: 6.2rem; font-size: .84rem; padding-inline: .25rem; }
+  .civic-ink-home .global-nav .language-switcher select { width: auto; max-width: 6.2rem; font-size: 0.84rem; padding-inline: .25rem; }
   .civic-ink-home .global-nav .button-row .landing-signin-trigger { padding-inline: .45rem; gap: .2rem; }
 }

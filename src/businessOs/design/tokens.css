@@ -1,24 +1,24 @@
+@import "../../design/index.css";
 .vu-design {
   --vu-space-1: .25rem; --vu-space-2: .5rem; --vu-space-3: .75rem; --vu-space-4: 1rem;
   --vu-space-6: 1.5rem; --vu-space-8: 2rem; --vu-space-12: 3rem; --vu-space-16: 4rem;
-  --vu-radius-control: .625rem; --vu-radius-panel: .875rem; --vu-radius-dialog: .875rem;
-  --vu-motion-fast: 120ms; --vu-motion-panel: 180ms; --vu-motion-overlay: 240ms;
-  --vu-type-small: .8125rem; --vu-type-body: 1rem; --vu-type-section: 1.25rem; --vu-type-title: 1.75rem;
-  --vu-canvas: #F7F6F3; --vu-surface: #FFFFFF; --vu-raised: #F1F2F5;
-  --vu-text: #0F172A; --vu-muted: #475467; --vu-divider: #E3E5EA; --vu-control: #8A94A6;
-  --vu-accent: #123A8C; --vu-hover: #0E2F73; --vu-pressed: #0B2559; --vu-on-accent: #fff;
-  --vu-focus: #123A8C; --vu-success: #047857; --vu-success-bg: #E7F6EF;
-  --vu-warning: #B45309; --vu-warning-bg: #FEF3E2; --vu-error: #C62828; --vu-error-bg: #FDECEC;
-  --vu-info: #254e85; --vu-info-bg: #eaf2fc;
-  --vu-shadow-small: 0 4px 12px #00000014; --vu-shadow-float: 0 16px 40px #00000026;
-  /* Civic Ink: accent remains the existing primary-action contract. */
-  --vu-brand-signal: #F28C28; --vu-on-brand-signal: #0F172A;
+  --vu-radius-control: var(--v-r1); --vu-radius-panel: var(--v-r2); --vu-radius-dialog: var(--v-r2);
+  --vu-motion-fast: var(--v-fast); --vu-motion-panel: var(--v-move); --vu-motion-overlay: var(--v-move);
+  --vu-type-small: .9rem; --vu-type-body: 1rem; --vu-type-section: 1.3rem; --vu-type-title: 1.9rem;
+  --vu-canvas: var(--v-surface); --vu-surface: #FFFFFF; --vu-raised: var(--v-mist);
+  --vu-text: var(--v-text); --vu-muted: var(--v-muted); --vu-divider: var(--v-line); --vu-control: var(--v-control);
+  --vu-accent: var(--v-brand); --vu-hover: var(--v-brand-deep); --vu-pressed: var(--v-brand-deep); --vu-on-accent: var(--v-on-brand);
+  --vu-focus: var(--v-brand); --vu-success: var(--v-ok); --vu-success-bg: var(--v-ok-tint);
+  --vu-warning: var(--v-mark-ink); --vu-warning-bg: var(--v-mark-tint); --vu-error: var(--v-bad); --vu-error-bg: var(--v-bad-tint);
+  --vu-info: #17369a; --vu-info-bg: #e8edfd;
+  --vu-shadow-small: none; --vu-shadow-float: var(--v-float);
+  --vu-brand-signal: var(--v-mark); --vu-on-brand-signal: var(--v-ink);
   color-scheme: light;
-  font-family: "Inter", ui-sans-serif, system-ui, "Segoe UI", "Nirmala UI", sans-serif;
+  font-family: var(--v-font);
   color: var(--vu-text);
   background: var(--vu-canvas);
   font-size: var(--vu-type-body);
-  line-height: 1.625;
+  line-height: 1.5;
 }
 .vu-design[data-mode="dark"] {
   --vu-canvas: #0B1220; --vu-surface: #111A2C; --vu-raised: #172238;
@@ -29,8 +29,6 @@
   --vu-info: #bddaff; --vu-info-bg: #22364f; --vu-shadow-float: 0 16px 40px #0008;
   color-scheme: dark;
 }
-.vu-design:lang(hi) { font-family: "Noto Sans Devanagari", "Nirmala UI", system-ui, sans-serif; }
-.vu-design:lang(or) { font-family: "Noto Sans Oriya", "Nirmala UI", system-ui, sans-serif; }
 .vu-design *, .vu-design *::before, .vu-design *::after { box-sizing: border-box; }
 .vu-design :is(button, input, select, textarea) { font: inherit; }
 .vu-design :is(button, input, select, textarea, a):focus-visible { outline: 2px solid var(--vu-focus); outline-offset: 2px; }

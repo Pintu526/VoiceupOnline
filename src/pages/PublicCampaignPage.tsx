@@ -73,6 +73,8 @@ import { GlobalLocationFields } from "../components/GlobalLocationFields";
 import { ReferralQrPreview } from "../components/ReferralQrPreview";
 import { VoiceUpStoryCarousel } from "../components/VoiceUpStoryCarousel";
 import { GauSammanApprovedContent } from "../components/GauSammanApprovedContent";
+import { PetitionLetter, PetitionProgress, petitionWord } from "./petition/PetitionLetter";
+import { ProductMark } from "../design/kit";
 import { PublicCampaignCanonicalLocationDisplay } from "../businessOs/location/ui";
 import {
   createObservedLocationReference,
@@ -2499,8 +2501,12 @@ export function PublicCampaignPage({
     }
   }
 
+  // Every campaign without its own approved artwork uses the shared petition design.
+  const petitionDesign = !isGoudhanExperience && !premiumPresentation;
+
   const accountToolbar = (
       <div className="public-page-language-toolbar" aria-label="Language selector">
+        {petitionDesign && <a className="pt-brand" href="/campaignOS"><ProductMark product="campaign" size={28} /><span>CampaignOS</span></a>}
         {supporterSession ? (
           <div className="gsaa-account-menu-anchor">
             <button
@@ -2621,7 +2627,7 @@ export function PublicCampaignPage({
         </header>
       )}
     <section
-      className="public-layout public-campaign-modern public-campaign-v2"
+      className={petitionDesign ? "public-layout public-campaign-modern public-campaign-v2 v-petition" : "public-layout public-campaign-modern public-campaign-v2"}
       data-wizard-step={wizardStep}
       data-goudhan-experience={isGoudhanExperience ? "true" : undefined}
       data-gaumata-host={isGaumataCampaignExperience ? "true" : undefined}
@@ -2632,7 +2638,7 @@ export function PublicCampaignPage({
         <article
           className={`public-campaign-v2-hero ${campaignHeroArtwork ? "campaign-page campaign-page-with-media" : "campaign-page"}`}
           style={{
-            backgroundImage: displayCampaign.heroImage
+            backgroundImage: displayCampaign.heroImage && !petitionDesign
               ? !premiumPresentation
                 ? `linear-gradient(135deg, rgba(4, 13, 31, 0.82), rgba(4, 13, 31, 0.46)), url(${campaignHeroArtwork})`
                 : undefined
@@ -2855,7 +2861,17 @@ export function PublicCampaignPage({
           </div>
         )}
 
-        {!premiumPresentation && (
+        {petitionDesign && campaignHeroArtwork && (
+          <img className="pt-image" src={campaignHeroArtwork} alt="" style={{ objectPosition: campaign.heroImagePosition }} />
+        )}
+        {petitionDesign && (
+          <PetitionLetter language={language} title={displayCampaign.title} verified={metrics.verified}
+            recipient={showNeutralAuthority ? "" : formatAuthorityDisplay(resolvedAuthority)}
+            body={displayCampaign.appealContent || displayCampaign.description || ""}
+            name={publicForm.name} organization={publicOrganizationLabel} />
+        )}
+
+        {isGoudhanExperience && !premiumPresentation && (
           <div className="public-campaign-v2-blank-visual" aria-hidden="true">
             <div className="public-campaign-v2-blank-scene">
               <div className="public-campaign-v2-blank-sun" />
@@ -2993,7 +3009,7 @@ export function PublicCampaignPage({
               <h2 id="story-heading">{t("public.campaignStoryHelp")}</h2>
             </div>
             <div className="public-card-grid story-card-grid">
-              {storyCards.map((item) => (
+              {storyCards.slice(1).map((item) => (
                 <article className="story-card" key={item.title}>
                   {item.icon}
                   <h3>{item.title}</h3>
@@ -3155,7 +3171,9 @@ export function PublicCampaignPage({
           </a>
         )}
 
-        <VoiceUpPublicPromotions />
+        {petitionDesign
+          ? <p className="pt-made"><a href="/campaignOS">{petitionWord(language, "made")}</a></p>
+          : <VoiceUpPublicPromotions />}
 
         {presentationCopy && (
           <GauSammanApprovedContent
@@ -3177,6 +3195,7 @@ export function PublicCampaignPage({
 
       <div className="public-campaign-v2-signing-panel" id="campaign-sign-in">
       <Panel title={neutralSubmissionReceived ? "Request received" : ownedCampaignSignature ? "Supporter Growth Center" : hasSignedCampaign ? copy.panelTitleComplete : presentationCopy?.participationTitle ?? copy.panelTitleSign} icon={<ClipboardList />}>
+        {petitionDesign && !hasSignedCampaign && <PetitionProgress language={language} verified={metrics.verified} goal={campaignGoal} />}
         <div className="public-mobile-campaign-summary">
           <span className="eyebrow">{experienceCopy.campaignAtGlance}</span>
           <strong>{displayCampaign.title}</strong>
@@ -3751,8 +3770,8 @@ export function PublicCampaignPage({
               </div>
               <div className="public-smart-location">
                 <div>
-                  <strong>{locationSectionTitle}</strong>
-                  <span>{locationSectionHelp}</span>
+                  <strong>{petitionDesign && locationRequired ? petitionWord(language, "where") : locationSectionTitle}</strong>
+                  <span>{petitionDesign && locationRequired ? petitionWord(language, "whereHelp") : locationSectionHelp}</span>
                 </div>
                 <PublicCampaignCanonicalLocationDisplay
                   campaignSlug={campaign.slug}
@@ -3774,7 +3793,7 @@ export function PublicCampaignPage({
                   }
                 />
               </div>
-              {(restrictionMessage || locationRequired) && (
+              {(restrictionMessage || lockedLocationParts.length > 0) && (
                 <div className="public-location-limit" aria-live="polite">
                   <MapPin size={18} aria-hidden="true" />
                   <div>

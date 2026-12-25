@@ -4,8 +4,10 @@ import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LanguageProvider } from "./i18n";
 import { initMonitoring } from "./monitoring";
+import "./design/index.css";
 import "./styles.css";
 import "./pages/civic-ink.css";
+import "./design/workspace.css";
 
 initMonitoring();
 

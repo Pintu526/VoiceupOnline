@@ -1,0 +1,83 @@
+/* CampaignOS workspace: frame, panels, controls and tables in the shared VoiceUp design. Loaded after the older sheets. */
+body { font-family: var(--v-font); font-size: 16px; }
+:where(h1, h2, h3, h4) { font-weight: 650; line-height: 1.18; }
+.app-shell.v-shell { grid-template-columns: 15.5rem minmax(0, 1fr); background: var(--v-surface); }
+.app-shell.v-shell > .sidebar { background: var(--v-mist); color: var(--v-text); border-inline-end: 1px solid var(--v-line); padding: 1rem .75rem; gap: .5rem; }
+.v-shell > .sidebar .brand { padding: .1rem .5rem .9rem; margin: 0; gap: .65rem; border: 0; min-inline-size: 0; }
+.v-shell > .sidebar .brand > div { min-inline-size: 0; }
+.v-shell > .sidebar .brand strong { color: var(--v-text); font-size: 1.16rem; font-weight: 700; line-height: 1.15; display: block; }
+.v-shell > .sidebar .brand span { color: var(--v-muted); font-size: .88rem; line-height: 1.25; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-shell.v-shell > .sidebar .nav { gap: 1px; }
+.v-shell > .sidebar .nav .nav-section-label { color: var(--v-muted); font-size: .85rem; font-weight: 500; padding: .95rem .6rem .25rem; margin: 0; letter-spacing: 0; text-transform: none; border: 0; }
+.app-shell.v-shell > .sidebar .nav button { min-block-size: 2.25rem; padding: .28rem .6rem; border-radius: var(--v-r1); color: var(--v-text); background: transparent; border: 0; font-size: 1rem; font-weight: 500; line-height: 1.25; gap: .65rem; transform: none; }
+.app-shell.v-shell > .sidebar .nav button svg { inline-size: 1.12rem; block-size: 1.12rem; color: var(--v-muted); stroke-width: 1.8; }
+.app-shell.v-shell > .sidebar .nav button:hover { background: var(--v-sunk); color: var(--v-text); }
+.app-shell.v-shell > .sidebar .nav button.active { background: var(--v-brand-tint); color: var(--v-brand); font-weight: 650; box-shadow: none; }
+.app-shell.v-shell > .sidebar .nav button.active svg { color: var(--v-brand); }
+.app-shell.v-shell > .sidebar .nav button.active::before { display: none; }
+.v-shell > .sidebar .sidebar-card { background: transparent; border: 0; border-block-start: 1px solid var(--v-line); border-radius: 0; color: var(--v-muted); padding: .8rem .6rem 0; margin-block-start: auto; font-size: .9rem; }
+.v-shell > .sidebar .sidebar-card :is(strong, small, .eyebrow) { color: inherit; font-size: .88rem; line-height: 1.35; }
+.v-shell > .sidebar .sidebar-card strong { color: var(--v-text); font-size: 1rem; }
+.v-shell .shell-tools { display: none; gap: .5rem; flex-wrap: wrap; align-items: center; padding: .9rem .6rem; border-block-start: 1px solid var(--v-line); }
+
+.app-shell.v-shell > .main { background: var(--v-surface); padding: 0 clamp(1rem, 2.4vw, 2.25rem) 3rem; min-inline-size: 0; }
+.app-shell.v-shell > .main > .topbar { position: sticky; inset-block-start: 0; z-index: 30; margin: 0 calc(-1 * clamp(1rem, 2.4vw, 2.25rem)) 1.35rem; padding: .5rem clamp(1rem, 2.4vw, 2.25rem);
+  background: var(--v-surface); border: 0; border-block-end: 1px solid var(--v-line); border-radius: 0; min-block-size: 3.6rem; display: flex; align-items: center; gap: .75rem; flex-wrap: nowrap; }
+.v-shell > .main > .topbar .topbar-context { flex: 1 1 auto; min-inline-size: 0; }
+.v-shell > .main > .topbar .topbar-context > .eyebrow { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.v-shell > .main > .topbar .campaign-switcher-trigger { display: flex; align-items: center; gap: .1rem .8rem; background: transparent; border: 0; padding: .3rem .5rem; margin-inline-start: -.5rem; border-radius: var(--v-r1); max-inline-size: 100%; min-inline-size: 0; text-align: start; }
+.v-shell > .main > .topbar .campaign-switcher-trigger:hover { background: var(--v-mist); }
+.v-shell > .main > .topbar .campaign-switcher-trigger strong { order: -1; font-size: 1.12rem; font-weight: 650; color: var(--v-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-shell > .main > .topbar .campaign-switcher-trigger::after { content: ""; order: -1; flex: none; inline-size: .5rem; block-size: .5rem; border: solid var(--v-muted); border-width: 0 2px 2px 0; transform: rotate(45deg); margin: -.25rem .2rem 0 0; }
+.v-shell > .main > .topbar .campaign-switcher-trigger > small { display: none; }
+.v-shell > .main > .topbar .button-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem; margin: 0; padding: 0; inline-size: auto; flex: none; }
+.v-shell .topbar .mobile-nav-toggle { background: transparent; border: 0; color: var(--v-text); }
+.v-shell .language-switcher { border: 1px solid var(--v-line); border-radius: var(--v-r1); background: var(--v-surface); min-block-size: 2.5rem; padding: 0 .6rem; display: inline-flex; align-items: center; gap: .3rem; color: var(--v-text); inline-size: auto; }
+.app-shell.v-shell .language-switcher select { border: 0; outline-offset: 0; background: transparent; box-shadow: none; min-block-size: 2.4rem; padding: 0 .2rem; font: inherit; color: inherit; inline-size: auto; }
+
+/* Controls */
+:where(.v-shell, .public-only-shell, .account-shell, .civic-ink-onboarding) :is(.primary-button, .secondary-button, .danger-button) { border-radius: var(--v-r1); font-weight: 600; font-size: 1rem; min-block-size: 2.5rem; padding: .35rem .95rem; box-shadow: none; transform: none; line-height: 1.3; }
+.v-shell .primary-button { background: var(--v-brand); color: var(--v-on-brand); border: 1px solid var(--v-brand); }
+.v-shell .primary-button:hover:not(:disabled) { background: var(--v-brand-deep); }
+.v-shell .secondary-button { background: var(--v-surface); color: var(--v-text); border: 1px solid var(--v-control); }
+.v-shell .secondary-button:hover:not(:disabled) { background: var(--v-mist); }
+.v-shell .secondary-button.icon-button { inline-size: 2.5rem; padding: 0; justify-content: center; border-color: transparent; }
+.v-shell > .main :is(input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]), select, textarea) { border-radius: var(--v-r1); border: 1px solid var(--v-control); font-size: 1rem; background-color: var(--v-surface); color: var(--v-text); min-block-size: 2.6rem; }
+
+/* Panels become plain sections of one sheet: a rule above, no box around every group */
+.app-shell.v-shell > .main .panel, .app-shell.v-shell > .main .panel:hover { background: transparent; border: 0; border-block-start: 1px solid var(--v-line); border-radius: 0; box-shadow: none; padding: 0; transform: none; }
+.app-shell.v-shell > .main .panel > header { padding: 1.15rem 0 .6rem; border: 0; background: transparent; }
+.app-shell.v-shell > .main .panel > .panel-body { padding: .1rem 0 1.5rem; }
+.app-shell.v-shell > .main .panel > header .panel-icon { display: none; }
+.app-shell.v-shell > .main .panel > header h2 { font-size: 1.35rem; font-weight: 650; }
+.v-shell > .main .eyebrow { color: var(--v-muted); font-size: .92rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.v-shell > .main .metric-card { background: transparent; border: 0; border-inline-start: 1px solid var(--v-line); border-radius: 0; padding: .2rem 1rem; min-block-size: 0; transform: none; }
+.v-shell > .main .metric-card .metric-icon { display: none; }
+.v-shell > .main .metric-card strong { font-size: 1.7rem; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums; }
+.app-shell.v-shell > .main .section-tabs { border: 0; border-block-end: 1px solid var(--v-line); border-radius: 0; background: transparent; padding: 0; gap: 0; }
+.app-shell.v-shell > .main .section-tabs button { background: transparent; border: 0; border-block-end: 3px solid transparent; border-radius: 0; color: var(--v-muted); font-weight: 550; padding: .6rem .9rem; box-shadow: none; }
+.app-shell.v-shell > .main .section-tabs button:hover { color: var(--v-text); }
+.app-shell.v-shell > .main .section-tabs button:is(.active, [aria-selected="true"]) { color: var(--v-text); border-block-end-color: var(--v-brand); background: transparent; }
+.v-shell > .main :is(table) { border-collapse: collapse; inline-size: 100%; }
+.v-shell > .main th { font-size: .92rem; font-weight: 500; color: var(--v-muted); text-align: start; background: transparent; text-transform: none; letter-spacing: 0; }
+.v-shell > .main :is(th, td) { border-block-end: 1px solid var(--v-line); padding: .6rem .8rem .6rem 0; }
+
+@media (max-width: 1100px) {
+  .app-shell.v-shell { display: block; }
+  .app-shell.v-shell > .main { padding-block-end: 6rem; }
+  .app-shell.v-shell > .main > .topbar { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: .35rem; padding-block: .35rem; min-block-size: 3.4rem; }
+  .v-shell .topbar .shell-wide { display: none !important; }
+  .app-shell.v-shell > .main > .topbar > .button-row { inline-size: auto; display: flex; }
+  .app-shell.v-shell > .main > .topbar .button-row .secondary-button:not(.icon-button) { padding-inline: .7rem; }
+  .v-shell .shell-tools { display: flex; }
+  .v-shell > .main > .topbar .campaign-switcher-trigger { gap: .5rem; }
+  .v-shell > .main > .topbar .campaign-switcher-trigger .v-status { font-size: 0; gap: 0; } .v-shell > .main > .topbar .campaign-switcher-trigger .v-status::before { inline-size: .6rem; block-size: .6rem; }
+  .app-shell.v-shell > .sidebar.mobile-nav-open { inline-size: min(20rem, 86vw); box-shadow: var(--v-float); }
+  .app-shell.v-shell > .main > .topbar > .button-row { flex-wrap: nowrap; }
+  .v-shell .campaign-mobile-primary { background: var(--v-surface); border-block-start: 1px solid var(--v-line); box-shadow: none; padding: .25rem .25rem max(.25rem, env(safe-area-inset-bottom)); }
+  .v-shell .campaign-mobile-primary button { background: transparent; color: var(--v-muted); font-size: .84rem; font-weight: 550; line-height: 1.15; border-radius: var(--v-r1); border: 0; min-block-size: 3.2rem; }
+  .v-shell .campaign-mobile-primary button svg { color: inherit; }
+  .v-shell .campaign-mobile-primary button.active { color: var(--v-brand); background: var(--v-brand-tint); }
+}
+.app-shell.v-shell .language-switcher select, .language-switcher select { border: 0 !important; box-shadow: none !important; }
+.app-shell.v-shell > .main > .topbar { inline-size: auto; max-inline-size: none; }

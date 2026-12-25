@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExecutiveIntelligencePanel, useIntelligenceLabels, type ExecutiveSources } from "./ExecutiveIntelligencePanel";
 import { aggregateExecutive, periods, reportingRange, type Period } from "./executiveIntelligence";
-import { Activity, ArrowRight, BadgeCheck, Crosshair, Flag, Globe2, ListChecks, Maximize2, ScanLine, UsersRound } from "lucide-react";
+import { ArrowRight, Maximize2 } from "lucide-react";
+import { Facts } from "../../design/kit";
+import { CampaignPace } from "./command/CampaignPace";
+import { CampaignPlaces } from "./command/CampaignPlaces";
+import { commandWord } from "./command/copy";
+import "./command/command.css";
 import { getCurrentWorkspaceId, loadCoordinatorNetwork } from "../../backend";
 import { OrganiseMapView, type OrganiseMapMetric } from "../../businessOs/geography/OrganiseMapView";
 import type { CoordinatorNetworkSnapshot } from "../../coordinators/types";
@@ -113,13 +118,6 @@ export function ExecutiveCommandOverview({
     });
     return { ...base, total: scoped.count, verified: scoped.status.verified };
   }, [mapSigners, campaign?.id, now, workspace, region?.id, range, signers]);
-  const goal = campaign?.goal && campaign.goal > 0 ? campaign.goal : null;
-  const lifetimeTotal = new Set(signers.filter(signer =>
-    signer.campaignId === campaign?.id &&
-    signer.status !== "duplicate" &&
-    signer.status !== "rejected"
-  ).map(signer => signer.id)).size;
-  const pct = goal && campaign ? lifetimeTotal / goal * 100 : null;
   const dateLabel = (ms: number) => new Intl.DateTimeFormat(language, { month: "short", day: "numeric", timeZone: "UTC" }).format(ms);
   const number = (n: number | null) => n === null || !campaign ? "—" : n.toLocaleString(language);
   const changeView = (key: View) => {
@@ -130,58 +128,61 @@ export function ExecutiveCommandOverview({
   };
   const layerLabel = (key: Layer) => key === "foundation" ? text.boundary : t("framework.nav." + key);
   const tabs: [View, string][] = [["overview", text.overview], ["geography", text.geography], ["performance", text.performance], ["evidence", text.available]];
-  const kpis = [
-    { icon: UsersRound, label: t("enterpriseUx.metrics.supporters"), value: facts.total, color: "indigo", go: () => changeView("performance") },
-    { icon: BadgeCheck, label: t("enterpriseUx.metrics.verified"), value: facts.verified, color: "green", go: () => { setLayer("prove"); setMapMetric("verified"); changeView("geography"); } },
-    { icon: Crosshair, label: text.goal, value: goal, color: "blue", go: openPlan },
-    { icon: Activity, label: label("records"), value: facts.total, color: "violet", go: () => changeView("performance") },
-    { icon: Globe2, label: text.mapped, value: facts.locations, color: "teal", go: () => changeView("geography") },
-    { icon: UsersRound, label: t("enterpriseUx.metrics.coordinators"), value: appointed, color: "amber", go: openOrganise }
+  const word = (key: Parameters<typeof commandWord>[1], values?: Record<string, string | number>) => commandWord(language, key, values);
+  const openPerformance = () => changeView("performance");
+  const strip = [
+    { label: t("enterpriseUx.metrics.supporters"), value: number(facts.total), onClick: openPerformance },
+    { label: t("enterpriseUx.metrics.verified"), value: number(facts.verified), onClick: openPerformance },
+    { label: text.mapped, value: number(facts.locations), onClick: () => changeView("geography") },
+    { label: t("enterpriseUx.metrics.coordinators"), value: number(appointed), onClick: openOrganise }
   ];
+  const rank: Record<string, "first" | "soon" | "later"> = { P0: "first", P1: "soon", P2: "later" };
 
   return <section className="exec-workspace" ref={presentation} aria-label={text.executive}>
-    <header className="exec-hero">
-      <div><span className="exec-eyebrow"><Flag size={14} /> {text.executive}</span>
-        <h2>{campaign?.title ?? t("enterpriseUx.command.noCampaign")}</h2>
-        <div className="exec-context">
-          {campaign && <span>{text.state} · {localizedStatus === statusKey ? campaign.status : localizedStatus}</span>}
-          <span>{text.freshness} · {facts.latest === null ? text.unavailable : dateLabel(facts.latest)}</span>
-        </div>
+    <header className="cc-head">
+      <div><h2>{t("framework.nav.commandCenter")}</h2>
+        <p>{campaign ? localizedStatus === statusKey ? campaign.status : localizedStatus : t("enterpriseUx.command.noCampaign")}, {text.freshness.toLocaleLowerCase(language)} {facts.latest === null ? text.unavailable.toLocaleLowerCase(language) : dateLabel(facts.latest)}</p>
       </div>
-      <div className="exec-header-actions">
-        <button type="button" aria-label={text.full} title={text.full} onClick={() => {
+      <div className="exec-filters">
+        {sources.selectCampaign && sources.campaigns && sources.campaigns.length > 1 && <label>{label("campaign")} <select value={campaign?.id ?? ""} onChange={event => sources.selectCampaign?.(event.target.value)}>
+          {sources.campaigns.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select></label>}
+        <button type="button" className="secondary-button icon-button" aria-label={text.full} title={text.full} onClick={() => {
           if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
           else void presentation.current?.requestFullscreen().catch(() => {});
         }}><Maximize2 size={18} /></button>
       </div>
     </header>
-    <div className="exec-filters">
-      {sources.selectCampaign && sources.campaigns && sources.campaigns.length > 1 && <label>{label("campaign")} <select value={campaign?.id ?? ""} onChange={event => sources.selectCampaign?.(event.target.value)}>
-        {sources.campaigns.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-      </select></label>}
+    <nav className="exec-tabs" aria-label={text.executive}>
+      {tabs.map(([key, label]) => <button type="button" key={key} aria-current={view === key ? "page" : undefined}
+        onClick={() => changeView(key)}>{label}</button>)}
+    </nav>
+    {view === "overview" && <div className="cc-top">
+      {campaign && <CampaignPace campaign={campaign} signers={signers} now={now} language={language} onSetGoal={openCampaigns} />}
+      <aside className="cc-attention" aria-labelledby="cc-attention-title">
+        <h3 id="cc-attention-title">{word("attention")}</h3>
+        {actions.length ? <ul>{actions.map((item, i) => <li key={item.title + i}><button type="button" onClick={item.action}>
+          <span data-rank={rank[item.priority]}>{word(rank[item.priority] ?? "later")}</span><strong>{item.title}</strong><small>{item.reason}</small><small>{item.owner}</small>
+        </button></li>)}</ul> : <p>{word("clear")}</p>}
+      </aside>
+    </div>}
+    <div className="exec-filters cc-period">
       <label>{label("period")} <select value={period} onChange={event => setPeriod(event.target.value as Period)}>
         {periods.map(key => <option key={key} value={key}>{label(key)}</option>)}
       </select></label>
       {period === "custom" && <><label>{label("from")} <input type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
         <label>{label("through")} <input type="date" value={through} min={from} onChange={event => setThrough(event.target.value)} /></label></>}
-      <div className="exec-region">{label("region")} · {region?.label ?? label("allRegions")} <button type="button" onClick={() => changeView("geography")}>{label("selectRegion")}</button>
-        {region && <button type="button" onClick={() => { setRegion(null); setMapReset(value => value + 1); }}>{label("clear")}</button>}</div>
+      {region && <div className="exec-region">{region.label} <button type="button" className="cc-link" onClick={() => { setRegion(null); setMapReset(value => value + 1); }}>{label("clear")}</button></div>}
     </div>
-    <nav className="exec-tabs" aria-label={text.executive}>
-      {tabs.map(([key, label]) => <button type="button" key={key} aria-current={view === key ? "page" : undefined}
-        onClick={() => changeView(key)}>{label}</button>)}
-    </nav>
-    <div className="exec-kpis">
-      {kpis.map(({ icon: Icon, label, value, go, color }) => <button type="button" className={"exec-kpi " + color}
-        key={label} onClick={go} disabled={!go}><Icon size={19} /><span>{label}</span><strong>{number(value)}</strong></button>)}
-    </div>
-    {campaign && range && <div hidden={view !== "overview" && view !== "performance"}>
-      <ExecutiveIntelligencePanel campaign={campaign} signers={signers} range={range} now={now} region={region?.id ?? ""}
-        workspace={workspace} network={activeNetwork} sources={sources} mode={view === "performance" ? "performance" : "overview"}
-        onNavigate={modules} activeVolunteers={activeVolunteers} />
-    </div>}
+    <Facts label={`${text.overview}, ${label(period)}`} items={strip} />
     {!range && <p role="status">{label("invalid")}</p>}
-    <div className="exec-primary" hidden={view !== "overview" && view !== "geography"}>
+    <div className="cc-lower" hidden={view !== "overview" && view !== "performance"} data-view={view}>
+      {campaign && range && <ExecutiveIntelligencePanel campaign={campaign} signers={signers} range={range} now={now} region={region?.id ?? ""}
+        workspace={workspace} network={activeNetwork} sources={sources} mode={view === "performance" ? "performance" : "overview"}
+        onNavigate={modules} activeVolunteers={activeVolunteers} />}
+      {view === "overview" && <CampaignPlaces signers={mapSigners} language={language} onOpenMap={() => changeView("geography")} />}
+    </div>
+    <div className="exec-primary" hidden={view !== "geography"}>
       <section className="exec-card exec-geography">
         <header><div><h3>{text.geography}</h3><small>{text.coverage}</small></div>
           <label>{text.layer}<select value={layer} onChange={event => {
@@ -198,18 +199,6 @@ export function ExecutiveCommandOverview({
           snapshot={activeNetwork ?? emptyNetwork(workspace)} coordinatorDataAvailable={activeNetwork !== null}
           selectedMetric={mapMetric} onMetricChange={setMapMetric} language={language} /></div>
       </section>
-      <aside className="exec-card exec-attention">
-        <header><h3><ListChecks size={17} /> {text.actions}</h3><strong>{actions.length}</strong></header>
-        {actions.length ? actions.map((item, i) => <button type="button" className={"exec-priority " + item.priority}
-          onClick={item.action} key={item.title + i}>
-          <span className="exec-severity">{item.priority}</span><span><strong>{item.title}</strong><small>{item.reason}</small>
-          <small>{item.owner}</small></span><ArrowRight size={16} />
-        </button>) : <p>{t("enterpriseUx.command.noImmediateActions")}</p>}
-        {pct !== null && <section className="exec-progress">
-          <span>{text.goal}</span><strong>{pct.toLocaleString(language, { maximumFractionDigits: 1 })}%</strong>
-          <progress aria-label={text.goal} max={100} value={Math.min(pct, 100)} />
-        </section>}
-      </aside>
     </div>
     {view === "evidence" && children}
   </section>;

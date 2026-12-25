@@ -10,6 +10,20 @@ import { resolvePublicUploadScope } from "../fieldCollection/portalClient";
 const Portal = lazy(() => import("../fieldCollection/FieldCollectionPortal.tsx")
   .then(module => ({ default: module.FieldCollectionPortal })));
 
+const AUTH_CHECK_TIMEOUT_MS = 12_000;
+
+function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+  if (typeof globalThis.setTimeout !== "function") return promise;
+  let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+  return new Promise<T>((resolve, reject) => {
+    timer = globalThis.setTimeout(() => reject(new Error(`${label}_timeout`)), AUTH_CHECK_TIMEOUT_MS);
+    promise.then(
+      value => { if (timer !== undefined) globalThis.clearTimeout(timer); resolve(value); },
+      error => { if (timer !== undefined) globalThis.clearTimeout(timer); reject(error); }
+    );
+  });
+}
+
 // Core-owned route boundary. URL scope is a request; the FC server remains the
 // authority for assignments, geography, capture, review and approval permissions.
 export function FieldCollectionRoute({ route: requested }: { route: RequestedRoute }) {
@@ -20,7 +34,9 @@ export function FieldCollectionRoute({ route: requested }: { route: RequestedRou
   useEffect(() => {
     if (!slugEntry || !requested.campaignSlug) return;
     let live = true;
-    void resolvePublicUploadScope(requested.campaignSlug).then((r) => { if (live) setResolved(r); }).catch(() => { if (live) setResolved(null); });
+    void withTimeout(resolvePublicUploadScope(requested.campaignSlug), "fc_scope")
+      .then((r) => { if (live) setResolved(r); })
+      .catch(() => { if (live) setResolved(null); });
     return () => { live = false; };
   }, [slugEntry, requested.campaignSlug]);
   const route: RequestedRoute = slugEntry
@@ -44,7 +60,7 @@ export function FieldCollectionRoute({ route: requested }: { route: RequestedRou
       setError(false);
       if (signingOut.current) return;
       try {
-        const identity = await getCurrentSupporterIdentity();
+        const identity = await withTimeout(getCurrentSupporterIdentity(), "fc_identity");
         if (mounted && request === requestRef.current) setPrincipal(identity?.id ?? null);
       } catch {
         if (mounted && request === requestRef.current) setError(true);

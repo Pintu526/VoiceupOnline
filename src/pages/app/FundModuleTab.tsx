@@ -25,7 +25,9 @@ interface FundModuleTabProps {
 }
 
 function csvCell(value: unknown): string {
-  return `"${String(value ?? "").replace(/"/g, '""')}"`;
+  const raw = String(value ?? "");
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function FundModuleTab({ organization, activeCampaign }: FundModuleTabProps) {
@@ -229,8 +231,13 @@ export function FundModuleTab({ organization, activeCampaign }: FundModuleTabPro
     const a = document.createElement("a");
     a.href = url;
     a.download = `voiceup-fund-ledger-${activeCampaign?.slug || organization.id || "workspace"}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    document.body.append(a);
+    try {
+      a.click();
+    } finally {
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }
 
   const s = serverState?.summary;

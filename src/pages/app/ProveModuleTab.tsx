@@ -23,7 +23,9 @@ interface ProveModuleTabProps {
 }
 
 function csvCell(value: unknown): string {
-  return `"${String(value ?? "").replace(/"/g, '""')}"`;
+  const raw = String(value ?? "");
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }: ProveModuleTabProps) {
@@ -230,8 +232,13 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
     const link = document.createElement("a");
     link.href = url;
     link.download = `voiceup-audit-evidence-${activeCampaign?.slug || "workspace"}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    document.body.append(link);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
   }
 
   return (

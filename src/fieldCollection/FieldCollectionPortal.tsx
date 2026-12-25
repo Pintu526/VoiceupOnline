@@ -1322,8 +1322,28 @@ export function FieldCollectionPortal({
   async function handleManualSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!manualName.trim() || !manualConsentConfirmed || !selectedScope) {
-      setErrorMessage("Signer name and explicit physical paper consent confirmation are required.");
+      setErrorMessage(
+        language === "hi"
+          ? "समर्थक का नाम और स्पष्ट भौतिक कागज़ी सहमति की पुष्टि आवश्यक है।"
+          : language === "or"
+            ? "ସମର୍ଥକଙ୍କ ନାମ ଏବଂ ସ୍ପଷ୍ଟ ଭୌତିକ କାଗଜ ସମ୍ମତି ନିଶ୍ଚିତକରଣ ଆବଶ୍ୟକ।"
+            : "Signer name and explicit physical paper consent confirmation are required."
+      );
       return;
+    }
+    const mobileTrimmed = manualMobile.trim();
+    if (mobileTrimmed) {
+      const mobileDigits = mobileTrimmed.replace(/\D/g, "");
+      if (mobileDigits.length < 10 || mobileDigits.length > 15) {
+        setErrorMessage(
+          language === "hi"
+            ? "सही मोबाइल नंबर (10 से 15 अंक) दर्ज करें या इसे खाली छोड़ दें।"
+            : language === "or"
+              ? "ସଠିକ୍ ମୋବାଇଲ୍ ନମ୍ବର (10 ରୁ 15 ଅଙ୍କ) ଦିଅନ୍ତୁ କିମ୍ବା ଖାଲି ଛାଡନ୍ତୁ।"
+              : "Enter a valid mobile number (10 to 15 digits) or leave it blank."
+        );
+        return;
+      }
     }
     setBusy(true);
     setErrorMessage("");
@@ -1912,7 +1932,7 @@ export function FieldCollectionPortal({
       )}
 
       {activeTab === "manual" && (
-        <form className="panel page-stack" onSubmit={(e) => void handleManualSubmit(e)}>
+        <form className="panel page-stack" noValidate onSubmit={(e) => void handleManualSubmit(e)}>
           <h2>{copy.manualHeading}</h2>
           {authorization?.canCapture && authorization.accountId && selectedScope &&
             <ManualRecovery key={geoScope+manualFallbackSheetId} account={authorization.accountId}

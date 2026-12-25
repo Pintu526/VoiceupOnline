@@ -2247,6 +2247,22 @@ export async function loadCoordinatorNetwork(): Promise<CoordinatorNetworkSnapsh
   return data as CoordinatorNetworkSnapshot;
 }
 
+async function extractFunctionErrorMessage(error: unknown, fallback: string): Promise<string> {
+  if (error && typeof error === "object" && "context" in error) {
+    const context = (error as { context?: unknown }).context;
+    if (context && typeof context === "object" && "json" in context && typeof (context as { json?: unknown }).json === "function") {
+      try {
+        const body = await (context as Response).clone().json() as { error?: unknown; message?: unknown };
+        if (typeof body?.error === "string" && body.error.trim()) return body.error.trim();
+        if (typeof body?.message === "string" && body.message.trim()) return body.message.trim();
+      } catch {
+        // Fall through to standard error message.
+      }
+    }
+  }
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
 export async function requestCoordinatorMobileOtp(
   workspaceId: string,
   phone: string
@@ -2270,7 +2286,7 @@ export async function requestCoordinatorMobileOtp(
     }
   });
   if (error || data?.error || !data?.challengeId) {
-    throw new Error(data?.error || error?.message || "Verification code could not be sent.");
+    throw new Error(data?.error || await extractFunctionErrorMessage(error, "Verification code could not be sent."));
   }
   return {
     challengeId: data.challengeId,
@@ -2306,7 +2322,7 @@ export async function verifyCoordinatorMobileOtp(input: {
     }
   });
   if (error || data?.error || !data?.verified || !data.verificationToken) {
-    throw new Error(data?.error || error?.message || "Mobile verification failed.");
+    throw new Error(data?.error || await extractFunctionErrorMessage(error, "Mobile verification failed."));
   }
   return {
     verified: true,

@@ -172,8 +172,8 @@ function drawPageChrome(
   ctx.lineTo(CANVAS_W - MARGIN_X, TOP_Y + 8 * SCALE);
   ctx.stroke();
 
-  // Footer (wrap gracefully so Devanagari / Odia disclaimers never squash)
-  const footerLineY = CANVAS_H - 56 * SCALE;
+  // Footer (wrap gracefully so Devanagari / Odia disclaimers never clip or truncate)
+  const footerLineY = CANVAS_H - 60 * SCALE;
   ctx.strokeStyle = "#e2e8f0";
   ctx.lineWidth = SCALE;
   ctx.beginPath();
@@ -182,12 +182,12 @@ function drawPageChrome(
   ctx.stroke();
 
   ctx.fillStyle = "#64748b";
-  ctx.font = `400 ${7.8 * SCALE}px ${fontStack}`;
+  ctx.font = `400 ${7.2 * SCALE}px ${fontStack}`;
   ctx.textAlign = "left";
-  const disclaimerMaxW = MAX_TEXT_W - 64 * SCALE;
-  const disclaimerLines = wrapParagraph(ctx, disclaimer, disclaimerMaxW).slice(0, 2);
+  const disclaimerMaxW = MAX_TEXT_W - 72 * SCALE;
+  const disclaimerLines = wrapParagraph(ctx, disclaimer, disclaimerMaxW).slice(0, 3);
   disclaimerLines.forEach((line, idx) => {
-    ctx.fillText(line, MARGIN_X, footerLineY + 8 * SCALE + idx * 11 * SCALE, disclaimerMaxW);
+    ctx.fillText(line, MARGIN_X, footerLineY + 7 * SCALE + idx * 10 * SCALE, disclaimerMaxW);
   });
 
   ctx.font = `400 ${8 * SCALE}px ${FONT_FAMILIES.en}`;

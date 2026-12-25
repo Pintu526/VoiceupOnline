@@ -175,8 +175,13 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
   return (
     <div className="page-stack" aria-label={tr("heading")} aria-busy={busy}>
       <p>{tr("intro")}</p>
-      {errorKey && <div role="alert" className="info-message">{tr(errorKey)}</div>}
+      {errorKey && <div role="alert" className="error-message">{tr(errorKey)}</div>}
       {noticeKey && <div role="status" className="info-message">{tr(noticeKey)}</div>}
+      {latest?.status === "draft" && (
+        <div role="status" className="warning-message" style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(245, 158, 11, 0.12)", border: "1px solid rgba(245, 158, 11, 0.4)" }}>
+          <strong>{tr("draft")} #{latest.sequence}</strong> — {tr("draftPendingNotice")}
+        </div>
+      )}
       {!busy && (!state || errorKey === "stale") && (
         <button className="button secondary" type="button" onClick={() => setRetry(value => value + 1)}>{tr("reload")}</button>
       )}

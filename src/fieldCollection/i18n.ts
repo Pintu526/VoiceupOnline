@@ -10,6 +10,7 @@ export interface FcTranslationPack {
   extractionExisting: string;
   extractionDeferred: string;
   savedWithoutOcr: string;
+  incompleteUpload: string;
   portalTitle: string;
   captureTab: string;
   uploadTab: string;
@@ -78,6 +79,7 @@ export const FC_TRANSLATIONS: Record<FcLanguage, FcTranslationPack> = {
     extractionExisting: "This document has already entered extraction; check its processing status.",
     extractionDeferred: "Document saved; extraction deferred. Retry after {seconds} seconds.",
     savedWithoutOcr: "Documents saved without OCR.",
+    incompleteUpload: "Batch incomplete. Uploaded {uploaded} of {total} sheets. Check {failed} issues, including {duplicates} blocked duplicates, before approval.",
 
     portalTitle: "VoiceUp Field Collection",
     captureTab: "Capture",
@@ -145,6 +147,7 @@ export const FC_TRANSLATIONS: Record<FcLanguage, FcTranslationPack> = {
     extractionExisting: "यह दस्तावेज़ पहले ही निष्कर्षण में जा चुका है; इसकी प्रोसेसिंग स्थिति देखें।",
     extractionDeferred: "दस्तावेज़ सहेजा गया; निष्कर्षण स्थगित है। {seconds} सेकंड बाद पुनः प्रयास करें।",
     savedWithoutOcr: "दस्तावेज़ OCR के बिना सहेजे गए।",
+    incompleteUpload: "बैच अधूरा है। {total} में से {uploaded} पन्ने अपलोड हुए। स्वीकृति से पहले {failed} समस्याएँ जाँचें, जिनमें {duplicates} रोके गए डुप्लिकेट शामिल हैं।",
 
     portalTitle: "वॉइसअप फील्ड कलेक्शन",
     captureTab: "कैमरा कैप्चर",
@@ -212,6 +215,7 @@ export const FC_TRANSLATIONS: Record<FcLanguage, FcTranslationPack> = {
     extractionExisting: "ଏହି ଦସ୍ତାବିଜ୍ ପୂର୍ବରୁ ନିଷ୍କାସନକୁ ଯାଇଛି; ଏହାର ପ୍ରକ୍ରିୟା ସ୍ଥିତି ଦେଖନ୍ତୁ।",
     extractionDeferred: "ଦସ୍ତାବିଜ୍ ସାଇତାଗଲା; ନିଷ୍କାସନ ସ୍ଥଗିତ ଅଛି। {seconds} ସେକେଣ୍ଡ ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।",
     savedWithoutOcr: "ଦସ୍ତାବିଜ୍ OCR ବିନା ସାଇତାଗଲା।",
+    incompleteUpload: "ବ୍ୟାଚ୍ ଅସମ୍ପୂର୍ଣ୍ଣ। {total}ରୁ {uploaded} ପୃଷ୍ଠା ଅପଲୋଡ୍ ହେଲା। ଅନୁମୋଦନ ପୂର୍ବରୁ ଅଟକାଯାଇଥିବା {duplicates} ନକଲ ସମେତ {failed}ଟି ସମସ୍ୟା ଯାଞ୍ଚ କରନ୍ତୁ।",
 
     portalTitle: "ଭଏସ୍‌ଅପ୍ ଫିଲ୍ଡ କଲେକ୍ସନ",
     captureTab: "କ୍ୟାମେରା କ୍ୟାପଚର",

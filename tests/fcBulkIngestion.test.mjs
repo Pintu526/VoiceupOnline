@@ -43,6 +43,9 @@ test("chunking is bounded and lossless for a large inventory", () => {
 
 test("portal exposes folder ingestion through the existing ingestion path with a visible skipped list", () => {
   const portal = readFileSync(new URL("../src/fieldCollection/FieldCollectionPortal.tsx", import.meta.url), "utf8");
+  assert.equal(portal.match(/type="file"\s+disabled=\{!canSelectFiles\}/g)?.length, 2);
+  assert.equal(portal.match(/if \(!canSelectFiles\) return;/g)?.length, 2);
+  assert.match(portal, /canSelectFiles = !busy && !!selectedScope && authorization\?\.authorized === true &&\s+authorization\.canCapture && authorization\.workspaceId === selectedScope\.workspaceId &&\s+authorization\.campaignId === selectedScope\.campaignId/);
   assert.match(portal, /webkitdirectory/);
   assert.match(portal, /handleBulkIngest\(accepted\)/);
   assert.match(portal, /await handleIngestFiles\(chunk\.items\.map/);

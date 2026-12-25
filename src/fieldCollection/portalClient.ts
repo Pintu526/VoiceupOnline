@@ -83,6 +83,12 @@ export async function invokeFieldCollectionFunction<T>(
 
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
+    // Registration uses 409 for an explicitly rejected duplicate. Preserve the
+    // typed rejection so the batch reports the blocked page and never uploads it.
+    if (response.status === 409 && payload.action === "prepare_upload_and_register_sheet" &&
+        body?.accepted === false && body?.duplicateImage === true && body?.reason === "fc_duplicate_sheet_image") {
+      return body as T;
+    }
     const message = typeof body?.error === "string"
       ? body.error
       : typeof body?.code === "string"

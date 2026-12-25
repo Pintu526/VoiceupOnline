@@ -396,6 +396,10 @@ export function FieldCollectionPortal({
   const activeBatchKeyRef = useRef<string | null>(null);
   const isRestrictedUploader = authorization?.authorized === true && (authorization.operationalRole === "collector" || authorization.operationalRole === "volunteer");
   const uploaderKey = authorization?.actorUserId ?? authorization?.accountId ?? "unknown";
+  // Never capture a file in the render before its recovery scope is known.
+  const canSelectFiles = !busy && !!selectedScope && authorization?.authorized === true &&
+    authorization.canCapture && authorization.workspaceId === selectedScope.workspaceId &&
+    authorization.campaignId === selectedScope.campaignId;
   const geoScope=JSON.stringify([uploaderKey,selectedScope?.workspaceId,selectedScope?.campaignId]);
   const sessionGeo=authorization?.authorized && scopedGeo?.key===geoScope ? scopedGeo.value : null;
   const liveScope=useRef(geoScope);
@@ -853,7 +857,16 @@ export function FieldCollectionPortal({
       }
 
       await ocrPool.drain();
-      if (failures) setErrorMessage(copy.storageFailed);
+      if (failures) {
+        // Refresh clears errors on entry. Report partial outcomes after it finishes.
+        setStatusMessage("");
+        await loadAuthorizedPortal();
+        const summary = copy.incompleteUpload
+          .replace("{uploaded}", String(uploaded)).replace("{total}", String(queued.length))
+          .replace("{failed}", String(failures)).replace("{duplicates}", String(serverDup));
+        setErrorMessage(previous => previous ? previous + " " + summary : summary);
+        return;
+      }
       setStatusMessage(
         uploaded === 0 ? "" : requestOcr && deferred > 0
           ? copy.extractionDeferred.replace("{seconds}", String(retryAfter))
@@ -1774,10 +1787,12 @@ export function FieldCollectionPortal({
             <span>Select physical scan photos or multi-page PDF sheets (up to 50 MB per sheet):</span>
             <input
               type="file"
+              disabled={!canSelectFiles}
               accept="image/*,.pdf,application/pdf"
               multiple
               style={{ display: "block", marginTop: "0.5rem", minHeight: "44px" }}
               onChange={(e) => {
+                if (!canSelectFiles) return;
                 const chosen = Array.from(e.target.files ?? []).map((file) => ({ file, sourceKind: "upload" as const }));
                 void handleIngestFiles(chosen);
               }}
@@ -1787,12 +1802,14 @@ export function FieldCollectionPortal({
             <span>Or select a whole folder of scans (images and PDFs, in physical order):</span>
             <input
               type="file"
+              disabled={!canSelectFiles}
               // Folder selection is a non-standard but widely supported attribute (Chromium, Safari, Firefox).
               {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
               multiple
               aria-label="Select a folder of scans"
               style={{ display: "block", marginTop: "0.5rem", minHeight: "44px" }}
               onChange={(e) => {
+                if (!canSelectFiles) return;
                 const input = e.currentTarget;
                 const { accepted, skipped } = collectIngestableFiles(Array.from(input.files ?? []));
                 input.value = "";

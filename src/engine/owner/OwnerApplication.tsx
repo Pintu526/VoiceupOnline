@@ -1,3 +1,4 @@
+import { ProductMark } from "../../design/kit";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Plus, Settings2 } from "lucide-react";
 import { Button } from "../../businessOs/design/Primitives";
@@ -64,7 +65,7 @@ function Header({ locale, setLocale, t, showLanguage }: {
     <header className="eo-header">
       <div className="eo-header-inner">
         <a className="eo-brand" href="/engine" aria-label={`VoiceUp Engine, ${t("home")}`}>
-          <span><img src="/voiceup-mark.svg" alt="" aria-hidden="true" width={40} height={40} /></span><strong>VoiceUp <b>Engine</b></strong>
+          <ProductMark product="engine" size={34} /><strong>VoiceUp Engine</strong>
         </a>
         <nav aria-label={t("home")}>
           {/^\/engine\/?$/.test(location.pathname) && <a href="/#products">← VoiceUp</a>}

@@ -46,9 +46,9 @@ export function Loaded<T>({ value, c, children }: { value: { data?: T; error?: {
 
 export function Tabs<K extends string>({ tabs, value, onChange, label, children }: { tabs: readonly (readonly [K, string])[]; value: K; onChange: (key: K) => void; label: string; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
-  return <><div className="es-tabs" role="tablist" aria-label={label} ref={root}>{tabs.map(([key, text]) => <button key={key} type="button" role="tab" id={`ec-tab-${key}`} aria-controls="ec-panel" aria-selected={value === key} tabIndex={value === key ? 0 : -1} onClick={() => onChange(key)}
+  return <div className="es-tabbed" data-many={tabs.length > 7 || undefined}><div className="es-tabs" role="tablist" aria-label={label} ref={root}>{tabs.map(([key, text]) => <button key={key} type="button" role="tab" id={`ec-tab-${key}`} aria-controls="ec-panel" aria-selected={value === key} tabIndex={value === key ? 0 : -1} onClick={() => onChange(key)}
     onKeyDown={(e) => { const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!step) return; const next = tabs[(tabs.findIndex(([k]) => k === key) + step + tabs.length) % tabs.length][0]; onChange(next); root.current?.querySelector<HTMLElement>(`#ec-tab-${next}`)?.focus(); }}>{text}</button>)}</div>
-    <div role="tabpanel" id="ec-panel" aria-labelledby={`ec-tab-${value}`}>{children}</div></>;
+    <div role="tabpanel" id="ec-panel" aria-labelledby={`ec-tab-${value}`}>{children}</div></div>;
 }
 
 export function Stars({ rating, count, c }: { rating: number | null; count?: number; c: Commerce }) {

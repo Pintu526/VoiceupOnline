@@ -24,7 +24,7 @@ export function harmonise(css, { from = "x.css" } = {}) {
       d.prop = "background"; did("gradient");
     } else if (d.prop === "background" && dark === false && /^rgba?\([^)]+\)$/.test(v)) { return;
     } else if (/^border(-(top|bottom)-(left|right))?-radius$/.test(d.prop)) {
-      if (/999|50%|inherit|100%/.test(v)) return; d.value = v.split(/\s+/).map(p => { const n = p.endsWith("rem") ? num(p) * 16 : num(p); if (Number.isNaN(n)) return p; return n === 0 ? "0" : n <= 9 ? "var(--v-r1)" : "var(--v-r2)"; }).join(" "); did("corner");
+      if (/999|50%|inherit|100%|calc|clamp|min\(|max\(/.test(v)) return; d.value = v.split(/\s+/).map(p => { const n = p.endsWith("rem") ? num(p) * 16 : num(p); if (Number.isNaN(n)) return p; return n === 0 ? "0" : n <= 9 ? "var(--v-r1)" : "var(--v-r2)"; }).join(" "); did("corner");
     } else if (d.prop === "font-weight" && /^\d+$/.test(v)) { const n = num(v); if (n >= 760) d.value = "700"; else if (n > 600) d.value = "600"; if (d.value !== v) did("weight");
     } else if (d.prop === "text-transform" && v === "uppercase") { d.value = "none"; did("capitals");
       rule.walkDecls("letter-spacing", l => { l.value = "normal"; });

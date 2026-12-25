@@ -15,6 +15,9 @@ import { GovernanceAdministrationPanel } from "../../businessOs/governance/Gover
 import { EngineApplicationManager } from "./EngineApplicationManager";
 import { PlatformPanel } from "../saas/PlatformPanel";
 import type { Locale } from "../ui/copy";
+import { StatusText } from "../../design/kit";
+import { adminWord, type AdminWord } from "./adminWords";
+import "./engineAdmin.css";
 
 const stateLabel: Record<string, OwnerKey> = {
   existing: "existingReadiness",
@@ -102,7 +105,7 @@ export default function EngineAdmin({ t, locale }: { t: OwnerTranslate; locale: 
             {signOutFailed && <p role="alert">{t("adminSignOutFailed")}</p>}
           </>
         ) : (
-          <form onSubmit={(event) => { void submit(event); }}>
+          <form className="es-form ea-signin" onSubmit={(event) => { void submit(event); }}>
             <label>{t("adminEmail")}<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
             <label>{t("adminPassword")}<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
             {failed && <p role="alert">{t("adminSignInFailed")}</p>}
@@ -113,30 +116,32 @@ export default function EngineAdmin({ t, locale }: { t: OwnerTranslate; locale: 
     );
   }
 
+  const sections: AdminWord[] = admission.admission === "platform_owner" ? ["customers", "blueprints", "plan", "billing", "support", "governance", "applications", "registry"] : ["governance", "applications", "registry"];
   return (
-    <main className="eo-guide eo-wide" id="engine-content">
+    <main className="ea-page" id="engine-content">
+      <nav className="ea-nav" aria-label={adminWord(locale, "sections")}><ul>{sections.map((key) => <li key={key}><a href={`#${key}`}>{adminWord(locale, key)}</a></li>)}</ul></nav>
+      <div className="ea-body">
       <div className="eo-page-title">
-        <h1>{t("adminTitle")}</h1>
+        <div><h1>{t("adminTitle")}</h1><p className="eo-lede">{t("adminIntro")} {t(admission.admission === "platform_owner" ? "adminAccessPlatform" : "adminAccessApplication")}</p></div>
         <button type="button" className="vu-button" data-variant="outline" onClick={() => { void signOut(); }}>{t("adminSignOut")}</button>
       </div>
       {signOutFailed && <p role="alert">{t("adminSignOutFailed")}</p>}
-      <p>{t("adminIntro")}</p>
-      <p>{t(admission.admission === "platform_owner" ? "adminAccessPlatform" : "adminAccessApplication")}</p>
       <PlatformPanel locale={locale} />
-      <GovernanceAdministrationPanel
+      <div className="ea-section" id="governance"><GovernanceAdministrationPanel
         applicationId="engine"
         scope={admission.admission === "platform_owner" ? "platform" : "application"}
         title="Engine governance"
-      />
-      <EngineApplicationManager />
-      <section aria-labelledby="engine-admin-registry">
-        <h2 id="engine-admin-registry">{t("adminRegistry")}</h2>
-        <ul>
+      /></div>
+      <div className="ea-section" id="applications"><EngineApplicationManager /></div>
+      <section className="ea-section" id="registry" aria-labelledby="engine-admin-registry">
+        <h3 id="engine-admin-registry">{t("adminRegistry")}</h3>
+        <ul className="ea-blocks">
           {capabilitySources.map(({ key, state, scope }) => (
-            <li key={key}><strong>{key.split("@")[0]}</strong> · {t(stateLabel[state])} · {t(scopeLabel[scope])}</li>
+            <li key={key}><strong>{key.split("@")[0]}</strong><StatusText tone={state === "existing" ? "ok" : state === "limited" ? "wait" : "plain"}>{t(stateLabel[state])}</StatusText><span>{t(scopeLabel[scope])}</span></li>
           ))}
         </ul>
       </section>
+      </div>
     </main>
   );
 }

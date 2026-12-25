@@ -1,5 +1,6 @@
 // The SaaS owner's console: start a SaaS business from an industry blueprint, publish plans, license marketplaces to
 // independent owners with territory and category rights, and upgrade them together. The database decides every action.
+import { ShopPreview } from "./make/ShopPreview";
 import { signInHref } from "../platform/signIn";
 import { useReturned } from "./returned";
 import { translateMake, type MakeKey } from "./make/copy";
@@ -21,7 +22,7 @@ import { isValidSlug } from "../owner/ownerJourney";
 import { toEngineError } from "../platform/commands";
 import type { Blueprint, Category, Console, MarketplaceRow, Plan, Path, TeamMember, Territory } from "./client";
 import { translateSaas, type SaasKey, type SaasTranslate } from "./copy";
-import { blankPlan, categoryName, combineRights, formatDate, formatMoney, formatNumber, moneyInput, pathKey, planInput, planKey, splitRights, toSlug, type PlanForm } from "./model";
+import { blankPlan, categoryName, combineRights, formatDate, formatMoney, formatNumber, parseMoney, moneyInput, pathKey, planInput, planKey, splitRights, toSlug, type PlanForm } from "./model";
 import { RightsEditor, type RightsValue } from "./RightsEditor";
 import { Message, RightsList, StateTag, useAction, useRequestKey, useSaas, type Saas } from "./shared";
 import { Performance } from "./commerce/Tools";
@@ -147,7 +148,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
   if (done) return <div className="es-form" role="status"><h3>{m("ready", { x: v.name })}</h3><p>{m("took", { n: formatNumber(done.seconds, locale) })}</p>{done.look === "failed" && <p className="es-message" data-kind="error">{m("pictures")}</p>}
     <p><code>{publicOrigin()}/engine/{done.slug}</code></p><p className="es-help">{m("share")}</p><div className="es-actions"><a className="vu-button" data-variant="primary" href={`${publicOrigin()}/engine/${done.slug}`} target="_blank" rel="noopener">{m("open")}</a><a className="vu-button" data-variant="outline" href={`/engine/${done.slug}/admin`}>{m("run")}</a><a className="vu-button" data-variant="outline" href={`/engine/apps/saas/${done.businessId}`}>{m("business")}</a></div></div>;
   const locked = at >= 0; // Once something exists, only what can still change stays open.
-  return <><Describe blueprints={blueprints} states={() => saas.book.children("in")} onProposal={apply} locale={locale} /><form className="es-form" onSubmit={submit}><fieldset className="es-plain" disabled={locked}>
+  return <div className="es-make"><div><Describe blueprints={blueprints} states={() => saas.book.children("in")} onProposal={apply} locale={locale} /><form className="es-form" onSubmit={submit}><fieldset className="es-plain" disabled={locked}>
     <label>{t("industry")}<select value={form.blueprint} onChange={(e) => { set("blueprint")(e); setEdited(undefined); }}>{blueprints.map((b) => <option key={b.blueprint} value={b.blueprint}>{b.industry}</option>)}</select></label>
     <label>{t("businessName")}<input required maxLength={120} value={form.name} onChange={set("name")} /></label>
     <label>{t("brandColor")}<input type="color" value={form.color} onChange={set("color")} /></label>
@@ -163,7 +164,9 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
       <label>{m("price")}<input inputMode="decimal" value={v.price} onChange={(e) => setMarket({ ...market, price: e.target.value })} /></label><label>{m("commission")}<input inputMode="decimal" value={v.commission} onChange={(e) => setMarket({ ...market, commission: e.target.value })} /></label><label>{m("trial")}<input inputMode="numeric" value={v.trial} onChange={(e) => setMarket({ ...market, trial: e.target.value })} /></label></div></fieldset>}
     {at >= 0 && <ol className="es-steps" role="status">{makeSteps.map((x, n) => <li key={x} data-now={n === at || undefined}>{m(names[x])} · {m(n < at ? "s_done" : n === at ? "s_now" : "s_wait")}</li>)}</ol>}
     <Message value={action.message} /><Button type="submit" variant="primary" busy={action.busy}>{also ? m(at >= 0 && !action.busy ? "goOn" : "make") : t(action.busy ? "creating" : "create")}</Button>
-  </form></>;
+  </form></div>
+    <ShopPreview name={also ? v.name : form.name} slug={also ? v.slug : toSlug(form.name, "")} color={form.color} locale={locale} picture={fitting.find((d) => d.key === v.design)?.preview}
+      categories={categories.filter((c) => c.path.length === 1).map((c) => categoryName(categories, c.path, locale, ""))} priceMinor={also ? parseMoney(v.price, "INR") : undefined} /></div>;
 }
 
 // ---------------------------------------------------------------- one business

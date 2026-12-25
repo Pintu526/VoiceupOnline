@@ -122,6 +122,9 @@ export function CampaignAdminNotFound() {
         <span className="eyebrow">{t("campaignAdmin.notFound.eyebrow")}</span>
         <h1>{t("campaignAdmin.notFound.title")}</h1>
         <p>{t("campaignAdmin.notFound.description")}</p>
+        <div className="button-row" style={{ marginTop: 16 }}>
+          <a className="primary-button" href="/">{t("common.backToHome") === "common.backToHome" ? "Go to VoiceUp" : t("common.backToHome")}</a>
+        </div>
       </section>
     </main>
   );

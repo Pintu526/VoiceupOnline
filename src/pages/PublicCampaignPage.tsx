@@ -341,6 +341,15 @@ const publicSigningCopyEn = {
   appealPendingTitle: "Official petition recipient pending confirmation",
   appealPendingBody: "Your support is recorded. Your individual appeal letter (.txt and .pdf) will be ready to download here once this campaign confirms its official authority. No petition has been sent.",
   campaignGuide: "Campaign Guide",
+  levelLabels: {
+    country: "National",
+    state: "State",
+    district: "District",
+    block: "Block",
+    panchayat: "Panchayat",
+    village: "Village",
+    any: "All levels"
+  } as Record<string, string>,
   existingTitle: "Already signed this campaign?",
   existingAction: "Sign in to your existing account",
   existingHelp: "Use Google, an email code or your password to access your signature. An on-screen code cannot verify account ownership.",
@@ -429,6 +438,15 @@ const publicSigningCopy: Record<Language, typeof publicSigningCopyEn> = {
     appealPendingTitle: "आधिकारिक याचिका प्राप्तकर्ता की पुष्टि लंबित है",
     appealPendingBody: "आपका समर्थन दर्ज हो गया है। अभियान द्वारा आधिकारिक अधिकारी की पुष्टि होते ही आपका व्यक्तिगत अपील पत्र (.txt और .pdf) यहाँ डाउनलोड के लिए उपलब्ध होगा। अभी कोई याचिका नहीं भेजी गई है।",
     campaignGuide: "अभियान गाइड",
+    levelLabels: {
+      country: "राष्ट्रीय",
+      state: "राज्य",
+      district: "जिला",
+      block: "प्रखंड",
+      panchayat: "पंचायत",
+      village: "ग्राम",
+      any: "सभी स्तर"
+    } as Record<string, string>,
     existingTitle: "क्या आप इस अभियान पर पहले ही हस्ताक्षर कर चुके हैं?",
     existingAction: "अपने मौजूदा खाते में साइन इन करें",
     existingHelp: "अपने हस्ताक्षर देखने के लिए Google, ईमेल कोड या पासवर्ड का उपयोग करें। स्क्रीन पर दिखने वाला कोड खाते का स्वामित्व प्रमाणित नहीं करता।",
@@ -514,6 +532,15 @@ const publicSigningCopy: Record<Language, typeof publicSigningCopyEn> = {
     appealPendingTitle: "ସରକାରୀ ଆବେଦନ ପ୍ରାପକଙ୍କ ପୁଷ୍ଟି ବାକି ଅଛି",
     appealPendingBody: "ଆପଣଙ୍କ ସମର୍ଥନ ରେକର୍ଡ ହୋଇଛି। ଅଭିଯାନ ଦ୍ୱାରା ସରକାରୀ କର୍ତ୍ତୃପକ୍ଷଙ୍କ ପୁଷ୍ଟି ହେବା ପରେ ଆପଣଙ୍କ ବ୍ୟକ୍ତିଗତ ଆବେଦନ ପତ୍ର (.txt ଏବଂ .pdf) ଏଠାରେ ଡାଉନଲୋଡ୍ ପାଇଁ ଉପଲବ୍ଧ ହେବ। ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ଆବେଦନ ପଠାଯାଇ ନାହିଁ।",
     campaignGuide: "ଅଭିଯାନ ଗାଇଡ୍",
+    levelLabels: {
+      country: "ଜାତୀୟ",
+      state: "ରାଜ୍ୟ",
+      district: "ଜିଲ୍ଲା",
+      block: "ବ୍ଲକ",
+      panchayat: "ପଞ୍ଚାୟତ",
+      village: "ଗ୍ରାମ",
+      any: "ସମସ୍ତ ସ୍ତର"
+    } as Record<string, string>,
     existingTitle: "ଏହି ଅଭିଯାନରେ ପୂର୍ବରୁ ସ୍ୱାକ୍ଷର କରିଛନ୍ତି କି?",
     existingAction: "ଆପଣଙ୍କ ପୂର୍ବ ଖାତାରେ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ",
     existingHelp: "ନିଜ ସ୍ୱାକ୍ଷର ଦେଖିବା ପାଇଁ Google, ଇମେଲ୍ କୋଡ୍ କିମ୍ବା ପାସୱାର୍ଡ ବ୍ୟବହାର କରନ୍ତୁ। ପରଦାର କୋଡ୍ ଖାତାର ମାଲିକାନା ପ୍ରମାଣ କରେ ନାହିଁ।",
@@ -2922,7 +2949,7 @@ export function PublicCampaignPage({
               authorityCards.map((item) => (
                 <article className="authority-card-modern" key={item.id || item.name}>
                   <Landmark size={22} />
-                  <span>{item.level}</span>
+                  <span>{copy.levelLabels[String(item.level).toLowerCase()] ?? item.level}</span>
                   <strong>{item.name}</strong>
                   <p>{formatAuthorityDisplay(item)}</p>
                 </article>

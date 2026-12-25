@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  confirmStoredSheet, getFieldCollectionDocumentDownloadUrl, listFieldCollectionDocumentsPage,
+  confirmStoredSheet, downloadFieldCollectionDocument, listFieldCollectionDocumentsPage,
   type FieldCollectionDocumentFilters, type FieldCollectionDocumentPage
 } from "./portalClient";
 import { storageOutcome } from "./storageLifecycle";
@@ -35,8 +35,14 @@ export function DocumentArchivePanel({ workspaceId, campaignId, isAdmin, refresh
 
   async function download(d: Item) {
     try {
-      const { url, filename } = await getFieldCollectionDocumentDownloadUrl(workspaceId, campaignId, d.kind, d.id);
-      const a = document.createElement("a"); a.href = url; a.download = filename; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
+      const { blob, filename } = await downloadFieldCollectionDocument(workspaceId, campaignId, d.kind, d.id, d.filename);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      try { a.click(); } finally { a.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
     } catch { setError("Download not permitted or unavailable."); }
   }
   async function extract(d: Item) {

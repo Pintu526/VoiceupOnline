@@ -6,7 +6,11 @@ import {
   manageIndividualAppeal, type IndividualAppealRecord, type IndividualAppealReview, type IndividualAppealScope
 } from "../businessOs/individualAppealConsent.ts";
 
-export function IndividualAppealConsent({ scope, review }: { scope: IndividualAppealScope; review: IndividualAppealReview }) {
+export function IndividualAppealConsent({ scope, review, readOnly = false }: {
+  scope: IndividualAppealScope;
+  review: IndividualAppealReview;
+  readOnly?: boolean;
+}) {
   const { t } = useTranslation();
   const tr = (key: string) => t("individualAppeal." + key);
   const [records, setRecords] = useState<IndividualAppealRecord[]>([]);
@@ -93,7 +97,7 @@ export function IndividualAppealConsent({ scope, review }: { scope: IndividualAp
   return <div className="form-stack" aria-busy={busy}>
     <button type="button" className="secondary-button" onClick={() => loadHistory()} disabled={busy}>{tr("loadHistory")}</button>
     {message && <p role="alert">{tr(message)}</p>}
-    {loaded && !active && <>
+    {!readOnly && loaded && !active && <>
       <label className="check-row">
         <input type="checkbox" checked={accepted === fingerprint} disabled={busy} onChange={event => setAccepted(event.target.checked ? fingerprint : "")} />
         {tr("consentV1")}

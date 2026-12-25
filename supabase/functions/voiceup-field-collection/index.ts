@@ -502,7 +502,8 @@ Deno.serve(async (req) => {
           return null;
         }
         if (!pathCache.has(path)) {
-          const { data: signed } = await admin.storage.from("campaign-private").createSignedUrl(path, 300);
+          // Shortened preview TTL reduces residual bearer-URL exposure after role revocation.
+          const { data: signed } = await admin.storage.from("campaign-private").createSignedUrl(path, 60);
           if (signed?.signedUrl) pathCache.set(path, signed.signedUrl);
         }
         return pathCache.get(path) ?? null;
@@ -750,9 +751,9 @@ Deno.serve(async (req) => {
             return job;
           }
           const [{ data: signed }, signedDocRes] = await Promise.all([
-            admin.storage.from("campaign-private").createSignedUrl(sheet.private_storage_path, 300),
+            admin.storage.from("campaign-private").createSignedUrl(sheet.private_storage_path, 60),
             sheet.original_document_storage_path
-              ? admin.storage.from("campaign-private").createSignedUrl(sheet.original_document_storage_path, 300)
+              ? admin.storage.from("campaign-private").createSignedUrl(sheet.original_document_storage_path, 60)
               : Promise.resolve({ data: null })
           ]);
           return {
@@ -1244,7 +1245,36 @@ Deno.serve(async (req) => {
       return jsonResponse(data);
     }
 
-    // Authorized original download: the SQL contract decides visibility (own / jurisdiction / admin); the URL is short-lived.
+    // Authorized original download (IR-12): re-verifies caller authorization on every retrieval
+    // and streams private bytes directly with no-store headers (zero bearer signed-URL exposure).
+    if (action === "download_authorized_document") {
+      const kind = typeof body.kind === "string" ? body.kind.trim() : "";
+      const documentId = typeof body.documentId === "string" ? body.documentId.trim() : "";
+      if ((kind !== "source_pdf" && kind !== "sheet") || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(documentId)) {
+        return jsonResponse({ code: "fc_invalid_document_request" }, 400);
+      }
+      const { data: allowed, error: allowErr } = await callerClient.rpc("voiceup_fc_authorize_document_download_v1", {
+        p_workspace_id: workspaceId, p_campaign_id: campaignId, p_kind: kind, p_id: documentId
+      });
+      if (allowErr || !allowed?.path) return jsonResponse({ code: "document_download_forbidden" }, 403);
+      const { data: fileBlob, error: downloadErr } = await admin.storage
+        .from("campaign-private")
+        .download(String(allowed.path));
+      if (downloadErr || !fileBlob) return jsonResponse({ code: "fc_download_unavailable" }, 404);
+      const safeFilename = String(allowed.filename ?? "document").replace(/[\r\n"\\\/]+/g, "_").slice(0, 120) || "document";
+      return new Response(fileBlob, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": fileBlob.type || "application/octet-stream",
+          "Content-Disposition": `attachment; filename="${safeFilename}"`,
+          "Cache-Control": "private, no-store, max-age=0",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+    }
+
+    // Legacy short-lived signed URL fallback (tightened to 60s; prefer download_authorized_document).
     if (action === "get_document_download_url") {
       const kind = typeof body.kind === "string" ? body.kind.trim() : "";
       const documentId = typeof body.documentId === "string" ? body.documentId.trim() : "";
@@ -1257,9 +1287,9 @@ Deno.serve(async (req) => {
       if (allowErr || !allowed?.path) return jsonResponse({ code: "document_download_forbidden" }, 403);
       const { data: signed, error: signErr } = await admin.storage
         .from("campaign-private")
-        .createSignedUrl(String(allowed.path), 120, { download: String(allowed.filename ?? "document") });
+        .createSignedUrl(String(allowed.path), 60, { download: String(allowed.filename ?? "document") });
       if (signErr || !signed?.signedUrl) return jsonResponse({ code: "fc_download_unavailable" }, 500);
-      return jsonResponse({ url: signed.signedUrl, filename: allowed.filename, expiresInSeconds: 120 });
+      return jsonResponse({ url: signed.signedUrl, filename: allowed.filename, expiresInSeconds: 60 });
     }
 
     return jsonResponse({ code: "unsupported_action", error: `Unsupported action: ${action}` }, 400);

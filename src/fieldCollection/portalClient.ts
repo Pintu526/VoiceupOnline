@@ -666,6 +666,34 @@ export async function getFieldCollectionDocumentDownloadUrl(
   return invokeFieldCollectionFunction({ action: "get_document_download_url", workspaceId, campaignId, kind, documentId }, fetcher);
 }
 
+/** Revocation-checked streaming download (IR-12): re-verifies authorization on every fetch, zero bearer signed URL. */
+export async function downloadFieldCollectionDocument(
+  workspaceId: string, campaignId: string, kind: "source_pdf" | "sheet", documentId: string, fallbackFilename: string, fetcher: typeof fetch = fetch
+): Promise<{ blob: Blob; filename: string }> {
+  const cfg = getEnvConfig();
+  if (!cfg) throw new Error("Supabase configuration is unavailable for Field Collection.");
+  const client = getVoiceupSupabaseClient(cfg.url, cfg.anonKey);
+  const { data: sessionData, error: sessionErr } = await client.auth.getSession();
+  const accessToken = sessionData.session?.access_token;
+  if (sessionErr || !accessToken) throw new Error("Active authenticated session is required for Field Collection.");
+  const response = await fetcher(`${cfg.url.replace(/\/$/, "")}/functions/v1/voiceup-field-collection`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${accessToken}`
+    },
+    body: JSON.stringify({ action: "download_authorized_document", workspaceId, campaignId, kind, documentId })
+  });
+  if (!response.ok) {
+    throw new Error(response.status === 403 ? "document_download_forbidden" : `Field Collection download failed (${response.status})`);
+  }
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || fallbackFilename;
+  return { blob: await response.blob(), filename };
+}
+
 /** Server-side public campaign resolution (published + opted-in only). Returns null when unavailable; never trusts URL ids. */
 export async function resolvePublicUploadScope(campaignSlug: string): Promise<{ workspaceId: string; campaignId: string; slug: string } | null> {
   const cfg = getEnvConfig();

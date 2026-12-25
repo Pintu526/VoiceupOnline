@@ -53,7 +53,7 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
 
   function showError(error: unknown) {
     const message = error instanceof Error ? error.message : "";
-    const cause = message === "campaign_studio_stale" ? "stale"
+    const cause = /campaign_studio_stale|campaign_studio_projection_conflict|lock_not_available|lock timeout|504/i.test(message) ? "stale"
       : message === "campaign_studio_canonical_location_required" ? "canonicalRequired"
       : message === "campaign_studio_location_label_mismatch" ? "canonicalRequired"
       : message === "campaign_studio_sms_not_allocated" ? "smsUnavailable"

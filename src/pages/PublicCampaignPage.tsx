@@ -7,6 +7,8 @@ import {
 } from "../backend";
 import { campaignAvailability } from "../campaignStudio/lifecycle";
 import { IndividualAppealLetter } from "../components/IndividualAppealLetter";
+import { IndividualAppealConsent } from "../components/IndividualAppealConsent";
+import { individualLetterConsentVersion } from "../businessOs/individualAppealConsent.ts";
 import { CitizenReminderPreferencesPanel } from "../components/CitizenReminderPreferencesPanel";
 import { getIndividualAppealRecipient } from "../businessOs/individualAppeal.ts";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -1438,9 +1440,25 @@ export function PublicCampaignPage({
   ) : appealSigner ? (
     <section className="public-supporter-lookup-state" role="status" aria-live="polite">
       <ShieldCheck size={20} aria-hidden="true" />
-      <div>
-        <strong>{copy.appealPendingTitle}</strong>
-        <p>{copy.appealPendingBody}</p>
+      <div className="form-stack">
+        <div>
+          <strong>{copy.appealPendingTitle}</strong>
+          <p>{copy.appealPendingBody}</p>
+        </div>
+        {isBackendConfigured && ownedCampaignSignature && (
+          <IndividualAppealConsent
+            scope={{ campaignId: campaign.id, supporterId: appealSigner.id }}
+            readOnly
+            review={{
+              recipientId: appealSigner.selectedAuthorityId || "",
+              recipient: { name: "", position: "", department: "" },
+              campaignTitle: displayCampaign.title,
+              appeal: "",
+              locale: (language ?? "en") as "en" | "hi" | "or",
+              consentVersion: individualLetterConsentVersion
+            }}
+          />
+        )}
       </div>
     </section>
   ) : null;

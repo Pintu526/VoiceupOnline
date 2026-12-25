@@ -196,7 +196,7 @@ export function FieldCollectionPortal({
   initialWorkspaceId,
   initialCampaignId,
   initialCampaignSlug,
-  initialTab = "capture",
+  initialTab,
   initialThemeMode = "light",
   initialLanguage,
   injectedAuthorization,
@@ -212,7 +212,16 @@ export function FieldCollectionPortal({
   onRejectServerRow,
   onSignOut
 }: FieldCollectionPortalProps) {
-  const [activeTab, setActiveTab] = useState<FieldCollectionPortalTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<FieldCollectionPortalTab>(() => {
+    if (initialTab) return initialTab;
+    if (typeof window !== "undefined") {
+      const requested = new URLSearchParams(window.location.search).get("tab");
+      if (requested === "capture" || requested === "upload" || requested === "manual" || requested === "batches" || requested === "review" || requested === "communicate" || requested === "pipeline" || requested === "progress") {
+        return requested;
+      }
+    }
+    return "capture";
+  });
   const [language, setLanguage] = useState<FcLanguage>(() => {
     if (initialLanguage) return initialLanguage;
     try {

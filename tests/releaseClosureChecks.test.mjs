@@ -39,3 +39,16 @@ test("backend coordinator OTP helpers surface real JSON error messages", () => {
   assert.match(src, /requestCoordinatorMobileOtp[\s\S]*extractFunctionErrorMessage/);
   assert.match(src, /verifyCoordinatorMobileOtp[\s\S]*extractFunctionErrorMessage/);
 });
+
+test("CoordinatorNetworkTab announces OTP failures with alert role", () => {
+  const src = read("src/pages/app/CoordinatorNetworkTab.tsx");
+  assert.match(src, /const isOtpError = \/not available\|failed\|could not/);
+  assert.match(src, /role=\{isOtpError \? "alert" : "status"\}/);
+});
+
+test("FieldCollectionPortal honors validated URL tab query param when initialTab is omitted", () => {
+  const src = read("src/fieldCollection/FieldCollectionPortal.tsx");
+  assert.match(src, /new URLSearchParams\(window\.location\.search\)\.get\("tab"\)/);
+  assert.match(src, /requested === "manual"/);
+  assert.match(src, /requested === "review"/);
+});

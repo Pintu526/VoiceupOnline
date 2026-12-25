@@ -791,7 +791,14 @@ export function CoordinatorNetworkTab({
             {verifiedPhone === normalizeIndianPhone(draft.phone).normalized && verifiedPhone && (
               <span className="coordinator-verified-badge"><BadgeCheck size={17} /> Verified</span>
             )}
-            {otpMessage && <small>{otpMessage}</small>}
+            {otpMessage && (() => {
+              const isOtpError = /not available|failed|could not|invalid|expired|required|error|denied|unavailable/i.test(otpMessage);
+              return (
+                <small className={isOtpError ? "error-message" : undefined} role={isOtpError ? "alert" : "status"} aria-live={isOtpError ? "assertive" : "polite"}>
+                  {otpMessage}
+                </small>
+              );
+            })()}
           </div>
 
           <div className="coordinator-geography-form">

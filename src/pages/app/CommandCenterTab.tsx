@@ -288,7 +288,7 @@ export function CommandCenterTab({
     .filter(Number.isFinite)
     .sort((a, b) => b - a)[0];
   const lastActivity = latestActivityTimestamp
-    ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(latestActivityTimestamp)
+    ? new Intl.DateTimeFormat(`${language}-IN`, { month: "short", day: "numeric", year: "numeric" }).format(latestActivityTimestamp)
     : "--";
   const campaignProgressLabel = campaignProgress === undefined ? "--" : `${campaignProgress}%`;
   const campaignGoalLabel = activeCampaign?.goal

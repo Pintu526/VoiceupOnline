@@ -110,6 +110,8 @@ function RollbackPanel({ api, projection, active, versions, t }: { api: NonNulla
   </section>;
 }
 
+/** A role in the words of the reader; a role made by the owner keeps its own name. */
+const roleWord = (role: string, t: (key: RuntimeKey) => string) => role === "installation-admin" ? t("roleAdmin") : role === "buyer" ? t("roleBuyer") : role === "seller" || role === "provider" ? t(role) : role;
 function AreaPanel({ area, projection, api, t, base, locale }: { area: Exclude<RuntimeArea, "public">; projection: RuntimeProjection;
   api: NonNullable<ReturnType<typeof platform>>; t: (key: RuntimeKey) => string; base: string; locale: Locale }) {
   const [turn, setTurn] = useState(0);
@@ -149,19 +151,19 @@ function AreaPanel({ area, projection, api, t, base, locale }: { area: Exclude<R
     {projection.marketplace && <Suspense fallback={<p role="status">{t("loading")}</p>}>
       {area === "account" ? <BuyerArea {...trade} /> : area === "admin" ? <MarketplaceAdmin {...trade} industry={projection.application.key} />
         : <SellerArea {...trade} kind={area === "seller" ? "product" : "service"} />}</Suspense>}
-    <section><h2>{t("roles")}</h2>
+    <div className="er-about">{(view.roles.length > 0 || !projection.marketplace) && <section><h2>{t("roles")}</h2>
       {view.roles.length ? <ul>{view.roles.map((r) => <li key={`${r.role}-${r.scope.join("/")}`}>
-        {r.role} · {r.scope.length ? r.scope.join(" / ") : t("wholeApplication")}</li>)}</ul> : <p>{t("noRoles")}</p>}
-    </section>
+        {roleWord(r.role, t)}{r.scope.length > 0 && ` · ${r.scope.join(" / ")}`}</li>)}</ul> : <p>{t("noRoles")}</p>}
+    </section>}
     {!projection.marketplace && (area === "seller" || area === "provider") && <p className="er-notice">{t("operationsPending")}</p>}
     {view.admin && <>
-      <section><h2>{t("status")}</h2><p>{view.admin.status} · {t("version")} {view.admin.activeVersion}</p></section>
-      <section><h2>{t("members")}</h2><ul>{view.admin.members.map((m) => <li key={m.membershipId}>{m.role} · {m.status}</li>)}</ul></section>
+      <section><h2>{t("status")}</h2><p>{view.admin.status === "active" ? t("inUse") : view.admin.status} · {t("version")} {view.admin.activeVersion}</p></section>
+      <section><h2>{t("members")}</h2><ul>{view.admin.members.map((m) => <li key={m.membershipId}>{roleWord(m.role, t)} · {m.status === "active" ? t("inUse") : m.status}</li>)}</ul></section>
       <RollbackPanel api={api} projection={projection} active={view.admin.activeVersion} t={t}
         versions={[...new Set(view.admin.deployments.map((d) => d.toVersion))].filter((v) => v !== view.admin!.activeVersion).sort((a, b) => b - a)} />
       <section><h2>{t("history")}</h2><ul>{view.admin.deployments.map((d, i) => <li key={i}>
-        v{d.toVersion} · {d.reason} · <time dateTime={d.at}>{new Date(d.at).toLocaleString()}</time></li>)}</ul></section>
-    </>}
+        v{d.toVersion} · {d.reason === "provisioned" ? t("firstMade") : d.reason} · <time dateTime={d.at}>{new Date(d.at).toLocaleDateString(`${locale}-IN`, { day: "numeric", month: "short", year: "numeric" })}</time></li>)}</ul></section>
+    </>}</div>
   </div>;
 }
 
@@ -233,12 +235,12 @@ export default function RuntimeApplication({ route }: { route: RuntimeRoute }) {
         {composed.ok && composed.pages.length > 1 && composed.pages.map((p) =>
           <a key={p.slug} href={areaPath(route.base, "public", p.slug)}
             aria-current={route.area === "public" && (route.page ?? composed.pages[0].slug) === p.slug ? "page" : undefined}>{p.title}</a>)}
+        {areas.map((area) => <a key={area} href={areaPath(route.base, area) + (requested ? `?lang=${locale}` : "")} aria-current={route.area === area && !route.page ? "page" : undefined}>{t(area)}</a>)}
         {projection.marketplace && Object.keys(projection.configuration.locales).length > 1 && <span className="er-langs">{localeOptions.filter(([key]) => key in projection.configuration.locales).map(([key, label]) => {
           const here = new URL(location.href);
           here.searchParams.set("lang", key);
           return <a key={key} lang={key} href={here.pathname + here.search} aria-current={locale === key ? "true" : undefined}>{label}</a>;
         })}</span>}
-        {areas.map((area) => <a key={area} href={areaPath(route.base, area) + (requested ? `?lang=${locale}` : "")} aria-current={route.area === area && !route.page ? "page" : undefined}>{t(area)}</a>)}
       </nav>
     </header>
     <main id="engine-content" className="er-main">{body}</main>

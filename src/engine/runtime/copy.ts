@@ -23,7 +23,7 @@ const copy = {
   noAccess: ["Your account does not have access to this area.", "आपके खाते को इस भाग की पहुँच नहीं है।", "ଆପଣଙ୍କ ଖାତାର ଏହି ଅଂଶକୁ ପ୍ରବେଶ ନାହିଁ।"],
   roles: ["Your roles", "आपकी भूमिकाएँ", "ଆପଣଙ୍କ ଭୂମିକା"],
   noRoles: ["You are not a member of this application yet.", "आप अभी इस ऐप के सदस्य नहीं हैं।", "ଆପଣ ଏହି ଆପ୍‌ର ସଦସ୍ୟ ନୁହଁନ୍ତି।"],
-  wholeApplication: ["whole application", "पूरा ऐप", "ସମ୍ପୂର୍ଣ୍ଣ ଆପ୍"],
+  roleAdmin: ["Administrator", "प्रशासक", "ପ୍ରଶାସକ"], roleBuyer: ["Buyer", "ख़रीदार", "କ୍ରେତା"], firstMade: ["first made", "पहली बार बना", "ପ୍ରଥମେ ତିଆରି"], inUse: ["in use", "चालू", "ଚାଲୁ"],
   operationsPending: ["Selling and fulfilment tools for this area are not available yet. Nothing here takes orders or payments.", "इस भाग के बिक्री और पूर्ति उपकरण अभी उपलब्ध नहीं हैं। यहाँ कोई ऑर्डर या भुगतान नहीं होता।", "ଏହି ଅଂଶର ବିକ୍ରି ଓ ପୂରଣ ଉପକରଣ ଏପର୍ଯ୍ୟନ୍ତ ଉପଲବ୍ଧ ନାହିଁ। ଏଠାରେ କୌଣସି ଅର୍ଡର କିମ୍ବା ଦେୟ ହୁଏ ନାହିଁ।"],
   status: ["Status", "स्थिति", "ସ୍ଥିତି"],
   version: ["Active version", "सक्रिय संस्करण", "ସକ୍ରିୟ ସଂସ୍କରଣ"],

@@ -1,3 +1,4 @@
+import "../../i18n/odiaDatesInstall";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import OwnerApplication from "./OwnerApplication";

@@ -52,7 +52,7 @@ function formatDate(value?: string, fallback = "Not available") {
   if (!value) return fallback;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return fallback;
-  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  return date.toLocaleDateString(`${document.documentElement.lang || "en"}-IN`, { day: "numeric", month: "short", year: "numeric" });
 }
 
 function formatNumber(value: number | undefined) {

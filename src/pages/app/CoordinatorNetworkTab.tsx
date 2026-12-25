@@ -1081,13 +1081,12 @@ export function CoordinatorNetworkTab({
                 {filteredCoordinators.map((coordinator) => (
                   <article key={coordinator.id} className="coordinator-directory-card">
                     <button
-                      aria-label={`${coordinator.fullName}, ${t(`coordinatorProfile.roles.${coordinator.role}`)}`}
                       className="coordinator-profile-trigger"
                       type="button"
                       onClick={() => void showProfilePhoto(coordinator)}
                     >
                       <CircleUserRound size={30} />
-                      <span><strong>{coordinator.fullName}</strong><small>{t(`coordinatorProfile.roles.${coordinator.role}`)}</small></span>
+                      <span><strong>{coordinator.fullName}</strong>{" "}<small>{t(`coordinatorProfile.roles.${coordinator.role}`)}</small></span>
                       <ChevronRight size={18} />
                     </button>
                     <div className="coordinator-directory-meta"><span className="status-pill" data-status={coordinator.status}>{t(`coordinatorProfile.statuses.${coordinator.status}`)}</span>{coordinator.mobileVerifiedAt && <span className="coordinator-verified-badge"><BadgeCheck size={15} /> {say("Verified")}</span>}</div>

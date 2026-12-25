@@ -17,6 +17,11 @@ test("IR-01 migration uses non-blocking advisory lock, NOWAIT, and bounded timeo
   assert.equal((sql.match(/when lock_not_available or query_canceled then/g) ?? []).length, 2);
   const editor = read("src/pages/app/CampaignStudioRevisionEditor.tsx");
   assert.match(editor, /campaign_studio_stale\|campaign_studio_projection_conflict\|lock_not_available\|lock timeout\|504/);
+  const pt409 = read("supabase/migrations/20261225060000_ir01_postgrest_pt409_conflict.sql");
+  assert.match(pt409, /PT409/);
+  assert.match(pt409, /voiceup_campaign_studio_editor_save/);
+  assert.match(pt409, /voiceup_campaign_studio_editor_publish/);
+  assert.match(pt409, /voiceup_campaign_studio_editor_preview/);
 });
 
 test("IR-04 preserves read-only historical individual appeal snapshots when live authority is removed or pending", () => {

@@ -127,7 +127,6 @@ import { LanguageSwitcher, useTranslation, type Language } from "../i18n";
 import { getLocalizedCampaignContent } from "../i18n/campaignContent";
 import {
   getAppealAuthority,
-  getAuthorityOptionsForCampaign,
   getConfiguredAppealAuthority,
   getPublicAuthorityOptions,
   formatAuthorityDisplay
@@ -848,17 +847,15 @@ export function PublicCampaignPage({
     ...(paperActivationToken ? { confirmToken: paperActivationToken } : {})
   });
   const publicOrganizationLabel = organization?.name?.trim() ?? "";
-  const configuredAuthorityOptions = getAuthorityOptionsForCampaign(campaign, authorities);
-  const publicAuthorityOptions = isGaumataCampaignExperience
-    ? configuredAuthorityOptions
-    : getPublicAuthorityOptions(campaign, authorities);
-  const campaignConfiguredAuthority =
-    getConfiguredAppealAuthority(campaign, authorities);
-  const configuredAuthority = authority ?? campaignConfiguredAuthority;
-  const hasConfiguredAuthority = Boolean(configuredAuthority);
+  const publicAuthorityOptions = getPublicAuthorityOptions(campaign, authorities);
+  const campaignConfiguredAuthority = campaign.authoritySelectionMode === "public_choice"
+    ? publicAuthorityOptions.find((item, index) =>
+        publicForm.selectedAuthorityId ? item.id === publicForm.selectedAuthorityId : index === 0)
+    : getConfiguredAppealAuthority(campaign, authorities);
+  const hasConfiguredAuthority = Boolean(authority || publicAuthorityOptions.length);
   const showNeutralAuthority =
-    isGaumataCampaignExperience && !hasConfiguredAuthority;
-  const resolvedAuthority = configuredAuthority ?? getAppealAuthority(campaign);
+    isGaumataCampaignExperience && !hasConfiguredAuthority || !campaignConfiguredAuthority;
+  const resolvedAuthority = campaignConfiguredAuthority ?? getAppealAuthority(campaign);
   const isGlobalMode = getCampaignGeographyMode(campaign) === "global";
   const locationLabels = getCampaignLocationLabels(campaign);
   const signerRestrictionLevel = getEffectiveSignerLocationRestrictionLevel(campaign, organization);
@@ -1374,7 +1371,7 @@ export function PublicCampaignPage({
   const previousWizardStepRef = useRef<SigningStepId>(wizardStep);
   const hasSignedCampaign = lastSignedSigner?.campaignId === campaign.id;
   const individualAppealRecipient = isBackendConfigured && lastSignedSigner
-    ? getIndividualAppealRecipient(authorities, lastSignedSigner, campaign.id)
+    ? getIndividualAppealRecipient(publicAuthorityOptions, lastSignedSigner, campaign.id)
     : null;
   const reminderWorkspaceId = organization?.id || "";
   const reminderPreferences = reminderWorkspaceId ? (
@@ -2682,9 +2679,7 @@ export function PublicCampaignPage({
                 {showNeutralAuthority ? <Landmark size={16} /> : <CheckCircle2 size={16} />}
                 {presentationCopy?.transparentCampaign ?? (showNeutralAuthority
                   ? t("public.authorityNotConfigured")
-                  : isGoudhanExperience
-                    ? t("public.movement.authorityConfigured")
-                    : t("public.routedToAuthority"))}
+                  : t("public.movement.authorityConfigured"))}
               </span>
             </div>
               </>
@@ -3623,7 +3618,7 @@ export function PublicCampaignPage({
                   />
                 </Field>
               )}
-              {campaign.authoritySelectionMode === "public_choice" && (
+              {campaign.authoritySelectionMode === "public_choice" && publicAuthorityOptions.length > 0 && (
                 <Field label={copy.authorityLabel}>
                   <select
                     value={publicForm.selectedAuthorityId || publicAuthorityOptions[0]?.id || ""}
@@ -3814,7 +3809,7 @@ export function PublicCampaignPage({
                   <strong>
                     {showNeutralAuthority
                       ? t("public.authorityNotConfigured")
-                      : publicForm.selectedAuthorityName || resolvedAuthority.name}
+                      : resolvedAuthority.name}
                   </strong>
                 </span>
                 <span>{copy.reviewReferral} <strong>{publicForm.referredByPhoneOrCode || copy.none}</strong></span>

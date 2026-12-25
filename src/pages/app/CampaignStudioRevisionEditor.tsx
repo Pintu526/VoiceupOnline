@@ -54,6 +54,8 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
   function showError(error: unknown) {
     const message = error instanceof Error ? error.message : "";
     const cause = message === "campaign_studio_stale" ? "stale"
+      : message === "campaign_studio_canonical_location_required" ? "canonicalRequired"
+      : message === "campaign_studio_location_label_mismatch" ? "canonicalRequired"
       : message === "campaign_studio_sms_not_allocated" ? "smsUnavailable"
       : /forbidden|locked|publish_unavailable/i.test(message) ? "denied"
       : /invalid|incomplete/i.test(message) ? "invalid" : "unavailable";

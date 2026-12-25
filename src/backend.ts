@@ -2069,8 +2069,11 @@ async function performRemoteStateSave(
   const after = state as unknown as Record<string, unknown>;
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
 
+  // The server owns the public retry ledger. createRemoteState omits it,
+  // while the full server baseline is still required for conflict checks.
   if (keys.every(
-    (key) => JSON.stringify(before[key]) === JSON.stringify(after[key])
+    (key) => (key === "publicParticipationIdempotency" && !Object.prototype.hasOwnProperty.call(after, key))
+      || JSON.stringify(before[key]) === JSON.stringify(after[key])
   )) {
     return "unchanged";
   }

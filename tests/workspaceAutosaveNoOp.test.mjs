@@ -40,6 +40,15 @@ test("identical state skips persistence", () => {
   assert.equal(requiresSave(structuredClone(original)), false);
 });
 
+test("a server-only signing retry ledger does not trigger an editor write", () => {
+  const baseline = { clientState: { ...original, publicParticipationIdempotency: [{ key: "synthetic" }] } };
+  assert.equal(shouldSave(baseline, original), "unchanged");
+  assert.equal(shouldSave(baseline, { ...original, campaigns: [] }), "saved");
+  assert.equal(shouldSave(baseline, { ...original, signers: [{ id: "new" }] }), "saved");
+  assert.equal(shouldSave(baseline, { ...original, publicParticipationIdempotency: [] }), "saved");
+  assert.equal(baseline.clientState.publicParticipationIdempotency.length, 1);
+});
+
 test("reordered top-level properties skip persistence", () => {
   assert.equal(requiresSave({
     signers: [],

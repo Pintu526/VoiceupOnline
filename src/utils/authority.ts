@@ -93,10 +93,13 @@ export function getConfiguredAppealAuthority(
   campaign: Campaign,
   authorities: AuthorityRule[] = []
 ): AuthorityRule | undefined {
-  const selectedAuthority = authorities.find(
-    (authority) => authority.id === campaign.selectedAuthorityId
-  );
-  if (selectedAuthority) return selectedAuthority;
+  authorities = authorities.filter(isNamedRecipient);
+  if (campaign.selectedAuthorityId) {
+    // A stale explicit selection must not silently reroute a petition.
+    return getAuthorityOptionsForCampaign(campaign, authorities).find(
+      (authority) => authority.id === campaign.selectedAuthorityId
+    );
+  }
 
   return getAuthorityOptionsForCampaign(campaign, authorities)[0];
 }
@@ -105,25 +108,23 @@ export function getSignerSelectedAuthority(
   campaign: Campaign,
   selectedAuthorityId: string,
   authorities: AuthorityRule[]
-): AuthorityRule {
-  if (campaign.authoritySelectionMode === "public_choice" && selectedAuthorityId) {
-    return (
-      authorities.find((authority) => authority.id === selectedAuthorityId) ??
-      getAppealAuthority(campaign, authorities)
-    );
-  }
-  return getAppealAuthority(campaign, authorities);
+): Pick<AuthorityRule, "id" | "name"> {
+  const recipient = campaign.authoritySelectionMode === "public_choice"
+    ? getPublicAuthorityOptions(campaign, authorities).find((item, index) =>
+        selectedAuthorityId ? item.id === selectedAuthorityId : index === 0)
+    : getConfiguredAppealAuthority(campaign, authorities);
+  return recipient ?? { id: "", name: "" };
 }
 
 export function getPublicAuthorityOptions(
   campaign: Campaign,
   authorities: AuthorityRule[]
 ): AuthorityRule[] {
-  const uploadedOptions = getAuthorityOptionsForCampaign(campaign, authorities);
-  if (uploadedOptions.length > 0) {
-    return uploadedOptions;
-  }
-  return [getAppealAuthority({ ...campaign, selectedAuthorityId: "" }, [])];
+  return getAuthorityOptionsForCampaign(campaign, authorities).filter(isNamedRecipient);
+}
+
+function isNamedRecipient(authority: AuthorityRule): boolean {
+  return Boolean(authority.id && authority.name?.trim() && authority.name.trim() !== "New Authority");
 }
 
 export function getAuthorityOptionsForCampaign(

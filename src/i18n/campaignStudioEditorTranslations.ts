@@ -1,5 +1,6 @@
 export const campaignStudioEditorTranslations = {
   "en": {
+    "canonicalRequired": "This campaign needs a verified location. Return to campaign settings, open Location and choose the official location from the list. Save your changes and preview the new revision before publishing.",
     "lifecycleTitle": "Campaign lifecycle",
     "lifecyclePause": "Pause campaign",
     "lifecycleResume": "Resume campaign",
@@ -151,6 +152,7 @@ export const campaignStudioEditorTranslations = {
     "unavailable": "Saved campaign revisions are unavailable. Try again."
   },
   "hi": {
+    "canonicalRequired": "इस अभियान के लिए सत्यापित स्थान आवश्यक है। अभियान सेटिंग में लौटें, स्थान खोलें और सूची से आधिकारिक स्थान चुनें। बदलाव सहेजें और प्रकाशित करने से पहले नए संस्करण का पूर्वावलोकन देखें।",
     "lifecycleTitle": "अभियान जीवनचक्र",
     "lifecyclePause": "अभियान रोकें",
     "lifecycleResume": "अभियान फिर शुरू करें",
@@ -302,6 +304,7 @@ export const campaignStudioEditorTranslations = {
     "unavailable": "अभियान के सहेजे गए संस्करण उपलब्ध नहीं हैं। फिर प्रयास करें।"
   },
   "or": {
+    "canonicalRequired": "ଏହି ଅଭିଯାନ ପାଇଁ ଯାଞ୍ଚ ହୋଇଥିବା ସ୍ଥାନ ଆବଶ୍ୟକ। ଅଭିଯାନ ସେଟିଂକୁ ଫେରି ସ୍ଥାନ ଖୋଲନ୍ତୁ ଏବଂ ତାଲିକାରୁ ସରକାରୀ ସ୍ଥାନ ବାଛନ୍ତୁ। ପରିବର୍ତ୍ତନ ସଞ୍ଚୟ କରନ୍ତୁ ଓ ପ୍ରକାଶ ପୂର୍ବରୁ ନୂଆ ସଂସ୍କରଣର ପୂର୍ବାବଲୋକନ ଦେଖନ୍ତୁ।",
     "lifecycleTitle": "ଅଭିଯାନ ଜୀବନଚକ୍ର",
     "lifecyclePause": "ଅଭିଯାନ ବିରତ କରନ୍ତୁ",
     "lifecycleResume": "ଅଭିଯାନ ପୁଣି ଆରମ୍ଭ କରନ୍ତୁ",

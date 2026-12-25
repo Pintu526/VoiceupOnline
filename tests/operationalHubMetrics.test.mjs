@@ -16,7 +16,22 @@ registerHooks({resolve(specifier,context,next){
     throw error;
   }
 }});
-const {getAuthorityOptionsForCampaign}=await import('../src/utils/authority.ts');
+const {getAuthorityOptionsForCampaign, getConfiguredAppealAuthority, getPublicAuthorityOptions, getSignerSelectedAuthority}=await import('../src/utils/authority.ts');
+
+test('public petitions never turn an unconfigured, stale or out-of-scope recipient into a delivery target',()=>{
+  const campaign={category:'Civic',authorityTargetLevel:'district',district:'Khordha',state:'Odisha',authoritySelectionMode:'admin_enforced'};
+  const office={id:'qa',name:'QA District Office',category:'Civic',level:'district',district:'Khordha',state:'Odisha'};
+  const outside={...office,id:'other',district:'Puri'};
+  const rules=[office,outside,{...office,id:'draft',name:'New Authority'}];
+  assert.deepEqual(getPublicAuthorityOptions(campaign,[]),[]);
+  assert.deepEqual(getPublicAuthorityOptions(campaign,rules),[office]);
+  assert.equal(getConfiguredAppealAuthority({...campaign,selectedAuthorityId:'other'},rules),undefined);
+  assert.equal(getSignerSelectedAuthority(campaign,'other',rules),office);
+  assert.deepEqual(getSignerSelectedAuthority(campaign,'',[]),{id:'',name:''});
+  const choice={...campaign,authoritySelectionMode:'public_choice'};
+  assert.equal(getSignerSelectedAuthority(choice,'qa',rules),office);
+  assert.equal(getSignerSelectedAuthority(choice,'other',rules).id,'');
+});
 
 const locales=Object.fromEntries(['en','hi','or'].map(l=>[l,{...JSON.parse(readFileSync(new URL(`../src/i18n/locales/${l}.json`,import.meta.url),'utf8')),cp2Functional:campaignStudioFunctionalTranslations[l]}]));
 const code=Object.fromEntries(['PlanHubTab','ActHubTab'].map(name=>[name,ts.transpileModule(readFileSync(new URL(`../src/pages/app/${name}.tsx`,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText]));

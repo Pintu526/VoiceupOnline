@@ -933,7 +933,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
           <div className="onboarding-content" ref={contentRef} tabIndex={-1}>
             {step === 0 && (
-              <form className="onboarding-form" onSubmit={submitBasics}>
+              <form className="onboarding-form" onSubmit={submitBasics} noValidate>
                 {!otpPolicyReady && (
                   <p role="status">{otpMessage || civicInkText(language, "loadingPolicy")}</p>
                 )}

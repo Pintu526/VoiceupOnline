@@ -7539,6 +7539,19 @@ td span {
   min-height: 36px;
 }
 
+.public-only-shell .public-layout.public-campaign-v2:not([data-premium-presentation]) > .public-page-language-toolbar {
+  grid-column: 1 / -1;
+  margin: 0 0 8px;
+  max-width: none;
+  order: -10;
+  position: static;
+  width: 100%;
+}
+
+.public-only-shell .public-layout.public-campaign-v2:not([data-premium-presentation]) .public-campaign-v2-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
 @media (max-width: 640px) {
   .public-page-language-toolbar {
     left: 12px;

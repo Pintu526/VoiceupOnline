@@ -338,6 +338,9 @@ const publicSigningCopyEn = {
   chooseVerification: "Choose campaign verification",
   googleOrGuest: "Continue with Google (recommended) or use guest signing",
   screenCodeLabel: "On-screen code",
+  appealPendingTitle: "Official petition recipient pending confirmation",
+  appealPendingBody: "Your support is recorded. Your individual appeal letter (.txt and .pdf) will be ready to download here once this campaign confirms its official authority. No petition has been sent.",
+  campaignGuide: "Campaign Guide",
   existingTitle: "Already signed this campaign?",
   existingAction: "Sign in to your existing account",
   existingHelp: "Use Google, an email code or your password to access your signature. An on-screen code cannot verify account ownership.",
@@ -423,6 +426,9 @@ const publicSigningCopy: Record<Language, typeof publicSigningCopyEn> = {
     chooseVerification: "अभियान का सत्यापन तरीका चुनें",
     googleOrGuest: "Google से जारी रखें (सुझाया गया) या अतिथि के रूप में हस्ताक्षर करें",
     screenCodeLabel: "स्क्रीन पर दिखाया गया कोड",
+    appealPendingTitle: "आधिकारिक याचिका प्राप्तकर्ता की पुष्टि लंबित है",
+    appealPendingBody: "आपका समर्थन दर्ज हो गया है। अभियान द्वारा आधिकारिक अधिकारी की पुष्टि होते ही आपका व्यक्तिगत अपील पत्र (.txt और .pdf) यहाँ डाउनलोड के लिए उपलब्ध होगा। अभी कोई याचिका नहीं भेजी गई है।",
+    campaignGuide: "अभियान गाइड",
     existingTitle: "क्या आप इस अभियान पर पहले ही हस्ताक्षर कर चुके हैं?",
     existingAction: "अपने मौजूदा खाते में साइन इन करें",
     existingHelp: "अपने हस्ताक्षर देखने के लिए Google, ईमेल कोड या पासवर्ड का उपयोग करें। स्क्रीन पर दिखने वाला कोड खाते का स्वामित्व प्रमाणित नहीं करता।",
@@ -505,6 +511,9 @@ const publicSigningCopy: Record<Language, typeof publicSigningCopyEn> = {
     chooseVerification: "ଅଭିଯାନର ଯାଞ୍ଚ ପଦ୍ଧତି ବାଛନ୍ତୁ",
     googleOrGuest: "Google ସହ ଜାରି ରଖନ୍ତୁ (ସୁପାରିଶ କରାଯାଇଛି) କିମ୍ବା ଅତିଥି ଭାବେ ସହି କରନ୍ତୁ",
     screenCodeLabel: "ପରଦାରେ ଦେଖାଯାଉଥିବା କୋଡ୍",
+    appealPendingTitle: "ସରକାରୀ ଆବେଦନ ପ୍ରାପକଙ୍କ ପୁଷ୍ଟି ବାକି ଅଛି",
+    appealPendingBody: "ଆପଣଙ୍କ ସମର୍ଥନ ରେକର୍ଡ ହୋଇଛି। ଅଭିଯାନ ଦ୍ୱାରା ସରକାରୀ କର୍ତ୍ତୃପକ୍ଷଙ୍କ ପୁଷ୍ଟି ହେବା ପରେ ଆପଣଙ୍କ ବ୍ୟକ୍ତିଗତ ଆବେଦନ ପତ୍ର (.txt ଏବଂ .pdf) ଏଠାରେ ଡାଉନଲୋଡ୍ ପାଇଁ ଉପଲବ୍ଧ ହେବ। ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ଆବେଦନ ପଠାଯାଇ ନାହିଁ।",
+    campaignGuide: "ଅଭିଯାନ ଗାଇଡ୍",
     existingTitle: "ଏହି ଅଭିଯାନରେ ପୂର୍ବରୁ ସ୍ୱାକ୍ଷର କରିଛନ୍ତି କି?",
     existingAction: "ଆପଣଙ୍କ ପୂର୍ବ ଖାତାରେ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ",
     existingHelp: "ନିଜ ସ୍ୱାକ୍ଷର ଦେଖିବା ପାଇଁ Google, ଇମେଲ୍ କୋଡ୍ କିମ୍ବା ପାସୱାର୍ଡ ବ୍ୟବହାର କରନ୍ତୁ। ପରଦାର କୋଡ୍ ଖାତାର ମାଲିକାନା ପ୍ରମାଣ କରେ ନାହିଁ।",
@@ -1305,6 +1314,7 @@ export function PublicCampaignPage({
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [enrollAccount, setEnrollAccount] = useState(false);
+  const [lastScreenOtpCode, setLastScreenOtpCode] = useState("");
   const [enrollmentPhone, setEnrollmentPhone] = useState("");
   const [emailLoginAvailable, setEmailLoginAvailable] = useState(true);
   const [mobileLoginAvailable, setMobileLoginAvailable] = useState(true);
@@ -1380,7 +1390,7 @@ export function PublicCampaignPage({
       <CitizenReminderPreferencesPanel workspaceId={reminderWorkspaceId} campaignId={campaign.id} />
     </details>
   ) : null;
-  const individualAppeal = individualAppealRecipient && lastSignedSigner && (
+  const individualAppeal = individualAppealRecipient && lastSignedSigner ? (
     <IndividualAppealLetter
       key={JSON.stringify([campaign.id, lastSignedSigner.id, individualAppealRecipient])}
       recipient={individualAppealRecipient}
@@ -1389,12 +1399,37 @@ export function PublicCampaignPage({
       supporterName={lastSignedSigner.name}
       ownership={{ campaignId: campaign.id, supporterId: lastSignedSigner.id, recipientId: lastSignedSigner.selectedAuthorityId }}
     />
-  );
+  ) : hasSignedCampaign ? (
+    <section className="public-supporter-lookup-state" role="status" aria-live="polite">
+      <ShieldCheck size={20} aria-hidden="true" />
+      <div>
+        <strong>{copy.appealPendingTitle}</strong>
+        <p>{copy.appealPendingBody}</p>
+      </div>
+    </section>
+  ) : null;
   const neutralSubmissionReceived = publicMessage === "screen_submission_received";
   const publicVerificationComplete = Boolean(
     publicForm.otpVerificationToken &&
     (publicForm.otpVerified || publicForm.verificationMethod === "screen_otp")
   );
+  useEffect(() => {
+    if (publicForm.verificationMethod !== "screen_otp" || wizardStep === "phone" || publicVerificationComplete) {
+      setLastScreenOtpCode("");
+      return;
+    }
+    const match = safeOtpMessage.trim().match(/^Verification code:\s*(\d{6})$/);
+    if (match?.[1]) {
+      setLastScreenOtpCode(match[1]);
+      return;
+    }
+    if (otpMessageIsError && /expir|challenge not found/i.test(safeOtpMessage)) {
+      setLastScreenOtpCode("");
+    }
+  }, [publicForm.verificationMethod, safeOtpMessage, otpMessageIsError, wizardStep, publicVerificationComplete]);
+  useEffect(() => {
+    setLastScreenOtpCode("");
+  }, [publicForm.phone]);
   const participationVerificationSatisfied = directParticipation || publicVerificationComplete;
   const campaignGoal = getCampaignGoalValue(campaign);
   const configuredCampaignGoal =
@@ -2797,7 +2832,7 @@ export function PublicCampaignPage({
 
         {!premiumPresentation && (
         <details className="public-campaign-v2-guide">
-          <summary className="public-campaign-v2-guide-summary">Campaign Guide</summary>
+          <summary className="public-campaign-v2-guide-summary">{copy.campaignGuide}</summary>
           <VoiceUpStoryCarousel
             experience="publicCampaign"
             className="voiceup-story-carousel--compact"
@@ -3529,29 +3564,31 @@ export function PublicCampaignPage({
                   </button>
                 </div>
                 {publicVerificationComplete && <span className="status-pill">{copy.phoneVerified}</span>}
-                {otpMessage && (
-                  <p
-                    className={otpMessageIsError ? "error-message" : "info-message"}
-                    role={otpMessageIsError ? "alert" : "status"}
-                    aria-live={otpMessageIsError ? "assertive" : "polite"}
-                  >
-                    {!otpMessageIsError && /^Verification code:\s*(\d{6})$/.test(safeOtpMessage.trim()) ? (
+                {publicForm.verificationMethod === "screen_otp" && lastScreenOtpCode && !publicVerificationComplete && (
+                  <p className="info-message" role="status" aria-live="polite">
                     <span className="public-signing-verification-code">
                       <span>
-                        <strong>{safeOtpMessage.trim().match(/\d{6}$/)?.[0]}</strong>
+                        <strong>{lastScreenOtpCode}</strong>
                       </span>
                       <button
                         type="button"
                         aria-label="Copy verification code"
                         onClick={() => {
-                          const code = safeOtpMessage.trim().match(/\d{6}$/)?.[0];
-                          if (code) void navigator.clipboard.writeText(code);
+                          void navigator.clipboard.writeText(lastScreenOtpCode);
                         }}
                       >
                         Copy code
                       </button>
                     </span>
-                  ) : safeOtpMessage}
+                  </p>
+                )}
+                {otpMessage && !(publicForm.verificationMethod === "screen_otp" && !otpMessageIsError && lastScreenOtpCode && /^Verification code:\s*\d{6}$/.test(safeOtpMessage.trim())) && (
+                  <p
+                    className={otpMessageIsError ? "error-message" : "info-message"}
+                    role={otpMessageIsError ? "alert" : "status"}
+                    aria-live={otpMessageIsError ? "assertive" : "polite"}
+                  >
+                    {safeOtpMessage}
                   </p>
                 )}
 

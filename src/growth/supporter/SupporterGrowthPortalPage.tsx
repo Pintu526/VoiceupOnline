@@ -83,6 +83,7 @@ export function SupporterGrowthPortalNotFound({ message, onRetry }: SupporterGro
         <h1>{t("supporters.portal.notFound")}</h1>
         <p>{message ?? t("supporters.portal.notConnected")}</p>
         <button className="primary-button" type="button" onClick={onRetry}>{t("supporters.portal.retry")}</button>
+        <a className="secondary-link-button" href="/">{t("common.backToHome") === "common.backToHome" ? "Go to VoiceUp" : t("common.backToHome")}</a>
       </section>
     </main>
   );
@@ -104,7 +105,35 @@ export function SupporterGrowthPortalLoading() {
 
 export function PublicCampaignJourneyPage({ journey }: { journey: PublicCampaignJourney }) {
   const { t } = useTranslation();
+  const [copied, setCopied] = useState("");
   const location = [journey.district, journey.state].filter(Boolean).join(", ");
+  const referralUrl = useMemo(() => {
+    try {
+      const base = journey.publicCampaignUrl || (typeof window !== "undefined" ? window.location.origin : "");
+      const url = new URL(base);
+      if (journey.supporterCode && !url.searchParams.get("ref")) {
+        url.searchParams.set("ref", journey.supporterCode);
+      }
+      return url.toString();
+    } catch {
+      const sep = journey.publicCampaignUrl.includes("?") ? "&" : "?";
+      return journey.supporterCode
+        ? `${journey.publicCampaignUrl}${sep}ref=${encodeURIComponent(journey.supporterCode)}`
+        : journey.publicCampaignUrl;
+    }
+  }, [journey.publicCampaignUrl, journey.supporterCode]);
+  const shareText = `Support ${journey.campaignTitle} with me on VoiceUp: ${referralUrl}`;
+
+  async function copyReferral() {
+    try {
+      await navigator.clipboard.writeText(referralUrl);
+      setCopied(t("referrals.linkCopied"));
+      window.setTimeout(() => setCopied(""), 2200);
+    } catch {
+      setCopied(t("common.copied"));
+    }
+  }
+
   return (
     <main className="supporter-portal-shell">
       <section className="supporter-portal-hero">
@@ -133,7 +162,7 @@ export function PublicCampaignJourneyPage({ journey }: { journey: PublicCampaign
             {metric("Referrals", journey.referralCount)}
           </div>
         </article>
-        <article className="supporter-portal-card">
+        <article className="supporter-portal-card wide">
           <div className="supporter-card-heading">
             <Share2 />
             <div>
@@ -141,9 +170,22 @@ export function PublicCampaignJourneyPage({ journey }: { journey: PublicCampaign
               <h2>{t("public.share")}</h2>
             </div>
           </div>
-          <a className="primary-button" href={journey.publicCampaignUrl}>
-            {t("public.supportCampaign")}
-          </a>
+          <code className="supporter-referral-code">{referralUrl}</code>
+          <div className="supporter-share-grid">
+            <a className="primary-button" href={referralUrl}>
+              {t("public.supportCampaign")}
+            </a>
+            <button type="button" className="secondary-button" onClick={() => void copyReferral()}>
+              <Copy size={16} /> {t("common.copy")}
+            </button>
+            <a className="secondary-link-button" href={whatsAppLink("", shareText)} target="_blank" rel="noreferrer">WhatsApp</a>
+            <a className="secondary-link-button" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralUrl)}`} target="_blank" rel="noreferrer">Facebook</a>
+            <a className="secondary-link-button" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(journey.campaignTitle)}`} target="_blank" rel="noreferrer">X</a>
+            <a className="secondary-link-button" href={`https://t.me/share/url?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(journey.campaignTitle)}`} target="_blank" rel="noreferrer">Telegram</a>
+            <a className="secondary-link-button" href={smsLink("", shareText)}>SMS</a>
+            <a className="secondary-link-button" href={`mailto:?subject=${encodeURIComponent(journey.campaignTitle)}&body=${encodeURIComponent(shareText)}`}>Email</a>
+          </div>
+          {copied && <p className="success-message" role="status">{copied}</p>}
         </article>
       </section>
     </main>

@@ -83,23 +83,23 @@ export function FieldCollectionRoute({ route: requested }: { route: RequestedRou
     }
   }
 
-  return <main>
-    <nav className="account-card-actions" aria-label={t("fieldCollectionAccess.navigation")}>
+  return <main className="public-only-shell" style={{ maxWidth: 980, margin: "0 auto", padding: "24px 16px" }}>
+    <nav className="account-card-actions" aria-label={t("fieldCollectionAccess.navigation")} style={{ marginBottom: 16 }}>
       <a className="secondary-link-button" href="/account">{t("fieldCollectionAccess.account")}</a>
       <a className="secondary-link-button" href="/login">{t("fieldCollectionAccess.signIn")}</a>
     </nav>
     {route.invalid
-      ? <section role="alert"><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.invalidScope")}</p><a href="/field-collection">{t("fieldCollectionAccess.chooseCampaign")}</a></section>
+      ? <section className="panel" role="alert" style={{ padding: 24 }}><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.invalidScope")}</p><a className="secondary-link-button" href="/field-collection">{t("fieldCollectionAccess.chooseCampaign")}</a></section>
       : error
-        ? <section role="alert"><p>{t("fieldCollectionAccess.checkFailed")}</p><button type="button" onClick={() => setRetry(value => value + 1)}>{t("fieldCollectionAccess.retry")}</button></section>
+        ? <section className="panel" role="alert" style={{ padding: 24 }}><p>{t("fieldCollectionAccess.checkFailed")}</p><button className="primary-button" type="button" onClick={() => setRetry(value => value + 1)}>{t("fieldCollectionAccess.retry")}</button></section>
         : principal === undefined
           ? <p role="status">{t("fieldCollectionAccess.checking")}</p>
           : !principal
-            ? (route.intent ? <GuestLocalPreparation route={route} scopeResolved={resolved !== undefined} /> : <section><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.signInRequired")}</p></section>)
+            ? (route.intent ? <GuestLocalPreparation route={route} scopeResolved={resolved !== undefined} /> : <section className="panel" style={{ padding: 24 }}><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.signInRequired")}</p></section>)
             : slugEntry && resolved === undefined
               ? <p role="status">{t("fieldCollectionAccess.checking")}</p>
               : slugEntry && resolved === null
-                ? <section role="alert"><h1>{t("fieldCollectionAccess.title")}</h1><p>Public document upload is not enabled for this campaign.</p><a href="/field-collection">{t("fieldCollectionAccess.chooseCampaign")}</a></section>
+                ? <section className="panel" role="alert" style={{ padding: 24 }}><h1>{t("fieldCollectionAccess.title")}</h1><p>Public document upload is not enabled for this campaign.</p><a className="secondary-link-button" href="/field-collection">{t("fieldCollectionAccess.chooseCampaign")}</a></section>
                 : <Suspense fallback={<p role="status">{t("fieldCollectionAccess.checking")}</p>}>
               <Portal key={JSON.stringify([principal, generation, route.initialWorkspaceId ?? null, route.initialCampaignId ?? null])} initialWorkspaceId={route.initialWorkspaceId}
                 initialCampaignId={route.initialCampaignId} initialCampaignSlug={route.campaignSlug} onSignOut={signOut} />

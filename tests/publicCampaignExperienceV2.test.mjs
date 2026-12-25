@@ -58,7 +58,7 @@ test("hero metrics are compressed into one horizontal strip", () => {
 
 test("campaign guide is a collapsed accessible disclosure by default", () => {
   assert.match(page, /<details className="public-campaign-v2-guide">/);
-  assert.match(page, /<summary className="public-campaign-v2-guide-summary">Campaign Guide<\/summary>/);
+  assert.match(page, /<summary className="public-campaign-v2-guide-summary">\{copy\.campaignGuide\}<\/summary>/);
   assert.doesNotMatch(page, /<details className="public-campaign-v2-guide" open/);
   assert.match(css, /\.public-campaign-v2-guide-summary \{/);
 });

@@ -106,7 +106,7 @@ export function CampaignAdminLoginPage({
             <button className="primary-button" type="submit">
               {t("campaignAdmin.login.submit")}
             </button>
-            {message && <p className="info-message">{message}</p>}
+            {message && <p className="error-message" role="alert" aria-live="assertive">{message}</p>}
           </form>
         </div>
       </section>

@@ -127,3 +127,9 @@ label.es-check { display: flex; align-items: center; gap: .6rem; font-weight: 50
 
 /* Starting a business: one sheet, no box inside a box. */
 .engine-owner .es-begin { border: 0; border-block-start: 1px solid var(--v-line); border-radius: 0; padding: 1.4rem 0 0; margin-block-start: 2rem; background: none; } .engine-owner .es-begin > h2 { font-size: 1.5rem; }
+/* Writing a page needs the whole width: the list of parts of the administration goes back to one line above it. */
+@media (min-width: 62rem) {
+  .es-tabbed[data-many]:has(.ep-desk) { display: block; } .es-tabbed[data-many]:has(.ep-desk) > .es-tabs { position: static; flex-direction: row; overflow-x: auto; max-block-size: none; gap: 0 1.2rem; border-block-end: 1px solid var(--v-line); margin-block-end: 1.3rem; }
+  .es-tabbed[data-many]:has(.ep-desk) > .es-tabs button { border: 0; border-block-end: 3px solid transparent; padding: .3rem 0; background: none; white-space: nowrap; }
+  .es-tabbed[data-many]:has(.ep-desk) > .es-tabs button[aria-selected="true"] { border-color: var(--es-brand, var(--v-brand)); background: none; }
+}

@@ -11,13 +11,13 @@ const files = (folder) => (req, res) => { const path = decodeURIComponent(new UR
 const go = (res, to) => { res.writeHead(302, { location: to }); res.end(); };
 const web = join(here, "site"), petitionWeb = join(here, "petition"), fromWeb = files(web), fromPetition = files(petitionWeb), fromHere = files(join(here, "start"));
 const site = createServer((req, res) => { try { const url = new URL(req.url, at(SITE)), p = url.pathname;
-  if (p === "/screens" || p === "/screens/") return send(res, join(here, "start/index.html")); if (p.startsWith("/screens/")) { req.url = p.slice(8); return fromHere(req, res) || (res.writeHead(404), res.end()); }
+  if (p === "/screens") return go(res, "/screens/"); if (p === "/screens/") return send(res, join(here, "start/index.html")); if (p.startsWith("/screens/")) { req.url = p.slice(8); return fromHere(req, res) || (res.writeHead(404), res.end()); }
   if (/^\/engine(\/|$)/.test(p)) return go(res, at(ENGINE) + p + url.search); if (/^\/c\//.test(p)) return go(res, at(PETITION) + p + url.search);
   if (!fromWeb(req, res)) send(res, join(web, "index.html")); } catch (e) { console.error(e.message); res.writeHead(500); res.end(); } });
 const practice = petitionApi({ origin: at(PETITION), ...sample(at(PETITION)) });
 const petition = createServer(async (req, res) => { try { const url = new URL(req.url, at(PETITION));
   if (await practice(req, res)) return; if (/^\/engine(\/|$)/.test(url.pathname)) return go(res, at(ENGINE) + url.pathname + url.search);
-  if (fromPetition(req, res)) return; if (!/^\/c\//.test(url.pathname)) return go(res, at(SITE) + url.pathname + url.search); send(res, join(petitionWeb, "index.html")); } catch (e) { console.error(e.message); if (!res.headersSent) res.writeHead(500); res.end("{}"); } });
+  if (fromPetition(req, res) || (/\.[a-z0-9]+$/i.test(url.pathname) && fromWeb(req, res))) return; if (!/^\/c\//.test(url.pathname)) return go(res, at(SITE) + url.pathname + url.search); send(res, join(petitionWeb, "index.html")); } catch (e) { console.error(e.message); if (!res.headersSent) res.writeHead(500); res.end("{}"); } });
 const listen = (server, port) => new Promise((ok, no) => { server.once("error", no); server.listen(port, "127.0.0.1", ok); });
 try { await listen(site, SITE); await listen(petition, PETITION); } catch (e) { console.error(e.code === "EADDRINUSE" ? `It is already running. Open ${at(SITE)}/screens` : e.message); process.exit(1); }
 console.log(`\n  All screens:  ${at(SITE)}/screens\n`);

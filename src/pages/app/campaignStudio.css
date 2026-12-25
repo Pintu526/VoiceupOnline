@@ -39,3 +39,6 @@
 .v-shell .campaign-wizard :is(.authority-directory-filters, .authority-search-row, .authority-filter-grid) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
 .v-shell .campaign-wizard .form-grid { align-items: start; } .v-shell .campaign-wizard .field > input { block-size: auto; } .v-shell .campaign-wizard .authority-2-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .v-shell .campaign-wizard .authority-2-card :is(strong, h4) { font-size: 1.1rem; }
+.v-shell .authority-picker-panel { grid-template-columns: minmax(0, 1fr); min-inline-size: 0; } .v-shell .authority-picker-toolbar { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+.v-shell .drop-zone > :is(span, input) { max-inline-size: 100%; min-inline-size: 0; overflow-wrap: anywhere; box-sizing: border-box; }
+.v-shell :is(.desktop-preview, .mobile-preview) { background-color: #14233b; }

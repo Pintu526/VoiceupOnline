@@ -1,4 +1,5 @@
 import { getSupporterAuthClient } from "../../supporterAuth";
+import { phrase } from "../../i18n/phrases";
 import { isBackendConfigured } from "../../backend";
 import { CampaignStudioRevisionEditor } from "./CampaignStudioRevisionEditor";
 import { AuthorityIntelligenceEditor } from "../../components/AuthorityIntelligenceEditor";
@@ -293,6 +294,7 @@ export function CampaignsTab({
   onNavigateToUpgrade
 }: CampaignsTabProps) {
   const { t, language } = useTranslation();
+  const say = (english: string) => phrase(language, english);
   const [activeStep, setActiveStep] = useState(0);
   const mediaWorkspaceId = getCurrentWorkspaceId();
   const mediaCampaignId = campaignDraft?.id ?? "";
@@ -604,9 +606,9 @@ export function CampaignsTab({
     : ["Ward Member", "Sarpanch", "Councillor", "MLA", "MP", "Minister"];
   const departmentMapping = selectedTemplate
     ? `${selectedTemplate.suggestedCategory} -> ${
-        authorityRecommendations[0]?.department ?? "Responsible department"
+        authorityRecommendations[0]?.department ?? say("Responsible department")
       }`
-    : "Choose a template to map department";
+    : say("Choose a template to map department");
   const authorityConfidenceScore = Math.min(
     98,
     54 +
@@ -835,7 +837,7 @@ export function CampaignsTab({
           <div className="info-message wide">
             <strong>{t("campaignAdmin.studio.organizationIncomplete")}</strong>
             <span>
-              You can still create a campaign draft here. Complete your workspace details later in SaaS admin.
+              {say("You can still create a campaign draft here. Complete your workspace details later in SaaS admin.")}
             </span>
           </div>
         )}
@@ -1131,7 +1133,7 @@ export function CampaignsTab({
                               <button
                                 className={isFavorite ? "icon-button active" : "icon-button"}
                                 type="button"
-                                aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                                aria-label={isFavorite ? say("Remove from favorites") : say("Add to favorites")}
                                 onClick={() =>
                                   setFavoriteTemplateIds((current) =>
                                     isFavorite
@@ -1361,12 +1363,12 @@ export function CampaignsTab({
                   </div>
                   <div className="qr-sharing-grid">
                     <ReferralQrPreview
-                      value={publicCampaignUrl || "Slug required"}
+                      value={publicCampaignUrl || say("Slug required")}
                       label={t("campaignAdmin.links.publicQr")}
                       caption={hasDraftSlug ? t("campaignAdmin.links.publicSignerUrl") : t("campaignAdmin.links.addSlug")}
                     />
                     <ReferralQrPreview
-                      value={campaignAdminUrl || "Slug required"}
+                      value={campaignAdminUrl || say("Slug required")}
                       label={t("campaignAdmin.links.adminQr")}
                       caption={hasDraftSlug ? t("campaignAdmin.links.adminLoginUrl") : t("campaignAdmin.links.addSlug")}
                       compact
@@ -1424,7 +1426,7 @@ export function CampaignsTab({
                   />
                 </Field>
                 <div className="field campaign-admin-provisioning">
-                  <span className="label">Campaign Admin access</span>
+                  <span className="label">{say("Campaign Admin access")}</span>
                   {campaignEntitlements.features.campaign_admin_access !== true ? (
                     <>
                       <p className="info-message">{CAMPAIGN_ADMIN_PROVISIONING_MESSAGES.planRestricted}</p>
@@ -1435,9 +1437,7 @@ export function CampaignsTab({
                   ) : (
                     <>
                       <p className="info-message">
-                        Assign an existing account or invite a new administrator.
-                        Existing credentials remain unchanged. New administrators
-                        must complete secure account verification before signing in.
+                        {say("Assign an existing account or invite a new administrator. Existing credentials remain unchanged. New administrators must complete secure account verification before signing in.")}
                       </p>
                       {describeCampaignAdminProvisioningStatus(campaignDraft.adminProvisioningStatus) && (
                         <p className="info-message">
@@ -1459,8 +1459,8 @@ export function CampaignsTab({
                         }}
                       >
                         {campaignAdminProvisioningPending
-                          ? "Assigning..."
-                          : "Assign / Invite Campaign Admin"}
+                          ? say("Assigning...")
+                          : say("Assign / Invite Campaign Admin")}
                       </button>
                       {campaignAdminProvisioningMessage && (
                         <p className="info-message">{campaignAdminProvisioningMessage}</p>
@@ -1543,7 +1543,7 @@ export function CampaignsTab({
                         workspaceId={getCurrentWorkspaceId()}
                         transport={invokeWorkspaceLocationCatalog}
                         id="campaign-canonical-location"
-                        label="Official canonical campaign location"
+                        label={say("Official canonical campaign location")}
                         onChange={(labels, locationReference) => setCampaignDraft({
                           ...campaignDraft,
                           country: "India",
@@ -1596,7 +1596,7 @@ export function CampaignsTab({
                 <div className="wide signer-restriction-panel">
                   <span className="eyebrow">{t("campaignAdmin.fields.signerLocationRestriction")}</span>
                   <p className="helper-text">
-                    Further restrict public signatures to the selected campaign geography for a local cause.
+                    {say("Further restrict public signatures to the selected campaign geography for a local cause.")}
                   </p>
                   {signerRestrictionOptions.map(([level, label]) => (
                     <label className="check-row" key={level}>
@@ -1627,12 +1627,11 @@ export function CampaignsTab({
                       <span className="eyebrow">{t("campaignAdmin.authority.intelligence")}</span>
                       <h4>{t("campaignAdmin.authority.recommendedRouting")}</h4>
                       <p className="helper-text">
-                        Recommendations are generated from the selected template and Location Governance.
-                        Select an uploaded authority when available, or use a recommendation as a routing hint.
+                        {say("Recommendations are generated from the selected template and Location Governance. Select an uploaded authority when available, or use a recommendation as a routing hint.")}
                       </p>
                     </div>
                     <button className="secondary-button" type="button" disabled={hasAuthorityPlaceholder} onClick={onAddAuthorityRule}>
-                      <Plus size={18} /> Add manually
+                      <Plus size={18} /> {say("Add manually")}
                     </button>
                   </div>
 
@@ -1641,32 +1640,32 @@ export function CampaignsTab({
                       const uploadedMatch = findUploadedAuthorityMatch(entry);
                       return (
                         <article className="authority-recommendation-card" key={entry.id}>
-                          <span className="priority-pill">Priority {index + 1}</span>
+                          <span className="priority-pill">{say("Priority")} {index + 1}</span>
                           <strong>{entry.designation}</strong>
                           <small>{entry.department} - {entry.level} - {entry.kind}</small>
                           <p>{entry.notes}</p>
                           <div className="template-chip-row">
-                            <span>{uploadedMatch ? "Uploaded match found" : "Directory profile"}</span>
+                            <span>{uploadedMatch ? say("Uploaded match found") : say("Directory profile")}</span>
                             <span>{entry.status}</span>
                             <span>{t("campaignAdmin.authority.visibilityReady")}</span>
                           </div>
                           <div className="button-row">
                             <button className="primary-button" type="button" onClick={() => useAuthorityEntry(entry)}>
-                              Accept
+                              {say("Accept")}
                             </button>
                             <button
                               className="secondary-button"
                               type="button"
                               onClick={() => toggleAuthorityList(entry.id, setSecondaryAuthorityIds)}
                             >
-                              {secondaryAuthorityIds.includes(entry.id) ? "Remove secondary" : "Secondary"}
+                              {secondaryAuthorityIds.includes(entry.id) ? say("Remove secondary") : say("Secondary")}
                             </button>
                             <button
                               className="secondary-button"
                               type="button"
                               onClick={() => toggleAuthorityList(entry.id, setCcAuthorityIds)}
                             >
-                              {ccAuthorityIds.includes(entry.id) ? "Remove CC" : "CC"}
+                              {ccAuthorityIds.includes(entry.id) ? say("Remove CC") : say("CC")}
                             </button>
                           </div>
                         </article>
@@ -1674,12 +1673,12 @@ export function CampaignsTab({
                     })}
                     {selectedTemplate && authorityRecommendations.length === 0 && (
                       <p className="helper-text">
-                        No exact directory routing rule is defined yet. Use search below or add an authority manually.
+                        {say("No exact directory routing rule is defined yet. Use search below or add an authority manually.")}
                       </p>
                     )}
                     {!selectedTemplate && (
                       <p className="helper-text">
-                        Choose a campaign template first to get automatic authority recommendations.
+                        {say("Choose a campaign template first to get automatic authority recommendations.")}
                       </p>
                     )}
                   </div>
@@ -1804,7 +1803,7 @@ export function CampaignsTab({
                             <button
                               className={isFavorite ? "icon-button active" : "icon-button"}
                               type="button"
-                              aria-label={isFavorite ? "Remove authority favorite" : "Favorite authority"}
+                              aria-label={isFavorite ? say("Remove authority favorite") : say("Favorite authority")}
                               onClick={() =>
                                 setFavoriteAuthorityIds((current) =>
                                   isFavorite
@@ -1820,27 +1819,27 @@ export function CampaignsTab({
                           <small>{entry.department} - {entry.level}</small>
                           <div className="authority-edit-grid" aria-label={`${entry.designation} editable directory fields`}>
                             <input aria-label="Name" value={entry.name} readOnly />
-                            <input aria-label="Email" value={entry.email} readOnly placeholder="Email" />
-                            <input aria-label="Phone" value={entry.phone} readOnly placeholder="Phone" />
-                            <input aria-label="Office address" value={entry.officeAddress} readOnly placeholder="Office address" />
+                            <input aria-label={say("Email")} value={entry.email} readOnly placeholder={say("Email")} />
+                            <input aria-label={say("Phone")} value={entry.phone} readOnly placeholder={say("Phone")} />
+                            <input aria-label={say("Office address")} value={entry.officeAddress} readOnly placeholder={say("Office address")} />
                           </div>
                           <div className="button-row">
                             <button className="primary-button" type="button" onClick={() => useAuthorityEntry(entry)}>
-                              Replace primary
+                              {say("Replace primary")}
                             </button>
                             <button
                               className="secondary-button"
                               type="button"
                               onClick={() => toggleAuthorityList(entry.id, setSecondaryAuthorityIds)}
                             >
-                              Secondary
+                              {say("Secondary")}
                             </button>
                             <button
                               className="secondary-button"
                               type="button"
                               onClick={() => toggleAuthorityList(entry.id, setCcAuthorityIds)}
                             >
-                              CC
+                              {say("CC")}
                             </button>
                           </div>
                         </article>
@@ -1849,7 +1848,7 @@ export function CampaignsTab({
                   </div>
                   <p className="helper-text">
                     {authorityDirectory.length === 0
-                      ? "Loading authority directory..."
+                      ? say("Loading authority directory...")
                       : `Showing ${Math.min(filteredAuthorityDirectory.length, 12)} of ${filteredAuthorityDirectory.length} profiles. Local office details remain editable in uploaded authority rules.`}
                   </p>
                 </div>
@@ -1917,7 +1916,7 @@ export function CampaignsTab({
                   <div className="campaign-review-summary">
                     <div>
                       <span className="label">{t("campaignAdmin.authority.primary")}</span>
-                      <strong>{selectedAuthority || "Default authority routing"}</strong>
+                      <strong>{selectedAuthority || say("Default authority routing")}</strong>
                       <small>{t("campaignAdmin.authority.primaryHelp")}</small>
                     </div>
                     <div>
@@ -1942,7 +1941,7 @@ export function CampaignsTab({
                   <div className="csv-upload-card">
                     <span className="label">{t("campaignAdmin.authority.locationCsv")}</span>
                     <label className="secondary-button">
-                      Choose location CSV
+                      {say("Choose location CSV")}
                       <input
                         type="file"
                         accept=".csv,text/csv"
@@ -1953,7 +1952,7 @@ export function CampaignsTab({
                         }}
                       />
                     </label>
-                    <small>{locationCsvFile ? locationCsvFile.name : "No file selected"}</small>
+                    <small>{locationCsvFile ? locationCsvFile.name : say("No file selected")}</small>
                     <button
                       className="primary-button"
                       type="button"
@@ -1962,13 +1961,13 @@ export function CampaignsTab({
                         if (locationCsvFile) onUploadLocationCsv(locationCsvFile);
                       }}
                     >
-                      Upload location CSV
+                      {say("Upload location CSV")}
                     </button>
                   </div>
                   <div className="csv-upload-card">
                     <span className="label">{t("campaignAdmin.authority.authorityCsv")}</span>
                     <label className="secondary-button">
-                      Choose authority CSV
+                      {say("Choose authority CSV")}
                       <input
                         type="file"
                         accept=".csv,text/csv"
@@ -1979,7 +1978,7 @@ export function CampaignsTab({
                         }}
                       />
                     </label>
-                    <small>{authorityCsvFile ? authorityCsvFile.name : "No file selected"}</small>
+                    <small>{authorityCsvFile ? authorityCsvFile.name : say("No file selected")}</small>
                     <button
                       className="primary-button"
                       type="button"
@@ -1988,12 +1987,11 @@ export function CampaignsTab({
                         if (authorityCsvFile) onUploadAuthorityCsv(authorityCsvFile);
                       }}
                     >
-                      Upload authority CSV
+                      {say("Upload authority CSV")}
                     </button>
                   </div>
                   <span className="helper-text">
-                    Location CSV: country,state,district,block,panchayat,pin/postalCode. Authority CSV:
-                    level,state,district,position,name,address,email,phone.
+                    {say("Location CSV: country,state,district,block,panchayat,pin/postalCode. Authority CSV: level,state,district,position,name,address,email,phone.")}
                   </span>
                   {authorityCsvFile && (
                     <div className="csv-review-panel wide">
@@ -2153,8 +2151,7 @@ export function CampaignsTab({
                   <div>
                     <span className="label">{t("campaignAdmin.fields.bannerImage")}</span>
                     <p className="helper-text">
-                      Recommended size: 1600 x 900 px. Use a clear landscape image with important
-                      content near the selected focus point.
+                      {say("Recommended size: 1600 x 900 px. Use a clear landscape image with important content near the selected focus point.")}
                     </p>
                     <label className="drop-zone compact-drop">
                       <ImageIcon size={28} />
@@ -2267,7 +2264,7 @@ export function CampaignsTab({
                 <div className="wide required-fields">
                   <span className="label">{t("campaignAdmin.fields.requiredSignerDetails")}</span>
                   <span className="helper-text">
-                    Select the signer details that must be required. Unselected fields remain optional on the public form.
+                    {say("Select the signer details that must be required. Unselected fields remain optional on the public form.")}
                   </span>
                   {requiredSignerFieldOptions.map((field) => (
                     <label key={field} className="check-row">
@@ -2292,7 +2289,7 @@ export function CampaignsTab({
                 </div>
 
                 <div className="wide">
-                  <Field label="Screen verification">
+                  <Field label={say("Screen verification")}>
                     <select
                       value={campaignDraft.screenOtpEnabled === true ? "enabled" : "disabled"}
                       onChange={(e) => setCampaignDraft({
@@ -2305,7 +2302,7 @@ export function CampaignsTab({
                       <option value="disabled">OFF</option>
                     </select>
                   </Field>
-                  <small>Screen verification does not verify mobile number ownership. Default: OFF. SMS verification is configured separately.</small>
+                  <small>{say("Screen verification does not verify mobile number ownership. Default: OFF. SMS verification is configured separately.")}</small>
                 </div>
 
                 <div className="wide">
@@ -2320,7 +2317,7 @@ export function CampaignsTab({
                     />
                     Enable SMS OTP for this campaign (disabled by default)
                   </label>
-                  <small>Requires a configured SMS provider. The existing on-screen verification remains unchanged while its development flag is enabled.</small>
+                  <small>{say("Requires a configured SMS provider. The existing on-screen verification remains unchanged while its development flag is enabled.")}</small>
                 </div>
 
                 <div className="wide donation-editor">
@@ -2333,9 +2330,9 @@ export function CampaignsTab({
                         setCampaignDraft({ ...campaignDraft, donationEnabled: e.target.checked })
                       }
                     />
-                    Enable donation/support contribution option on public campaign page
+                    {say("Enable donation/support contribution option on public campaign page")}
                   </label>
-                  <Field label="Donation caption">
+                  <Field label={say("Donation caption")}>
                     <input
                       value={campaignDraft.donationCaption ?? ""}
                       disabled={isCampaignAdminRoute && campaignDraft.donationLockedBySaas}
@@ -2354,10 +2351,10 @@ export function CampaignsTab({
                       }
                     />
                   </Field>
-                  <Field label="Payment details">
+                  <Field label={say("Payment details")}>
                     <textarea
                       rows={3}
-                      placeholder="Bank account, Razorpay link, instructions, etc."
+                      placeholder={say("Bank account, Razorpay link, instructions, etc.")}
                       value={campaignDraft.donationPaymentDetails ?? ""}
                       disabled={isCampaignAdminRoute && campaignDraft.donationLockedBySaas}
                       onChange={(e) =>
@@ -2374,7 +2371,7 @@ export function CampaignsTab({
                         setCampaignDraft({ ...campaignDraft, donationAllowOneTime: e.target.checked })
                       }
                     />
-                    Allow one-time donation
+                    {say("Allow one-time donation")}
                   </label>
                   <label className="check-row">
                     <input
@@ -2388,10 +2385,10 @@ export function CampaignsTab({
                         })
                       }
                     />
-                    Allow recurring donation pledge
+                    {say("Allow recurring donation pledge")}
                   </label>
                   <label className="secondary-button">
-                    Upload UPI QR image
+                    {say("Upload UPI QR image")}
                     <input
                       type="file"
                       accept="image/*"
@@ -2419,8 +2416,7 @@ export function CampaignsTab({
                     <span className="eyebrow">{t("campaignAdmin.media.manager")}</span>
                     <h4>{t("campaignAdmin.media.managerSubtitle")}</h4>
                     <p className="helper-text">
-                      Recommended banner size is 1600 x 900 px. Keep faces, roads, signs, or petition
-                      text near the selected focus point so mobile crops stay useful.
+                      {say("Recommended banner size is 1600 x 900 px. Keep faces, roads, signs, or petition text near the selected focus point so mobile crops stay useful.")}
                     </p>
                     <label className="drop-zone compact-drop">
                       <ImageIcon size={28} />
@@ -2649,7 +2645,7 @@ export function CampaignsTab({
 
                 {!isCampaignAdminRoute && (
                   <div className="wide saas-control-panel">
-                    <span className="eyebrow">SaaS admin campaign controls</span>
+                    <span className="eyebrow">{say("SaaS admin campaign controls")}</span>
                     <label className="check-row">
                       <input
                         type="checkbox"
@@ -2661,19 +2657,19 @@ export function CampaignsTab({
                           })
                         }
                       />
-                      Lock publishing for campaign admin
+                      {say("Lock publishing for campaign admin")}
                     </label>
 
                   <div className="wide publish-preview">
                     <div>
                       <span className="eyebrow">{t("campaignAdmin.publish.ready")}</span>
-                      <h4>{campaignDraft.title || "Untitled campaign"}</h4>
-                      <p>{campaignDraft.description || "Add a campaign summary before publishing."}</p>
+                      <h4>{campaignDraft.title || say("Untitled campaign")}</h4>
+                      <p>{campaignDraft.description || say("Add a campaign summary before publishing.")}</p>
                       <strong>{readyCount} of {readinessItems.length} publish readiness checks look ready</strong>
                     </div>
                     <div className="publish-url-card">
                       <span className="label">{t("campaignAdmin.publish.urlPreview")}</span>
-                      <strong>{hasDraftSlug ? publicCampaignUrl : "Add a campaign slug to generate links."}</strong>
+                      <strong>{hasDraftSlug ? publicCampaignUrl : say("Add a campaign slug to generate links.")}</strong>
                       <small>{campaignDraft.status} · {getCampaignGoalValue(campaignDraft).toLocaleString()} target signatures</small>
                     </div>
                     <div className="qr-preview-card">
@@ -2681,7 +2677,7 @@ export function CampaignsTab({
                         value={hasDraftSlug ? publicCampaignUrl : ""}
                         label={t("campaignAdmin.links.publicQr")}
                       />
-                      <span>{campaignDraft.qrLabel || campaignDraft.title || "Campaign QR"}</span>
+                      <span>{campaignDraft.qrLabel || campaignDraft.title || say("Campaign QR")}</span>
                     </div>
                   </div>
                     <label className="check-row">
@@ -2692,7 +2688,7 @@ export function CampaignsTab({
                           setCampaignDraft({ ...campaignDraft, goalLockedBySaas: e.target.checked })
                         }
                       />
-                      Lock target signatures for campaign admin
+                      {say("Lock target signatures for campaign admin")}
                     </label>
                     <label className="check-row">
                       <input
@@ -2702,7 +2698,7 @@ export function CampaignsTab({
                           setCampaignDraft({ ...campaignDraft, datesLockedBySaas: e.target.checked })
                         }
                       />
-                      Lock campaign start/end dates for campaign admin
+                      {say("Lock campaign start/end dates for campaign admin")}
                     </label>
                     <label className="check-row">
                       <input
@@ -2715,7 +2711,7 @@ export function CampaignsTab({
                           })
                         }
                       />
-                      Lock authority settings for campaign admin
+                      {say("Lock authority settings for campaign admin")}
                     </label>
                     <label className="check-row">
                       <input
@@ -2728,7 +2724,7 @@ export function CampaignsTab({
                           })
                         }
                       />
-                      Lock donation settings for campaign admin
+                      {say("Lock donation settings for campaign admin")}
                     </label>
                     <label className="check-row">
                       <input
@@ -2741,9 +2737,9 @@ export function CampaignsTab({
                           })
                         }
                       />
-                      Lock required signer fields for campaign admin
+                      {say("Lock required signer fields for campaign admin")}
                     </label>
-                    <Field label="Campaign signer limit">
+                    <Field label={say("Campaign signer limit")}>
                       <input
                         type="number"
                         min="0"
@@ -2760,7 +2756,7 @@ export function CampaignsTab({
                         }
                       />
                     </Field>
-                    <Field label="Campaign scan limit">
+                    <Field label={say("Campaign scan limit")}>
                       <input
                         type="number"
                         min="0"
@@ -2831,11 +2827,12 @@ export function CampaignsTab({
         <button className="secondary-button" type="button" disabled={hasAuthorityPlaceholder} onClick={onAddAuthorityRule}>
           <Plus size={18} /> {t("campaignAdmin.authority.addRule")}
         </button>
-        {hasAuthorityPlaceholder && <p className="helper-text">Complete or remove the existing New Authority entry before adding another.</p>}
+        {hasAuthorityPlaceholder && <p className="helper-text">{say("Complete or remove the existing New Authority entry before adding another.")}</p>}
         <div className="authority-list">
           {authorities.map((authority) => (
             <div className="authority-editor" key={authority.id}>
               <input
+                aria-label={say("Authority name")}
                 value={authority.name}
                 onChange={(e) =>
                   setAuthorities((current) =>
@@ -2846,6 +2843,7 @@ export function CampaignsTab({
                 }
               />
               <input
+                aria-label={say("Department")}
                 value={authority.department}
                 onChange={(e) =>
                   setAuthorities((current) =>
@@ -2856,6 +2854,7 @@ export function CampaignsTab({
                 }
               />
               <input
+                aria-label={say("Email")}
                 value={authority.email}
                 onChange={(e) =>
                   setAuthorities((current) =>
@@ -2874,20 +2873,20 @@ export function CampaignsTab({
                 }}
               />
               <div className="wide">
-                <p className="helper-text">{[authority.state, authority.district, authority.block, authority.panchayat].filter(Boolean).join(" / ") || "No jurisdiction selected"}</p>
+                <p className="helper-text">{[authority.state, authority.district, authority.block, authority.panchayat].filter(Boolean).join(" / ") || say("No jurisdiction selected")}</p>
                 <button type="button" className="secondary-button"
                   aria-expanded={openAuthorityJurisdiction === `${authorityWorkspaceId}:${authority.id}`}
                   onClick={() => {
                     setAuthorityJurisdictionDraft(null);
                     setOpenAuthorityJurisdiction((current) => current === `${authorityWorkspaceId}:${authority.id}` ? null : `${authorityWorkspaceId}:${authority.id}`);
                   }}>
-                  {openAuthorityJurisdiction === `${authorityWorkspaceId}:${authority.id}` ? "Close jurisdiction picker" : "Select official jurisdiction"}
+                  {openAuthorityJurisdiction === `${authorityWorkspaceId}:${authority.id}` ? say("Close jurisdiction picker") : say("Select official jurisdiction")}
                 </button>
                 <button type="button" className="secondary-button" onClick={() => {
                   if (!window.confirm(`Remove authority '${authority.name}' from the workspace authority list? This may affect routing for campaigns using this authority.`)) return;
                   setAuthorities((current) => current.filter((item) => item.id !== authority.id));
                   setOpenAuthorityJurisdiction(null);
-                }}>Remove authority</button>
+                }}>{say("Remove authority")}</button>
               </div>
               {openAuthorityJurisdiction === `${authorityWorkspaceId}:${authority.id}` && (
                 <div key={`${authorityWorkspaceId}:${authority.id}`}>
@@ -2895,7 +2894,7 @@ export function CampaignsTab({
                     workspaceId={authorityWorkspaceId}
                     transport={invokeWorkspaceLocationCatalog}
                     id={`authority-jurisdiction-${authority.id}`}
-                    label="Official authority jurisdiction"
+                    label={say("Official authority jurisdiction")}
                     onChange={(labels, jurisdictionLocationReference) =>
                       setAuthorityJurisdictionDraft({
                         key: `${authorityWorkspaceId}:${authority.id}`,
@@ -2919,7 +2918,7 @@ export function CampaignsTab({
                     })}
                   />
                   <p className="helper-text">
-                    Changes are not applied until you select Apply jurisdiction.
+                    {say("Changes are not applied until you select Apply jurisdiction.")}
                   </p>
                   <div className="button-row">
                     <button
@@ -2934,7 +2933,7 @@ export function CampaignsTab({
                         setOpenAuthorityJurisdiction(null);
                       }}
                     >
-                      Apply jurisdiction
+                      {say("Apply jurisdiction")}
                     </button>
                     <button
                       type="button"
@@ -2944,7 +2943,7 @@ export function CampaignsTab({
                         setOpenAuthorityJurisdiction(null);
                       }}
                     >
-                      Cancel
+                      {say("Cancel")}
                     </button>
                   </div>
                 </div>

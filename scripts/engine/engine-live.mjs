@@ -2,7 +2,7 @@
 // Packed by pack-engine.mjs into a folder that needs only Node.js. It listens on this computer alone, reaches no other service, and takes
 // pretend payments only. Sign-in is a list of people, so it is for a rehearsal at one desk, not for the internet.
 //
-//   node server.mjs [--data <folder>] [--port 4350] [--no-browser] [--put-back <name of a copy, or latest>]
+//   node server.mjs [--data <folder>] [--port 4350] [--no-browser] [--sample <file.sql>] [--put-back <name of a copy, or latest>]
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -61,6 +61,8 @@ await admin.query("CREATE SCHEMA IF NOT EXISTS kept; CREATE TABLE IF NOT EXISTS 
 const done = new Set((await admin.query("SELECT name FROM kept.step")).rows.map((r) => r.name));
 for (const name of readdirSync(setup).filter((f) => f.endsWith(".sql")).sort()) if (!done.has(name)) { await admin.query(readFileSync(join(setup, name), "utf8")); await admin.query("INSERT INTO kept.step (name) VALUES ($1)", [name]); if (!first) say(`Added ${name}`); }
 
+// A ready-made practice business, only into a database that was made a moment ago.
+const sample = arg("sample"); if (first && sample) { await admin.query(readFileSync(resolve(sample), "utf8")); say("The sample business was put in."); }
 const as = async (role, id = "") => { const c = await connectTo(dbPort); await c.query(`SET ROLE ${role}`); await c.query("SELECT set_config('request.jwt.claim.sub', $1, false)", [id]); return c; };
 const people = new Map(), join1 = async (p) => { people.set(p.id, { ...p, client: await as("authenticated", p.id) }); return people.get(p.id); };
 /** An account and, for somebody who may own a SaaS business, a workspace. Nothing else exists for them. */

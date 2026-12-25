@@ -1,0 +1,28 @@
+// Shows the design on this computer, in one window: the website and CampaignOS workspace (4360), the petition with a practice signing
+// service (4361) and Engine with a practice business (4362). It answers only this computer, sends no message and takes no money.
+//   node serve.mjs [--no-browser]
+import { createServer } from "node:http"; import { existsSync, readFileSync, statSync } from "node:fs"; import { spawn } from "node:child_process";
+import { dirname, extname, join, normalize, sep } from "node:path"; import { fileURLToPath } from "node:url";
+import { petitionApi } from "./petitionApi.mjs"; import { sample } from "./sample.mjs";
+const here = dirname(fileURLToPath(import.meta.url)), at = (p) => `http://127.0.0.1:${p}`, SITE = 4360, PETITION = 4361, ENGINE = 4362;
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".woff2": "font/woff2", ".ttf": "font/ttf", ".mp3": "audio/mpeg", ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8", ".webmanifest": "application/manifest+json", ".gz": "application/octet-stream", ".pdf": "application/pdf", ".ico": "image/x-icon", ".gif": "image/gif", ".mp4": "video/mp4" };
+const send = (res, file) => { res.writeHead(200, { "content-type": types[extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-cache" }); res.end(readFileSync(file)); };
+const files = (folder) => (req, res) => { const path = decodeURIComponent(new URL(req.url, at(SITE)).pathname), file = normalize(join(folder, path)); if (!file.startsWith(folder + sep) && file !== folder) { res.writeHead(400); res.end(); return true; } if (path !== "/" && existsSync(file) && statSync(file).isFile()) { send(res, file); return true; } return false; };
+const go = (res, to) => { res.writeHead(302, { location: to }); res.end(); };
+const web = join(here, "site"), petitionWeb = join(here, "petition"), fromWeb = files(web), fromPetition = files(petitionWeb), fromHere = files(join(here, "start"));
+const site = createServer((req, res) => { try { const url = new URL(req.url, at(SITE)), p = url.pathname;
+  if (p === "/screens" || p === "/screens/") return send(res, join(here, "start/index.html")); if (p.startsWith("/screens/")) { req.url = p.slice(8); return fromHere(req, res) || (res.writeHead(404), res.end()); }
+  if (/^\/engine(\/|$)/.test(p)) return go(res, at(ENGINE) + p + url.search); if (/^\/c\//.test(p)) return go(res, at(PETITION) + p + url.search);
+  if (!fromWeb(req, res)) send(res, join(web, "index.html")); } catch (e) { console.error(e.message); res.writeHead(500); res.end(); } });
+const practice = petitionApi({ origin: at(PETITION), ...sample(at(PETITION)) });
+const petition = createServer(async (req, res) => { try { const url = new URL(req.url, at(PETITION));
+  if (await practice(req, res)) return; if (/^\/engine(\/|$)/.test(url.pathname)) return go(res, at(ENGINE) + url.pathname + url.search);
+  if (fromPetition(req, res)) return; if (!/^\/c\//.test(url.pathname)) return go(res, at(SITE) + url.pathname + url.search); send(res, join(petitionWeb, "index.html")); } catch (e) { console.error(e.message); if (!res.headersSent) res.writeHead(500); res.end("{}"); } });
+const listen = (server, port) => new Promise((ok, no) => { server.once("error", no); server.listen(port, "127.0.0.1", ok); });
+try { await listen(site, SITE); await listen(petition, PETITION); } catch (e) { console.error(e.code === "EADDRINUSE" ? `It is already running. Open ${at(SITE)}/screens` : e.message); process.exit(1); }
+console.log(`\n  All screens:  ${at(SITE)}/screens\n`);
+const engine = spawn(process.execPath, ["server.mjs", "--data", join(here, "engine-data"), "--port", String(ENGINE), "--sample", join(here, "engine-sample.sql"), "--no-browser"], { cwd: join(here, "engine"), stdio: ["ignore", "inherit", "inherit"] });
+engine.on("exit", (code) => { if (code) console.error("  Engine stopped. The website, CampaignOS and the petition still work."); });
+if (!process.argv.includes("--no-browser")) { const [cmd, ...rest] = process.platform === "win32" ? ["cmd", "/c", "start", "", `${at(SITE)}/screens`] : process.platform === "darwin" ? ["open", `${at(SITE)}/screens`] : ["xdg-open", `${at(SITE)}/screens`]; spawn(cmd, rest, { stdio: "ignore", detached: true }).on("error", () => {}).unref(); }
+const stop = () => { site.close(); petition.close(); if (engine.exitCode === null) { engine.once("exit", () => process.exit(0)); engine.kill("SIGINT"); setTimeout(() => process.exit(0), 8000).unref(); } else process.exit(0); };
+process.on("SIGINT", stop); process.on("SIGTERM", stop);

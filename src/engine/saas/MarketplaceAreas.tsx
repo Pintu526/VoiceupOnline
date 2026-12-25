@@ -1,5 +1,7 @@
 // What a licensed marketplace offers its buyers, sellers and owner. Used by the runtime for installations that belong to a
 // SaaS business; every list and action is authorised and limited by the database.
+import { Trouble } from "./ready/Ready";
+import { faultSentence } from "../platform/fault";
 import { signInHref } from "../platform/signIn";
 import { BillingDesk, MyAgreements } from "./billing/Billing";
 import { translateBilling } from "./billing/copy";
@@ -85,8 +87,8 @@ function useLoaded<T>(load: () => Promise<T>, deps: unknown[]) {
   useEffect(() => { void reload(); }, [reload]); useReturned(reload);
   return { data, error, reload };
 }
-function Loaded<T>({ value, t, children }: { value: { data?: T; error?: { code: string; detail?: string } }; t: SaasTranslate; children: (data: T) => ReactNode }) {
-  if (value.error && value.data === undefined) return <p role="alert">{explain(value.error, t)}</p>;
+function Loaded<T>({ value, t, children }: { value: { data?: T; error?: { code: string; detail?: string }; reload?: () => Promise<void> }; t: SaasTranslate; children: (data: T) => ReactNode }) {
+  if (value.error && value.data === undefined) return faultSentence(value.error.code) || value.error.code === "internal_error" ? <Trouble code={value.error.code} locale={document.documentElement.lang as Locale} again={value.reload} /> : <p role="alert">{explain(value.error, t)}</p>;
   return value.data === undefined ? <p role="status">{t("loading")}</p> : <>{children(value.data)}</>;
 }
 const leafCategories = (categories: Category[]) => categories.filter((c) => c.path.length > 0);
@@ -113,6 +115,10 @@ function useShowing() {
   return [showing, (next: Showing) => { const q = new URLSearchParams(location.search); q.delete("item"); q.delete("basket"); q.delete("product"); q.delete("seller"); if (next.seller) q.set("seller", next.seller); if (next.product) q.set("product", next.product); if (next.item) q.set("item", next.item); if (next.basket) q.set("basket", ""); history.pushState(null, "", `${location.pathname}${q.size ? `?${q}` : ""}`); set(next); scrollTo({ top: 0 }); }] as const;
 }
 
+/** No goods to show: either the choices leave nothing, or the shop is new. Both say what to do next. */
+function EmptyShelf({ narrowed, clear, base, k }: { narrowed: boolean; clear: () => void; base: string; k: ReturnType<typeof translateCatalogue> }) {
+  return <div className="es-empty-shelf"><h3>{k(narrowed ? "shelfNone" : "shelfNew")}</h3><p>{k(narrowed ? "shelfNoneHelp" : "shelfNewHelp")}</p><div className="es-actions">{narrowed ? <Button variant="primary" onClick={clear}>{k("shelfClear")}</Button> : <a className="vu-button" data-variant="primary" href={`${base}/seller`}>{k("shelfSell")}</a>}</div></div>;
+}
 /** The public side: the owner's own pages around the shop, or only the shop. */
 export function PublicSite({ name, tagline, page, ...area }: AreaProps & { name: string; tagline?: string | null; page?: string }) {
   return <Site {...area} name={name} tagline={tagline} page={page} shop={(onDetail, designed) => <Storefront {...area} onDetail={onDetail} designed={designed} />} />;
@@ -182,7 +188,7 @@ function Shop({ saas, installationId, slug, base, locale, t, onDetail, designed 
     {picked.length > 1 && !comparing && <div className="ec-bar"><Button variant="primary" onClick={() => setComparing(true)}>{k("comparing", { n: formatNumber(picked.length, locale) })}</Button></div>}{comparing && picked.length > 0 && <Compare ids={picked} onClose={() => { setComparing(false); setPicked([]); }} onOpen={(item) => show({ item })} c={c} />}
     {error && <p role="alert">{error}</p>}
     {page && <><Corrected groups={page.corrected} c={c} /><div className="es-count"><p role="status" className="es-help">{formatNumber(page.total, locale)} {t("results")}</p><label>{t("sort")}<select value={filter.sort} onChange={(e) => set({ sort: e.target.value })}><option value="">{filter.q.trim() ? k("best") : t("newest")}</option><option value="popular">{k("popular")}</option><option value="price-asc">{t("priceLow")}</option><option value="price-desc">{t("priceHigh")}</option><option value="rating">{c.t("bestRated")}</option></select></label></div>
-      {!page.listings.length ? <p className="er-notice">{t("nothingFound")}</p> : <ul className="es-listings">{page.listings.map((x) => ({ ...x, title: cards.get(x.listingId)?.title ?? x.title, description: cards.get(x.listingId)?.description ?? x.description })).map((l) => <li key={l.listingId}><CardPicture card={cards.get(l.listingId)} title={l.title} />
+      {!page.listings.length ? <EmptyShelf narrowed={Object.keys(asked).length > 0} clear={() => { setFilter({ q: "", category: [], territory: [], sort: filter.sort, offset: 0, minRating: "", available: false, certified: false }); setFiner(nothingFiner); }} base={base} k={k} /> : <ul className="es-listings">{page.listings.map((x) => ({ ...x, title: cards.get(x.listingId)?.title ?? x.title, description: cards.get(x.listingId)?.description ?? x.description })).map((l) => <li key={l.listingId}><CardPicture card={cards.get(l.listingId)} title={l.title} />
         <small>{categoryName(page.categories, l.category, locale, "")}</small><h3>{l.title}</h3>{l.description && <p>{l.description}</p>}
         <strong className="es-price">{(l.options ?? 0) > 1 && <small>{c.t("from")} </small>}{formatMoney(prices.get(l.listingId)?.unitMinor ?? l.priceMinor, l.currency, locale)}{(prices.get(l.listingId)?.wasMinor ?? 0) > (prices.get(l.listingId)?.unitMinor ?? 0) && <s>{formatMoney(prices.get(l.listingId)!.wasMinor, l.currency, locale)}</s>}</strong><About minor={prices.get(l.listingId)?.unitMinor ?? l.priceMinor} currency={l.currency} also={also} c={c} /><PriceWhy price={prices.get(l.listingId)} c={c} /><Stars rating={l.rating ?? null} count={l.reviews} c={c} />
         <p className="es-help">{t("soldBy")} {l.seller}{l.verified && <span className="es-verified"><BadgeCheck size={15} aria-hidden="true" />{t("verified")}</span>}{cards.get(l.listingId)?.checked && <CheckedMark c={c} />}</p>

@@ -85,7 +85,7 @@ export function LiveApplications({ drafts, locale, t }: { drafts: SavedDraft[]; 
           aria-invalid={!isValidSlug(slug)} aria-describedby="eo-address-help" onChange={(e) => setSlug(e.target.value.trim().toLowerCase())} /></span></label>
         {!isValidSlug(slug) && <p id="eo-address-help" role="alert">{t("invalidAddress")}</p>}
         <Button type="submit" disabled={busy || !isValidSlug(slug)}>{busy ? t("publishing") : t("publishButton")}</Button>
-      </form> : <p>{t("noWorkspace")}</p>)}
+      </form> : <p>{t("noWorkspace")} <a href="/start">{t("makeWorkspace")}</a></p>)}
       {outcome && (outcome.ok
         ? <p role="status">{t("published")} <a href={`/engine/${outcome.slug}`}>/engine/{outcome.slug}</a></p>
         : outcome.code === "upgrade_requires_confirmation" && outcome.impact

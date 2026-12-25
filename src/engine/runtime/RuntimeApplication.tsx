@@ -1,6 +1,7 @@
 // R1 application runtime: renders an installed application at /engine/<slug> (or on a verified host) from its active
 // release. Public pages need no account; account, seller, provider and admin areas need a session and are admitted by
 // the database (voiceup_engine_portal); their data is read only through authorization-scoped functions.
+import { faultOf, faultSentence } from "../platform/fault";
 import { signInHref } from "../platform/signIn";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { getVoiceupSupabaseClient } from "../../voiceupSupabaseClient";
@@ -23,12 +24,13 @@ import "../saas/look/look.css";
 type RuntimeRoute = Extract<ShellRoute, { kind: "runtime" }>;
 type Client = ReturnType<typeof createEnginePlatformClient>;
 type Load = { state: "loading" } | { state: "ready"; projection: RuntimeProjection } |
-  { state: "error"; message: RuntimeKey };
+  { state: "error"; message: RuntimeKey; fault?: string };
 
 // Loaded only by installations a SaaS business has licensed as marketplaces.
 const area = <K extends "PublicSite" | "BuyerArea" | "SellerArea" | "JoinArea" | "MarketplaceAdmin">(name: K) =>
   lazy(() => import("../saas/MarketplaceAreas").then((module) => ({ default: module[name] })));
 const PublicSite = area("PublicSite"), BuyerArea = area("BuyerArea"), SellerArea = area("SellerArea"), JoinArea = area("JoinArea"), MarketplaceAdmin = area("MarketplaceAdmin"), Logo = lazy(() => import("../saas/look/Look"));
+const Trouble = lazy(() => import("../saas/ready/Ready").then((m) => ({ default: m.Trouble })));
 
 const bundledRegistry = createEngineRegistry(installedContracts);
 
@@ -110,7 +112,8 @@ function RollbackPanel({ api, projection, active, versions, t }: { api: NonNulla
 
 function AreaPanel({ area, projection, api, t, base, locale }: { area: Exclude<RuntimeArea, "public">; projection: RuntimeProjection;
   api: NonNullable<ReturnType<typeof platform>>; t: (key: RuntimeKey) => string; base: string; locale: Locale }) {
-  const [view, setView] = useState<{ state: "loading" } | { state: "signin" } | { state: "denied" } | { state: "error" } |
+  const [turn, setTurn] = useState(0);
+  const [view, setView] = useState<{ state: "loading" } | { state: "signin" } | { state: "denied" } | { state: "error"; code: string } |
     { state: "ready"; roles: { role: string; scope: string[] }[]; admin?: { status: string; activeVersion: number;
       deployments: { toVersion: number; reason: string; at: string }[]; members: { membershipId: string; role: string; status: string }[] } }>({ state: "loading" });
   useEffect(() => {
@@ -130,17 +133,17 @@ function AreaPanel({ area, projection, api, t, base, locale }: { area: Exclude<R
       } catch (error) {
         if (!live) return;
         const e = toEngineError(error);
-        setView(e.status === 401 ? { state: "signin" } : e.status === 404 || e.status === 403 ? { state: "denied" } : { state: "error" });
+        setView(e.status === 401 ? { state: "signin" } : e.status === 404 || e.status === 403 ? { state: "denied" } : { state: "error", code: faultOf(error, navigator.onLine) ?? e.code });
       }
     })();
     return () => { live = false; };
-  }, [area, projection.installationId]);
+  }, [area, projection.installationId, turn]);
   if (view.state === "loading") return <p role="status">{t("loading")}</p>;
   if (view.state === "signin") return <p>{t("signIn")} <a href={signInHref()}>{t("signInLink")}</a></p>;
   if (view.state === "denied" && projection.marketplace && (area === "seller" || area === "provider")) return <Suspense fallback={<p role="status">{t("loading")}</p>}>
     <JoinArea installationId={projection.installationId} slug={projection.slug} base={base} locale={locale} kind={area === "seller" ? "product" : "service"} /></Suspense>;
-  if (view.state === "denied") return <p role="alert">{t("noAccess")}</p>;
-  if (view.state === "error") return <p role="alert">{t("failed")}</p>;
+  if (view.state === "denied") return <div className="er-stop" role="alert"><h2>{t("noAccess")}</h2><p>{t("noAccessHelp")}</p><div className="es-actions"><a href={base || "/"}>{t("toShop")}</a><a href={`${base}/account`}>{t("toAccount")}</a></div></div>;
+  if (view.state === "error") return <Suspense fallback={null}><Trouble code={view.code} locale={locale} again={() => setTurn((n) => n + 1)}><a className="vu-button" data-variant="outline" href={base || "/"}>{t("toShop")}</a></Trouble></Suspense>;
   const trade = { installationId: projection.installationId, slug: projection.slug, base, locale };
   return <div className="er-area">
     {projection.marketplace && <Suspense fallback={<p role="status">{t("loading")}</p>}>
@@ -168,7 +171,7 @@ export default function RuntimeApplication({ route }: { route: RuntimeRoute }) {
   const [attempt, setAttempt] = useState(0);
   const requested = new URLSearchParams(location.search).get("lang");
   useEffect(() => {
-    if (!api) { setLoad({ state: "error", message: "notConfigured" }); return; }
+    if (!api) { setLoad({ state: "error", message: "notConfigured", fault: faultSentence("engine_not_set_up") }); return; }
     let live = true;
     setLoad({ state: "loading" });
     api.client.runtime(route.target).then((value) => {
@@ -178,8 +181,8 @@ export default function RuntimeApplication({ route }: { route: RuntimeRoute }) {
       setLoad({ state: "ready", projection });
     }).catch((error) => {
       if (!live) return;
-      const e = toEngineError(error);
-      setLoad({ state: "error", message: e.status === 404 ? "notFound" : e.status === 503 ? "unavailable" : "failed" });
+      const e = toEngineError(error), fault = faultOf(error, navigator.onLine);
+      setLoad({ state: "error", message: fault ? "failed" : e.status === 404 ? "notFound" : e.status === 503 ? "unavailable" : "failed", fault: fault && faultSentence(fault) });
     });
     return () => { live = false; };
   }, [attempt]);
@@ -188,8 +191,11 @@ export default function RuntimeApplication({ route }: { route: RuntimeRoute }) {
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   if (load.state !== "ready") {
     return <main className="vu-design er-shell er-message" id="engine-content">
-      <p role={load.state === "loading" ? "status" : "alert"}>{t(load.state === "loading" ? "loading" : load.message)}</p>
-      {load.state === "error" && load.message === "failed" && <button type="button" onClick={() => setAttempt((n) => n + 1)}>{t("retry")}</button>}
+      {load.state === "loading" ? <p role="status">{t("loading")}</p> : <div className="er-stop" role="alert">
+        <h1>{t(load.message === "notFound" ? "stopNotFound" : load.message)}</h1>
+        <p>{load.message === "notFound" ? t("notFoundHelp") : load.message === "unavailable" ? t("unavailableHelp") : load.fault}</p>
+        <div className="es-actions">{(load.message === "failed" || load.message === "unavailable") && <button type="button" onClick={() => setAttempt((n) => n + 1)}>{t("tryAgain")}</button>}
+          {load.message === "unavailable" && <a href="/engine/apps/saas">{t("runIt")}</a>}{load.message !== "unavailable" && <a href="/engine">{t("engineHome")}</a>}</div></div>}
     </main>;
   }
   const { projection } = load;

@@ -1,8 +1,10 @@
+import { Trouble } from "../ready/Ready";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Star } from "lucide-react";
 import { useReturned } from "../returned";
 import type { Locale } from "../../ui/copy";
 import { toEngineError } from "../../platform/commands";
+import { faultSentence } from "../../platform/fault";
 import { translateSaas, type SaasTranslate } from "../copy";
 import { formatNumber } from "../model";
 import { Message, type Saas } from "../shared";
@@ -21,7 +23,7 @@ export function useRun(t: CommerceTranslate) {
   const run = useCallback(async (work: () => Promise<unknown>, done?: CommerceKey, refused?: (code: string) => void) => {
     setBusy(true); setMessage(undefined);
     try { await work(); if (done) setMessage({ kind: "ok", text: t(done) }); return true; }
-    catch (error) { const e = toEngineError(error); setMessage({ kind: "error", text: explainCommerce(e, t) }); refused?.(e.code); return false; }
+    catch (error) { const e = toEngineError(error); setMessage({ kind: "error", text: faultSentence(e.code) ?? explainCommerce(e, t) }); refused?.(e.code); return false; }
     finally { setBusy(false); }
   }, [t]);
   return { busy, message, run, say: setMessage };
@@ -39,8 +41,8 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   useEffect(() => { void reload(); }, [reload]); useReturned(reload);
   return { data, error, reload };
 }
-export function Loaded<T>({ value, c, children }: { value: { data?: T; error?: { code: string; detail?: string } }; c: Commerce; children: (data: T) => ReactNode }) {
-  if (value.data === undefined) return value.error ? <p role="alert">{explainCommerce(value.error, c.t)}</p> : <p role="status">{c.ts("loading")}</p>;
+export function Loaded<T>({ value, c, children }: { value: { data?: T; error?: { code: string; detail?: string }; reload?: () => Promise<void> }; c: Commerce; children: (data: T) => ReactNode }) {
+  if (value.data === undefined) return value.error ? (faultSentence(value.error.code) || value.error.code === "internal_error" ? <Trouble code={value.error.code} locale={c.locale} again={value.reload} /> : <p role="alert">{explainCommerce(value.error, c.t)}</p>) : <p role="status">{c.ts("loading")}</p>;
   return <>{children(value.data)}</>;
 }
 

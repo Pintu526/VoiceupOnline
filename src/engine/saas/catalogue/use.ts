@@ -1,6 +1,7 @@
 // One way to call the database and to show what came of it, shared by the newer screens.
 import { useCallback, useMemo, useState } from "react";
 import { toEngineError } from "../../platform/commands";
+import { faultSentence } from "../../platform/fault";
 import { useLoad, type Commerce } from "../commerce/parts";
 
 export function useRpc(c: Commerce) { return useCallback(async <T,>(name: string, args: Record<string, unknown> = {}): Promise<T> => { const { data, error } = await c.saas.supabase.rpc(`voiceup_engine_${name}`, args); if (error) { const e = toEngineError(error); if (e.status >= 500 && name !== "market_fault") report(c, e.code); throw e; } return data as T; }, [c.saas]); }
@@ -13,7 +14,7 @@ export function useDo(c: Commerce, options: { done: string; refused: (code: stri
   const run = async <T,>(name: string, args: Record<string, unknown>): Promise<T | undefined> => {
     setBusy(true); setMessage(undefined);
     try { const r = await rpc<T>(name, args); await options.reload?.(); setMessage({ kind: "ok", text: options.done }); return r ?? ({} as T); }
-    catch (e) { const x = toEngineError(e); if (/_conflict$|_closed$/.test(x.code)) await options.reload?.(); setMessage({ kind: "error", text: options.refused(x.code, x.detail) }); return undefined; }
+    catch (e) { const x = toEngineError(e); if (/_conflict$|_closed$/.test(x.code)) await options.reload?.(); setMessage({ kind: "error", text: faultSentence(x.code) ?? options.refused(x.code, x.detail) }); return undefined; }
     finally { setBusy(false); }
   };
   return { busy, message, run, say: setMessage };

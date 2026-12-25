@@ -3,6 +3,10 @@ import type { Locale } from "../ui/copy.ts";
 
 const copy = {
   loading: ["Opening the application…", "ऐप खोला जा रहा है…", "ଆପ୍ ଖୋଲୁଛି…"],
+  stopNotFound: ["There is nothing at this address", "इस पते पर कुछ नहीं है", "ଏହି ଠିକଣାରେ କିଛି ନାହିଁ"], notFoundHelp: ["Check the address for a spelling mistake, or ask the shop for its new one.", "पते की वर्तनी जाँचें, या दुकान से नया पता पूछें।", "ଠିକଣାର ବନାନ ଯାଞ୍ଚ କରନ୍ତୁ, କିମ୍ବା ଦୋକାନକୁ ନୂଆ ଠିକଣା ପଚାରନ୍ତୁ।"],
+  unavailableHelp: ["It has been paused. Nothing was deleted: orders, accounts and goods are kept and come back with it.", "इसे रोका गया है। कुछ मिटा नहीं है: ऑर्डर, खाते और सामान सुरक्षित हैं और साथ लौटेंगे।", "ଏହାକୁ ବନ୍ଦ ରଖାଯାଇଛି। କିଛି ଲିଭି ନାହିଁ: ଅର୍ଡର, ଖାତା ଓ ସାମଗ୍ରୀ ସୁରକ୍ଷିତ ଅଛି ଓ ଏହା ସହ ଫେରିବ।"],
+  runIt: ["I run this shop", "यह दुकान मेरी है", "ଏହି ଦୋକାନ ମୋର"], engineHome: ["About VoiceUp Engine", "VoiceUp Engine के बारे में", "VoiceUp Engine ବିଷୟରେ"], tryAgain: ["Try again", "फिर कोशिश करें", "ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ"], toShop: ["Back to the shop", "दुकान पर लौटें", "ଦୋକାନକୁ ଫେରନ୍ତୁ"], toAccount: ["My account", "मेरा खाता", "ମୋ ଖାତା"],
+  noAccessHelp: ["Only people the owner has added can open it. If you should be one of them, ask the owner to add the email you sign in with.", "इसे केवल वे लोग खोल सकते हैं जिन्हें मालिक ने जोड़ा है। यदि आप उनमें होने चाहिए, तो मालिक से अपना साइन इन ईमेल जुड़वाएँ।", "ମାଲିକ ଯୋଡ଼ିଥିବା ଲୋକ ହିଁ ଏହା ଖୋଲିପାରିବେ। ଆପଣ ସେମାନଙ୍କ ମଧ୍ୟରେ ରହିବା ଉଚିତ୍ ହେଲେ, ଆପଣଙ୍କ ସାଇନ୍ ଇନ୍ ଇମେଲ୍ ଯୋଡ଼ିବାକୁ ମାଲିକଙ୍କୁ କୁହନ୍ତୁ।"],
   notFound: ["This application address does not exist.", "इस पते पर कोई ऐप नहीं है।", "ଏହି ଠିକଣାରେ କୌଣସି ଆପ୍ ନାହିଁ।"],
   unavailable: ["This application is temporarily unavailable.", "यह ऐप अभी उपलब्ध नहीं है।", "ଏହି ଆପ୍ ବର୍ତ୍ତମାନ ଉପଲବ୍ଧ ନାହିଁ।"],
   failed: ["The application could not be loaded. Try again.", "ऐप लोड नहीं हो सका। फिर कोशिश करें।", "ଆପ୍ ଲୋଡ୍ ହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"],

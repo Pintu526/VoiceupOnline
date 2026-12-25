@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Trouble } from "../saas/ready/Ready";
+import { translateReady } from "../saas/ready/copy";
 import {
   administrativeAdmissionDependencies,
   getCurrentAuthUser,
@@ -89,7 +91,7 @@ export default function EngineAdmin({ t, locale }: { t: OwnerTranslate; locale: 
   }
 
   if (!isSupabaseAuthAvailable) {
-    return <main className="eo-guide" id="engine-content"><p role="alert">{t("adminUnavailable")}</p></main>;
+    return <main className="eo-guide" id="engine-content"><Trouble code="engine_not_set_up" locale={locale} /></main>;
   }
   if (admission.status === "idle" || admission.status === "loading") {
     return <main className="eo-guide" id="engine-content"><p role="status">{t("adminChecking")}</p></main>;
@@ -97,11 +99,12 @@ export default function EngineAdmin({ t, locale }: { t: OwnerTranslate; locale: 
   if (admission.status === "denied") {
     return (
       <main className="eo-guide" id="engine-content">
-        <h1>{t("adminSignInTitle")}</h1>
+        <h1>{t(signedIn ? "adminTitle" : "adminSignInTitle")}</h1>
         {signedIn ? (
           <>
-            <p role="alert">{t("adminNoAccess")}</p>
-            <button type="button" className="vu-button" data-variant="outline" onClick={() => { void signOut(); }}>{t("adminSignOut")}</button>
+            <p role="alert"><strong>{t("adminNoAccess")}</strong></p><p>{t("adminNoAccessHelp")}</p>
+            <div className="es-actions" style={{ justifyContent: "flex-start" }}><a className="vu-button" data-variant="primary" href="/engine/apps/saas">{translateReady(locale)("mine")}</a>
+            <button type="button" className="vu-button" data-variant="outline" onClick={() => { void signOut(); }}>{t("adminSignOut")}</button></div>
             {signOutFailed && <p role="alert">{t("adminSignOutFailed")}</p>}
           </>
         ) : (

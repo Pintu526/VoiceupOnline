@@ -1,6 +1,10 @@
 // The SaaS owner's console: start a SaaS business from an industry blueprint, publish plans, license marketplaces to
 // independent owners with territory and category rights, and upgrade them together. The database decides every action.
 import { ShopPreview } from "./make/ShopPreview";
+import { industryBlueprints } from "./blueprints";
+import { Readiness, Trouble } from "./ready/Ready";
+import { readiness } from "./ready/readiness";
+import { translateReady } from "./ready/copy";
 import { signInHref } from "../platform/signIn";
 import { useReturned } from "./returned";
 import { translateMake, type MakeKey } from "./make/copy";
@@ -20,6 +24,7 @@ import { Button, Modal } from "../../businessOs/design/Primitives";
 import type { Locale } from "../ui/copy";
 import { isValidSlug } from "../owner/ownerJourney";
 import { toEngineError } from "../platform/commands";
+import { plainFault } from "../platform/fault";
 import type { Blueprint, Category, Console, MarketplaceRow, Plan, Path, TeamMember, Territory } from "./client";
 import { translateSaas, type SaasKey, type SaasTranslate } from "./copy";
 import { blankPlan, categoryName, combineRights, formatDate, formatMoney, formatNumber, parseMoney, moneyInput, pathKey, planInput, planKey, splitRights, toSlug, type PlanForm } from "./model";
@@ -41,9 +46,10 @@ export default function SaasConsole({ businessId, locale }: { businessId?: strin
   const [user, setUser] = useState<string | null>();
   useEffect(() => { void saas?.userId().then((id) => setUser(id ?? null)).catch(() => setUser(null)); }, [saas]);
   let body;
-  if (!saas) body = <p role="alert">{t("notConnected")}</p>;
+  if (!saas) body = <Trouble code="engine_not_set_up" locale={locale} />;
   else if (user === undefined) body = <p role="status">{t("loading")}</p>;
-  else if (user === null) body = <p>{t("signInFirst")} <a href={signInHref()}>{t("signIn")}</a></p>;
+  else if (user === null) body = businessId ? <p>{t("signInFirst")} <a href={signInHref()}>{t("signIn")}</a></p>
+    : <Readiness steps={readiness({ signedIn: false, workspaces: 0, administers: 0, blueprints: 0, plans: 0, platformOwner: false }).steps} locale={locale} check={async () => setUser((await saas.userId()) ?? null)} />;
   else return businessId ? <Business saas={saas} id={businessId} locale={locale} t={t} /> : <Businesses saas={saas} user={user} locale={locale} t={t} />;
   return <main className="eo-guide eo-wide" id="engine-content"><h1>{t("saasTitle")}</h1><p className="eo-lede">{t("saasIntro")}</p>{body}</main>;
 }
@@ -52,20 +58,26 @@ export default function SaasConsole({ businessId, locale }: { businessId?: strin
 
 function Businesses({ saas, user, locale, t }: { saas: Saas; user: string; locale: Locale; t: SaasTranslate }) {
   const [data, setData] = useState<{ businesses: Awaited<ReturnType<Saas["client"]["businesses"]>>; invitations: Awaited<ReturnType<Saas["client"]["invitations"]>>;
-    blueprints: Blueprint[]; plans: Plan[]; workspaces: string[] }>();
-  const [failed, setFailed] = useState(false);
+    blueprints: Blueprint[]; plans: Plan[]; workspaces: string[]; member: number; platformOwner: boolean }>();
+  const [failed, setFailed] = useState<string>();
   const load = useCallback(async () => {
     try {
       const [businesses, invitations, catalogue, members] = await Promise.all([saas.client.businesses(), saas.client.invitations(), saas.client.catalogue(),
         saas.supabase.from("voiceup_workspace_members").select("workspace_id,role").eq("user_id", user).eq("active", true)]);
-      setData({ businesses, invitations, ...catalogue, workspaces: (members.data ?? []).filter((m: { role: string }) => m.role === "platform_owner" || m.role === "workspace_admin").map((m: { workspace_id: string }) => m.workspace_id) });
-    } catch { setFailed(true); }
+      // An unread membership is a failure, not "no workspace".
+      if (members.error) throw members.error;
+      const rows = (members.data ?? []) as { workspace_id: string; role: string }[];
+      // Whether this person looks after Engine is asked of the database, and only where something is missing for everybody.
+      const platformOwner = !catalogue.blueprints.length || !catalogue.plans.length ? !(await saas.supabase.rpc("voiceup_engine_saas_platform_overview")).error : false;
+      setData({ businesses, invitations, ...catalogue, workspaces: rows.filter((m) => m.role === "platform_owner" || m.role === "workspace_admin").map((m) => m.workspace_id), member: rows.length, platformOwner }); setFailed(undefined);
+    } catch (error) { setFailed(toEngineError(plainFault(error, navigator.onLine)).code); }
   }, [saas, user]);
   useEffect(() => { void load(); }, [load]); useReturned(load);
-  const action = useAction(t);
+  const action = useAction(t), r = useMemo(() => translateReady(locale), [locale]);
+  const start = data && readiness({ signedIn: true, workspaces: data.member, administers: data.workspaces.length, blueprints: data.blueprints.length, plans: data.plans.length, platformOwner: data.platformOwner });
   return <main className="eo-guide eo-wide" id="engine-content">
     <h1>{t("saasTitle")}</h1><p className="eo-lede">{t("saasIntro")}</p>
-    {failed ? <p role="alert">{t("eGeneric")}</p> : !data ? <p role="status">{t("loading")}</p> : <>
+    {!data ? failed ? <Trouble code={failed} locale={locale} again={load} /> : <p role="status">{t("loading")}</p> : <>
       {data.invitations.length > 0 && <section className="es-panel"><h2>{t("invitations")}</h2><ul className="es-rows">{data.invitations.map((i) => <li key={i.invitationId}>
         <div><strong>{i.marketplace ? `${t("ownerOf")} ${i.marketplace}` : `${t("staffOf")} ${i.business}`}</strong><small>{i.business}</small></div>
         <Button variant="primary" disabled={action.busy} onClick={() => void action.run(async () => {
@@ -75,10 +87,10 @@ function Businesses({ saas, user, locale, t }: { saas: Saas; user: string; local
       <Message value={action.message} /><PartnerHome saas={saas} locale={locale} />
       {data.businesses.length ? <ul className="es-rows">{data.businesses.map((b) => <li key={b.businessId}><Building2 aria-hidden="true" size={22} />
         <div><strong>{b.name}</strong><small>{b.live ? t("live") : t("paused")}</small></div><a className="vu-button" data-variant="outline" href={`/engine/apps/saas/${b.businessId}`}>{t("open")}<ArrowRight size={16} aria-hidden="true" /></a></li>)}</ul>
-        : <p className="eo-empty">{t("noBusinesses")}</p>}
-      <section className="es-panel es-begin"><h2>{t("startBusiness")}</h2>
-        {!data.blueprints.length || !data.plans.length ? <p>{t("noBlueprints")}</p> : !data.workspaces.length ? <p>{t("noWorkspace")}</p>
-          : <CreateBusiness saas={saas} blueprints={data.blueprints} plans={data.plans} workspaces={data.workspaces} onMade={load} locale={locale} t={t} />}</section>
+        : start?.ready ? <p className="eo-empty">{t("noBusinesses")}</p> : null}
+      {!start?.ready && <Readiness steps={start?.steps ?? []} locale={locale} check={load} />}
+      <section className="es-panel es-begin"><h2>{start?.ready ? t("startBusiness") : r("prepare")}</h2>{!start?.ready && <p>{r("prepareHelp")}</p>}
+        {<CreateBusiness key={String(start?.ready)} waiting={!start?.ready} saas={saas} blueprints={data.blueprints.length ? data.blueprints : prepared} plans={data.plans} workspaces={data.workspaces} onMade={load} locale={locale} t={t} />}</section>
     </>}
   </main>;
 }
@@ -93,17 +105,27 @@ function planDraft(businessId: string): Partial<PlanForm> {
     return Object.fromEntries((["price", "currency", "interval", "trialDays", "commission"] as const).flatMap((k) => { const v = (saved as Record<string, unknown>)?.[k]; return typeof v === "string" ? [[k, v]] : []; }));
   } catch { return {}; }
 }
-function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t }: { saas: Saas; blueprints: Blueprint[]; plans: Plan[]; workspaces: string[]; onMade: () => Promise<void>; locale: Locale; t: SaasTranslate }) {
-  const [form, setForm] = useState({ blueprint: blueprints[0].blueprint, name: "", planId: plans[0].planId, workspaceId: workspaces[0], color: "#14382c" }), m = useMemo(() => translateMake(locale), [locale]);
+/** What VoiceUp prepares for each trade, to design with before it is on offer. The business itself is only ever made from the offered ones. */
+const prepared: Blueprint[] = industryBlueprints.map((b) => ({ blueprint: b.key, name: b.draft.name, industry: b.industry, categories: b.categories, version: 0 }));
+/** What was written for a business that is not made yet, on this device only. */
+const draftKey = "voiceup-engine-business-draft";
+interface BusinessWords { form: { blueprint: string; name: string; color: string }; market: Record<string, string | undefined>; edited?: Category[]; also: boolean }
+const keptWords = (): Partial<BusinessWords> => { try { const v = JSON.parse(localStorage.getItem(draftKey) ?? "{}") as Partial<BusinessWords>; return v && typeof v === "object" && typeof v.form?.name === "string" && typeof v.form.blueprint === "string" && /^#[0-9a-f]{6}$/i.test(v.form.color) ? { ...v, edited: Array.isArray(v.edited) && v.edited.length ? v.edited : undefined, market: v.market && typeof v.market === "object" ? v.market : {} } : {}; } catch { return {}; } };
+const forgetWords = () => { try { localStorage.removeItem(draftKey); } catch { /* nothing kept */ } };
+function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t, waiting }: { waiting?: boolean; saas: Saas; blueprints: Blueprint[]; plans: Plan[]; workspaces: string[]; onMade: () => Promise<void>; locale: Locale; t: SaasTranslate }) {
+  const [kept] = useState(keptWords), r = useMemo(() => translateReady(locale), [locale]);
+  const [form, setForm] = useState({ name: kept.form?.name ?? "", color: kept.form?.color ?? "#14382c", blueprint: blueprints.find((b) => b.blueprint === kept.form?.blueprint)?.blueprint ?? blueprints[0].blueprint, planId: plans[0]?.planId ?? "", workspaceId: workspaces[0] ?? "" }), m = useMemo(() => translateMake(locale), [locale]);
   const action = useAction(t);
   const keyFor = useRequestKey();
   const set = (field: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [field]: e.target.value });
   const chosen = blueprints.find((b) => b.blueprint === form.blueprint) ?? blueprints[0];
-  const [edited, setEdited] = useState<Category[]>();
+  const [edited, setEdited] = useState<Category[] | undefined>(kept.edited);
   const [extra, setExtra] = useState("");
   const [read, setRead] = useState<Proposal>();
   // The first marketplace, made in the same go: what is not typed follows from the description.
-  const [also, setAlso] = useState(true), [market, setMarket] = useState<{ name?: string; slug?: string; area?: string; price?: string; commission?: string; trial?: string; design?: string }>({}), [states, setStates] = useState<Territory[]>([]), [designs, setDesigns] = useState<readonly ReadyDesign[]>([]);
+  const [also, setAlso] = useState(kept.also ?? true), [market, setMarket] = useState<{ name?: string; slug?: string; area?: string; price?: string; commission?: string; trial?: string; design?: string }>(kept.market ?? {}), [states, setStates] = useState<Territory[]>([]), [designs, setDesigns] = useState<readonly ReadyDesign[]>([]);
+  const made0 = form.name || edited || Object.keys(market).length;
+  useEffect(() => { if (made0) try { localStorage.setItem(draftKey, JSON.stringify({ form: { blueprint: form.blueprint, name: form.name, color: form.color }, market, edited, also })); } catch { /* not kept */ } }, [made0, form, market, edited, also]);
   const [step, setStep] = useState<MakeStep>(), [done, setDone] = useState<Made & { seconds: number }>(), made = useRef<Made>({}), run = useRef(""), started = useRef(0);
   useEffect(() => { if (!also) return; void saas.book.children("in").then(setStates).catch(() => undefined); void import("./look/designs").then((x) => setDesigns(x.readyDesigns)).catch(() => undefined); }, [also, saas]);
   const fitting = designs.filter((d) => d.industries.includes(form.blueprint)), place = states.find((x) => read?.places.some((p) => p.value === x.id))?.id ?? "";
@@ -124,6 +146,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (waiting) return;
     if (also) { await everything(); return; }
     const request = { ...form, name: form.name.trim(), categories: edited };
     const key = keyFor(request);
@@ -133,7 +156,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
         sessionStorage.setItem(planDraftKey(made.businessId), JSON.stringify({ ...(read.price ? { price: moneyInput(read.price.value.minor, read.price.value.currency), currency: read.price.value.currency, interval: read.price.value.interval } : {}),
           ...(read.trialDays ? { trialDays: String(read.trialDays.value) } : {}), ...(read.commissionBps ? { commission: String(read.commissionBps.value / 100) } : {}) }));
       } catch { /* storage may be off; the plan form then starts empty */ }
-      location.assign(`/engine/apps/saas/${made.businessId}`);
+      forgetWords(); location.assign(`/engine/apps/saas/${made.businessId}`);
     });
   }
   async function everything() {
@@ -142,7 +165,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
     if (!run.current) { run.current = crypto.randomUUID(); started.current = performance.now(); }
     const ok = await action.run(async () => { await makeAll(saas, { blueprint: form.blueprint, name, businessSlug: `${toSlug(name, "saas")}-${run.current.slice(0, 6)}`, workspaceId: form.workspaceId, enginePlanId: form.planId, color: form.color, ...(edited ? { categories: edited } : {}), plan: plan.input, market: { name: v.name.trim(), slug: v.slug, rights: [{ territory: v.area ? ["in", v.area] : ["in"], category: [] }] }, ...(v.design ? { design: v.design } : {}) }, made.current, run.current, setStep); },
       undefined, (code) => { if (/slug|address/.test(code)) action.say({ kind: "error", text: m("xAddress") }); });
-    if (ok) { setDone({ ...made.current, seconds: Math.max(1, Math.round((performance.now() - started.current) / 1000)) }); void onMade(); }
+    if (ok) { forgetWords(); setDone({ ...made.current, seconds: Math.max(1, Math.round((performance.now() - started.current) / 1000)) }); void onMade(); }
   }
   const at = step ? makeSteps.indexOf(step) : -1, names: Record<MakeStep, MakeKey> = { business: "s_business", plan: "s_plan", market: "s_market", owner: "s_owner", look: "s_look" };
   if (done) return <div className="es-form" role="status"><h3>{m("ready", { x: v.name })}</h3><p>{m("took", { n: formatNumber(done.seconds, locale) })}</p>{done.look === "failed" && <p className="es-message" data-kind="error">{m("pictures")}</p>}
@@ -152,7 +175,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
     <label>{t("industry")}<select value={form.blueprint} onChange={(e) => { set("blueprint")(e); setEdited(undefined); }}>{blueprints.map((b) => <option key={b.blueprint} value={b.blueprint}>{b.industry}</option>)}</select></label>
     <label>{t("businessName")}<input required maxLength={120} value={form.name} onChange={set("name")} /></label>
     <label>{t("brandColor")}<input type="color" value={form.color} onChange={set("color")} /></label>
-    <label>{t("enginePlan")}<select value={form.planId} onChange={set("planId")}>{plans.map((p) => <option key={p.planId} value={p.planId}>
+    <label>{t("enginePlan")}<select value={form.planId} disabled={!plans.length} onChange={set("planId")}>{!plans.length && <option value="">{r("planOpen")}</option>}{plans.map((p) => <option key={p.planId} value={p.planId}>
       {p.name} · {formatMoney(p.priceMinor, p.currency, locale)} {t(interval[p.interval])}{p.trialDays > 0 ? ` · ${formatNumber(p.trialDays, locale)} ${t("trialOf")}` : ""}</option>)}</select></label>
     <fieldset className="es-categories"><legend>{t("categories")}</legend>{edited && read?.own.length ? <p className="es-help">{m("own")}</p> : null}<ul className="es-chips">{categories.map((c) => { const name = categoryName(categories, c.path, locale, "");
       return <li key={pathKey(c.path)}>{name}{categories.length > 1 && <button type="button" aria-label={`${t("removePlace")}: ${name}`} onClick={() => { const rest = categories.filter((x) => !pathKey(x.path).startsWith(`${pathKey(c.path)}/`) && x !== c); if (rest.length) setEdited(rest); }}><X size={14} aria-hidden="true" /></button>}</li>; })}</ul>
@@ -163,7 +186,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
       <label>{m("area")}<select value={v.area} onChange={(e) => setMarket({ ...market, area: e.target.value })}><option value="">{m("india")}</option>{states.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>{m("look")}<select value={v.design} onChange={(e) => setMarket({ ...market, design: e.target.value })}>{fitting.map((d) => <option key={d.key} value={d.key}>{say(d.name, locale)}</option>)}<option value="">{m("later")}</option></select></label>
       <label>{m("price")}<input inputMode="decimal" value={v.price} onChange={(e) => setMarket({ ...market, price: e.target.value })} /></label><label>{m("commission")}<input inputMode="decimal" value={v.commission} onChange={(e) => setMarket({ ...market, commission: e.target.value })} /></label><label>{m("trial")}<input inputMode="numeric" value={v.trial} onChange={(e) => setMarket({ ...market, trial: e.target.value })} /></label></div></fieldset>}
     {at >= 0 && <ol className="es-steps" role="status">{makeSteps.map((x, n) => <li key={x} data-now={n === at || undefined}>{m(names[x])} · {m(n < at ? "s_done" : n === at ? "s_now" : "s_wait")}</li>)}</ol>}
-    <Message value={action.message} /><Button type="submit" variant="primary" busy={action.busy}>{also ? m(at >= 0 && !action.busy ? "goOn" : "make") : t(action.busy ? "creating" : "create")}</Button>
+    <Message value={action.message} />{waiting && <p className="es-help" id="es-not-yet">{r("notYet")}</p>}<Button type="submit" variant="primary" disabled={waiting} aria-describedby={waiting ? "es-not-yet" : undefined} busy={action.busy}>{also ? m(at >= 0 && !action.busy ? "goOn" : "make") : t(action.busy ? "creating" : "create")}</Button>
   </form></div>
     <ShopPreview name={also ? v.name : form.name} slug={also ? v.slug : toSlug(form.name, "")} color={form.color} locale={locale} picture={fitting.find((d) => d.key === v.design)?.preview}
       categories={categories.filter((c) => c.path.length === 1).map((c) => categoryName(categories, c.path, locale, ""))} priceMinor={also ? parseMoney(v.price, "INR") : undefined} /></div>;
@@ -174,7 +197,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
 type Tab = "marketplaces" | "performance" | "billing" | "plans" | "release" | "team" | "partners" | "support" | "history";
 function Business({ saas, id, locale, t }: { saas: Saas; id: string; locale: Locale; t: SaasTranslate }) {
   const [data, setData] = useState<Console>();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string>();
   const [tab, setTab] = useState<Tab>("marketplaces");
   const [open, setOpen] = useState<"new" | string>();
   const [, named] = useState(0);
@@ -183,11 +206,11 @@ function Business({ saas, id, locale, t }: { saas: Saas; id: string; locale: Loc
       const next = await saas.client.console(id);
       setData(next);
       await saas.book.resolve(next.marketplaces.flatMap((m) => m.rights.map((r) => r.territory)));
-      named((n) => n + 1);
-    } catch { setFailed(true); }
+      named((n) => n + 1); setFailed(undefined);
+    } catch (error) { setFailed(toEngineError(error).code); }
   }, [saas, id]);
   useEffect(() => { void load(); }, [load]);
-  if (!data) return <main className="eo-guide eo-wide" id="engine-content">{failed ? <p role="alert">{t("eGeneric")}</p> : <p role="status">{t("loading")}</p>}</main>;
+  if (!data) return <main className="eo-guide eo-wide" id="engine-content">{failed ? <Trouble code={failed} locale={locale} again={load}><a className="vu-button" data-variant="outline" href="/engine/apps/saas">{translateReady(locale)("mine")}</a></Trouble> : <p role="status">{t("loading")}</p>}</main>;
   const { business, licence } = data;
   const canManage = business.role === "owner" || business.role === "admin", canSell = canManage || business.role === "finance";
   const plans = data.plans.filter((p) => p.status === "active");

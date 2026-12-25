@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { getVoiceupSupabaseClient } from "../../voiceupSupabaseClient";
 import { toEngineError } from "../platform/commands";
+import { faultSentence, plainFault } from "../platform/fault";
 import { createSaasClient, type LicenceState, type Right } from "./client";
 import { explain, type SaasKey, type SaasTranslate } from "./copy";
 import { createTerritoryBook, type TerritoryBook } from "./RightsEditor";
@@ -8,13 +9,21 @@ import type { Category } from "./client";
 import type { Locale } from "../ui/copy";
 import { categoryName, territoryName } from "./model";
 
+const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
+type Client = ReturnType<typeof getVoiceupSupabaseClient>;
+/** The same connection; a failed call says why (no connection, not set up here, signed out) instead of "something went wrong". */
+function sayingWhy(client: Client): Client {
+  const rpc = async (...args: Parameters<Client["rpc"]>) => { const answer = await client.rpc(...args); return answer.error ? { ...answer, error: plainFault({ ...answer.error, status: answer.status }, online()) } : answer; };
+  return new Proxy(client, { get(target, key) { if (key === "rpc") return rpc; const value = Reflect.get(target, key, target) as unknown; return typeof value === "function" ? (value as (...a: unknown[]) => unknown).bind(target) : value; } });
+}
+
 /** The signed-in connection, or null where the VoiceUp service is not configured. */
 export function useSaas() {
   return useMemo(() => {
     const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
     if (!url || !key) return null;
-    const supabase = getVoiceupSupabaseClient(url, key);
+    const supabase = sayingWhy(getVoiceupSupabaseClient(url, key));
     const client = createSaasClient(supabase);
     return { supabase, client, book: createTerritoryBook(client.territories),
       userId: async () => (await supabase.auth.getSession()).data.session?.user.id };
@@ -35,7 +44,7 @@ export function useAction(t: SaasTranslate) {
       return true;
     } catch (error) {
       const e = toEngineError(error);
-      setMessage({ kind: "error", text: explain(e, t) });
+      setMessage({ kind: "error", text: faultSentence(e.code) ?? explain(e, t) });
       onRefused?.(e.code);
       return false;
     } finally { setBusy(false); }

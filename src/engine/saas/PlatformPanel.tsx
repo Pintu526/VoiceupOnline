@@ -1,5 +1,7 @@
 // VoiceUp's side of the hierarchy, inside Engine administration: offer industry blueprints, publish Engine plans and
 // confirm customers' licences. Uses the same release path as any application.
+import { Trouble } from "./ready/Ready";
+import { toEngineError } from "../platform/commands";
 import { BillingDesk } from "./billing/Billing";
 import { translateBilling } from "./billing/copy";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -29,20 +31,22 @@ export function PlatformPanel({ locale }: { locale: Locale }) {
   const [offered, setOffered] = useState<string[]>();
   const [plans, setPlans] = useState<{ planId: string; name: string; priceMinor: number; currency: string; trialDays: number }[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [denied, setDenied] = useState(false);
+  const [denied, setDenied] = useState(false), [failed, setFailed] = useState<string>();
   const [plan, setPlan] = useState({ name: "", price: "", marketplaces: "", trial: "14" });
   const action = useAction(t);
   const load = useCallback(async () => {
     if (!saas) return;
     const overview = await saas.supabase.rpc("voiceup_engine_saas_platform_overview");
-    if (overview.error) { setDenied(true); return; } // an application administrator, not the platform owner
+    if (overview.error) { const e = toEngineError(overview.error); if (e.status === 403 || e.status === 401 || e.status === 404) setDenied(true); else setFailed(e.code); return; } // refused: an application administrator, not the platform owner
     const catalogue = await saas.client.catalogue();
     setCustomers(overview.data as Customer[]);
     setOffered(catalogue.blueprints.map((b) => b.blueprint));
     setPlans(catalogue.plans);
   }, [saas]);
-  useEffect(() => { void load().catch(() => setDenied(true)); }, [load]);
+  useEffect(() => { void load().catch((e) => setFailed(toEngineError(e).code)); }, [load]);
+  if (failed && !offered) return <Trouble code={failed} locale={locale} again={load} />;
   if (!saas || denied || !offered) return null;
+  const setup = [["setupTrade", offered.length > 0, "#blueprints"], ["setupPlan", plans.length > 0, "#plan"]] as const;
   async function offer(b: IndustryBlueprint) {
     const engine = createEnginePlatformClient(saas!.supabase);
     // Resumes a half-finished attempt: an existing application, draft or release is used as it is.
@@ -62,6 +66,7 @@ export function PlatformPanel({ locale }: { locale: Locale }) {
   return <section className="es-area" aria-labelledby="es-platform"><h2 id="es-platform" className="ec-sr">{t("platformTitle")}</h2><Message value={action.message} />
     <Facts label={t("platformTitle")} items={[{ label: adminWord(locale, "customers"), value: formatNumber(customers.length, locale) }, { label: adminWord(locale, "marketplaces"), value: formatNumber(customers.reduce((n, c) => n + c.marketplaces, 0), locale) },
       { label: adminWord(locale, "waiting"), value: formatNumber(waiting, locale) }, { label: adminWord(locale, "blueprints"), value: <>{formatNumber(offered.length, locale)} <small>{t("of")} {formatNumber(industryBlueprints.length, locale)}</small></> }]} />
+    {setup.some(([, ok]) => !ok) && <section className="ea-setup"><h3>{adminWord(locale, "setupTitle")}</h3><p>{adminWord(locale, "setupHelp")}</p><ul className="es-rows">{setup.map(([key, ok, to]) => <li key={key}><div><strong>{adminWord(locale, key)}</strong></div>{ok ? <span className="es-tag" data-state="active">{adminWord(locale, "setupDone")}</span> : <a className="vu-button" data-variant="primary" href={to}>{adminWord(locale, "setupGo")}</a>}</li>)}</ul></section>}
     <section className="ea-section" id="customers"><h3>{t("platformCustomers")}</h3>{!customers.length ? <p className="eo-empty">{adminWord(locale, "noCustomers")}</p> : <ul className="es-rows">{customers.map((c) => <li key={c.businessId}><div><strong>{c.name}</strong><small>{t("tabMarketplaces")}: {c.marketplaces}{c.licence ? ` · ${c.licence.plan.name}` : ""}</small></div>
       {c.licence && <StateTag state={c.licence.state} t={t} />}
       {c.licence && <div className="es-actions">{([["pending", "activate"], ["trial", "activate"], ["active", "renew"], ["grace", "renew"], ["expired", "renew"]] as [string, "activate" | "renew"][]).filter(([s]) => s === c.licence!.state).map(([, a]) =>

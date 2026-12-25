@@ -1,0 +1,36 @@
+// No dead ends, on an Engine where nothing is on offer yet: what each person sees, what they can already do, and how it opens for them.
+// Runs against the packed local service with an EMPTY data folder. Where a cause cannot be made here (a broken line, an Engine that was
+// never set up, a member without the administrator's role) the answer of the service is replaced in the browser; the stages say so.
+import assert from "node:assert/strict";
+import { openBrowser } from "../support/engineBrowser.mjs";
+const b = await openBrowser({ origin: process.env.ENGINE_ORIGIN ?? "http://127.0.0.1:4350" }), { stage, shot, layout, origin, browser } = b, port = new URL(origin).port;
+const console_ = "/engine/apps/saas", tab = async (who, to = console_) => { const c = await browser.newContext({ viewport: { width: 1280, height: 900 } }), p = await c.newPage(); p.setDefaultTimeout(20000); await p.goto(who ? `http://${who}.localhost:${port}/local/as/${who}?to=${encodeURIComponent(to)}` : origin + to); await p.locator("main").first().waitFor(); return p; };
+const steps = (p) => p.locator(".er-ready li"), now = async (p) => { await steps(p).first().waitFor(); return p.locator('.er-ready li[data-state="now"] strong').allTextContents(); };
+let owner;
+await stage("Not signed in: one step, with the way to sign in and back", async () => { const p = await tab(""); assert.deepEqual(await now(p), ["A VoiceUp account"]); assert.match(await p.locator(".er-ready").getByRole("link", { name: "Sign in or make an account" }).getAttribute("href"), /^\/login\?return=%2Fengine%2Fapps%2Fsaas$/); await shot(p, "n01-signed-out"); });
+await stage("A customer with everything of their own: VoiceUp is named, and the shop can be prepared and is kept", async () => {
+  owner = await tab("saas-owner"); assert.deepEqual(await now(owner), ["A trade to start from", "An Engine plan"]); await owner.getByText("VoiceUp does this").first().waitFor(); assert.equal(await owner.getByText("has to publish one first").count(), 0);
+  await owner.getByRole("textbox", { name: /^Describe/ }).fill("Nila Craft Test is a marketplace for baskets and lamps from makers in Odisha. 6% commission, 799 rupees a month, 14 days free."); await owner.getByRole("button", { name: "Fill in the form" }).click(); await owner.getByText("What was understood").waitFor();
+  assert.equal(await owner.getByRole("button", { name: "Make it all now" }).isDisabled(), true); await shot(owner, "n02-customer-waiting"); await layout(owner, "waiting", [390, 1280]);
+  await owner.reload(); await steps(owner).first().waitFor(); assert.equal(await owner.getByLabel("Business name", { exact: true }).inputValue(), "Nila Craft Test"); });
+await stage("Somebody without a workspace gets the way to one", async () => { const p = await tab("buyer"); assert.ok((await now(p)).includes("A workspace you administer")); assert.equal(await p.getByRole("link", { name: "Make a workspace" }).getAttribute("href"), "/start"); });
+await stage("A member who does not administer it is told whom to ask (answer replaced)", async () => { const p = await tab("buyer", "/engine"); await p.route("**/rest/v1/voiceup_workspace_members*", (r) => r.fulfill({ json: [{ workspace_id: "w", role: "viewer" }] })); await p.goto(new URL(console_, p.url()).href); await now(p); await p.getByText("Ask its administrator").waitFor(); await p.getByRole("button", { name: "Copy a message for the administrator" }).waitFor(); await shot(p, "n03-member"); });
+await stage("Failures are named: line, set-up, sign-in, unread membership (answers replaced)", async () => {
+  const p = await tab("saas-owner", "/engine"), url = new URL(console_, p.url()).href, all = "**/rest/v1/rpc/voiceup_engine_saas_catalogue*", open = async (text) => { await p.goto(url); await p.locator(".er-trouble").getByText(text).waitFor(); };
+  await p.route(all, (r) => r.abort()); await open("cannot be reached"); await shot(p, "n04-service-down"); await p.unroute(all); await p.getByRole("button", { name: "Try again" }).click(); await steps(p).first().waitFor();
+  await p.route(all, (r) => r.fulfill({ status: 404, json: { code: "PGRST202", message: "Could not find the function" } })); await open("not set up at this address"); assert.equal(await p.getByRole("button", { name: "Try again" }).count(), 0); await p.unroute(all);
+  await p.route(all, (r) => r.fulfill({ status: 401, json: { code: "PGRST301", message: "JWT expired" } })); await open("sign-in has run out"); await p.locator(".er-trouble").getByRole("link", { name: "Sign in or make an account" }).waitFor(); await p.unroute(all);
+  const rows = "**/rest/v1/voiceup_workspace_members*"; await p.route(rows, (r) => r.fulfill({ status: 503, json: { code: "PGRST000", message: "no database" } })); await open("cannot be reached"); assert.equal(await p.getByText("Make a workspace").count(), 0); await p.unroute(rows); });
+await stage("VoiceUp's owner is led to the two things that open it", async () => {
+  const mine = await tab("voiceup"); await now(mine); await mine.getByRole("link", { name: "Offer trades" }).waitFor(); await mine.getByRole("link", { name: "Publish a plan" }).waitFor();
+  const p = await tab("voiceup", "/engine/admin"); await p.getByRole("heading", { name: "Customers cannot start yet" }).waitFor(); await shot(p, "n05-platform-owner"); await layout(p, "setup", [390, 1280]);
+  await p.getByRole("button", { name: "Offer all" }).click(); await p.getByRole("button", { name: "Offer all" }).waitFor({ state: "detached", timeout: 90000 }); assert.equal(await p.locator(".ea-setup .es-tag").count(), 1);
+  for (const [l, v] of [["Plan name", "Growth"], ["Price (INR)", "24999"], ["Marketplaces allowed", "25"]]) await p.getByLabel(l, { exact: true }).first().fill(v); await p.getByRole("button", { name: "Publish plan" }).click(); await p.locator(".ea-setup").waitFor({ state: "detached" }); });
+await stage("The customer checks again and starts from what was kept", async () => {
+  await owner.getByRole("button", { name: "Check again" }).click(); await owner.locator(".er-ready").waitFor({ state: "detached" }); assert.equal(await owner.getByLabel("Business name", { exact: true }).inputValue(), "Nila Craft Test");
+  await owner.getByRole("button", { name: "Make it all now" }).click(); await owner.getByRole("heading", { name: "Nila Craft Test is open" }).waitFor({ timeout: 60000 }); assert.equal(await owner.evaluate(() => localStorage.getItem("voiceup-engine-business-draft")), null); });
+await stage("Wrong address, and a part of the shop that is not for this person", async () => {
+  const p = await tab("", "/engine/nobody-has-this"); await p.getByRole("heading", { name: "There is nothing at this address" }).waitFor(); await p.getByRole("link", { name: "About VoiceUp Engine" }).waitFor();
+  const q = await tab("buyer", "/engine/nila-craft-test/admin"); await q.getByText("Only people the owner has added").waitFor(); await q.getByRole("link", { name: "Back to the shop" }).waitFor(); await shot(q, "n06-no-access");
+  const r = await tab("buyer", "/engine/admin"); await r.getByText("To run your own shops you do not need it").waitFor(); await r.getByRole("link", { name: "My businesses" }).first().waitFor(); });
+await b.finish();

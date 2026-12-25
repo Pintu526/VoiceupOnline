@@ -11,6 +11,8 @@ const copy = {
   adminSignIn: ["Sign in", "साइन इन करें", "ସାଇନ୍ ଇନ୍ କରନ୍ତୁ"],
   adminSignInFailed: ["Sign-in failed. Check your details and try again.", "साइन इन नहीं हो सका। विवरण जाँचकर फिर कोशिश करें।", "ସାଇନ୍ ଇନ୍ ବିଫଳ ହେଲା। ବିବରଣୀ ଯାଞ୍ଚ କରି ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"],
   adminNoAccess: ["This account does not have Engine administration access.", "इस खाते के पास इंजन प्रशासन की पहुँच नहीं है।", "ଏହି ଖାତାର ଇଞ୍ଜିନ୍ ପ୍ରଶାସନ ପ୍ରବେଶ ନାହିଁ।"],
+  adminNoAccessHelp: ["Engine administration is only for the people at VoiceUp who offer trades and plans. To run your own shops you do not need it: open My businesses.", "इंजन प्रशासन केवल VoiceUp के उन लोगों के लिए है जो व्यवसाय और योजनाएँ उपलब्ध कराते हैं। अपनी दुकानें चलाने के लिए इसकी ज़रूरत नहीं: “मेरे कारोबार” खोलें।", "ଇଞ୍ଜିନ୍ ପ୍ରଶାସନ କେବଳ VoiceUp ର ସେହି ଲୋକଙ୍କ ପାଇଁ ଯେଉଁମାନେ ବ୍ୟବସାୟ ଓ ଯୋଜନା ଉପଲବ୍ଧ କରାନ୍ତି। ନିଜ ଦୋକାନ ଚଳାଇବାକୁ ଏହା ଦରକାର ନାହିଁ: “ମୋ ବ୍ୟବସାୟ” ଖୋଲନ୍ତୁ।"],
+  makeWorkspace: ["Make a workspace", "कार्यक्षेत्र बनाएँ", "କାର୍ଯ୍ୟକ୍ଷେତ୍ର ତିଆରି କରନ୍ତୁ"],
   adminSignOut: ["Sign out", "साइन आउट", "ସାଇନ୍ ଆଉଟ୍"],
   adminUnavailable: ["Administrative sign-in is not available right now.", "प्रशासनिक साइन इन अभी उपलब्ध नहीं है।", "ପ୍ରଶାସନିକ ସାଇନ୍ ଇନ୍ ବର୍ତ୍ତମାନ ଉପଲବ୍ଧ ନୁହେଁ।"],
   adminRegistry: ["Capability registry", "क्षमता रजिस्ट्री", "କ୍ଷମତା ରେଜିଷ୍ଟ୍ରି"],

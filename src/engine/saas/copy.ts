@@ -11,8 +11,6 @@ const copy = {
   loading: ["Loading…", "लोड हो रहा है…", "ଲୋଡ୍ ହେଉଛି…"],
   noBusinesses: ["You have no SaaS business yet.", "आपका अभी कोई SaaS कारोबार नहीं है।", "ଆପଣଙ୍କର ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି SaaS ବ୍ୟବସାୟ ନାହିଁ।"],
   startBusiness: ["Start a SaaS business", "SaaS कारोबार शुरू करें", "SaaS ବ୍ୟବସାୟ ଆରମ୍ଭ କରନ୍ତୁ"],
-  noBlueprints: ["No industry blueprints are on offer yet. VoiceUp has to publish one first.", "अभी कोई उद्योग ब्लूप्रिंट उपलब्ध नहीं है। पहले VoiceUp को एक प्रकाशित करना होगा।", "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ଶିଳ୍ପ ବ୍ଲୁପ୍ରିଣ୍ଟ ଉପଲବ୍ଧ ନାହିଁ। ପ୍ରଥମେ VoiceUp ଗୋଟିଏ ପ୍ରକାଶ କରିବା ଦରକାର।"],
-  noWorkspace: ["You need to administer a VoiceUp workspace to own a SaaS business.", "SaaS कारोबार के लिए आपको किसी VoiceUp कार्यक्षेत्र का प्रशासक होना चाहिए।", "SaaS ବ୍ୟବସାୟ ପାଇଁ ଆପଣ ଏକ VoiceUp କାର୍ଯ୍ୟକ୍ଷେତ୍ରର ପ୍ରଶାସକ ହେବା ଦରକାର।"],
   industry: ["Industry", "उद्योग", "ଶିଳ୍ପ"], businessName: ["Business name", "कारोबार का नाम", "ବ୍ୟବସାୟର ନାମ"], brandColor: ["Brand colour", "ब्रांड रंग", "ବ୍ରାଣ୍ଡ ରଙ୍ଗ"],
   enginePlan: ["Engine plan", "इंजन प्लान", "ଇଞ୍ଜିନ୍ ପ୍ଲାନ୍"], workspace: ["Workspace", "कार्यक्षेत्र", "କାର୍ଯ୍ୟକ୍ଷେତ୍ର"], create: ["Create", "बनाएँ", "ତିଆରି କରନ୍ତୁ"], creating: ["Creating…", "बनाया जा रहा है…", "ତିଆରି ହେଉଛି…"],
   categories: ["Categories (remove or add your own)", "श्रेणियाँ (हटाएँ या अपनी जोड़ें)", "ଶ୍ରେଣୀ (ହଟାନ୍ତୁ କିମ୍ବା ନିଜର ଯୋଡ଼ନ୍ତୁ)"], newCategory: ["New category", "नई श्रेणी", "ନୂଆ ଶ୍ରେଣୀ"], add: ["Add", "जोड़ें", "ଯୋଡ଼ନ୍ତୁ"],

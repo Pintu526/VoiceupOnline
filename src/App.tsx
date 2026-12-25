@@ -4001,25 +4001,26 @@ function App() {
   }
 
   function addAuthorityRule() {
-    if (!activeCampaign) { setActiveTab("campaigns"); return; }
+    const target = campaignDraft ?? activeCampaign;
+    if (!target) { setActiveTab("campaigns"); return; }
     const rule: AuthorityRule = {
       id: createId("auth"),
       name: "New Authority",
       department: "Department name",
-      position: getAuthorityPositionLabel(activeCampaign.authorityTargetLevel),
-      level: activeCampaign.authorityTargetLevel,
-      state: activeCampaign.state,
-      district: activeCampaign.district,
+      position: getAuthorityPositionLabel(target.authorityTargetLevel),
+      level: target.authorityTargetLevel,
+      state: target.state,
+      district: target.district,
       address: "",
       phone: "",
-      category: activeCampaign.category,
-      locationKeyword: (activeCampaign.location ?? "").split(" ")[0] ?? "",
-      postalPrefix: (activeCampaign.postalCode ?? "").slice(0, 3),
+      category: target.category,
+      locationKeyword: (target.location ?? "").split(" ")[0] ?? "",
+      postalPrefix: (target.postalCode ?? "").slice(0, 3),
       email: "authority@example.gov",
       submissionMethod: "Email",
       confidence: 70
-      ,jurisdictionLocationReference: activeCampaign.locationReference ?? createUnverifiedLocationReference(
-        activeCampaign,
+      ,jurisdictionLocationReference: target.locationReference ?? createUnverifiedLocationReference(
+        target,
         "authority_manual"
       )
     };

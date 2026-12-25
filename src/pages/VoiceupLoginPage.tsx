@@ -517,7 +517,7 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
                 {signInMethod === "password" && (
                   <button className="secondary-button" type="button" disabled={busy} onClick={() => void recoverPassword()}>{t("account.login.forgotPassword")}</button>
                 )}
-                {displayMessage && <p className={isError ? "error-message" : "info-message"} role="status" aria-live="polite">{displayMessage}</p>}
+                {displayMessage && <p className={isError ? "error-message" : "info-message"} role={isError ? "alert" : "status"} aria-live={isError ? "assertive" : "polite"}>{displayMessage}</p>}
               </form>
               </>}
               <a className="secondary-link-button" href={campaignContext ? campaignPath : "/"}>{campaignContext ? t("account.login.returnCampaign") : t("account.login.back")}</a>

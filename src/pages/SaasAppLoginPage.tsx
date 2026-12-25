@@ -187,7 +187,7 @@ export function SaasAppLoginPage({
               {recoverySending ? "Sending recovery link..." : "Forgot password?"}
             </button>
           )}
-          {message && <p className="info-message">{message}</p>}
+          {message && <p className="error-message" role="alert" aria-live="assertive">{message}</p>}
           {onSwitchAccount && message.includes("Another VoiceUp account") && (
             <button
               type="button"

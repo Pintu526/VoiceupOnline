@@ -150,7 +150,8 @@ function drawPageChrome(
   fontStack: string,
   heading: string,
   dateIso: string,
-  disclaimer: string,
+  disclaimerLines: readonly string[],
+  footerLineY: number,
   pageNumber: number,
   totalPages: number
 ): void {
@@ -172,8 +173,7 @@ function drawPageChrome(
   ctx.lineTo(CANVAS_W - MARGIN_X, TOP_Y + 8 * SCALE);
   ctx.stroke();
 
-  // Footer (wrap gracefully so Devanagari / Odia disclaimers never clip or truncate)
-  const footerLineY = CANVAS_H - 60 * SCALE;
+  // Footer (dynamic height: renders every wrapped disclaimer line without truncation)
   ctx.strokeStyle = "#e2e8f0";
   ctx.lineWidth = SCALE;
   ctx.beginPath();
@@ -185,14 +185,13 @@ function drawPageChrome(
   ctx.font = `400 ${7.2 * SCALE}px ${fontStack}`;
   ctx.textAlign = "left";
   const disclaimerMaxW = MAX_TEXT_W - 72 * SCALE;
-  const disclaimerLines = wrapParagraph(ctx, disclaimer, disclaimerMaxW).slice(0, 3);
   disclaimerLines.forEach((line, idx) => {
-    ctx.fillText(line, MARGIN_X, footerLineY + 7 * SCALE + idx * 10 * SCALE, disclaimerMaxW);
+    ctx.fillText(line, MARGIN_X, footerLineY + 7 * SCALE + idx * 10.5 * SCALE, disclaimerMaxW);
   });
 
   ctx.font = `400 ${8 * SCALE}px ${FONT_FAMILIES.en}`;
   ctx.textAlign = "right";
-  ctx.fillText(`${pageNumber} / ${totalPages}`, CANVAS_W - MARGIN_X, footerLineY + 8 * SCALE);
+  ctx.fillText(`${pageNumber} / ${totalPages}`, CANVAS_W - MARGIN_X, footerLineY + 7 * SCALE);
 
   ctx.textAlign = "left";
 }
@@ -270,8 +269,14 @@ export async function renderIndividualAppealPdfBlob(input: IndividualAppealPdfIn
     }
   }
 
+  const disclaimerMaxW = MAX_TEXT_W - 72 * SCALE;
+  mctx.font = `400 ${7.2 * SCALE}px ${fontStack}`;
+  const disclaimerLines = wrapParagraph(mctx, input.disclaimer, disclaimerMaxW);
+  const footerContentHeight = Math.max(1, disclaimerLines.length) * 10.5 * SCALE + 24 * SCALE;
+  const footerReserve = Math.max(FOOTER_RESERVE, footerContentHeight + 16 * SCALE);
+  const footerLineY = CANVAS_H - Math.max(56 * SCALE, footerContentHeight);
   const contentStartY = TOP_Y + 26 * SCALE;
-  const contentEndY = CANVAS_H - FOOTER_RESERVE;
+  const contentEndY = CANVAS_H - footerReserve;
 
   // Paginate onto high-DPI canvases using native browser Indic shaping
   const pages: Array<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D }> = [];
@@ -308,7 +313,8 @@ export async function renderIndividualAppealPdfBlob(input: IndividualAppealPdfIn
       fontStack,
       input.heading,
       dateIso,
-      input.disclaimer,
+      disclaimerLines,
+      footerLineY,
       index + 1,
       pages.length
     );

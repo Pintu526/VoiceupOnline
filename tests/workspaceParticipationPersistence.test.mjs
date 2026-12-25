@@ -7,6 +7,36 @@ import {
 } from "../supabase/functions/_shared/workspaceStateMerge.ts";
 
 const backendSource = readFileSync(new URL("../src/backend.ts", import.meta.url), "utf8");
+
+test("campaign revalidation preserves only unchanged canonical metadata on an authority save", () => {
+  const reference = { schemaVersion: "voiceup.location-reference/v1", verificationState: "canonical_verified",
+    canonicalNodeId: "district-1", validation: { validatorVersion: "v1", validatedAt: "2026-12-24T10:00:00Z" } };
+  const base = { campaigns: [{ id: "qa", locationReference: reference }], authorities: [] };
+  const fresh = { ...reference, validation: { ...reference.validation, validatedAt: "2026-12-25T10:00:00Z" } };
+  const merge = locationReference => mergeWorkspaceStateForSave(base, {
+    campaigns: [{ id: "qa", locationReference }], authorities: [{ id: "qa-office" }]
+  }, base, base).state;
+  assert.deepEqual(merge(fresh).campaigns, base.campaigns);
+  assert.equal(merge(fresh).authorities[0].id, "qa-office");
+  for (const changed of [
+    { ...fresh, canonicalNodeId: "district-2" },
+    { ...fresh, validation: { ...fresh.validation, validatorVersion: "v2" } },
+    { ...fresh, verificationState: "unverified_custom" }
+  ]) assert.deepEqual(merge(changed).campaigns[0].locationReference, changed);
+  assert.equal(fresh.validation.validatedAt, "2026-12-25T10:00:00Z");
+});
+
+test("validated Studio claims keep the exact stored stamp without accepting a different lineage", () => {
+  const stored = { schemaVersion: "voiceup.location-reference/v1", verificationState: "canonical_verified",
+    canonicalNodeId: "district-1", lineageSnapshot: ["state-1"],
+    validation: { validatedAt: "2026-12-24T10:00:00Z", validatorVersion: "browser-claim/v1" } };
+  const base = { campaigns: [{ id: "qa", locationReference: stored }] };
+  const validated = { ...stored, validation: { validatedAt: "2026-12-25T10:00:00Z", validatorVersion: "location-db-v1" } };
+  const merged = ref => mergeWorkspaceStateForSave(base, { campaigns: [{ id: "qa", locationReference: ref }] }, base, base).state.campaigns[0];
+  assert.deepEqual(merged(validated), base.campaigns[0]);
+  const different = { ...validated, lineageSnapshot: ["state-2"] };
+  assert.deepEqual(merged(different).locationReference, different);
+});
 const workspaceEdgeSource = readFileSync(
   new URL("../supabase/functions/voiceup-workspace-state/index.ts", import.meta.url),
   "utf8"

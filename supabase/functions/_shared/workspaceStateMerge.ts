@@ -156,6 +156,28 @@ function protectWorkspaceLocationReferences(
   if (Array.isArray(state.campaigns)) {
     state.campaigns = asRecordArray(state.campaigns).map((campaign) => {
       const id = String(campaign.id ?? "");
+      // Studio validates the canonical identity but saves the submitted
+      // reference verbatim. Preserve its exact validation stamp after
+      // revalidation only when all other fields are identical.
+      const stored = serverCampaigns.get(id)?.locationReference;
+      const fresh = campaign.locationReference;
+      if (hasOwn(requestedCampaigns.get(id) ?? {}, "locationReference") &&
+          isRecord(stored) && isVerifiedLocationReference(stored) &&
+          isRecord(stored.validation) && typeof stored.validation.validatedAt === "string" &&
+          isRecord(fresh) && isRecord(fresh.validation) && typeof fresh.validation.validatedAt === "string" &&
+          (stored.validation.validatorVersion === fresh.validation.validatorVersion ||
+            (stored.validation.validatorVersion === "browser-claim/v1" &&
+             fresh.validation.validatorVersion === "location-db-v1")) &&
+          valuesEqual(stored, {
+            ...fresh,
+            validation: {
+              ...fresh.validation,
+              validatedAt: stored.validation.validatedAt,
+              validatorVersion: stored.validation.validatorVersion
+            }
+          })) {
+        return { ...campaign, locationReference: stored };
+      }
       return preserveOmittedVerifiedReference(
         serverCampaigns.get(id) ?? {},
         requestedCampaigns.get(id) ?? {},

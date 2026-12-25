@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { defineConfig, type Connect, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -23,7 +24,10 @@ const releaseIdentity: Plugin = {
   apply: "build",
   generateBundle(_, bundle) {
     const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
-    const commit = env?.CF_PAGES_COMMIT_SHA || env?.VERCEL_GIT_COMMIT_SHA;
+    let commit = env?.CF_PAGES_COMMIT_SHA || env?.VERCEL_GIT_COMMIT_SHA || env?.VOICEUP_RELEASE_COMMIT;
+    if (!commit) {
+      try { commit = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim(); } catch { /* ignore */ }
+    }
     if (!commit || !/^[a-f0-9]{40}$/.test(commit)) return;
     const entries = Object.values(bundle)
       .filter(item => item.type === "chunk" && item.isEntry)

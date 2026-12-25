@@ -38,7 +38,11 @@
       "destination": "/engine-shell.html"
     },
     {
-      "source": "/engine/:path*",
+      "source": "/engine/",
+      "destination": "/engine-shell.html"
+    },
+    {
+      "source": "/engine/(.*)",
       "destination": "/engine-shell.html"
     },
     {

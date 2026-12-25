@@ -144,8 +144,9 @@ test("Cloudflare Pages serves Engine deep links from the Engine shell; Vercel re
   const redirects = read("public/_redirects").trim().split(/\r?\n/);
   assert.deepEqual(redirects, ["/engine /engine-shell 200", "/engine/* /engine-shell 200"]);
   const vercel = JSON.parse(read("vercel.json"));
-  assert.deepEqual(vercel.rewrites.slice(0, 2), [
+  assert.deepEqual(vercel.rewrites.slice(0, 3), [
     { source: "/engine", destination: "/engine-shell.html" },
-    { source: "/engine/:path*", destination: "/engine-shell.html" }
+    { source: "/engine/", destination: "/engine-shell.html" },
+    { source: "/engine/(.*)", destination: "/engine-shell.html" }
   ]);
 });

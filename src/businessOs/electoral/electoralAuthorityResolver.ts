@@ -139,9 +139,22 @@ export function resolveConstituenciesForLocation(input: {
     const block = dataset.blockMappings.find((m) =>
       input.lgdBlockId ? m.lgdBlockId === input.lgdBlockId : Boolean(key) && m.lgdDistrictName === canonicalDistrict && normalizeKey(m.blockName) === key
     );
+    // Somebody who names a town or city is always asked, and never given the block next to it: wards move between seats.
+    if (isTown && town && !input.lgdBlockId) {
+      return {
+        mode: "district_selection_required",
+        requiresExplicitSelection: true,
+        resolved: null,
+        candidates: districtConstituencies,
+        likely: districtConstituencies.filter((c) => town.acNos.includes(c.acNo)),
+        mappingConfidence: "district_only_uncertain",
+        lgdDistrictName: canonicalDistrict ?? undefined,
+        lgdBlockName: town.town
+      };
+    }
     const acNos = new Set([
       ...(town && !input.lgdBlockId ? town.acNos : []),
-      ...(block && !(isTown && town) ? block.constituencies.map((link) => link.acNo) : [])
+      ...(block ? block.constituencies.map((link) => link.acNo) : [])
     ]);
     const mappedAcs = dataset.constituencies.filter((c) => acNos.has(c.acNo));
     if (mappedAcs.length > 0) {

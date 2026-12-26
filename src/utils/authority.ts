@@ -231,7 +231,7 @@ export function resolveElectoralAuthoritiesForSigner(
     block: signerLocation.block || (!signerLocation.district || signerLocation.district === campaign.district ? campaign.block : ""),
     constituencyCode: signerLocation.constituencyCode
   });
-  const options = among(result.candidates);
+  const options = among(result.likely ?? result.candidates);
   const inDistrict = among(resolver.resolveConstituenciesForLocation({ state: campaign.state, district }).candidates);
   // The campaign has not added the MLA of this place: the signer chooses from what the campaign offers, if anything fits.
   if (options.length === 0) return inDistrict.length ? { mode: "district_selection_required", requiresExplicitSelection: true, options: inDistrict, inDistrict, recommendedId: "", chosen: picked(inDistrict) } : unknown();

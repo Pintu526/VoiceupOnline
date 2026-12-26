@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { nativeSkip } from "./support/nativePg.mjs";
 import { CONTACT, OD, startCommerce } from "./support/engineCommerce.mjs";
+import { today } from "../src/engine/saas/today.ts"; // the day in India: between midnight and 5:30 the day in UTC is still yesterday, and the database refuses it
 
 test("growth", { skip: nativeSkip, timeout: 170000 }, async (t) => {
   const s = await startCommerce(), { a, asha, bina, nurse, buyer, other, admin } = s, owner = a.owner, M = (who, f, x) => who.rpc(`voiceup_engine_market_${f}`, x), anon = await s.as("anon"), service = await s.as("service_role"); let n = 0;
@@ -40,7 +41,7 @@ test("growth", { skip: nativeSkip, timeout: 170000 }, async (t) => {
       await put(buyer, ghee); await put(buyer, diya, 1); assert.equal((await cart(buyer)).totalMinor, 120000); await put(buyer, diya, 2); const c = await cart(buyer); assert.deepEqual([c.totalMinor, c.lines[0].why], [126000, "bundle"]); await put(buyer, ghee, 0); await put(buyer, diya, 0);
     });
     await t.test("promoted goods carry their label, are paid for through the seller's account, and are counted without the visitor", async () => {
-      const day = (k) => new Date(Date.now() + k * 864e5).toISOString().slice(0, 10), ask = (who, id, price, days = 5) => M(who, "promote", { p_listing_id: id, p_from: day(0), p_days: days, p_seen_price_minor: price }); await no(ask(bina, lamp, 0), 422, "promotion_closed"); await save("promotion", { open: true, dayMinor: 2000, places: 2 }); await no(ask(bina, lamp, 1), 409, "price_changed"); const p = await ask(bina, lamp, 10000); assert.equal(p.status, "asked"); assert.equal((await pub("promoted", a.installationId)).length, 0); await no(ask(bina, lamp, 10000), 409, "promoted_already");
+      const day = (k) => today(Date.now() + k * 864e5), ask = (who, id, price, days = 5) => M(who, "promote", { p_listing_id: id, p_from: day(0), p_days: days, p_seen_price_minor: price }); await no(ask(bina, lamp, 0), 422, "promotion_closed"); await save("promotion", { open: true, dayMinor: 2000, places: 2 }); await no(ask(bina, lamp, 1), 409, "price_changed"); const p = await ask(bina, lamp, 10000); assert.equal(p.status, "asked"); assert.equal((await pub("promoted", a.installationId)).length, 0); await no(ask(bina, lamp, 10000), 409, "promoted_already");
       await no(M(bina, "promotion_step", { p_promotion_id: p.promotionId, p_step: "accept", p_note: null }), 404); await M(owner, "promotion_step", { p_promotion_id: p.promotionId, p_step: "accept", p_note: null }); await ask(owner, ghee, 0); assert.deepEqual((await pub("promoted", a.installationId)).map((x) => [x.kind, x.title]), [["chosen", "Ghee"], ["sponsored", "Lamp"]]); await pub("promo_open", p.promotionId); const mineP = (await M(bina, "promotions", a.inst)).promotions; assert.deepEqual([mineP.length, mineP[0].shown, mineP[0].opened], [1, 1, 1]); assert.equal((await M(bina, "accounts", a.inst)).sellers[0].owedMinor, 10000);
     });
     await t.test("offers reach only people who said yes, once a month; suggestions remember nothing once they are off", async () => {

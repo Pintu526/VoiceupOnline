@@ -33,12 +33,19 @@ test("every one of the 314 blocks and every town leads to an MLA or to a questio
     if (found.options.length > 1) assert.equal(found.chosen, undefined, block.blockName);
   }
   for (const town of towns) for (const kind of ["Municipal Corporation", "Municipality", "NAC", "Local Body"])
-    assert.deepEqual(numbers(at({ state: "Odisha", district: town.district, block: `${town.town} ${kind}` })), town.acNos, town.town);
+  {
+    const found = at({ state: "Odisha", district: town.district, block: `${town.town} ${kind}` });
+    // Somebody from a town is always asked: the seats that contain it come first, every seat of the district stays open.
+    assert.deepEqual([found.likely.map((c) => c.acNo).sort((x, y) => x - y), found.requiresExplicitSelection, found.resolved], [town.acNos, true, null], town.town);
+    assert.ok(town.acNos.every((no) => numbers(found).includes(no)), town.town);
+    const shown = resolveElectoralAuthoritiesForSigner(campaign, rules, { district: town.district, block: `${town.town} ${kind}` });
+    assert.deepEqual([shown.options.map((o) => o.id).sort(), shown.chosen], [town.acNos.map(id).sort(), undefined], town.town);
+  }
 });
 
 test("the four constituencies that are only a city can be reached", () => {
   assert.ok(numbers(at({ state: "Odisha", district: "Khordha", block: "Bhubaneswar" })).includes(112));
-  assert.deepEqual(numbers(at({ state: "Odisha", district: "Khordha", block: "Bhubaneswar Municipal Corporation" })), [112, 113, 114]);
+  assert.deepEqual(at({ state: "Odisha", district: "Khordha", block: "Bhubaneswar Municipal Corporation" }).likely.map((c) => c.acNo), [112, 113, 114]);
   assert.ok(numbers(at({ state: "Odisha", district: "Cuttack", block: "Cuttack Municipal Corporation" })).includes(90));
   assert.ok(numbers(at({ state: "Odisha", district: "Ganjam", block: "Berhampur Municipal Corporation" })).includes(133));
   assert.deepEqual(numbers(at({ state: "Odisha", district: "Sambalpur", block: "Sambalpur" })), [17]);

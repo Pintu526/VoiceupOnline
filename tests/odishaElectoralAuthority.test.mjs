@@ -244,3 +244,36 @@ test("getSignerSelectedAuthority auto-resolves single-AC blocks, blocks ambiguou
   assert.ok(fullBytes < 512 * 1024, `Unexpected full payload size: ${fullBytes}`);
   assert.ok(publicBytes < 200 * 1024, `Unexpected public payload size: ${publicBytes}`);
 });
+
+test("hyphenated constituency names are complete and urban municipalities require explicit selection", () => {
+  // No constituency name should suffer PDF line-wrap truncation
+  for (const c of ODISHA_ASSEMBLY_CONSTITUENCIES) {
+    assert.ok(!c.constituencyName.endsWith("-"), `Truncated constituency name on AC-${c.acNo}: ${c.constituencyName}`);
+    assert.ok(!/^[A-Z\s]{3,}\s+1\./.test(c.extentSummary), `Wrapped prefix leaked into extentSummary on AC-${c.acNo}`);
+  }
+  assert.equal(ODISHA_ASSEMBLY_CONSTITUENCIES.find((c) => c.acNo === 91)?.constituencyName, "Choudwar-Cuttack");
+  assert.equal(ODISHA_ASSEMBLY_CONSTITUENCIES.find((c) => c.acNo === 103)?.constituencyName, "Balikuda-Erasama");
+  assert.equal(ODISHA_ASSEMBLY_CONSTITUENCIES.find((c) => c.acNo === 114)?.constituencyName, "Ekamra-Bhubaneswar");
+
+  // Urban municipality/ward entries never silently guess a rural block
+  const bmc = resolveConstituenciesForLocation({
+    state: "Odisha",
+    district: "Khordha",
+    block: "Bhubaneswar Municipal Corporation"
+  });
+  assert.equal(bmc.mode, "district_selection_required");
+  assert.equal(bmc.requiresExplicitSelection, true);
+  assert.equal(bmc.resolved, null);
+  assert.equal(bmc.candidates.length, 8);
+  assert.ok(bmc.candidates.some((c) => c.acNo === 114 && c.constituencyName === "Ekamra-Bhubaneswar"));
+
+  const sambalpurUrban = resolveConstituenciesForLocation({
+    state: "Odisha",
+    district: "Sambalpur",
+    block: "Sambalpur (M)"
+  });
+  assert.equal(sambalpurUrban.mode, "district_selection_required");
+  assert.equal(sambalpurUrban.requiresExplicitSelection, true);
+  assert.equal(sambalpurUrban.resolved, null);
+  assert.equal(sambalpurUrban.candidates.length, 4);
+});

@@ -62,6 +62,8 @@ export interface ElectoralResolutionResult {
   requiresExplicitSelection: boolean;
   resolved: ElectoralConstituencyRecord | null;
   candidates: ElectoralConstituencyRecord[];
+  /** For a town: the candidates that contain it by the official ward lists. Shown first; the signer still says which one. */
+  likely?: ElectoralConstituencyRecord[];
   mappingConfidence: BlockMappingConfidence | null;
   lgdDistrictName?: string;
   lgdBlockName?: string;

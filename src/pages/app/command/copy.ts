@@ -2,14 +2,15 @@
 import type { Language } from "../../../i18n/provider";
 const words = {
   signatures: ["{n} signatures", "{n} हस्ताक्षर", "{n} ସ୍ୱାକ୍ଷର"],
-  ofGoal: ["of {n}", "लक्ष्य {n}", "ଲକ୍ଷ୍ୟ {n}"],
+  ofGoal: ["verified, of {n}", "सत्यापित, लक्ष्य {n}", "ଯାଞ୍ଚିତ, ଲକ୍ଷ୍ୟ {n}"],
+  all: ["{n} signatures in all, {w} waiting for a check", "कुल {n} हस्ताक्षर, {w} की जाँच बाकी", "ମୋଟ {n} ଦସ୍ତଖତ, {w} ଯାଞ୍ଚ ବାକି"],
   met: ["The goal has been met.", "लक्ष्य पूरा हो गया है।", "ଲକ୍ଷ୍ୟ ପୂରଣ ହୋଇଛି।"],
-  early: ["At this pace you reach the goal on {d}, {n} days before the campaign ends.", "इस गति से आप {d} को लक्ष्य पूरा करेंगे, अभियान समाप्त होने से {n} दिन पहले।", "ଏହି ଗତିରେ ଆପଣ {d} ରେ ଲକ୍ଷ୍ୟ ପୂରଣ କରିବେ, ଅଭିଯାନ ଶେଷ ହେବାର {n} ଦିନ ପୂର୍ବରୁ।"],
-  late: ["At this pace you finish with {n}. You need {r} a day to reach the goal.", "इस गति से अंत तक {n} हस्ताक्षर होंगे। लक्ष्य के लिए हर दिन {r} चाहिए।", "ଏହି ଗତିରେ ଶେଷ ସୁଦ୍ଧା {n} ହେବ। ଲକ୍ଷ୍ୟ ପାଇଁ ଦିନକୁ {r} ଆବଶ୍ୟକ।"],
+  early: ["Forecast: at this pace you reach the goal on {d}, {n} days before the campaign ends.", "अनुमान: इस गति से आप {d} को लक्ष्य पूरा करेंगे, अभियान समाप्त होने से {n} दिन पहले।", "ଆକଳନ: ଏହି ଗତିରେ ଆପଣ {d} ରେ ଲକ୍ଷ୍ୟ ପୂରଣ କରିବେ, ଅଭିଯାନ ଶେଷ ହେବାର {n} ଦିନ ପୂର୍ବରୁ।"],
+  late: ["Forecast: at this pace you finish with {n}. You need {r} a day to reach the goal.", "अनुमान: इस गति से अंत तक {n} हस्ताक्षर होंगे। लक्ष्य के लिए हर दिन {r} चाहिए।", "ଆକଳନ: ଏହି ଗତିରେ ଶେଷ ସୁଦ୍ଧା {n} ହେବ। ଲକ୍ଷ୍ୟ ପାଇଁ ଦିନକୁ {r} ଆବଶ୍ୟକ।"],
   tooEarly: ["A forecast appears after the first seven days.", "पहले सात दिनों के बाद अनुमान दिखेगा।", "ପ୍ରଥମ ସାତ ଦିନ ପରେ ଆକଳନ ଦେଖାଯିବ।"],
   noGoal: ["Set a goal and dates to see whether the campaign is on pace.", "गति देखने के लिए लक्ष्य और तिथियाँ तय करें।", "ଗତି ଜାଣିବା ପାଇଁ ଲକ୍ଷ୍ୟ ଏବଂ ତାରିଖ ସ୍ଥିର କରନ୍ତୁ।"],
   ended: ["The campaign dates have passed.", "अभियान की तिथियाँ बीत चुकी हैं।", "ଅଭିଯାନର ତାରିଖ ଶେଷ ହୋଇସାରିଛି।"],
-  actual: ["Signed", "हस्ताक्षर हुए", "ସ୍ୱାକ୍ଷରିତ"],
+  actual: ["Verified", "सत्यापित", "ଯାଞ୍ଚିତ"],
   needed: ["Even pace to the goal", "लक्ष्य तक समान गति", "ଲକ୍ଷ୍ୟ ପର୍ଯ୍ୟନ୍ତ ସମାନ ଗତି"],
   today: ["Today", "आज", "ଆଜି"],
   goal: ["Goal", "लक्ष्य", "ଲକ୍ଷ୍ୟ"],
@@ -27,7 +28,7 @@ const words = {
   part: ["Part", "भाग", "ଭାଗ"], now: ["Where it stands", "अभी की स्थिति", "ବର୍ତ୍ତମାନର ସ୍ଥିତି"],
   open: ["Open", "खोलें", "ଖୋଲନ୍ତୁ"], figures: ["All figures", "सभी आँकड़े", "ସମସ୍ତ ତଥ୍ୟ"],
   notHere: ["Not available in this workspace", "इस कार्यक्षेत्र में उपलब्ध नहीं", "ଏହି କାର୍ଯ୍ୟକ୍ଷେତ୍ରରେ ଉପଲବ୍ଧ ନାହିଁ"],
-  map: ["Map", "मानचित्र", "ମାନଚିତ୍ର"], day: ["{n} a day this week", "इस सप्ताह {n} प्रतिदिन", "ଏହି ସପ୍ତାହରେ ଦିନକୁ {n}"],
+  map: ["Map", "मानचित्र", "ମାନଚିତ୍ର"], day: ["{n} signatures a day over the last 7 days", "पिछले 7 दिनों में {n} हस्ताक्षर प्रतिदिन", "ଗତ 7 ଦିନରେ ଦିନକୁ {n} ଦସ୍ତଖତ"],
   left: ["{n} days left", "{n} दिन बाकी", "{n} ଦିନ ବାକି"]
 } as const;
 export type CommandWord = keyof typeof words;

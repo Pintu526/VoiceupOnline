@@ -20,6 +20,7 @@ export function getValidSignedAt(signer: Pick<Signer, "signedAt">): string | nul
   return signedAt && !Number.isNaN(new Date(signedAt).getTime()) ? signedAt : null;
 }
 
+/** The figures the public page and the shell carry. Counted in one place: metrics/campaignFigures. */
 export function getCampaignMetrics(campaign: Campaign, signers: Signer[]) {
   const campaignSigners = getCampaignSigners(campaign.id, signers);
   const verified = campaignSigners.filter((signer) => signer.status === "verified").length;

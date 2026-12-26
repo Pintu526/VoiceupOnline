@@ -1,3 +1,5 @@
+import { campaignFigures, isVerified } from "../../metrics/campaignFigures";
+import { HowCounted, WaysOfSigning } from "../../metrics/HowCounted";
 import { useState } from "react";
 import { Copy, Download, FileText, Printer } from "lucide-react";
 import type { AuthorityRule, Campaign, IntegrationSettings, Organization, ScanReviewItem, Signer } from "../../types";
@@ -44,7 +46,6 @@ interface ReportsTabProps {
 
 type Part = "summary" | "downloads" | "register";
 const themeColours: Record<ReportThemeId, string> = { "government-classic": "Blue, formal", "corporate-executive": "Charcoal and gold", "ngo-professional": "Green", "citizen-petition": "Bright", "international-organization": "Pale blue, formal" };
-const isVerified = (signer: Signer) => signer.status === "verified" || signer.otpVerified;
 
 export function ReportsTab(props: ReportsTabProps) {
   const { t } = useTranslation();
@@ -70,10 +71,7 @@ function Reports({
   const levels = (["state", "district", "block", "panchayat"] as const).filter((item) => !(isGlobal && item === "block"));
   const places = useRegister(Object.entries(totals[level]).sort((a, b) => b[1] - a[1]), ([name]) => name, 12);
   const register = useRegister(campaignSigners, (signer) => `${signer.name} ${signer.phone} ${signer.email} ${signer.district} ${signer.block} ${signer.panchayat}`);
-  const verified = campaignSigners.filter(isVerified).length;
-  const sources = [
-    ["Online", campaignSigners.filter((signer) => signer.source === "online").length], ["On paper", campaignSigners.filter((signer) => signer.source === "scan").length], ["Entered by the field team", campaignSigners.filter((signer) => signer.source === "field").length]
-  ] as const;
+  const verified = campaignFigures(campaignSigners, activeCampaign.id).verified;
   const waiting = scanItems.filter((item) => item.campaignId === activeCampaign.id && item.status === "Needs review").length;
   const others = campaigns.map((campaign) => { const people = signers.filter((signer) => signer.campaignId === campaign.id); return { campaign, total: people.length, verified: people.filter(isVerified).length }; }).sort((a, b) => b.total - a.total).slice(0, 8);
   const most = Math.max(1, ...Object.values(totals[level])), weeks = Object.entries(weeklyTotals).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 8), busiest = Math.max(1, ...weeks.map(([, count]) => count));
@@ -123,7 +121,7 @@ function Reports({
           {places.total === 0 ? <p>{say("No place has been given yet.")}</p> : <><table className="v-run-table" data-pair=""><tbody>{places.shown.map(([name, count]) => <tr key={name}><th scope="row">{name}</th><td className="num"><span className="v-meter"><i style={{ inlineSize: `${Math.round((count / most) * 100)}%` }} /></span> {number(count)}</td></tr>)}</tbody></table><RegisterFoot register={places} /></>}
         </section>
         <section><h2>{say("How people signed")}</h2>
-          <table className="v-run-table" data-pair=""><tbody>{sources.map(([name, count]) => <tr key={name}><th scope="row">{say(name)}</th><td className="num">{number(count)}</td></tr>)}</tbody></table>
+          <WaysOfSigning signers={campaignSigners} campaignId={activeCampaign.id} /><HowCounted />
           <h2 className="v-run-next">{say("Week by week")}</h2>
           <table className="v-run-table" data-pair=""><tbody>{weeks.map(([week, count]) => <tr key={week}><th scope="row">{week}</th><td className="num"><span className="v-meter"><i style={{ inlineSize: `${Math.round((count / busiest) * 100)}%` }} /></span> {number(count)}</td></tr>)}</tbody></table>
           {others.length > 1 && <><h2 className="v-run-next">{say("Your campaigns side by side")}</h2>
@@ -142,7 +140,7 @@ function Reports({
               <td data-label={say("Signed")}>{new Date(signer.signedAt).toLocaleDateString(`${language}-IN`, { day: "numeric", month: "short", year: "numeric" })}<small>{say(signer.source === "scan" || signer.source === "field" ? "On paper" : "Online")}{signer.reviewerNote ? `, ${signer.reviewerNote}` : ""}</small></td>
               <td data-label={say("Status")}><select aria-label={`${say("Status")}: ${signer.name}`} value={signer.status} onChange={(event) => onUpdateSignerStatus(signer.id, event.target.value as Signer["status"])}>
                 <option value="verified">{say("Verified")}</option><option value="pending">{say("Waiting")}</option><option value="duplicate">{say("Signed twice")}</option><option value="rejected">{say("Refused")}</option></select>
-                {signer.otpVerified && signer.status !== "verified" && <StatusText tone="ok">{say("Verified")}</StatusText>}</td>
+                {signer.otpVerified && signer.status !== "verified" && <small>{say("Typed the code, still waiting for a check")}</small>}</td>
               <td><button type="button" className="v-quiet" aria-label={`${say("Download letter")}: ${signer.name}`} onClick={() => exportSignerAppealPdf(activeCampaign, signer, authorityMatch?.authority)}>{say("Download letter")}</button></td>
             </tr>)}</tbody></table>
           <RegisterFoot register={register} /></>}</>}

@@ -118,7 +118,7 @@ export function OrganiseMapView({
   const linked = useMemo(() => new Set(snapshot.campaignLinks.filter(link => link.campaignId === campaign?.id).map(link => link.coordinatorId)), [snapshot, campaign?.id]);
   const geographies = useMemo(() => new Map(snapshot.geographies.map(g => [g.id, g])), [snapshot]);
   const records = useMemo(() => {
-    const people = scopedSigners.map(s => ({ ids: verifiedGeographicIds(s.locationReference), verified: s.status === "verified" || s.otpVerified }));
+    const people = scopedSigners.map(s => ({ ids: verifiedGeographicIds(s.locationReference), verified: s.status === "verified" }));
     const coordinators = snapshot.coordinators.filter(c => c.status === "active" && linked.has(c.id)).map(c => verifiedGeographicIds(geographies.get(c.geographyId)?.locationReference));
     return { people, coordinators };
   }, [scopedSigners, snapshot, linked, geographies]);

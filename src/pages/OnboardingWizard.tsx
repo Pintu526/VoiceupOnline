@@ -1,3 +1,4 @@
+import { countryChoices, deviceCountry } from "../onboarding/countries";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "../i18n/useTranslation";
 import { civicInkText, onboardingMessage } from "./civicInkCopy";
@@ -71,6 +72,8 @@ export interface OnboardingDraft {
   email: string;
   language: string;
   country: string;
+  /** The person chose the country. Without this it follows the device, also in a draft kept from an earlier visit. */
+  countryChosen?: boolean;
 }
 
 export interface OnboardingAnalyticsEvent {
@@ -139,20 +142,6 @@ interface OnboardingWizardProps {
 
 
 
-const countryOptions = [
-  "India",
-  "United States",
-  "United Kingdom",
-  "Canada",
-  "Australia",
-  "South Africa",
-  "Brazil",
-  "Indonesia",
-  "Nigeria",
-  "Germany",
-  "France",
-  "Other"
-];
 
 const progressSteps = [
   "Brief",
@@ -192,7 +181,9 @@ function loadDraft(): OnboardingDraft {
   if (typeof window === "undefined") return getDefaultDraft();
   try {
     const stored = window.localStorage.getItem(DRAFT_KEY);
-    return stored ? { ...getDefaultDraft(), ...(JSON.parse(stored) as Partial<OnboardingDraft>) } : getDefaultDraft();
+    if (!stored) return getDefaultDraft();
+    const kept = JSON.parse(stored) as Partial<OnboardingDraft>, fresh = getDefaultDraft();
+    return { ...fresh, ...kept, country: kept.countryChosen && kept.country ? kept.country : fresh.country };
   } catch {
     return getDefaultDraft();
   }
@@ -260,23 +251,8 @@ function inferLanguage(language: string): string {
   return "English";
 }
 
-function inferCountry(language: string): string {
-  const region = language.split("-")[1]?.toUpperCase() ?? "";
-  const map: Record<string, string> = {
-    IN: "India",
-    US: "United States",
-    GB: "United Kingdom",
-    CA: "Canada",
-    AU: "Australia",
-    ZA: "South Africa",
-    BR: "Brazil",
-    ID: "Indonesia",
-    NG: "Nigeria",
-    DE: "Germany",
-    FR: "France"
-  };
-  return map[region] ?? "India";
-}
+/** The country of this device. Empty when it cannot be told: then the person chooses, and nothing is assumed. */
+const inferCountry = (language: string) => deviceCountry(Intl.DateTimeFormat().resolvedOptions().timeZone || "", language);
 
 function normalizePhone(value: string): string {
   return value.replace(/[^\d+]/g, "");
@@ -400,6 +376,9 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const [otpPolicy, setOtpPolicy] = useState<OnboardingOtpPolicy>(DEFAULT_ONBOARDING_OTP_POLICY);
   const [otpPolicyReady, setOtpPolicyReady] = useState(false);
   const [policyTry, setPolicyTry] = useState(0);
+  const [goOnWhenReady, setGoOnWhenReady] = useState(false);
+  const countries = useMemo(() => countryChoices(language), [language]);
+  const briefRef = useRef<HTMLFormElement>(null);
   const [selectedOtpChannel, setSelectedOtpChannel] = useState<OnboardingOtpChannel>("email");
   const [otpMessageStatus, setOtpMessageStatus] = useState<"info" | "success" | "error">("info");
   const [resendSeconds, setResendSeconds] = useState(0);
@@ -465,6 +444,21 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
       });
     return () => { active = false; };
   }, [open, policyTry]);
+
+  // The line came back: ask again without waiting to be told.
+  useEffect(() => {
+    if (!open || otpPolicyReady) return;
+    const again = () => setPolicyTry((current) => current + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [open, otpPolicyReady]);
+
+  // Continue was pressed before VoiceUp answered: go on as soon as it does. A second failure is shown, never retried silently.
+  useEffect(() => {
+    if (!goOnWhenReady || (!otpPolicyReady && !otpMessage)) return;
+    setGoOnWhenReady(false);
+    if (otpPolicyReady) briefRef.current?.requestSubmit();
+  }, [goOnWhenReady, otpPolicyReady, otpMessage]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -552,7 +546,12 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
   async function submitBasics(event: FormEvent) {
     event.preventDefault();
-    if (!otpPolicyReady) return;
+    if (!otpPolicyReady) {
+      const missing = validateDraft(draft, selectedOtpChannel);
+      setErrors(missing);
+      if (Object.keys(missing).length === 0) { setOtpMessage(""); setGoOnWhenReady(true); setPolicyTry((current) => current + 1); }
+      return;
+    }
     const nextErrors = validateDraft(draft, selectedOtpChannel);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -940,10 +939,11 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
           <div className="onboarding-content" ref={contentRef} tabIndex={-1}>
             {step === 0 && (
-              <form className="onboarding-form" onSubmit={submitBasics} noValidate>
+              <form className="onboarding-form" ref={briefRef} onSubmit={submitBasics} noValidate>
                 {!otpPolicyReady && (
                   otpMessage ? <div className="error-message onboarding-stop" role="alert">
                     <p>{onboardingMessage(language, "Signing up cannot start yet.")} {onboardingMessage(language, otpMessage)}</p>
+                    <p>{onboardingMessage(language, "Fill in the form meanwhile: what you write stays on this device.")}</p>
                     <button className="secondary-button" type="button" onClick={function readPolicyAgain() { setPolicyTry((current) => current + 1); }}>{onboardingMessage(language, "Try again")}</button>
                   </div> : <p role="status">{civicInkText(language, "loadingPolicy")}</p>
                 )}
@@ -1053,14 +1053,17 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   <span className="label">{t("phase3.country")}</span>
                   <select
                     value={draft.country}
-                    onChange={(event) => updateDraft({ country: event.target.value })}
+                    aria-invalid={Boolean(errors.country)}
+                    onChange={(event) => updateDraft({ country: event.target.value, countryChosen: true })}
                   >
-                    {countryOptions.map((country) => (
-                      <option key={country} value={country}>{country}</option>
+                    {!draft.country && <option value="">{onboardingMessage(language, "Choose a country")}</option>}
+                    {countries.map((country) => (
+                      <option key={country.value} value={country.value}>{country.label}</option>
                     ))}
+                    <option value="Other">{onboardingMessage(language, "Another place")}</option>
                   </select>
                   <small>
-                    {t("phase3.suggestedCountry")}: {tracking.detectedCountry || t("phase3.unknown")} / {tracking.browserLanguage}
+                    {errors.country ? onboardingMessage(language, "Choose a country.") : draft.countryChosen || !tracking.detectedCountry ? "" : onboardingMessage(language, "Taken from the clock of this device. Change it if it is wrong.")}
                   </small>
                 </label>
 
@@ -1069,7 +1072,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                 )}
                 <div className="onboarding-actions">
                   <span><ShieldCheck size={16} /> {t("phase3.autoSave")}</span>
-                  <button className="primary-button" type="submit" disabled={isVerifyingOtp || isProvisioning || !otpPolicyReady || (otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
+                  <button className="primary-button" type="submit" disabled={isVerifyingOtp || isProvisioning || goOnWhenReady || (otpPolicyReady && otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
                     {t("phase3.continueOtp")}
                   </button>
                 </div>

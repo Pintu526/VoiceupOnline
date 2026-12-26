@@ -1,3 +1,4 @@
+import * as countries from '../src/onboarding/countries.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
@@ -47,7 +48,7 @@ function wizard({auth:authOverrides={},backend:backendOverrides={},onComplete=as
       if(name==='lucide-react')return new Proxy({},{get:(_,k)=>k});
       if(name.includes('useTranslation'))return{useTranslation:()=>({t:k=>k})};
       if(name==='./civicInkCopy')return civicCopy;
-      if(name==='./civicInkUtils')return civicUtils;
+      if(name==='./civicInkUtils')return civicUtils;if(name.endsWith('/countries'))return countries;
       if(name.includes('onboardingOperationScope'))return{createOnboardingOperationScope};
       if(name.includes('onboardingF03'))return foundation;if(name.includes('onboardingOtpPolicy'))return otpPolicy;
       if(name.endsWith('/backend'))return backend;if(name.includes('supporterAuth'))return auth;

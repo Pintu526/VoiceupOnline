@@ -1,5 +1,7 @@
+import { campaignFigures } from "../../metrics/campaignFigures";
+import { HowCounted } from "../../metrics/HowCounted";
 import { CAMPAIGN_MODULE_READINESS } from "../../entitlements/campaignModuleReadiness";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Building2,
   CalendarDays,
@@ -25,12 +27,13 @@ import { BarList } from "../../ui/BarList";
 import { Hero } from "../../components/Hero";
 import { EmptyWorkspace } from "../../components/EmptyWorkspace";
 import { VoiceUpStoryCarousel, type VoiceUpStoryAction } from "../../components/VoiceUpStoryCarousel";
-import type { Organization } from "../../types";
+import type { Organization, Signer } from "../../types";
 import { phrase } from "../../i18n/phrases";
 import { useTranslation } from "../../i18n";
 
 interface DashboardTabProps {
   activeCampaign: Campaign | undefined;
+  signers: Signer[];
   campaigns: Campaign[];
   metrics: ReturnType<typeof getCampaignMetrics>;
   authorityMatch: { authority: AuthorityRule; score: number } | undefined;
@@ -115,6 +118,7 @@ const PLACEHOLDER_CAMPAIGN: Campaign = {
 
 export function DashboardTab({
   activeCampaign,
+  signers,
   campaigns,
   metrics,
   authorityMatch,
@@ -135,6 +139,7 @@ export function DashboardTab({
   isCampaignAdminRoute
 }: DashboardTabProps) {
   const { t, language } = useTranslation();
+  const figures = useMemo(() => campaignFigures(signers, activeCampaign?.id), [signers, activeCampaign?.id]);
   const displayCampaign = activeCampaign ?? {
     ...PLACEHOLDER_CAMPAIGN,
     title: t("campaignAdmin.dashboard.freeze.placeholderTitle"),
@@ -418,17 +423,18 @@ export function DashboardTab({
         />
         <MetricCard
           icon={<FileScan />}
-          label={t("campaignAdmin.dashboard.scannedRecords")}
-          value={metrics.scanned}
-          detail={t("campaignAdmin.dashboard.freeze.awaitingReview").replace("{count}", String(metrics.pending))}
+          label={phrase(language, "Field team and paper")}
+          value={figures.team + figures.paper}
+          detail={`${figures.team.toLocaleString(`${language}-IN`)} ${phrase(language, "Field team")}, ${figures.paper.toLocaleString(`${language}-IN`)} ${phrase(language, "On paper")}`}
         />
         <MetricCard
           icon={<SearchCheck />}
-          label={t("campaignAdmin.dashboard.duplicates")}
-          value={metrics.duplicates}
-          detail={t("campaignAdmin.dashboard.freeze.flaggedAutomatically")}
+          label={phrase(language, "Waiting for a check")}
+          value={figures.waiting}
+          detail={`${figures.twice.toLocaleString(`${language}-IN`)} ${phrase(language, "Signed twice")}, ${figures.refused.toLocaleString(`${language}-IN`)} ${phrase(language, "Refused")}`}
         />
       </div>
+      <HowCounted />
 
       {activeCampaign && <section className="v-run-block">
         <h2>{phrase(language, "What to do next")}</h2>

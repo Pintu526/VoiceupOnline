@@ -1,6 +1,8 @@
+import { phrase } from "../../i18n/phrases";
+import { HowCounted } from "../../metrics/HowCounted";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExecutiveIntelligencePanel, useIntelligenceLabels, type ExecutiveSources } from "./ExecutiveIntelligencePanel";
-import { aggregateExecutive, periods, reportingRange, type Period } from "./executiveIntelligence";
+import { aggregateExecutive, INDIA, periods, reportingRange, type Period } from "./executiveIntelligence";
 import { ArrowRight, Maximize2 } from "lucide-react";
 import { Facts } from "../../design/kit";
 import { CampaignPace } from "./command/CampaignPace";
@@ -17,32 +19,32 @@ import { executiveSignatureMetrics } from "./executiveMetrics";
 const copy = {
   en: {
     executive: "Executive Command Center", overview: "Overview", geography: "Geographic intelligence", performance: "Performance",
-    actions: "Leadership attention", goal: "Campaign target", recent: "Recent signatures", mapped: "Canonical locations",
+    actions: "Leadership attention", goal: "Campaign target", recent: "Recent signatures", mapped: "Matched to an official place",
     freshness: "Latest signature", coverage: "Based on authorized campaign records", range: "Reporting window",
     window: (days: number) => "Last " + days + " days", previous: "Previous period", daily: "Daily", cumulative: "Cumulative",
     full: "Presentation view", empty: "No dated signatures in this window.", layer: "Intelligence layer",
     missing: "Regional metrics are unavailable for this layer.", configured: "Campaign settings", available: "Details and evidence",
-    state: "Campaign status", boundary: "Campaign scope", source: "UTC reporting dates", referrals: "Recorded referrals",
+    state: "Campaign status", boundary: "Campaign scope", source: "Dates in India Standard Time", referrals: "Recorded referrals",
     level: "Regional breakdown", unavailable: "Unavailable"
   },
   hi: {
     executive: "कार्यकारी कमांड सेंटर", overview: "अवलोकन", geography: "भौगोलिक जानकारी", performance: "प्रदर्शन",
-    actions: "नेतृत्व की प्राथमिकताएँ", goal: "अभियान लक्ष्य", recent: "हाल के हस्ताक्षर", mapped: "प्रमाणित स्थान",
+    actions: "नेतृत्व की प्राथमिकताएँ", goal: "अभियान लक्ष्य", recent: "हाल के हस्ताक्षर", mapped: "सरकारी सूची के स्थान से मिले",
     freshness: "नवीनतम हस्ताक्षर", coverage: "अधिकृत अभियान रिकॉर्ड पर आधारित", range: "रिपोर्टिंग अवधि",
     window: (days: number) => "पिछले " + days + " दिन", previous: "पिछली अवधि", daily: "दैनिक", cumulative: "संचयी",
     full: "प्रस्तुति दृश्य", empty: "इस अवधि में दिनांकित हस्ताक्षर नहीं हैं।", layer: "विश्लेषण स्तर",
     missing: "इस स्तर के क्षेत्रीय आँकड़े उपलब्ध नहीं हैं।", configured: "अभियान सेटिंग्स", available: "विवरण और प्रमाण",
-    state: "अभियान की स्थिति", boundary: "अभियान क्षेत्र", source: "UTC रिपोर्टिंग तिथियाँ", referrals: "दर्ज रेफ़रल",
+    state: "अभियान की स्थिति", boundary: "अभियान क्षेत्र", source: "तारीख़ें भारतीय मानक समय में", referrals: "दर्ज रेफ़रल",
     level: "क्षेत्रीय विवरण", unavailable: "उपलब्ध नहीं"
   },
   or: {
     executive: "କାର୍ଯ୍ୟନିର୍ବାହୀ କମାଣ୍ଡ ସେଣ୍ଟର", overview: "ସାରାଂଶ", geography: "ଭୌଗୋଳିକ ସୂଚନା", performance: "କାର୍ଯ୍ୟଦକ୍ଷତା",
-    actions: "ନେତୃତ୍ୱର ପ୍ରାଥମିକତା", goal: "ଅଭିଯାନ ଲକ୍ଷ୍ୟ", recent: "ସାମ୍ପ୍ରତିକ ସ୍ୱାକ୍ଷର", mapped: "ଯାଞ୍ଚିତ ସ୍ଥାନ",
+    actions: "ନେତୃତ୍ୱର ପ୍ରାଥମିକତା", goal: "ଅଭିଯାନ ଲକ୍ଷ୍ୟ", recent: "ସାମ୍ପ୍ରତିକ ସ୍ୱାକ୍ଷର", mapped: "ସରକାରୀ ତାଲିକାର ସ୍ଥାନ ସହ ମେଳ",
     freshness: "ସଦ୍ୟତମ ସ୍ୱାକ୍ଷର", coverage: "ଅନୁମୋଦିତ ଅଭିଯାନ ରେକର୍ଡ ଆଧାରରେ", range: "ରିପୋର୍ଟ ଅବଧି",
     window: (days: number) => "ଗତ " + days + " ଦିନ", previous: "ପୂର୍ବ ଅବଧି", daily: "ଦୈନିକ", cumulative: "ସଞ୍ଚିତ",
     full: "ଉପସ୍ଥାପନା ଦୃଶ୍ୟ", empty: "ଏହି ଅବଧିରେ ତାରିଖ ସହିତ ସ୍ୱାକ୍ଷର ନାହିଁ।", layer: "ବିଶ୍ଳେଷଣ ସ୍ତର",
     missing: "ଏହି ସ୍ତରର ଆଞ୍ଚଳିକ ତଥ୍ୟ ଉପଲବ୍ଧ ନାହିଁ।", configured: "ଅଭିଯାନ ସେଟିଂସ୍", available: "ବିବରଣୀ ଏବଂ ପ୍ରମାଣ",
-    state: "ଅଭିଯାନ ସ୍ଥିତି", boundary: "ଅଭିଯାନ ପରିସର", source: "UTC ରିପୋର୍ଟ ତାରିଖ", referrals: "ରେକର୍ଡ ହୋଇଥିବା ରେଫରାଲ୍",
+    state: "ଅଭିଯାନ ସ୍ଥିତି", boundary: "ଅଭିଯାନ ପରିସର", source: "ତାରିଖ ଭାରତୀୟ ମାନକ ସମୟରେ", referrals: "ରେକର୍ଡ ହୋଇଥିବା ରେଫରାଲ୍",
     level: "ଅଞ୍ଚଳ ଭିତ୍ତିକ ବିବରଣୀ", unavailable: "ଉପଲବ୍ଧ ନାହିଁ"
   }
 };
@@ -79,13 +81,13 @@ export function ExecutiveCommandOverview({
   const [layer, setLayer] = useState<Layer>("act");
   const [mapMetric, setMapMetric] = useState<OrganiseMapMetric>("supporters");
   const { label } = useIntelligenceLabels();
-  const [period, setPeriod] = useState<Period>("month");
+  const [period, setPeriod] = useState<Period>("lifetime");
   const [from, setFrom] = useState("");
   const [through, setThrough] = useState("");
   const [region, setRegion] = useState<{ id: string; label: string } | null>(null);
   const [mapReset, setMapReset] = useState(0);
   const now = useMemo(() => Date.now(), [campaign?.id, period, from, through]);
-  const range = useMemo(() => reportingRange(period, now, from, through), [period, now, from, through]);
+  const range = useMemo(() => reportingRange(period, now, from, through, INDIA), [period, now, from, through]);
   const mapSigners = useMemo(() => !range ? [] : signers.filter(signer => {
     const date = Date.parse(signer.signedAt);
     return signer.campaignId === campaign?.id && (date >= range.start && date < range.end || range.start === -Infinity && !Number.isFinite(date));
@@ -108,17 +110,17 @@ export function ExecutiveCommandOverview({
   const appointed = activeNetwork ? new Set(activeNetwork.coordinators
     .filter(person => person.status === "active" && linked.has(person.id)).map(person => person.id)).size : null;
   const facts = useMemo(() => {
-    const base = executiveSignatureMetrics(mapSigners, campaign?.id ?? "", 30, now);
+    const base = executiveSignatureMetrics(mapSigners, campaign?.id ?? "", 30, now, INDIA);
     if (!range) return base;
     const scoped = aggregateExecutive({
       campaignId: campaign?.id ?? "",
       workspaceId: workspace,
       region: region?.id ?? "",
-      range, now, signers
+      range, now, signers, offset: INDIA
     });
     return { ...base, total: scoped.count, verified: scoped.status.verified };
   }, [mapSigners, campaign?.id, now, workspace, region?.id, range, signers]);
-  const dateLabel = (ms: number) => new Intl.DateTimeFormat(language, { month: "short", day: "numeric", timeZone: "UTC" }).format(ms);
+  const dateLabel = (ms: number) => new Intl.DateTimeFormat(language, { month: "short", day: "numeric", timeZone: "Asia/Kolkata" }).format(ms);
   const number = (n: number | null) => n === null || !campaign ? "—" : n.toLocaleString(language);
   const changeView = (key: View) => {
     setView(key);
@@ -130,11 +132,12 @@ export function ExecutiveCommandOverview({
   const tabs: [View, string][] = [["overview", text.overview], ["geography", text.geography], ["performance", text.performance], ["evidence", text.available]];
   const word = (key: Parameters<typeof commandWord>[1], values?: Record<string, string | number>) => commandWord(language, key, values);
   const openPerformance = () => changeView("performance");
+  const during = label(period);
   const strip = [
-    { label: t("enterpriseUx.metrics.supporters"), value: number(facts.total), onClick: openPerformance },
-    { label: t("enterpriseUx.metrics.verified"), value: number(facts.verified), onClick: openPerformance },
-    { label: text.mapped, value: number(facts.locations), onClick: () => changeView("geography") },
-    { label: t("enterpriseUx.metrics.coordinators"), value: number(appointed), onClick: openOrganise }
+    { label: phrase(language, "All signatures"), value: number(facts.total), note: during, onClick: openPerformance },
+    { label: phrase(language, "Verified signatures"), value: number(facts.verified), note: during, onClick: openPerformance },
+    { label: text.mapped, value: number(facts.locations), note: during, onClick: () => changeView("geography") },
+    { label: t("enterpriseUx.metrics.coordinators"), value: number(appointed), note: phrase(language, "active now"), onClick: openOrganise }
   ];
   const rank: Record<string, "first" | "soon" | "later"> = { P0: "first", P1: "soon", P2: "later" };
 
@@ -175,6 +178,8 @@ export function ExecutiveCommandOverview({
       {region && <div className="exec-region">{region.label} <button type="button" className="cc-link" onClick={() => { setRegion(null); setMapReset(value => value + 1); }}>{label("clear")}</button></div>}
     </div>
     <Facts label={`${text.overview}, ${label(period)}`} items={strip} />
+    <p className="cc-zone">{text.source}</p>
+    <HowCounted forecast />
     {!range && <p role="status">{label("invalid")}</p>}
     <div className="cc-lower" hidden={view !== "overview" && view !== "performance"} data-view={view}>
       {campaign && range && <ExecutiveIntelligencePanel campaign={campaign} signers={signers} range={range} now={now} region={region?.id ?? ""}

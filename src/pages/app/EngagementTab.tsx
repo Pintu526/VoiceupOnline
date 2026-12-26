@@ -60,8 +60,8 @@ function Messages({ activeCampaign, organization, integrations, campaignSigners,
   const groups = [
     ["all", "Everyone with a phone number", (signer: Signer) => Boolean(signer.phone)],
     ["agreed", "Agreed to receive messages", (signer: Signer) => Boolean(signer.phone) && agreed(signer)],
-    ["verified", "Verified", (signer: Signer) => Boolean(signer.phone) && (signer.status === "verified" || signer.otpVerified)],
-    ["waiting", "Not verified yet", (signer: Signer) => Boolean(signer.phone) && signer.status === "pending" && !signer.otpVerified],
+    ["verified", "Verified", (signer: Signer) => Boolean(signer.phone) && signer.status === "verified"],
+    ["waiting", "Not verified yet", (signer: Signer) => Boolean(signer.phone) && signer.status === "pending"],
     ["paper", "Signed on paper", (signer: Signer) => Boolean(signer.phone) && (signer.source === "scan" || signer.source === "field")]
   ] as const;
   const people = useRegister(campaignSigners.filter(groups.find(([id]) => id === group)![2]), (signer) => [signer.name, signer.phone, signer.email, canonicalFirstLocationLabel(signer)].join(" "), 10);

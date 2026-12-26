@@ -1,10 +1,11 @@
+import { signatureGoal } from "../../metrics/campaignFigures";
 import { useEffect, useMemo, useState } from "react";
 import { getCurrentWorkspaceId, loadCampaignPlanWork, subscribeWorkspaceEditingContextInvalidation, type CampaignPlanWork } from "../../backend";
 import { getFieldCollectionPortalContext, type FieldCollectionPortalContextResponse } from "../../fieldCollection/portalClient";
 import type { CoordinatorNetworkSnapshot } from "../../coordinators/types";
 import type { AuditLogEntry, Campaign, ConfirmationQueueItem, ScanReviewItem, Signer } from "../../types";
 import { useTranslation } from "../../i18n/useTranslation";
-import { aggregateExecutive, campaignTarget, reportingVariance, type Range } from "./executiveIntelligence";
+import { aggregateExecutive, campaignTarget, INDIA, reportingVariance, type Range } from "./executiveIntelligence";
 import { intelligenceCopy, type IntelligenceLabel } from "./executiveIntelligenceCopy";
 import { commandWord } from "./command/copy";
 import "./executiveIntelligence.css";
@@ -85,16 +86,16 @@ export function ExecutiveIntelligencePanel({
   const [cumulative, setCumulative] = useState(false);
   const { plan, field } = useExecutiveOperations(campaign.id, workspace, !!sources.openField);
   const facts = useMemo(() => aggregateExecutive({
-    campaignId: campaign.id, workspaceId: workspace, region, range, now, signers,
+    campaignId: campaign.id, workspaceId: workspace, region, range, now, signers, offset: INDIA,
     scans: sources.scans, confirmations: sources.confirmations, audit: sources.audit,
     plan: typeof plan === "object" ? plan : undefined
   }), [campaign.id, workspace, region, range, now, signers, sources.scans, sources.confirmations, sources.audit, plan]);
-  const target = campaignTarget(campaign, facts.goalEligible, now);
+  const target = campaignTarget({ ...campaign, goal: signatureGoal(campaign) }, facts.goalVerified, now, INDIA);
   const variance = reportingVariance(facts.count, facts.previous);
   const fmt = (value: number, signed = false) => value.toLocaleString(language, { maximumFractionDigits: 1, signDisplay: signed ? "exceptZero" : "auto" });
   const per = (part: number, total: number) => total > 0 ? fmt(part / total * 100) + "%" : label("insufficient");
   const n = (value: Value, missing: IntelligenceLabel = "unavailable") => typeof value === "number" ? fmt(value) : value ?? label(missing);
-  const date = (value: number) => new Intl.DateTimeFormat(language, { timeZone: "UTC", month: "short", day: "numeric" }).format(value);
+  const date = (value: number) => new Intl.DateTimeFormat(language, { timeZone: "Asia/Kolkata", month: "short", day: "numeric" }).format(value);
   const methodKnown = Object.values(facts.method).reduce((total, value) => total + value, 0);
   const authPlan = typeof plan === "string" ? label(plan) : label("unavailable");
   const authField = typeof field === "string" ? label(field) : label("unavailable");
@@ -109,7 +110,7 @@ export function ExecutiveIntelligencePanel({
   const noPaper = label(sources.openField ? "unavailable" : "restricted");
   const goals = [
     ["goal", target.goal, "unconfigured"],
-    ["eligible", facts.goalEligible],
+    ["eligible", facts.goalVerified],
     ["progress", target.progress !== null ? fmt(target.progress) + "%" : null],
     ["remaining", target.remaining],
     ["required", target.required, "insufficient"],

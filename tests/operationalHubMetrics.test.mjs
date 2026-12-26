@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {readFileSync,existsSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import ts from 'typescript';
+import * as figures from '../src/metrics/campaignFigures.ts';
 import {campaignAvailability} from '../src/campaignStudio/lifecycle.ts';
 import {campaignStudioFunctionalTranslations} from '../src/i18n/campaignStudioFunctionalTranslations.ts';
 
@@ -44,6 +45,7 @@ function view(name,props,language='en'){
     if(module.endsWith('/i18n'))return{useTranslation:()=>({t,language})};
     if(module.endsWith('/authority'))return{getAuthorityOptionsForCampaign};if(module.endsWith('/lifecycle'))return{campaignAvailability};
     if(module.endsWith('/MetricCard'))return{MetricCard:'metric'};if(module.endsWith('/Panel'))return{Panel:'panel'};
+    if(module.endsWith('/campaignFigures'))return figures;if(module.endsWith('/HowCounted'))return{HowCounted:'how-counted',WaysOfSigning:'ways-of-signing'};
     if(module==='./PlanWorkAllocation')return{PlanWorkAllocation:'plan-work-allocation'};
     throw Error(`Unexpected dependency ${module}`);
   }});
@@ -59,6 +61,8 @@ test('Act metrics exclude pending/duplicate/rejected participation and count onl
   signers.push({id:'foreign',campaignId:'other',source:'online',status:'verified'});
   const scanItems=['Needs review','Approved','Rejected'].map((status,i)=>({id:String(i),campaignId:campaign.id,status}));scanItems.push({id:'foreign',campaignId:'other',status:'Needs review'});
   assert.deepEqual(view('ActHubTab',act({signers,scanItems})).metrics.map(m=>m.value),[1,1,1,3]);
+  // Signatures collected by the field team belong beside the paper ones: without them the parts do not add up to the verified total.
+  assert.deepEqual(view('ActHubTab',act({signers:[...signers,{id:'team',campaignId:campaign.id,source:'field',status:'verified'}],scanItems})).metrics.map(m=>m.value),[1,2,1,4]);
   assert.deepEqual(view('ActHubTab',act({activeCampaign:undefined,signers,scanItems})).metrics.map(m=>m.value),[0,0,0,0]);
 });
 test('Plan authority count reuses category, target-level and geography matching',()=>{

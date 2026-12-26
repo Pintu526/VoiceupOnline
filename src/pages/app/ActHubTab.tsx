@@ -2,6 +2,8 @@ import { Camera, CheckCircle2, FileScan, Globe2 } from "lucide-react";
 import type { Campaign, ScanReviewItem, Signer } from "../../types";
 import { MetricCard } from "../../ui/MetricCard";
 import { useTranslation } from "../../i18n";
+import { campaignFigures } from "../../metrics/campaignFigures";
+import { HowCounted, WaysOfSigning } from "../../metrics/HowCounted";
 
 interface ActHubTabProps {
   activeCampaign?: Campaign;
@@ -32,12 +34,7 @@ export function ActHubTab({
 }: ActHubTabProps) {
   const { t } = useTranslation();
   const tr = (key: string) => t("operationalHub.act." + key);
-  const campaignSigners = activeCampaign
-    ? signers.filter((signer) => signer.campaignId === activeCampaign.id)
-    : [];
-  const verifiedSigners = campaignSigners.filter((signer) => signer.status === "verified");
-  const digitalCount = verifiedSigners.filter((signer) => signer.source === "online").length;
-  const fieldCount = verifiedSigners.filter((signer) => signer.source === "scan").length;
+  const figures = campaignFigures(signers, activeCampaign?.id);
   const pendingReviewCount = scanItems.filter(
     (item) => activeCampaign && item.campaignId === activeCampaign.id && item.status === "Needs review"
   ).length;
@@ -52,13 +49,13 @@ export function ActHubTab({
         <MetricCard
           icon={<Globe2 size={18} />}
           label={tr("digital")}
-          value={digitalCount}
+          value={figures.verifiedOnline}
           detail={tr("digitalDetail")}
         />
         <MetricCard
           icon={<FileScan size={18} />}
           label={tr("field")}
-          value={fieldCount}
+          value={figures.verifiedTeam + figures.verifiedPaper}
           detail={tr("fieldDetail")}
         />
         <MetricCard
@@ -70,10 +67,11 @@ export function ActHubTab({
         <MetricCard
           icon={<CheckCircle2 size={18} />}
           label={tr("verified")}
-          value={verifiedSigners.length}
+          value={figures.verified}
           detail={activeCampaign ? activeCampaign.title : tr("selectCampaign")}
         />
       </div>
+      {figures.all > 0 && <><WaysOfSigning signers={signers} campaignId={activeCampaign?.id} /><HowCounted /></>}
       <div className="v-work">
         <div className="panel">
           <strong>{tr("fieldTitle")}</strong>

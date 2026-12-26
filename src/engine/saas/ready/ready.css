@@ -5,3 +5,7 @@
 .er-ready .es-actions { justify-content: flex-end; align-self: center; margin: 0; max-inline-size: 22rem; }
 .er-trouble { border-block: 1px solid var(--v-line); padding-block: 1.4rem; margin-block: 1.6rem; } .er-trouble p { max-inline-size: 40rem; margin: .4rem 0 1rem; font-size: 1.1rem; } .er-trouble .es-actions { justify-content: flex-start; }
 @media (max-width: 47rem) { .er-ready li { grid-template-columns: 1.6rem minmax(0, 1fr); } .er-ready li > .es-actions { grid-column: 2; justify-content: flex-start; margin-block-start: .6rem; } .er-ready li > .es-actions > * { flex: 1 1 100%; } .er-ready small { display: block; } }
+.er-lead { display: flex; align-items: center; gap: .6rem 1.4rem; flex-wrap: wrap; margin-block: 1.3rem .4rem; } .er-lead p { margin: 0; max-inline-size: 34rem; color: var(--v-muted); } .es-begin { scroll-margin-block-start: 1rem; }
+/* What is done takes one line, so that what is still open stands higher. */
+.er-ready [data-state="done"] { padding-block: .4rem; } .er-ready [data-state="done"] strong { font-size: 1rem; font-weight: 550; }
+@media (max-width: 47rem) { .er-lead > a { inline-size: 100%; justify-content: center; min-block-size: 3.2rem; font-size: 1.1rem; } .er-ready [data-state="done"] small { display: inline; } .er-ready { margin-block-start: 1rem; } }

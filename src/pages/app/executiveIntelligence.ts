@@ -3,6 +3,8 @@ import type { CampaignPlanWork } from "../../backend";
 import { verifiedGeographicIds } from "../../businessOs/geography/OrganiseGeographicMetrics.ts";
 
 export const DAY = 86_400_000;
+/** Days of the campaign begin at midnight in India, 5:30 before UTC. */
+export const INDIA = 19_800_000;
 export const periods = ["today", "yesterday", "week", "month", "quarter", "year", "lifetime", "custom"] as const;
 export type Period = typeof periods[number];
 export type Range = { start: number; end: number; previousStart: number | null };
@@ -12,18 +14,18 @@ function dateBoundary(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value ? ms : NaN;
 }
 
-export function reportingRange(period: Period, now: number, from = "", through = ""): Range | null {
-  const date = new Date(now);
-  const day = Math.floor(now / DAY) * DAY;
+export function reportingRange(period: Period, now: number, from = "", through = "", offset = 0): Range | null {
+  const date = new Date(now + offset);
+  const day = Math.floor((now + offset) / DAY) * DAY;
   if (period === "lifetime") return { start: -Infinity, end: now + 1, previousStart: null };
   const y = date.getUTCFullYear();
   const m = date.getUTCMonth();
-  const start = {
+  const start = -offset + {
     today: day, yesterday: day - DAY, week: day - ((date.getUTCDay() + 6) % 7) * DAY,
     month: Date.UTC(y, m, 1), quarter: Date.UTC(y, m - m % 3, 1), year: Date.UTC(y, 0, 1),
     custom: dateBoundary(from)
   }[period];
-  const end = period === "custom" ? Math.min(dateBoundary(through) + DAY, now + 1) : period === "yesterday" ? day : now + 1;
+  const end = period === "custom" ? Math.min(dateBoundary(through) + DAY - offset, now + 1) : period === "yesterday" ? day - offset : now + 1;
   return Number.isFinite(start) && Number.isFinite(end) && end > start ? { start, end, previousStart: start - (end - start) } : null;
 }
 
@@ -31,10 +33,10 @@ export function reportingVariance(value: number, previous: number | null) {
   return { absolute: previous === null ? null : value - previous, percent: previous !== null && previous > 0 ? (value - previous) / previous * 100 : null };
 }
 
-export function campaignTarget(campaign: Pick<Campaign, "goal" | "startDate" | "endDate">, actual: number, now: number) {
+export function campaignTarget(campaign: Pick<Campaign, "goal" | "startDate" | "endDate">, actual: number, now: number, offset = 0) {
   const goal = Number.isFinite(campaign.goal) && campaign.goal > 0 ? campaign.goal : null;
-  const start = dateBoundary(campaign.startDate);
-  const end = dateBoundary(campaign.endDate) + DAY;
+  const start = dateBoundary(campaign.startDate) - offset;
+  const end = dateBoundary(campaign.endDate) + DAY - offset;
   const remaining = goal === null ? null : Math.max(0, goal - actual);
   const elapsed = (now - start) / DAY;
   const daysLeft = (end - now) / DAY;
@@ -52,9 +54,9 @@ const methods = ["phone_otp", "email_otp", "whatsapp_otp", "screen_otp", "direct
 export function aggregateExecutive(input: {
   campaignId: string; workspaceId: string; region: string; range: Range; now: number;
   signers: readonly Signer[]; scans?: readonly ScanReviewItem[]; confirmations?: readonly ConfirmationQueueItem[];
-  audit?: readonly AuditLogEntry[]; plan?: CampaignPlanWork;
+  audit?: readonly AuditLogEntry[]; plan?: CampaignPlanWork; offset?: number;
 }) {
-  const { campaignId, workspaceId, region, range, now } = input;
+  const { campaignId, workspaceId, region, range, now, offset = 0 } = input;
   const inPeriod = (when: number) => when >= range.start && when < range.end && when <= now;
   const inRegion = (ids: readonly string[]) => !region || ids.includes(region);
   const days = new Map<number, number>();
@@ -63,7 +65,7 @@ export function aggregateExecutive(input: {
   const source = tally(["online", "scan", "field"]);
   const method = tally(methods);
   const people = tally(["phone", "email", "linked", "activated", "consent", "referred", "url", "manual"]);
-  let lifetime = 0, goalEligible = 0, count = 0, mapped = 0, unmatched = 0, invalidDates = 0, earliest = Infinity;
+  let lifetime = 0, goalEligible = 0, goalVerified = 0, count = 0, mapped = 0, unmatched = 0, invalidDates = 0, earliest = Infinity;
   let previous = range.previousStart === null ? null : 0;
   for (const signer of input.signers) {
     if (!campaignId || signer.campaignId !== campaignId || !signer.id || seen.has(signer.id)) continue;
@@ -77,6 +79,7 @@ export function aggregateExecutive(input: {
     if (!(when > now)) {
       lifetime++;
       if (signer.status !== "duplicate" && signer.status !== "rejected") goalEligible++;
+      if (signer.status === "verified") goalVerified++;
     }
     if (!regionMatches) continue;
     if (previous !== null && when >= range.previousStart! && when < range.start) previous++;
@@ -95,7 +98,7 @@ export function aggregateExecutive(input: {
     if (signer.referralSource === "url") people.url++;
     if (signer.referralSource === "manual") people.manual++;
     if (!Number.isFinite(when)) continue;
-    const day = Math.floor(when / DAY) * DAY;
+    const day = Math.floor((when + offset) / DAY) * DAY - offset;
     earliest = Math.min(earliest, day);
     days.set(day, (days.get(day) ?? 0) + 1);
   }
@@ -140,5 +143,5 @@ export function aggregateExecutive(input: {
   const bucketDays = Math.max(1, Math.ceil(dayCount / 60));
   const trend = Array.from({ length: Math.ceil(dayCount / bucketDays) }, (_, i) => ({ date: first + i * bucketDays * DAY, value: 0 }));
   for (const [day, value] of days) trend[Math.floor((day - first) / (bucketDays * DAY))].value += value;
-  return { mapped, unmatched, invalidDates, count, lifetime, goalEligible, previous, status, source, method, people, paper, communication, audit, plan, trend, bucketDays };
+  return { mapped, unmatched, invalidDates, count, lifetime, goalEligible, goalVerified, previous, status, source, method, people, paper, communication, audit, plan, trend, bucketDays };
 }

@@ -3,13 +3,12 @@ import type { Signer } from "../../../types";
 import type { Language } from "../../../i18n/provider";
 import { commandWord } from "./copy";
 
-/** District counts from what each person typed or chose. It needs no map match, so it also works before locations are matched. */
+/** Every signature of the chosen period, so the ways of signing add up to the total above. District counts from what each person typed or chose. It needs no map match, so it also works before locations are matched. */
 export function CampaignPlaces({ signers, language, onOpenMap }: { signers: readonly Signer[]; language: Language; onOpenMap: () => void }) {
   const w = (key: Parameters<typeof commandWord>[1], values?: Record<string, string | number>) => commandWord(language, key, values);
   const { rows, sources, rest, total } = useMemo(() => {
     const places = new Map<string, { name: string; state: string; count: number }>(); const by = { online: 0, field: 0, scan: 0 }; let all = 0;
     for (const signer of signers) {
-      if (signer.status === "duplicate" || signer.status === "rejected") continue;
       by[signer.source] += 1; all += 1; const name = signer.district?.trim(); if (!name) continue;
       const key = `${signer.state}|${name}`.toLowerCase(); const found = places.get(key) ?? { name, state: signer.state, count: 0 };
       found.count += 1; places.set(key, found);

@@ -1,3 +1,5 @@
+import { campaignFigures } from "../../metrics/campaignFigures";
+import { HowCounted, WaysOfSigning } from "../../metrics/HowCounted";
 import { indiaDay } from "../../utils/indiaDay";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Download, Plus } from "lucide-react";
@@ -80,13 +82,13 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
   );
 
   const metrics = useMemo(() => {
-    const verified = campaignSigners.filter((s) => s.status === "verified").length;
+    const { all, verified } = campaignFigures(campaignSigners, activeCampaign?.id);
     const screenOtp = campaignSigners.filter((s) => s.verificationMethod === "screen_otp").length;
     const paperApproved = campaignScans.filter((s) => s.status === "Approved").length;
     const paperPending = campaignScans.filter((s) => s.status === "Needs review").length;
     const phoneOwned = campaignSigners.filter((s) => s.phoneOwnershipVerified === true).length;
-    return { total: campaignSigners.length, verified, screenOtp, phoneOwned, paperApproved, paperPending };
-  }, [campaignSigners, campaignScans]);
+    return { total: all, verified, screenOtp, phoneOwned, paperApproved, paperPending };
+  }, [campaignSigners, campaignScans, activeCampaign?.id]);
 
   const history = useMemo(() => {
     const rows: Array<{ id: string; at: string; title: string; detail: string }> = [];
@@ -201,6 +203,7 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
       {part === "figures" && <div className="v-run-part">
         <table className="v-run-table"><thead><tr><th>{say("Figure")}</th><th className="num">{say("Count")}</th><th>{say("What it does and does not show")}</th></tr></thead>
           <tbody>{figures.map(([label, count, means]) => <tr key={label}><th scope="row">{say(label)}</th><td className="num" data-label={say("Count")}>{count}</td><td className="wide">{say(means)}</td></tr>)}</tbody></table>
+        <WaysOfSigning signers={campaignSigners} campaignId={activeCampaign?.id} /><HowCounted />
         {closed}
       </div>}
 

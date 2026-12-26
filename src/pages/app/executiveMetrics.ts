@@ -2,14 +2,14 @@ import type { Signer } from "../../types";
 
 const DAY = 86_400_000;
 
-export function executiveSignatureMetrics(signers: readonly Signer[], campaignId: string, days: number, now = Date.now()) {
+export function executiveSignatureMetrics(signers: readonly Signer[], campaignId: string, days: number, now = Date.now(), offset = 0) {
   const scoped = new Map<string, Signer>();
   for (const signer of signers) {
     if (campaignId && signer.campaignId === campaignId && signer.id && !scoped.has(signer.id)) {
       scoped.set(signer.id, signer);
     }
   }
-  const today = Math.floor(now / DAY) * DAY;
+  const today = Math.floor((now + offset) / DAY) * DAY - offset;
   const start = today - (days - 1) * DAY;
   const previousStart = start - days * DAY;
   const daily = Array.from({ length: days }, (_, i) => ({ date: start + i * DAY, value: 0 }));

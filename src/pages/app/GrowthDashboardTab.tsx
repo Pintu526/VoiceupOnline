@@ -1,3 +1,5 @@
+import { campaignFigures } from "../../metrics/campaignFigures";
+import { HowCounted } from "../../metrics/HowCounted";
 import { lazy, Suspense, useEffect, useState } from "react";
 import type { Campaign, Organization, Signer } from "../../types";
 import type { LeaderboardEntry } from "../../growth";
@@ -152,8 +154,7 @@ function GrowthDashboardContent({
   }
 
   const number = (value: number) => value.toLocaleString(`${language}-IN`);
-  const thisWeek = campaignSigners.filter((signer) => daysAgo(signer.signedAt) < 7).length;
-  const lastWeek = campaignSigners.filter((signer) => { const days = daysAgo(signer.signedAt); return days >= 7 && days < 14; }).length;
+  const figures = campaignFigures(campaignSigners, activeCampaignId), thisWeek = figures.week, lastWeek = figures.weekBefore;
   const invited = campaignSigners.filter((signer) => Boolean(signer.referredBy)).length;
   const inviters = model.referrals.nodes.filter((node) => node.directSignatures > 0);
   const entries: LeaderboardEntry[] = model.leaderboards[board];
@@ -174,7 +175,7 @@ function GrowthDashboardContent({
         <p>{say("Counted from your supporter records. Nothing here is estimated unless it says so.")}</p>
       </header>
       <Facts label={say("How the campaign grows")} items={[
-        { label: say("Joined this week"), value: number(thisWeek), note: `${number(lastWeek)} ${say("the week before")}` },
+        { label: say("Joined in the last 7 days"), value: number(thisWeek), note: `${number(lastWeek)} ${say("in the 7 days before")}` },
         { label: say("Supporters"), value: number(campaignSigners.length) },
         { label: say("Invited by a supporter"), value: number(invited), note: `${number(campaignSigners.length ? Math.round((invited / campaignSigners.length) * 100) : 0)}% ${say("of all supporters")}` },
         { label: say("Supporters who invited others"), value: number(inviters.length) }
@@ -183,7 +184,7 @@ function GrowthDashboardContent({
         { id: "growth", label: say("Growth") }, { id: "invites", label: say("Who invites") }, { id: "tasks", label: say("Tasks") }, { id: "thanks", label: say("Thank-yous") }, { id: "history", label: say("History") }
       ]} />
 
-      {part === "growth" && (campaignSigners.length === 0 ? <Empty title={say("No growth to show yet")}>{say("The first signatures fill this page.")}</Empty> : <GrowthFunnelCohortsPanel campaignSigners={campaignSigners} />)}
+      {part === "growth" && (campaignSigners.length === 0 ? <Empty title={say("No growth to show yet")}>{say("The first signatures fill this page.")}</Empty> : <><GrowthFunnelCohortsPanel campaignSigners={campaignSigners} /><HowCounted /></>)}
 
       {part === "invites" && <div className="v-run-part">
         {inviters.length === 0 && <Empty title={say("Nobody has invited anyone yet")}>{say("After signing, each supporter gets a link of their own to share. People who sign through it are counted here.")}</Empty>}

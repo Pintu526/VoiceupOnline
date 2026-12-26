@@ -87,3 +87,8 @@ a.v-quiet { display: inline-flex; align-items: center; }
 .onboarding-stop { display: block; } .onboarding-stop p { margin: 0 0 .7rem; } .onboarding-stop button { white-space: nowrap; background: #fff; }
 @media (max-width: 47.9rem) { .v-shell > .main .dashboard-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 0; } .v-shell > .main .dashboard-metrics .metric-card { border: 0; border-block-start: 1px solid var(--v-line); padding: .7rem .6rem .7rem 0; } }
 .account-shell .account-state-card { text-align: start; justify-items: start; border: 0; box-shadow: none; background: none; max-inline-size: 36rem; } .account-shell .account-state-card h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); font-weight: 700; margin: .6rem 0 .5rem; } .account-shell .account-state-card p { font-size: 1.08rem; line-height: 1.5; margin: 0 0 1.1rem; } .account-shell .account-state-card > :is(button, a) { margin-inline: 0 .6rem; margin-block-end: .5rem; }
+/* Figures: ways of signing, and what each figure means. */
+.v-ways { max-inline-size: 44rem; } .v-ways tr[data-total] :is(th, td) { border-block-start: 2px solid var(--v-line); }
+.v-how { margin-block: .6rem 1.2rem; } .v-how > summary { cursor: pointer; font-weight: 550; color: var(--v-brand); padding-block: .5rem; inline-size: fit-content; }
+.v-how dl { margin: .4rem 0 0; display: grid; gap: .8rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); max-inline-size: 72rem; } .v-how dt { font-weight: 650; } .v-how dd { margin: .15rem 0 0; color: var(--v-muted); line-height: 1.45; }
+.cc-pace-all, .cc-zone { margin: .1rem 0 .5rem; color: var(--v-muted); }

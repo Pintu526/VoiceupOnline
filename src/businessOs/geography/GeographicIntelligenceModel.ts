@@ -33,7 +33,7 @@ export interface GeographicIntelligenceModel {
 }
 
 export function isVerifiedSupporter(signer: Signer): boolean {
-  return signer.status === "verified" || signer.otpVerified === true;
+  return signer.status === "verified";
 }
 
 export function isAppointedCoordinator(signer: Signer): boolean {

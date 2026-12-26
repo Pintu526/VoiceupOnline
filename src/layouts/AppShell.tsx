@@ -1682,6 +1682,7 @@ export function AppShell({
             <>
               <DashboardTab
                 activeCampaign={activeCampaign}
+                signers={signers}
                 campaigns={campaigns}
                 metrics={metrics}
                 authorityMatch={authorityMatch}

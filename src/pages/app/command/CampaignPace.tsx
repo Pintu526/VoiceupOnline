@@ -1,31 +1,33 @@
+import { campaignFigures, signatureGoal } from "../../../metrics/campaignFigures";
 import { useMemo } from "react";
 import type { Campaign, Signer } from "../../../types";
 import type { Language } from "../../../i18n/provider";
-import { campaignTarget, DAY } from "../executiveIntelligence";
+import { campaignTarget, DAY, INDIA } from "../executiveIntelligence";
 import { commandWord } from "./copy";
 
 const dayOf = (value: string) => { const ms = Date.parse(value.slice(0, 10) + "T00:00:00Z"); return Number.isFinite(ms) ? ms : NaN; };
 
-/** One answer on top of the page: how far, how fast, and whether that is enough. Duplicates and rejected records are not counted. */
-export function CampaignPace({ campaign, signers, now, language, onSetGoal }: {
+/** One answer on top of the page: how far, how fast, and whether that is enough. Only verified signatures count towards the goal, as on the public page. */
+export function CampaignPace({ campaign, signers, now: instant, language, onSetGoal }: {
   campaign: Campaign; signers: readonly Signer[]; now: number; language: Language; onSetGoal: () => void;
 }) {
   const w = (key: Parameters<typeof commandWord>[1], values?: Record<string, string | number>) => commandWord(language, key, values);
   const number = (value: number) => Math.round(value).toLocaleString(language === "en" ? "en-IN" : language);
   const date = (ms: number) => new Intl.DateTimeFormat(language === "en" ? "en-IN" : language, { day: "numeric", month: "short", timeZone: "UTC" }).format(ms);
+  // The chart counts in days of India: every moment is moved by 5:30, after which a day is a plain date.
+  const now = instant + INDIA;
   const facts = useMemo(() => {
-    const seen = new Set<string>(); const days = new Map<number, number>(); let total = 0, week = 0;
+    const seen = new Set<string>(); const days = new Map<number, number>(); const counted = campaignFigures(signers, campaign.id, instant); let total = 0;
     for (const signer of signers) {
-      if (signer.campaignId !== campaign.id || seen.has(signer.id) || signer.status === "duplicate" || signer.status === "rejected") continue;
-      const when = Date.parse(signer.signedAt); if (when > now) continue;
+      if (signer.campaignId !== campaign.id || seen.has(signer.id) || signer.status !== "verified") continue;
+      const when = Date.parse(signer.signedAt) + INDIA; if (when > now) continue;
       seen.add(signer.id); total += 1;
       if (!Number.isFinite(when)) continue;
-      if (when > now - 7 * DAY) week += 1;
       const day = Math.floor(when / DAY) * DAY; days.set(day, (days.get(day) ?? 0) + 1);
     }
-    return { total, days, week: week / 7 };
-  }, [signers, campaign.id, now]);
-  const target = campaignTarget(campaign, facts.total, now);
+    return { total, days, week: counted.week / 7, all: counted.all, waiting: counted.waiting };
+  }, [signers, campaign.id, now, instant]);
+  const target = campaignTarget({ ...campaign, goal: signatureGoal(campaign) }, facts.total, instant, INDIA);
   const start = dayOf(campaign.startDate), end = dayOf(campaign.endDate);
   const goal = target.goal;
   const daysLeft = Number.isFinite(end) ? Math.ceil((end + DAY - now) / DAY) : NaN;
@@ -53,6 +55,7 @@ export function CampaignPace({ campaign, signers, now, language, onSetGoal }: {
   return <section className="cc-pace" aria-label={w("chart")}>
     <div className="cc-pace-say">
       <p className="cc-pace-count"><strong>{number(facts.total)}</strong>{goal !== null && <span>{w("ofGoal", { n: number(goal) })}</span>}</p>
+      <p className="cc-pace-all">{w("all", { n: number(facts.all), w: number(facts.waiting) })}</p>
       <p className="cc-pace-verdict" data-good={facts.total >= (goal ?? Infinity) || early || undefined}>{verdict}</p>
       <p className="cc-pace-facts">{w("day", { n: number(facts.week) })}{daysLeft > 0 && <><br />{w("left", { n: number(daysLeft) })}</>}</p>
       {!draw && <button type="button" className="secondary-button" onClick={onSetGoal}>{w("goal")}</button>}

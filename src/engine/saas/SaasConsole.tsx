@@ -88,8 +88,9 @@ function Businesses({ saas, user, locale, t }: { saas: Saas; user: string; local
       {data.businesses.length ? <ul className="es-rows">{data.businesses.map((b) => <li key={b.businessId}><Building2 aria-hidden="true" size={22} />
         <div><strong>{b.name}</strong><small>{b.live ? t("live") : t("paused")}</small></div><a className="vu-button" data-variant="outline" href={`/engine/apps/saas/${b.businessId}`}>{t("open")}<ArrowRight size={16} aria-hidden="true" /></a></li>)}</ul>
         : start?.ready ? <p className="eo-empty">{t("noBusinesses")}</p> : null}
+      {!start?.ready && <div className="er-lead"><a className="vu-button" data-variant="primary" href="#begin" onClick={(e) => { e.preventDefault(); const to = document.getElementById("begin"); to?.scrollIntoView({ block: "start" }); to?.querySelector<HTMLElement>("textarea, input, select")?.focus({ preventScroll: true }); }}>{r("prepareNow")}</a><p>{r("prepareLead")}</p></div>}
       {!start?.ready && <Readiness steps={start?.steps ?? []} locale={locale} check={load} />}
-      <section className="es-panel es-begin"><h2>{start?.ready ? t("startBusiness") : r("prepare")}</h2>{!start?.ready && <p>{r("prepareHelp")}</p>}
+      <section className="es-panel es-begin" id="begin"><h2>{start?.ready ? t("startBusiness") : r("prepare")}</h2>{!start?.ready && <p>{r("prepareHelp")}</p>}
         {<CreateBusiness key={String(start?.ready)} waiting={!start?.ready} saas={saas} blueprints={data.blueprints.length ? data.blueprints : prepared} plans={data.plans} workspaces={data.workspaces} onMade={load} locale={locale} t={t} />}</section>
     </>}
   </main>;

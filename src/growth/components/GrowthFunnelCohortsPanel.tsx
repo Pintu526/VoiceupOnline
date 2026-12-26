@@ -1,3 +1,4 @@
+import { campaignFigures } from "../../metrics/campaignFigures";
 import { useMemo } from "react";
 import type { Signer } from "../../types";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -20,10 +21,10 @@ export function GrowthFunnelCohortsPanel({ campaignSigners }: { campaignSigners:
   const number = (value: number) => value.toLocaleString(`${language}-IN`);
   const total = campaignSigners.length;
   const sources = useMemo(() => {
-    const paper = campaignSigners.filter(onPaper).length;
+    const f = campaignFigures(campaignSigners, campaignSigners[0]?.campaignId);
     return [
-      ["Verified", campaignSigners.filter((s) => s.status === "verified").length], ["Online", total - paper], ["On paper", paper],
-      ["Invited by a supporter", campaignSigners.filter((s) => Boolean(s.referredBy)).length], ["Phone number proved", campaignSigners.filter((s) => s.phoneOwnershipVerified === true).length]
+      ["Verified", f.verified], ["Online", f.online], ["Field team", f.team], ["On paper", f.paper],
+      ["Invited by a supporter", f.invited], ["Phone number proved", campaignSigners.filter((s) => s.phoneOwnershipVerified === true).length]
     ] as const;
   }, [campaignSigners, total]);
   const weeks = useMemo(() => {

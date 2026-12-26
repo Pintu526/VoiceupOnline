@@ -1,3 +1,4 @@
+import { phrase } from "../i18n/phrases";
 import { claimSupporterAccount, isUsableSupporterClaimGrant } from "../supporterAccountClaim";
 import {
   claimPaperSupporterActivation,
@@ -2743,6 +2744,13 @@ export function PublicCampaignPage({
                   <ClipboardList size={16} />
                   <span>{t("reports.collection.paper")}</span>
                   <strong>{metrics.scanned.toLocaleString()}</strong>
+                </div>
+              )}
+              {metrics.total - metrics.online - metrics.scanned > 0 && (
+                <div className="public-campaign-v2-metric">
+                  <Users size={16} />
+                  <span>{phrase(language, "Collected by the field team")}</span>
+                  <strong>{(metrics.total - metrics.online - metrics.scanned).toLocaleString()}</strong>
                 </div>
               )}
               {(!isGoudhanExperience || configuredCampaignGoal !== null) && (

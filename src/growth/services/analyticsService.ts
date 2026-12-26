@@ -69,7 +69,7 @@ export function buildGrowthAnalytics(
   signers: Signer[],
   referralDomain: ReferralDomainModel
 ): GrowthAnalyticsDomainModel {
-  const verifiedSupporters = signers.filter((signer) => signer.status === "verified" || signer.otpVerified).length;
+  const verifiedSupporters = signers.filter((signer) => signer.status === "verified").length;
   const conversionRate = signers.length ? Math.round((verifiedSupporters / signers.length) * 100) : 0;
   const newSupporters7d = signers.filter((signer) => {
     const signedAt = getValidSignedAt(signer);

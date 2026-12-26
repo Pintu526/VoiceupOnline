@@ -27,7 +27,7 @@ function panel(overrides={}){
     useMemo(fn){const i=cursor++;return i in cells?cells[i]:(cells[i]=fn());},useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}};
   const jsx=(type,props)=>({type,props:props??{}});
   const ctx=vm.createContext({exports:{},...react,crypto:{randomUUID},getCurrentWorkspaceId:()=>workspace,getVoiceupSupabaseClient:()=>({}),createSupabaseRoleManagementService:()=>service,
-    useTranslation:()=>({t:k=>k}),Panel:'panel',ShieldCheck:'shield',RoleApplicantStatus:'applicant',RoleReviewerDecision:'reviewer',require(name){assert.equal(name,'react/jsx-runtime');return{jsx,jsxs:jsx};}});
+    useTranslation:()=>({t:k=>k}),Panel:'panel',ShieldCheck:'shield',RoleApplicantStatus:'applicant',RoleReviewerDecision:'reviewer',InvitePeople:'invite-people',require(name){assert.equal(name,'react/jsx-runtime');return{jsx,jsxs:jsx};}});
   vm.runInContext(code,ctx);
   function nodes(){let out;for(let i=0;i<5;i++){cursor=0;out=ctx.exports.Panel({activeCampaign:{id:campaign,country:'India',state:'Odisha',district:'Fixture'},language:'en'});if(!effects.length)break;for(const fn of effects.splice(0))fn();}
     const all=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;all.push(n);visit(n.props.children);}visit(out);return all;

@@ -614,7 +614,7 @@ test("available state renders one green success message only", () => {
   // success-message (green) styling -- not the raw backend message, and not info-message.
   assert.match(
     scansTabSource,
-    /secureFieldUploadAvailable \? (?:here\()?"Secure field-upload access is active\."\)? : secureFieldUploadMessage/
+    /secureFieldUploadAvailable \? (?:here\()?"Secure field-upload access is active\."\)? : (?:tell\()?secureFieldUploadMessage/
   );
 });
 

@@ -747,7 +747,7 @@ export function AppShell({
   }
 
   function canAccessWorkspaceTab(tab: Tab): boolean {
-    if (tab === "ideas") return import.meta.env.DEV && canAccessPlatformAdmin && !isCampaignAdminRoute;
+    if (tab === "ideas") return canAccessPlatformAdmin && !isCampaignAdminRoute;
     if (tab === "act") return canPreviewDeferredCampaignOperations();
     if (tab === "growth") return canOpenGrowthModule;
     if (tab === "scans") return canUseFieldCollection;

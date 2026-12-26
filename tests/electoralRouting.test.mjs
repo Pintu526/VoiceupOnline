@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ODISHA_ASSEMBLY_CONSTITUENCIES as all, ODISHA_BLOCK_CONSTITUENCY_MAPPINGS as blocks, constituencyToAuthorityRule, resolveConstituenciesForLocation as at } from "../src/businessOs/electoral/electoralAuthorityResolver.ts";
+import { buildIndividualAppealLetter } from "../src/businessOs/individualAppeal.ts";
 import { ODISHA_TOWN_CONSTITUENCIES as towns } from "../src/businessOs/electoral/odishaTownConstituencies.ts";
 import { addressesOwnMla, authorityOfSigner, getAppealAuthority, getAuthorityOptionsForCampaign, getSignerSelectedAuthority, resolveElectoralAuthoritiesForSigner } from "../src/utils/authority.ts";
 
@@ -83,4 +84,10 @@ test("constituency names are complete and the reserved seats add up to the delim
   for (const c of all) assert.doesNotMatch(c.constituencyName, /[-,\s]$/, String(c.acNo));
   assert.deepEqual([91, 103, 114, 139].map((no) => all.find((c) => c.acNo === no).constituencyName), ["Choudwar-Cuttack", "Balikuda-Erasama", "Ekamra-Bhubaneswar", "Bissam Cuttack"]);
   assert.equal(all.filter((c) => c.reservation === "SC").length, 24); assert.equal(all.filter((c) => c.reservation === "ST").length, 33);
+});
+
+test("a personal letter names the MLA, the constituency and the Assembly once each", () => {
+  const letter = buildIndividualAppealLetter({ recipient: rules[70], campaignTitle: "T", appeal: "A" }).split("\n");
+  assert.deepEqual(letter.slice(0, 3), ["Shri Jay Dholakia — MLA, Nuapada", "Odisha Legislative Assembly", ""]);
+  assert.deepEqual(buildIndividualAppealLetter({ recipient: { name: "Collector", position: "District Collector", department: "Administration" }, campaignTitle: "T", appeal: "A" }).split("\n").slice(0, 3), ["Collector", "District Collector", "Administration"]);
 });

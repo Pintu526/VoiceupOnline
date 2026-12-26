@@ -1,3 +1,4 @@
+import { recipientLines } from "./businessOs/individualAppeal";
 import { indiaDay } from "./utils/indiaDay";
 import { jsPDF } from "jspdf";
 import type { AuthorityRule, Campaign, IntegrationSettings, Organization, Signer } from "./types";
@@ -280,7 +281,7 @@ export function exportSignerAppealPdf(campaign: Campaign, signer: Signer, author
 
   doc.text("To", 14, 116);
   doc.text(authorityName, 14, 124);
-  if (authorityPosition) doc.text(authorityPosition, 14, 132);
+  if (authorityPosition) doc.text(authorityName.includes(authorityPosition) ? authority?.department || authorityPosition : authorityPosition, 14, 132);
   doc.text(authorityAddress, 14, authorityPosition ? 140 : 132);
 
   doc.text("Appeal / Cause", 14, 148);
@@ -467,7 +468,7 @@ function drawExecutiveSummary(doc: jsPDF, context: ReportContext) {
     ["Campaign Objective", campaign.description || "Not configured"],
     ["Problem Statement", findSectionText(campaign.appealContent, "Problem statement") || campaign.description || "Not configured"],
     ["Current Status", `${campaign.status}; ${metrics.verified.toLocaleString()} verified supporters toward ${getCampaignGoalValue(campaign).toLocaleString()} target (${metrics.progress}%).`],
-    ["Authority", context.authority ? `${context.authority.name}, ${context.authority.position || context.authority.department}` : "Not configured"],
+    ["Authority", context.authority ? recipientLines(context.authority).join(", ") : "Not configured"],
     ["Supporters", `${metrics.total.toLocaleString()} total records; ${metrics.pending.toLocaleString()} pending; ${metrics.duplicates.toLocaleString()} duplicate/review records.`],
     [
       "Coverage",
@@ -816,7 +817,7 @@ function getCoverLetterText(context: ReportContext) {
 
   return [
     `To: ${authorityName}`,
-    authorityDesignation,
+    ...(authorityName.includes(authorityDesignation) ? [context.authority?.department ?? ""] : [authorityDesignation]),
     context.authority?.address || "Office address: Not configured",
     ...(context.alsoTo.length ? ["", "Also addressed to:", ...context.alsoTo.map(officeLine)] : []),
     "",

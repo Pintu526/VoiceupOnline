@@ -257,7 +257,7 @@ function getAuthorityLocalityScore(authority: AuthorityRule, campaign: Campaign)
 }
 
 export function formatAuthorityDisplay(authority: AuthorityRule): string {
-  return [authority.position, authority.name, authority.address]
+  return [authority.name.includes(authority.position) ? "" : authority.position, authority.name, authority.address]
     .filter(Boolean)
     .join(" - ");
 }

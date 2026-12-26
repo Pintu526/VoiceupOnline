@@ -1,3 +1,4 @@
+import { recipientLines } from "./individualAppeal.ts";
 import { indiaDay } from "../utils/indiaDay.ts";
 import type { AuthorityRule } from "../types.ts";
 
@@ -203,11 +204,7 @@ export async function renderIndividualAppealPdfBlob(input: IndividualAppealPdfIn
 
   const language = input.language ?? "en";
   const dateIso = input.dateIso ?? indiaDay();
-  const recipientLines = [...new Set(
-    [input.recipient.name, input.recipient.position, input.recipient.department]
-      .map((v) => (v ?? "").replace(/[\r\n]+/g, " ").trim())
-      .filter(Boolean)
-  )];
+  const headingLines = recipientLines(input.recipient);
   const combinedSample = [
     input.heading,
     input.subjectPrefix,
@@ -215,7 +212,7 @@ export async function renderIndividualAppealPdfBlob(input: IndividualAppealPdfIn
     input.appeal,
     input.includedName ?? "",
     input.disclaimer,
-    ...recipientLines
+    ...headingLines
   ].join(" ");
   const fontStack = resolveFontStack(language, combinedSample);
 
@@ -228,12 +225,12 @@ export async function renderIndividualAppealPdfBlob(input: IndividualAppealPdfIn
   // Recipient block
   const recipientFont = `700 ${11 * SCALE}px ${fontStack}`;
   mctx.font = recipientFont;
-  for (const line of recipientLines) {
+  for (const line of headingLines) {
     for (const wrapped of wrapParagraph(mctx, line, MAX_TEXT_W)) {
       queue.push({ text: wrapped, font: recipientFont, color: "#0f172a", lineHeight: 16 * SCALE });
     }
   }
-  if (recipientLines.length > 0) {
+  if (headingLines.length > 0) {
     queue.push({ text: "", font: recipientFont, color: "#0f172a", lineHeight: 10 * SCALE });
   }
 

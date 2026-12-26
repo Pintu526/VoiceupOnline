@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "../i18n/useTranslation";
 import {
@@ -22,6 +23,7 @@ export function AccountLoginIdentifiers({ authUserId, permanentAccountId, email,
   const [updatedIdentifiers, setUpdatedIdentifiers] = useState<{ email?: string; phone?: string }>({});
   const [pending, setPending] = useState<{ value: string; current?: string; step: "reauth" | "verify" | "current_email" } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState("");
   const inFlight = useRef(false);
   const currentPrincipal = useRef(authUserId);
@@ -95,7 +97,7 @@ export function AccountLoginIdentifiers({ authUserId, permanentAccountId, email,
   return (
     <details className="account-state-card">
       <summary>{t("account.enrollment.manageIdentifiers")}</summary>
-      {permanentAccountId && <p>{t("account.enrollment.permanentAccount")} <bdi>{permanentAccountId}</bdi></p>}
+      {permanentAccountId && <><p className="v-acct-number">{here("Your account number")} <bdi>{permanentAccountId}</bdi><button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(permanentAccountId).then(() => setCopied(true), () => undefined)}>{here(copied ? "Copied" : "Copy")}</button></p><p>{here("Give this number to somebody who wants to invite you to a role.")}</p></>}
       {(updatedIdentifiers.email ?? email) && <p>{t("account.login.email")} <bdi>{updatedIdentifiers.email ?? email}</bdi></p>}
       {(updatedIdentifiers.phone ?? phone) && <p>{t("account.enrollment.mobile")} <bdi>{updatedIdentifiers.phone ?? phone}</bdi></p>}
       <p>{t("account.enrollment.manageHelp")}</p>

@@ -1,4 +1,4 @@
-import { here } from "../i18n/phrases";
+import { here, tell } from "../i18n/phrases";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Image as ImageIcon, Save, ShieldCheck, Trash2, Upload } from "lucide-react";
 import type { Campaign } from "../types";
@@ -28,6 +28,12 @@ const WORDING_FIELD_LABELS: Record<keyof CertificateLocalizedWording, string> = 
   qrInstructions: "QR verification instructions",
   slogan: "Campaign slogan",
   footer: "Certificate footer"
+};
+
+/** What each movable part of the certificate is, for the person who places it. */
+const PLACE_LABELS: Record<typeof PLACEMENT_KEYS[number], string> = {
+  heading: "Heading", intro: "Words before the name", name: "Name of the supporter", acknowledgement: "Words after the name", campaignLabel: "Word “Campaign”", campaign: "Name of the campaign", date: "Date of signing",
+  certificateId: "Certificate number", issuer: "Who issues it", qrHeading: "Heading of the QR code", qrInstructions: "Words beside the QR code", slogan: "Slogan", footer: "Last line"
 };
 
 const MULTILINE_WORDING_FIELDS = new Set<keyof CertificateLocalizedWording>([
@@ -88,7 +94,8 @@ export function CampaignCertificateSettingsPanel({ campaign, workspaceId }: { ca
 
   const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [message, setMessage] = useState("");
-  useEffect(() => { let active = true; setLoading(true); setLoadFailed(false); void readCampaignCertificateSettings(scope).then((value) => { if (active) setSettings(value); }).catch((error) => { if (active) { setLoadFailed(true); setMessage(error instanceof CertificateApiError ? error.message : "Certificate settings are unavailable."); } }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [scope]);
+  const [again, setAgain] = useState(0);
+  useEffect(() => { let active = true; setLoading(true); setLoadFailed(false); setMessage(""); void readCampaignCertificateSettings(scope).then((value) => { if (active) setSettings(value); }).catch((error) => { if (active) { setLoadFailed(true); setMessage(error instanceof CertificateApiError ? error.message : "Certificate settings are unavailable."); } }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [scope, again]);
   const preview = useMemo<ParticipationCertificate | null>(() => settings.artwork ? ({ id: "preview", certificateId: "SAMPLE-PREVIEW", campaignId: campaign.id, campaignSlug: campaign.slug, campaignName: campaign.title, supporterDisplayName: "Sample Supporter Name", participationDate: "2026-01-15T00:00:00.000Z", issuedAt: "2026-01-15T00:00:00.000Z", status: "valid", language, configurationVersion: settings.configurationVersion, verificationReference: "preview", verificationPath: "/certificates/verify/preview?ref=preview", artwork: settings.artwork, wording: normalizeCertificateWording(settings.wording), issuer: settings.issuer, placement: settings.placement, revokedAt: null, revocationReason: null }) : null, [campaign.id, campaign.slug, campaign.title, language, settings]);
   function updateWording(field: keyof CertificateLocalizedWording, value: string) {
     setSettings((current) => ({
@@ -111,21 +118,21 @@ export function CampaignCertificateSettingsPanel({ campaign, workspaceId }: { ca
   async function upload(file: File) { setMessage(""); setSaving(true); try { const artwork = await uploadCertificateArtwork(scope, file); setSettings((current) => ({ ...current, artwork })); } catch (error) { setMessage(error instanceof Error ? error.message : "Artwork upload failed."); } finally { setSaving(false); } }
   async function save() { if (settings.certificatesEnabled && !settings.artwork) { setMessage("Upload valid certificate artwork before enabling issuance."); return; } setSaving(true); setMessage(""); try { setSettings(await saveCampaignCertificateSettings(settings)); setMessage("Certificate settings saved securely."); } catch (error) { setMessage(error instanceof Error ? error.message : "Certificate settings could not be saved."); } finally { setSaving(false); } }
   return <section className="certificate-admin-panel" aria-labelledby="certificate-admin-title">
-    <div className="certificate-admin-heading"><div><span className="eyebrow">{here("Campaign-owned feature")}</span><h4 id="certificate-admin-title">{here("Participation certificates")}</h4><p className="helper-text">{here("Only the exact assigned Campaign Admin can change these campaign-scoped settings.")}</p></div><ShieldCheck size={28} aria-hidden="true" /></div>
-    {loading ? <p>{here("Loading certificate settings…")}</p> : <>
+    <div className="certificate-admin-heading"><div><h4 id="certificate-admin-title">{here("Participation certificates")}</h4><p className="helper-text">{here("Only the exact assigned Campaign Admin can change these campaign-scoped settings.")}</p></div><ShieldCheck size={28} aria-hidden="true" /></div>
+    {loading ? <p role="status">{here("Loading certificate settings…")}</p> : loadFailed ? <div role="alert"><p>{here("The certificate settings of this campaign cannot be opened now. Nothing was changed.")}</p><button className="secondary-button" type="button" onClick={() => setAgain((n) => n + 1)}>{here("Try again")}</button></div> : <>
       <label className="toggle-row certificate-enable-toggle"><input type="checkbox" checked={settings.certificatesEnabled} onChange={(event) => setSettings({ ...settings, certificatesEnabled: event.target.checked })} /><span><strong>{here("Enable Participation Certificates")}</strong><small>{here("Off by default. Issuance also requires valid artwork.")}</small></span></label>
       {settings.certificatesEnabled && <div className="certificate-settings-grid"><div className="certificate-settings-controls">
         <label className="drop-zone compact-drop"><Upload size={24} /><strong>{settings.artwork ? here("Replace Certificate Image") : here("Upload Certificate Image")}</strong><span>{here("PNG, JPEG or WebP; up to 12 MB.")}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} /></label>
         {settings.artwork && <button className="secondary-button" type="button" onClick={() => setSettings({ ...settings, certificatesEnabled: false, artwork: null })}><Trash2 size={16} />{" "}{here("Remove Image")}</button>}
         <label>{here("Preview language")}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="or">ଓଡ଼ିଆ</option></select></label>
-        <fieldset className="certificate-wording-fields" data-certificate-language={language}><legend>{here("Dynamic wording for this language")}</legend>{CERTIFICATE_WORDING_FIELDS.map((field) => <label key={field}>{WORDING_FIELD_LABELS[field]}{MULTILINE_WORDING_FIELDS.has(field)
+        <fieldset className="certificate-wording-fields" data-certificate-language={language}><legend>{here("Dynamic wording for this language")}</legend>{CERTIFICATE_WORDING_FIELDS.map((field) => <label key={field}>{here(WORDING_FIELD_LABELS[field])}{MULTILINE_WORDING_FIELDS.has(field)
           ? <textarea rows={field === "acknowledgement" || field === "qrInstructions" ? 3 : 2} value={settings.wording[language][field]} onChange={(event) => updateWording(field, event.target.value)} />
           : <input value={settings.wording[language][field]} onChange={(event) => updateWording(field, event.target.value)} />}</label>)}</fieldset>
         <label>{here("Issuer name")}<input value={settings.issuer.name} onChange={(event) => setSettings({ ...settings, issuer: { ...settings.issuer, name: event.target.value } })} /></label>
         <label>{here("Issuer title")}<input value={settings.issuer.title} onChange={(event) => setSettings({ ...settings, issuer: { ...settings.issuer, title: event.target.value } })} /></label>
         <details><summary>{here("Safe content placement and typography")}</summary><p className="helper-text">{here("Position and size values stay within the certificate artwork. Preview, PDF and print all use this same saved layout.")}</p>{PLACEMENT_KEYS.map((key) => {
           const item = settings.placement[key];
-          return <fieldset className="certificate-placement-row" key={key}><legend>{key}</legend>
+          return <fieldset className="certificate-placement-row" key={key}><legend>{here(PLACE_LABELS[key])}</legend>
             <label>X %<input type="number" min="0" max="100" step="0.1" value={item.x} onChange={(event) => updatePlacement(key, { x: Number(event.target.value) })} /></label>
             <label>Y %<input type="number" min="0" max="100" step="0.1" value={item.y} onChange={(event) => updatePlacement(key, { y: Number(event.target.value) })} /></label>
             <label>{here("Width %")}<input type="number" min="5" max="90" step="0.1" value={item.width} onChange={(event) => updatePlacement(key, { width: Number(event.target.value) })} /></label>
@@ -145,7 +152,7 @@ export function CampaignCertificateSettingsPanel({ campaign, workspaceId }: { ca
               const item = settings.placement[key];
               return <button type="button" key={key} className={`certificate-drag-handle${selectedPlacement === key ? " is-selected" : ""}`}
                 style={{ left: `${item.x}%`, top: `${item.y}%`, width: `${item.width}%`, height: `${item.height}%` }}
-                title={`Move ${key}`} aria-label={`Move ${key}; use arrow keys to adjust position`}
+                title={here(PLACE_LABELS[key])} aria-label={here("Move “{part}” with the arrow keys").replace("{part}", here(PLACE_LABELS[key]))}
                 onPointerDown={event => beginDrag(event, key)}
                 onPointerMove={drag} onPointerUp={stopDrag} onPointerCancel={stopDrag}
                 onKeyDown={event => {
@@ -156,11 +163,11 @@ export function CampaignCertificateSettingsPanel({ campaign, workspaceId }: { ca
                   setSelectedPlacement(key);
                   const step = event.shiftKey ? 1 : 0.1;
                   movePlacement(key, item.x + offset[0] * step, item.y + offset[1] * step);
-                }}><span>{key}</span></button>;
+                }}><span>{here(PLACE_LABELS[key])}</span></button>;
             })}
           </div>
         </div> : <div className="certificate-artwork-empty">{here("Upload certificate artwork to preview.")}</div>}</div></div>}
-      <div className="certificate-admin-actions"><button className="primary-button" type="button" disabled={loadFailed || saving || (settings.certificatesEnabled && !settings.artwork)} onClick={() => void save()}><Save size={16} /> {saving ? here("Saving…") : here("Save Certificate Settings")}</button>{message && <p role="status">{message}</p>}</div>
+      <div className="certificate-admin-actions"><button className="primary-button" type="button" disabled={loadFailed || saving || (settings.certificatesEnabled && !settings.artwork)} onClick={() => void save()}><Save size={16} /> {saving ? here("Saving…") : here("Save Certificate Settings")}</button>{message && <p role="status">{tell(message)}</p>}</div>
     </>}
   </section>;
 }

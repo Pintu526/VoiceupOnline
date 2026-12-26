@@ -64,6 +64,42 @@ export function createSupabaseRoleManagementService(client: SupabaseClient) {
       return data as unknown as RoleEligibilitySnapshotResult;
     },
 
+    async createInvitation(input: {
+      workspaceId: string;
+      campaignId: string;
+      roleId: "volunteer" | "coordinator";
+      accountId: string;
+      jurisdictionId: string;
+      jurisdictionPath: string[];
+      tokenHash: string;
+      expiresAt: string;
+      operationId: string;
+    }): Promise<string> {
+      const { data, error } = await client.rpc("voiceup_create_role_invitation", {
+        p_workspace_id: input.workspaceId,
+        p_campaign_id: input.campaignId,
+        p_role_id: input.roleId,
+        p_intended_account_id: input.accountId,
+        p_jurisdiction_id: input.jurisdictionId,
+        p_jurisdiction_path: input.jurisdictionPath,
+        p_token_hash: input.tokenHash,
+        p_expires_at: input.expiresAt,
+        p_operation_id: input.operationId
+      });
+      if (error || !data) rpcError(error, "Invitation could not be created.");
+      return String(data);
+    },
+
+    async revokeInvitation(input: { invitationId: string; expectedVersion: number; reason: string; operationId: string }): Promise<void> {
+      const { error } = await client.rpc("voiceup_revoke_role_invitation", {
+        p_invitation_id: input.invitationId,
+        p_expected_version: input.expectedVersion,
+        p_reason: input.reason,
+        p_operation_id: input.operationId
+      });
+      if (error) rpcError(error, "Invitation could not be revoked.");
+    },
+
     async acceptInvitation(input: {
       invitationId: string;
       tokenHash: string;

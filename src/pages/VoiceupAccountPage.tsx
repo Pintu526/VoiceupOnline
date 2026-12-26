@@ -1,3 +1,6 @@
+import { InvitationCard } from "../organise/InvitationCard";
+import { forgetInvitation, invitationHere } from "../organise/invitation.ts";
+import { createSupabaseRoleManagementService } from "../businessOs/roles/supabaseRoleService";
 import { SupportContactLine } from "../support/SupportContact";
 import { here } from "../i18n/phrases";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -26,7 +29,7 @@ import {
   type SupporterDashboardModel,
   type VoiceupAccessManifest
 } from "../accountAccess.ts";
-import { getCurrentSupporterIdentity, logoutSupporter } from "../supporterAuth.ts";
+import { getCurrentSupporterIdentity, getSupporterAuthClient, logoutSupporter } from "../supporterAuth.ts";
 import { subscribeWorkspaceEditingContextInvalidation } from "../backend";
 import { clearAccountFieldCollectionRecovery } from "../fieldCollectionRecovery";
 import { SupporterDashboardV2 } from "./SupporterDashboardV2";
@@ -48,11 +51,26 @@ function compactLocation(location: Record<string, string>): string {
     .join(", ");
 }
 
+/** Where each entry leads, in words for the person; the entries themselves come from the server's list. */
+function destinationTitle(destination: AccessDestination) { return destination.kind === "field_collection" ? here("Collect signatures on paper") : destination.kind === "platform" ? here("VoiceUp platform administration") : destination.title; }
+function destinationDetail(destination: AccessDestination, manifest: VoiceupAccessManifest) {
+  const campaign = (id?: string) => manifest.supporterOwnerships.find((item) => item.campaignId === id)?.campaignTitle ?? manifest.workspaceMemberships.find((item) => item.workspaceId === destination.workspaceId)?.workspaceName ?? "";
+  if (destination.kind === "platform") return here("Platform owner");
+  if (destination.kind === "campaign_admin") return here("You look after this campaign");
+  if (destination.kind === "field_collection") return campaign(destination.campaignId);
+  if (destination.kind === "coordinator") { const own = manifest.coordinatorBindings.find((item) => `coordinator:${item.coordinatorId}` === destination.id); return here("Coordinator for {place}").replace("{place}", own?.geography?.name || campaign(own?.campaignIds[0])); }
+  if (destination.kind === "supporter") return here(/volunteer/.test(destination.detail) ? "You support this campaign and help as a volunteer" : "You support this campaign");
+  return here(/owner|admin/.test(destination.detail) ? "You run this workspace" : "You work in this workspace");
+}
+
 export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPageProps) {
   const { t } = useTranslation();
   const translationRef = useRef(t);
   translationRef.current = t;
   const manageIdentifiers = new URLSearchParams(window.location.search).get("manage") === "identifiers";
+  // Somebody who comes with an invitation answers it here before going on to a workspace.
+  const [invitation, setInvitation] = useState(() => invitationHere(window.location.hash ?? "", window.sessionStorage));
+  const invited = Boolean(invitation);
   const [manifest, setManifest] = useState<VoiceupAccessManifest | null>(null);
   const [dashboard, setDashboard] = useState<SupporterDashboardModel | null>(null);
   const [loading, setLoading] = useState(true);
@@ -105,7 +123,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
         setDashboard(nextDashboard);
         if (supporterAccountId) {
           if (!nextDashboard) throw new AccountAccessError("supporter_dashboard_not_authorized");
-        } else if (!manageIdentifiers) {
+        } else if (!manageIdentifiers && !invited) {
           const destination = resolveAutomaticDestination(nextManifest);
           if (destination && destination.path !== "/account") {
             const workspaceSelection = getDestinationWorkspaceSelection(destination);
@@ -147,7 +165,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
     });
     window.addEventListener("focus", load);
     return () => { active = false; accountGeneration.current += 1; unsubscribe(); window.removeEventListener("focus", load); };
-  }, [supporterAccountId, reload, manageIdentifiers]);
+  }, [supporterAccountId, reload, manageIdentifiers, invited]);
 
   const destinations = useMemo(() => manifest ? getAuthorizedDestinations(manifest) : [], [manifest]);
   const supporterLocation = dashboard ? compactLocation(dashboard.supporter.location) : "";
@@ -210,7 +228,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
   }
 
   return (
-    <main className={`account-shell account-supporter-v2-shell${dashboard ? "" : " civic-ink-account"}`}>
+    <main className={`account-shell account-supporter-v2-shell${dashboard ? "" : " civic-ink-account"} v-acct`}>
       <header className="account-header account-supporter-v2-header">
         <a className="brand" href="/account" aria-label={here("VoiceUp account")}>
           <span className="brand-mark"><Megaphone size={22} /></span>
@@ -225,18 +243,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
         </div>
       </header>
 
-      {!dashboard && (<>
-      <AccountLoginIdentifiers
-        key={manifest.user.id}
-        authUserId={manifest.user.id}
-        permanentAccountId={manifest.user.permanentAccountId}
-        email={manifest.user.email}
-        phone={manifest.user.phone}
-      />
-      {manifest.user.permanentAccountId && <AccountDependentReviews key={manifest.user.id + "-dependent-reviews"} authUserId={manifest.user.id} />}
-      <ParticipantProfileCompletion key={manifest.user.id + "-participant-profile"} manifest={manifest} />
-      </>)}
-
+      {invitation && <InvitationCard link={invitation} service={createSupabaseRoleManagementService(getSupporterAuthClient() as unknown as Parameters<typeof createSupabaseRoleManagementService>[0])} onDone={() => { forgetInvitation(window.sessionStorage); window.history.replaceState(null, "", "/account?manage=identifiers"); setInvitation(undefined); }} />}
       {dashboard ? (
         <SupporterDashboardV2
           key={dashboard.account.accountId}
@@ -248,18 +255,17 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
         />
       ) : (
         <section className="account-switcher" aria-labelledby="account-switcher-title">
-          <span className="eyebrow">{t("account.dashboard.authorizedAccess")}</span>
           <h1 id="account-switcher-title">{t("account.dashboard.chooseWorkspace")}</h1>
           <p>{t("account.dashboard.chooseHelp")}</p>
           {destinations.length ? (
             <ul className="account-destination-grid">
               {destinations.map((destination) => (
-                <li key={destination.id}><button type="button" onClick={() => openDestination(destination)}>
+                <li key={destination.id}><button type="button" disabled={destination.path === "/account"} onClick={() => openDestination(destination)}>
                   <span className="account-destination-icon">
                     {destination.kind === "supporter" ? <UserRound size={22} /> : destination.kind === "coordinator" ? <UsersRound size={22} /> : <BriefcaseBusiness size={22} />}
                   </span>
-                  <span><strong>{destination.kind === "field_collection" ? t("fieldCollectionAccess.title") : destination.title}</strong><small>{destination.detail}</small></span>
-                  <ArrowRight size={18} aria-hidden="true" />
+                  <span><strong>{destinationTitle(destination)}</strong><small>{destinationDetail(destination, manifest)}</small></span>
+                  {destination.path !== "/account" && <ArrowRight size={18} aria-hidden="true" />}
                 </button></li>
               ))}
             </ul>
@@ -272,7 +278,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
           )}
         </section>
       )}
-      {dashboard && (<>
+      <section className="v-acct-more" aria-labelledby="account-safety"><h2 id="account-safety">{here("Signing in and safety")}</h2>
       <AccountLoginIdentifiers
         key={manifest.user.id}
         authUserId={manifest.user.id}
@@ -282,7 +288,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
       />
       {manifest.user.permanentAccountId && <AccountDependentReviews key={manifest.user.id + "-dependent-reviews"} authUserId={manifest.user.id} />}
       <ParticipantProfileCompletion key={manifest.user.id + "-participant-profile"} manifest={manifest} />
-      </>)}
+      </section>
     </main>
   );
 }

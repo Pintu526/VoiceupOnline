@@ -1,3 +1,4 @@
+import { InvitePeople } from "../../organise/InvitePeople";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import {
   Activity,
@@ -1720,6 +1721,7 @@ function OrganiseRoleGovernancePanel({
                 <button type="button" className="secondary-button" onClick={() => void refreshRoles()}>{say("Try again", "फिर कोशिश करें", "ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ")}</button>
               </div>
             )}
+            {roleSnapshot && roleService && activeCampaign && <InvitePeople key={targetRole} service={roleService} snapshot={roleSnapshot} workspaceId={workspaceId} campaign={activeCampaign} role={targetRole} onChanged={refreshRoles} />}
             {roleSnapshot && roleSnapshot.applications.length === 0 && roleSnapshot.assignments.length === 0 && <p>{say("Nobody has asked for a role in this campaign yet.", "इस अभियान में अभी किसी ने भूमिका नहीं माँगी।", "ଏହି ଅଭିଯାନରେ ଏପର୍ଯ୍ୟନ୍ତ କେହି ଭୂମିକା ମାଗିନାହାନ୍ତି।")}</p>}
             <div className="v-work">
               {(roleSnapshot?.applications ?? []).map((raw) => {

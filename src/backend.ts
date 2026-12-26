@@ -2415,6 +2415,14 @@ export async function loadPublicCampaign(slug: string): Promise<PublicCampaignPa
   return data?.campaign ?? null;
 }
 
+/** The campaigns shown on a customer's own web address. A server that does not know this question yet answers with an error. */
+export async function listPortalCampaigns(domain: string): Promise<unknown> {
+  if (!supabase) throw new Error("backend_unavailable");
+  const { data, error } = await supabase.functions.invoke("voiceup-public-campaign", { body: { action: "list_portal_campaigns", domain } });
+  if (error) throw new Error("portal_unavailable");
+  return data;
+}
+
 export async function loadPublicCampaignJourney(referralCode: string): Promise<PublicCampaignJourney | null> {
   if (!supabase) return null;
   const { data, error } = await supabase.functions.invoke<{

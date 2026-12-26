@@ -25,8 +25,8 @@ export function CampaignStudioConfigurationFields({ value, update, workspaceId, 
           maxLength={field === "objectives" || field === "donationPaymentDetails" ? 12000 : 2048}
           value={value[field] ?? ""} onChange={event => set(field, event.target.value)} />
       </label>)}
-      <label>{tr("heroImageZoom")}<input type="number" min={0.1} max={5} step={0.1} value={value.heroImageZoom ?? 1}
-        onChange={event => { if (Number.isFinite(event.target.valueAsNumber)) set("heroImageZoom", event.target.valueAsNumber); }} /></label>
+      <label>{tr("heroImageZoom")}<input type="number" min={100} max={220} step={5} value={(value.heroImageZoom ?? 100) <= 5 ? Math.round((value.heroImageZoom ?? 1) * 100) : value.heroImageZoom ?? 100}
+        onChange={event => { const percent = event.target.valueAsNumber; if (Number.isFinite(percent)) set("heroImageZoom", percent); }} /></label>
       {Object.entries(choices).map(([field, options]) => <label key={field}>{tr(field)}
         <select value={String(value[field as keyof CampaignStudioConfiguration] ?? "")} onChange={event => set(field as keyof CampaignStudioConfiguration, event.target.value || null)}>
           <option value="">{tr("existing")}</option>

@@ -75,6 +75,8 @@ export interface PublicCampaignPresentation {
   logoAsset: string;
   heroAsset: string;
   placeholderHeroAsset: string;
+  /** The same artwork, small enough for a list of campaigns. */
+  cardAsset?: string;
   copy: Record<Language, PublicCampaignPresentationCopy>;
 }
 
@@ -311,6 +313,7 @@ export const publicCampaignPresentationConfig: Record<string, PublicCampaignPres
     logoAsset: "/brands/gau-samman/campaign-logo.png",
     heroAsset: GAU_SAMMAN_FINAL_ARTWORK_ASSET,
     placeholderHeroAsset: "/brands/goudhan/gau-samman-hero.svg",
+    cardAsset: "/brands/gau-samman/gau-samman-card.webp",
     copy: gauSammanCopy
   }
 };

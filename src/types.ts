@@ -443,6 +443,8 @@ export interface Campaign {
   authoritySelectionMode: AuthoritySelectionMode;
   selectedAuthorityId: string;
   /** Further recipients and copies, by the id of an authority of the workspace. */
+  /** How this campaign appears on the homepage of the organisation's own web address. Absent: shown, not featured, by date. */
+  portal?: { visible?: boolean; featured?: boolean; order?: number };
   secondaryAuthorityIds?: string[];
   ccAuthorityIds?: string[];
   geographyMode?: CampaignGeographyMode;

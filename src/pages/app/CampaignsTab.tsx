@@ -50,6 +50,7 @@ import type {
 import type { CampaignTemplate } from "../../campaignTemplates";
 import type { AuthorityDirectoryEntry } from "../../authorityDirectory";
 import { MoreAuthorities } from "./MoreAuthorities";
+import { PortalSettings } from "../../movement/PortalSettings";
 import {
   getCurrentWorkspaceId,
   invokeWorkspaceLocationCatalog
@@ -1451,6 +1452,9 @@ export function CampaignsTab({
                     onChange={(e) => setCampaignDraft({ ...campaignDraft, qrLabel: e.target.value })}
                   />
                 </Field>
+                <div className="wide">
+                  <PortalSettings campaign={campaignDraft} onChange={(portal) => setCampaignDraft({ ...campaignDraft, portal })} />
+                </div>
               </div>
             )}
 

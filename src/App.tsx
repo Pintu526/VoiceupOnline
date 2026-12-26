@@ -341,6 +341,9 @@ import {
   isGoudhanProductionCampaign
 } from "./config/goudhanProduction";
 import { toPublicParticipationRequest } from "./movementRequests";
+import { portalPlace } from "./movement/portalHost";
+import { withOrganiserSettings } from "./movement/organiserSettings";
+import { CampaignWayBack } from "./movement/CampaignWayBack";
 
 import { MarketingHomePage } from "./pages/MarketingHomePage";
 import { CampaignOsLandingPage } from "./pages/CampaignOsLandingPage";
@@ -403,6 +406,7 @@ function getInitialWorkspaceTab():
   return "command";
 }
 
+const MovementPortal = lazy(() => import("./movement/MovementPortal").then(module => ({ default: module.MovementPortal })));
 // ─── Route detection (computed once, outside component) ──────────────────────
 const publicCampaignSlug = getPublicCampaignSlug();
 const supporterPortalCode = getSupporterPortalCode();
@@ -2176,7 +2180,8 @@ function App() {
       const refreshed = await reloadRemoteState(context);
       const refreshedState = refreshed?.state;
       if (!refreshed || !refreshedState || refreshed.context.workspaceId !== context.workspaceId) throw new Error("campaign_studio_stale");
-      setCampaigns(refreshedState.campaigns);
+      // The revision holds the text of a campaign. Who gets a copy and how it stands on the homepage are kept with the campaign itself.
+      setCampaigns(refreshedState.campaigns.map(campaign => campaign.id === draft.id ? withOrganiserSettings(campaign, previous, draft) : campaign));
       setWorkspaceEditingContext(refreshed.context);
       setActiveCampaignId(draft.id);
       setCampaignFormMode("edit");
@@ -5302,6 +5307,10 @@ function VoiceUpRoot() {
   if (fieldRoute) return canPreviewDeferredCampaignOperations()
     ? <FieldCollectionRoute route={fieldRoute} />
     : <App />;
+  // A customer's own web address: its homepage and list of campaigns. A campaign page only gets a way back to them.
+  const portal = portalPlace(window.location);
+  if (portal?.place === "campaign") return <><CampaignWayBack domain={portal.domain} /><App /></>;
+  if (portal) return <Suspense fallback={null}><MovementPortal domain={portal.domain} place={portal.place} otherwise={<App />} /></Suspense>;
   return <App />;
 }
 

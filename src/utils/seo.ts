@@ -25,6 +25,28 @@ export function updateSeoMetadata(
   setMetaProperty("og:title", title);
   setMetaProperty("og:description", description ?? "");
   setMetaProperty("og:type", isPublicCampaignRoute ? "article" : "website");
+  if (isPublicCampaignRoute && campaign) setAddressAndPicture(`${window.location.origin}/c/${campaign.slug}`, campaign.heroImage);
+}
+
+/** The title, summary, picture and address that a page gives when it is shared. */
+export function setPageMetadata(page: { title: string; description: string; url: string; image?: string }): void {
+  document.title = page.title;
+  setMetaTag("description", page.description);
+  setMetaProperty("og:title", page.title);
+  setMetaProperty("og:description", page.description);
+  setMetaProperty("og:type", "website");
+  setAddressAndPicture(page.url, page.image);
+}
+
+function setAddressAndPicture(url: string, image: string | undefined): void {
+  setMetaProperty("og:url", url);
+  let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!canonical) { canonical = document.createElement("link"); canonical.rel = "canonical"; document.head.appendChild(canonical); }
+  canonical.href = url;
+  // Other services can only fetch a picture that has an address of its own.
+  const picture = image && !image.startsWith("data:") ? new URL(image, window.location.origin).href : "";
+  if (picture) setMetaProperty("og:image", picture); else document.querySelector('meta[property="og:image"]')?.remove();
+  setMetaTag("twitter:card", picture ? "summary_large_image" : "summary");
 }
 
 function setMetaTag(name: string, content: string): void {

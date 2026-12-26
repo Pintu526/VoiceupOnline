@@ -13,6 +13,7 @@ import {
 } from "../src/businessOs/electoral/electoralAuthorityResolver.ts";
 import {
   getAuthorityOptionsForCampaign,
+  getSignerSelectedAuthority,
   resolveElectoralAuthoritiesForSigner
 } from "../src/utils/authority.ts";
 import {
@@ -174,4 +175,72 @@ test("statewide Odisha campaign routes MLAs, resolves signing recipient, and gen
   const khordhaOpts = getAuthorityOptionsForCampaign(khordhaCampaign, allRules);
   assert.equal(khordhaOpts.length, 8);
   assert.ok(khordhaOpts.every((a) => a.district === "Khordha"));
+});
+
+test("getSignerSelectedAuthority auto-resolves single-AC blocks, blocks ambiguous split blanks, and drops stale selections", () => {
+  const allRules = ODISHA_ASSEMBLY_CONSTITUENCIES.map((c) => constituencyToAuthorityRule(c, "Cow Protection"));
+  const statewideCampaign = {
+    id: "cmp-odisha-submit-guard",
+    slug: "odisha-submit-guard",
+    title: "Odisha Electoral Routing Guard Test",
+    category: "Cow Protection",
+    state: "Odisha",
+    district: "",
+    block: "",
+    panchayat: "",
+    authorityTargetLevel: "district",
+    authoritySelectionMode: "public_choice",
+    appealContent: "Synthetic appeal body."
+  };
+
+  // 1. Single-AC block (Komna -> AC-71 Nuapada) auto-resolves even when selectedAuthorityId is empty
+  const auto = getSignerSelectedAuthority(statewideCampaign, "", allRules, {
+    district: "Nuapada",
+    block: "Komna"
+  });
+  assert.equal(auto.id, "electoral-od-ac-071");
+  assert.match(auto.name, /Jay Dholakia/);
+
+  // 2. Split multi-AC block (Barpali -> AC-2 Bijepur, AC-3 Bargarh) NEVER silently falls back to options[0]
+  const ambiguousBlank = getSignerSelectedAuthority(statewideCampaign, "", allRules, {
+    district: "Bargarh",
+    block: "Barpali"
+  });
+  assert.equal(ambiguousBlank.id, "");
+  assert.equal(ambiguousBlank.name, "");
+
+  // 3. Stale selection from an unrelated constituency is rejected for a split block
+  const staleSplit = getSignerSelectedAuthority(statewideCampaign, "electoral-od-ac-071", allRules, {
+    district: "Bargarh",
+    block: "Barpali"
+  });
+  assert.equal(staleSplit.id, "");
+
+  // 4. Valid explicit selection for a split block succeeds
+  const explicitSplit = getSignerSelectedAuthority(statewideCampaign, "electoral-od-ac-003", allRules, {
+    district: "Bargarh",
+    block: "Barpali"
+  });
+  assert.equal(explicitSplit.id, "electoral-od-ac-003");
+  assert.match(explicitSplit.name, /Bargarh/);
+
+  // 5. District-only location (no block) requires explicit constituency selection
+  const districtOnly = getSignerSelectedAuthority(statewideCampaign, "", allRules, {
+    district: "Khordha"
+  });
+  assert.equal(districtOnly.id, "");
+
+  // 6. Stale selection from wrong district is auto-replaced on single-AC block
+  const staleSingle = getSignerSelectedAuthority(statewideCampaign, "electoral-od-ac-001", allRules, {
+    district: "Nuapada",
+    block: "Komna"
+  });
+  assert.equal(staleSingle.id, "electoral-od-ac-071");
+
+  // 7. Full & public-stripped serialized payloads stay well within JSONB/Edge limits
+  const fullBytes = Buffer.byteLength(JSON.stringify(allRules));
+  const stripped = allRules.map(({ intelligence, ...rest }) => rest);
+  const publicBytes = Buffer.byteLength(JSON.stringify(stripped));
+  assert.ok(fullBytes < 512 * 1024, `Unexpected full payload size: ${fullBytes}`);
+  assert.ok(publicBytes < 200 * 1024, `Unexpected public payload size: ${publicBytes}`);
 });

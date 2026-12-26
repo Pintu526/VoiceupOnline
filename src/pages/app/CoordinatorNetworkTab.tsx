@@ -71,7 +71,7 @@ import { normalizeIndianPhone } from "../../shared/deduplication/supporterIdenti
 import { Field } from "../../ui/Field";
 import { MetricCard } from "../../ui/MetricCard";
 import { Panel } from "../../ui/Panel";
-import { phrase } from "../../i18n/phrases";
+import { phrase, here } from "../../i18n/phrases";
 import { Problem, problemOf, problemSentence, type ProblemKind } from "../../design/problem";
 
 interface CoordinatorNetworkTabProps {
@@ -1438,7 +1438,7 @@ export function CoordinatorNetworkTab({
             {reportingTree.length === 0 ? (
               <div className="empty-state compact-empty"><span className="coordinator-state-icon" aria-hidden="true"><GitBranch size={26} /></span><h3>{say("Nobody reports to anyone yet")}</h3><p>{say("Open a coordinator and choose who they report to.")}</p></div>
             ) : (
-              <ul className="coordinator-tree" role="tree" aria-label="Coordinator reporting hierarchy" {...(language === "en" ? {} : { "aria-label": say("Who reports to whom") })}>
+              <ul className="coordinator-tree" role="tree" aria-label={here("Coordinator reporting hierarchy")} {...(language === "en" ? {} : { "aria-label": say("Who reports to whom") })}>
                 {reportingTree.map((node) => <CoordinatorTreeBranch key={node.coordinator.id} node={node} onOpenProfile={(coordinator) => void showProfilePhoto(coordinator)} />)}
               </ul>
             )}

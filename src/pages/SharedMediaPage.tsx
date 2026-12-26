@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { useEffect, useState } from "react";
 
 export default function SharedMediaPage() {
@@ -22,16 +23,16 @@ export default function SharedMediaPage() {
   return <main style={{ minHeight: "100vh", background: "#f4f7fb", padding: "clamp(20px,5vw,64px)", fontFamily: "system-ui, sans-serif", color: "#183049" }}>
     <div style={{ maxWidth: 850, margin: "auto", background: "white", borderRadius: 22, padding: "clamp(20px,4vw,40px)", boxShadow: "0 14px 50px #17385b17" }}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 24 }}>
-        <strong style={{ fontSize: 24 }}>VoiceUp <span style={{ color: "#13866b" }}>Global</span></strong>
-        <a href="/" style={{ color: "#126a8b" }}>Visit VoiceUp</a>
+        <strong style={{ fontSize: 24 }}>VoiceUp <span style={{ color: "#13866b" }}>{here("Global")}</span></strong>
+        <a href="/" style={{ color: "#126a8b" }}>{here("Visit VoiceUp")}</a>
       </header>
-      <h1 style={{ fontSize: 24 }}>Campaign media</h1>
-      {error ? <p role="alert">{error}</p> : !media ? <p>Checking media approval…</p> : <>
+      <h1 style={{ fontSize: 24 }}>{here("Campaign media")}</h1>
+      {error ? <p role="alert">{tell(error)}</p> : !media ? <p>{here("Checking media approval…")}</p> : <>
         {media.mediaType === "video"
           ? <video src={media.url} controls playsInline style={{ width: "100%", maxHeight: "70vh", borderRadius: 12 }} />
-          : <img src={media.url} alt={media.caption || "Approved campaign media"} style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", borderRadius: 12 }} />}
+          : <img src={media.url} alt={media.caption || here("Approved campaign media")} style={{ width: "100%", maxHeight: "70vh", objectFit: "contain", borderRadius: 12 }} />}
         {media.caption && <p style={{ fontSize: 17 }}>{media.caption}</p>}
-        <p style={{ fontSize: 13, color: "#52677d" }}>Shared with permission by a VoiceUp supporter.</p>
+        <p style={{ fontSize: 13, color: "#52677d" }}>{here("Shared with permission by a VoiceUp supporter.")}</p>
       </>}
     </div>
   </main>;

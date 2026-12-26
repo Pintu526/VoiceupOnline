@@ -1,4 +1,4 @@
-import { phrase } from "../i18n/phrases";
+import { phrase, here } from "../i18n/phrases";
 import { claimSupporterAccount, isUsableSupporterClaimGrant } from "../supporterAccountClaim";
 import {
   claimPaperSupporterActivation,
@@ -1427,7 +1427,7 @@ export function PublicCampaignPage({
   const reminderWorkspaceId = organization?.id || "";
   const reminderPreferences = reminderWorkspaceId ? (
     <details className="public-consent-group">
-      <summary>Manage opt-in campaign reminder preferences</summary>
+      <summary>{here("Manage opt-in campaign reminder preferences")}</summary>
       <CitizenReminderPreferencesPanel workspaceId={reminderWorkspaceId} campaignId={campaign.id} />
     </details>
   ) : null;
@@ -2506,7 +2506,7 @@ export function PublicCampaignPage({
   const petitionDesign = !isGoudhanExperience && !premiumPresentation;
 
   const accountToolbar = (
-      <div className="public-page-language-toolbar" aria-label="Language selector">
+      <div className="public-page-language-toolbar" aria-label={here("Language selector")}>
         {petitionDesign && <a className="pt-brand" href="/campaignOS" aria-label="CampaignOS"><ProductMark product="campaign" size={28} /><span>CampaignOS</span></a>}
         {supporterSession ? (
           <div className="gsaa-account-menu-anchor">
@@ -2572,7 +2572,7 @@ export function PublicCampaignPage({
               >
                 <div className="gsaa-auth-popover-heading">
                   <strong id="gsaa-header-auth-title">{t("account.login.campaignTitle")}</strong>
-                  <button type="button" aria-label="Close sign in" onClick={() => {
+                  <button type="button" aria-label={here("Close sign in")} onClick={() => {
                     setAuthPopoverOpen(false);
                     signInTriggerRef.current?.focus();
                   }}><X size={18} /></button>
@@ -2617,7 +2617,7 @@ export function PublicCampaignPage({
   return (
     <>
       {premiumPresentation && (
-        <header className="gsaa-v3-fixed-header" aria-label="Campaign account header">
+        <header className="gsaa-v3-fixed-header" aria-label={here("Campaign account header")}>
           <div className="gsaa-v3-fixed-header-inner">
             <div className="gsaa-v3-header-brand">
               <img src={premiumPresentation.logoAsset} alt="" aria-hidden="true" />
@@ -2805,15 +2805,15 @@ export function PublicCampaignPage({
                   fetchPriority="high"
                   decoding="async"
                 />
-                <div className="public-national-hero-devotional" aria-label="Devotional media block for Gau Samman" >
+                <div className="public-national-hero-devotional" aria-label={here("Devotional media block for Gau Samman")} >
                   <div className="public-national-hero-devotional-header">
                     <span className="public-national-hero-devotional-title">{"\u0965\u0020\u0936\u094d\u0930\u0940\u0020\u0938\u0941\u0930\u092d\u094d\u092f\u0948\u0020\u0928\u092e\u0903\u0020\u0965"}</span>
                     <button
                       type="button"
                       className="public-national-hero-audio-button"
                       onClick={handleMantraToggle}
-                      aria-label={audioEnabled ? "Pause mantra audio" : "Play mantra audio"}
-                      title={audioEnabled ? "Pause mantra audio" : "Play mantra audio"}
+                      aria-label={audioEnabled ? here("Pause mantra audio") : here("Play mantra audio")}
+                      title={audioEnabled ? here("Pause mantra audio") : here("Play mantra audio")}
                     >
                       {audioEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
                     </button>
@@ -2823,14 +2823,14 @@ export function PublicCampaignPage({
                     className="public-national-hero-video"
                     style={{ height: "clamp(180px, 22vw, 250px)" }}
                     src={monkpujaVideoSources[monkpujaVideoIndex]}
-                    title="Gau Samman Ahvaan video"
+                    title={here("Gau Samman Ahvaan video")}
                     autoPlay
                     muted
                     playsInline
                     controls={false}
                     preload="auto"
                     loop
-                    aria-label="Gau Samman Ahvaan video"
+                    aria-label={here("Gau Samman Ahvaan video")}
                     onEnded={() => setMonkpujaVideoIndex(0)}
                   />
                   <audio
@@ -2838,7 +2838,7 @@ export function PublicCampaignPage({
                     src="/assets/sri-surabhyai-namah.mp3"
                     preload="auto"
                     loop
-                    aria-label="Mantra audio"
+                    aria-label={here("Mantra audio")}
                     onPause={() => setAudioEnabled(false)}
                     onEnded={() => setAudioEnabled(false)}
                     onError={() => setAudioEnabled(false)}
@@ -2849,13 +2849,13 @@ export function PublicCampaignPage({
                         key={panchagavyaVideoSources[panchagavyaVideoIndex]}
                         className="public-national-hero-local-video"
                         src={panchagavyaVideoSources[panchagavyaVideoIndex]}
-                        title="Gau Samman Ahvaan video"
+                        title={here("Gau Samman Ahvaan video")}
                         autoPlay
                         muted
                         playsInline
                         controls={false}
                         preload="auto"
-                        aria-label="Gau Samman Ahvaan video"
+                        aria-label={here("Gau Samman Ahvaan video")}
                         onEnded={() => setPanchagavyaVideoIndex((current) => (current + 1) % panchagavyaVideoSources.length)}
                       />
                     </div>
@@ -3203,7 +3203,7 @@ export function PublicCampaignPage({
       </div>
 
       <div className="public-campaign-v2-signing-panel" id="campaign-sign-in">
-      <Panel title={neutralSubmissionReceived ? "Request received" : ownedCampaignSignature ? "Supporter Growth Center" : hasSignedCampaign ? copy.panelTitleComplete : presentationCopy?.participationTitle ?? copy.panelTitleSign} icon={<ClipboardList />}>
+      <Panel title={neutralSubmissionReceived ? here("Request received") : ownedCampaignSignature ? here("Supporter Growth Center") : hasSignedCampaign ? copy.panelTitleComplete : presentationCopy?.participationTitle ?? copy.panelTitleSign} icon={<ClipboardList />}>
         {petitionDesign && !hasSignedCampaign && <PetitionProgress language={language} verified={metrics.verified} goal={campaignGoal} />}
         <div className="public-mobile-campaign-summary">
           <span className="eyebrow">{experienceCopy.campaignAtGlance}</span>
@@ -3237,11 +3237,11 @@ export function PublicCampaignPage({
           <section className="public-secure-access-note" role="status" aria-live="polite">
             <CheckCircle2 size={22} aria-hidden="true" />
             <div>
-              <strong>Paper Support Approved — Activate Without Re-Signing</strong>
+              <strong>{here("Paper Support Approved — Activate Without Re-Signing")}</strong>
               <p>
                 {paperActivation.supporterDisplayName ? `${paperActivation.supporterDisplayName}: ` : ""}
-                Your paper support is already recorded and committed. No second signature is required.
-                {paperActivation.existingAccountRecognized ? " An existing VoiceUp account was recognized for these details." : ""}
+                {here("Your paper support is already recorded and committed. No second signature is required.")}
+                {paperActivation.existingAccountRecognized ? ` ${here("An existing VoiceUp account was recognized for these details.")}` : ""}
               </p>
               {paperActivationNotice && <p>{paperActivationNotice}</p>}
               {!paperActivation.alreadyLinked ? (
@@ -3273,7 +3273,7 @@ export function PublicCampaignPage({
                         .finally(() => setPaperActivationBusy(false));
                     }}
                   >
-                    {paperActivationBusy ? t("account.login.working") : "Activate / Link Account (No Re-Signing)"}
+                    {paperActivationBusy ? t("account.login.working") : here("Activate / Link Account (No Re-Signing)")}
                   </button>
                 ) : (
                   <a className="primary-link-button" href={campaignAccountAccessPath}>{t("account.login.campaignSignIn")}</a>
@@ -3334,8 +3334,8 @@ export function PublicCampaignPage({
           <section className="public-secure-access-note" role="status" aria-live="polite">
             <ShieldCheck size={22} aria-hidden="true" />
             <div>
-              <strong>Request received</strong>
-              <p>Sign in to check your account.</p>
+              <strong>{here("Request received")}</strong>
+              <p>{here("Sign in to check your account.")}</p>
               {!supporterSession && !supporterSessionChecking && (
                 <button type="button" className="secondary-button" onClick={() => setAuthPopoverOpen(true)}>
                   {t("account.login.campaignSignIn")}
@@ -3346,7 +3346,7 @@ export function PublicCampaignPage({
         ) : supporterSessionChecking ? (
           <div className="gsaa-supporter-access-state" role="status" aria-live="polite">
             <div className="app-loading-spinner" aria-hidden="true" />
-            <strong>Checking your campaign access…</strong>
+            <strong>{here("Checking your campaign access…")}</strong>
           </div>
         ) : supporterAccessError ? (
           <div className="public-secure-access-stack">
@@ -3586,13 +3586,13 @@ export function PublicCampaignPage({
                       </span>
                       <button
                         type="button"
-                        aria-label="Copy verification code"
+                        aria-label={here("Copy verification code")}
                         onClick={() => {
                           const code = safeOtpMessage.trim().match(/\d{6}$/)?.[0];
                           if (code) void navigator.clipboard.writeText(code);
                         }}
                       >
-                        Copy code
+                        {here("Copy code")}
                       </button>
                     </span>
                   ) : safeOtpMessage}
@@ -3655,12 +3655,12 @@ export function PublicCampaignPage({
                       </span>
                       <button
                         type="button"
-                        aria-label="Copy verification code"
+                        aria-label={here("Copy verification code")}
                         onClick={() => {
                           void navigator.clipboard.writeText(lastScreenOtpCode);
                         }}
                       >
-                        Copy code
+                        {here("Copy code")}
                       </button>
                     </span>
                   </p>
@@ -3701,7 +3701,7 @@ export function PublicCampaignPage({
 
           {wizardStep === "profile" && (
             <div className="wizard-body">
-              <section className="public-supporter-lookup-state" aria-label="Existing supporter account access">
+              <section className="public-supporter-lookup-state" aria-label={here("Existing supporter account access")}>
                 <ShieldCheck size={20} aria-hidden="true" />
                 <div>
                   <strong>{copy.existingTitle}</strong>

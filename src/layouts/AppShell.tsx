@@ -66,7 +66,7 @@ import type { GrowthRuntimeState, GrowthShareContext, GrowthSupporterSnapshot } 
 import type { SupporterGrowthPortalModel } from "../growth/tree";
 import { useTranslation } from "../i18n";
 import { ProductMark, StatusText } from "../design/kit";
-import { phrase } from "../i18n/phrases";
+import { phrase, here, tell } from "../i18n/phrases";
 import { shellWord } from "./shellCopy";
 import { isGoudhanProductionCampaign } from "../config/goudhanProduction";
 import {
@@ -1442,7 +1442,7 @@ export function AppShell({
             {gauPointsReadOnlyEnabled && activeCampaign?.id && (
               <NavButton
                 icon={<Star />}
-                label="GauPoints"
+                label={here("GauPoints")}
                 tab="gaupoints"
                 activeTab={activeTab}
                 onClick={requestTabChange}
@@ -1500,7 +1500,7 @@ export function AppShell({
             <span className="eyebrow">{t("campaignAdmin.shell.currentPlan")}</span>
             <strong>{organization.plan}</strong>
             <small>{(Number.isFinite(organization.monthlySignatureLimit) ? organization.monthlySignatureLimit : 0).toLocaleString()} {t("campaignAdmin.shell.signaturesPerMonth")}</small>
-            <small>{backendMessage}</small>
+            <small>{tell(backendMessage)}</small>
           </div>
         </aside>
 
@@ -1535,11 +1535,11 @@ export function AppShell({
                   aria-expanded={campaignSelectorOpen}
                   onClick={() => setCampaignSelectorOpen(true)}
                 >
-                  <StatusText tone={campaignFormMode !== "create" && activeCampaign && getCampaignSelectorStatus(activeCampaign) === "Published" ? "ok" : "wait"}>{campaignFormMode === "create" ? say("Draft") : activeCampaign ? getCampaignSelectorStatus(activeCampaign) : "Campaign Manager"}</StatusText>
+                  <StatusText tone={campaignFormMode !== "create" && activeCampaign && getCampaignSelectorStatus(activeCampaign) === "Published" ? "ok" : "wait"}>{campaignFormMode === "create" ? say("Draft") : activeCampaign ? getCampaignSelectorStatus(activeCampaign) : here("Campaign Manager")}</StatusText>
                   <strong>
                     {campaignFormMode === "create"
                       ? campaignDraft?.title || say("New campaign, not saved yet")
-                      : activeCampaign?.title || "No campaign yet"}
+                      : activeCampaign?.title || here("No campaign yet")}
                   </strong>
                   <small>
                     {campaignFormMode === "create"
@@ -1662,7 +1662,7 @@ export function AppShell({
                 {organization.subscriptionStatus === "Trial" &&
                   organization.trialEndsAt && (
                     <small>
-                      Trial end date: {organization.trialEndsAt}
+                      {here("Trial end date:")}{" "}{organization.trialEndsAt}
                     </small>
                   )}
               </div>

@@ -1,3 +1,4 @@
+import { here, tell } from "./i18n/phrases";
 import { loadCampaignAdminOperationalState } from "./backend";
 import { AdminPortalPage } from "./pages/AdminPortalPage";
 import { loadCampaignStudioEditor, saveCampaignStudioDraft, saveCampaignStudioEditor } from "./backend";
@@ -5038,16 +5039,16 @@ function App() {
     return (
       <main className="app-loading-screen" role="alert">
         <div className="app-loading-card">
-          <strong>Campaign data unavailable</strong>
-          <p>Authorized operational data could not be loaded.</p>
+          <strong>{here("Campaign data unavailable")}</strong>
+          <p>{here("Authorized operational data could not be loaded.")}</p>
           <button type="button" onClick={() => {
             setCampaignOperationsStatus("loading");
             setCampaignOperationsRetry(current => current + 1);
           }}>
-            Retry
+            {here("Retry")}
           </button>
           <button type="button" onClick={() => void logoutCampaignAdmin()}>
-            Sign out
+            {here("Sign out")}
           </button>
         </div>
       </main>
@@ -5065,8 +5066,8 @@ function App() {
       <main className="app-loading-screen">
         <div className="app-loading-card">
           <div className="app-loading-spinner" aria-hidden="true" />
-          <strong>Connecting to campaign workspace</strong>
-          <p>{backendMessage}</p>
+          <strong>{here("Connecting to campaign workspace")}</strong>
+          <p>{tell(backendMessage)}</p>
         </div>
       </main>
     );
@@ -5126,7 +5127,7 @@ function App() {
 
   return (
     <Toast.Provider swipeDirection="right">
-      <Suspense fallback={<div role="status">Loading workspace...</div>}>
+      <Suspense fallback={<div role="status">{here("Loading workspace...")}</div>}>
 <AppShell
         activeTab={activeTab}
         setActiveTab={setActiveTab}

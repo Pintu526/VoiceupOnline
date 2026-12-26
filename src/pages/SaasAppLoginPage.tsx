@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { useState, type FormEvent } from "react";
 import { Building2, CheckCircle2, LockKeyhole, Megaphone, ShieldCheck } from "lucide-react";
 import { requestSaasAdminPasswordRecovery } from "../backend";
@@ -184,10 +185,10 @@ export function SaasAppLoginPage({
               disabled={recoverySending}
               onClick={() => void requestPasswordRecovery()}
             >
-              {recoverySending ? "Sending recovery link..." : "Forgot password?"}
+              {recoverySending ? here("Sending recovery link...") : here("Forgot password?")}
             </button>
           )}
-          {message && <p className="error-message" role="alert" aria-live="assertive">{message}</p>}
+          {message && <p className="error-message" role="alert" aria-live="assertive">{tell(message)}</p>}
           {onSwitchAccount && message.includes("Another VoiceUp account") && (
             <button
               type="button"
@@ -195,12 +196,12 @@ export function SaasAppLoginPage({
               disabled={switching}
               onClick={() => void switchAccount()}
             >
-              {switching ? "Switching account..." : "Switch account"}
+              {switching ? here("Switching account...") : here("Switch account")}
             </button>
           )}
           {switchFailed && (
             <p className="error-message" role="alert">
-              Unable to switch accounts safely. Please try again.
+              {here("Unable to switch accounts safely. Please try again.")}
             </p>
           )}
           {recoveryMessage && (

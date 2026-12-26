@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { useEffect, useRef, useState } from "react";
 import type { Language } from "../i18n";
 import { renderCertificateCanvas } from "./render";
@@ -41,8 +42,8 @@ export function CertificatePreview({ certificate, language, verificationUrl, com
         aria-label={`${certificate.campaignName} participation certificate in ${language}`}
         role="img"
       />
-      {status === "rendering" && <figcaption className="certificate-preview-status">Rendering certificate…</figcaption>}
-      {status === "error" && <figcaption className="certificate-preview-status certificate-preview-error">Certificate preview unavailable.</figcaption>}
+      {status === "rendering" && <figcaption className="certificate-preview-status">{here("Rendering certificate…")}</figcaption>}
+      {status === "error" && <figcaption className="certificate-preview-status certificate-preview-error">{here("Certificate preview unavailable.")}</figcaption>}
     </figure>
   );
 }

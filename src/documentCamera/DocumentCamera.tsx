@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { Camera, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -142,9 +143,9 @@ export function DocumentCamera({
   } : undefined;
 
   return (
-    <div className="document-camera" role="dialog" aria-modal="true" aria-label="VoiceUp Document Camera">
+    <div className="document-camera" role="dialog" aria-modal="true" aria-label={here("VoiceUp Document Camera")}>
       <div className="document-camera-toolbar">
-        <strong>VoiceUp Document Camera</strong>
+        <strong>{here("VoiceUp Document Camera")}</strong>
         <div className="button-row" style={{ alignItems: "center" }}>
           <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", minHeight: "44px" }}>
             <input
@@ -152,38 +153,38 @@ export function DocumentCamera({
               checked={autoCapture}
               onChange={(e) => setAutoCapture(e.target.checked)}
             />
-            <Sparkles size={14} /> Auto-capture
+            <Sparkles size={14} />{" "}{here("Auto-capture")}
           </label>
-          <button type="button" className="secondary-button" onClick={onClose} aria-label="Close camera">
+          <button type="button" className="secondary-button" onClick={onClose} aria-label={here("Close camera")}>
             <X size={20} />
           </button>
         </div>
       </div>
       <div className="document-camera-viewport" data-quality-status={status}>
-        <video ref={videoRef} playsInline muted aria-label="Live document camera preview" />
+        <video ref={videoRef} playsInline muted aria-label={here("Live document camera preview")} />
         <div className="document-camera-guide" style={guideStyle} aria-hidden="true" />
       </div>
       <div className="document-camera-quality" data-quality-status={status}>
         <strong>{STATUS_LABELS[status]}</strong>
-        <span>Quality {quality?.overallScore ?? 0}%</span>
+        <span>{here("Quality")}{" "}{quality?.overallScore ?? 0}%</span>
       </div>
       <p className="field-hint" role="status" aria-live="polite" style={{ margin: "0.35rem 0" }}>
-        <strong>Smart Capture:</strong> {guidance.message} ({guidance.progressPercent}%)
+        <strong>{here("Smart Capture:")}</strong> {guidance.message} ({guidance.progressPercent}%)
       </p>
       {quality && (
         <div className="document-camera-metrics">
-          <span>Blur {quality.blurScore}%</span>
-          <span>Glare {Math.round(quality.glareRatio * 100)}%</span>
-          <span>Skew {quality.skewDegrees.toFixed(1)}°</span>
-          <span>Brightness {quality.brightnessScore}%</span>
-          <span>Contrast {quality.contrastScore}%</span>
-          <span>{quality.pageInsideFrame ? "Page inside frame" : "Position page inside frame"}</span>
-          <span>{steady ? "Camera steady" : "Hold camera steady"}</span>
+          <span>{here("Blur")}{" "}{quality.blurScore}%</span>
+          <span>{here("Glare")}{" "}{Math.round(quality.glareRatio * 100)}%</span>
+          <span>{here("Skew")}{" "}{quality.skewDegrees.toFixed(1)}°</span>
+          <span>{here("Brightness")}{" "}{quality.brightnessScore}%</span>
+          <span>{here("Contrast")}{" "}{quality.contrastScore}%</span>
+          <span>{quality.pageInsideFrame ? here("Page inside frame") : here("Position page inside frame")}</span>
+          <span>{steady ? here("Camera steady") : here("Hold camera steady")}</span>
         </div>
       )}
       {continuousMode && capturedSheetCount > 0 && (
         <p className="field-hint" role="status">
-          Captured sheets in session: <strong>{capturedSheetCount}</strong>{continuousStatus ? ` · ${continuousStatus}` : ""}
+          {here("Captured sheets in session:")}{" "}<strong>{capturedSheetCount}</strong>{continuousStatus ? ` · ${continuousStatus}` : ""}
         </p>
       )}
       {quality?.warnings.map((warning) => (
@@ -196,7 +197,7 @@ export function DocumentCamera({
         disabled={!captureEnabled || capturing}
         onClick={() => void capture()}
       >
-        <Camera size={24} /> {capturing ? "Processing..." : "Capture document"}
+        <Camera size={24} /> {capturing ? here("Processing...") : here("Capture document")}
       </button>
     </div>
   );

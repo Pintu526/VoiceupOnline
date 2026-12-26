@@ -1,3 +1,4 @@
+import { here, tell } from "../../i18n/phrases";
 import { useEffect, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchGauPointsLeaderboard, fetchMyGauPointsWallet } from './remote';
@@ -33,21 +34,21 @@ export function GauPointsPanel({ client, workspaceId, campaignId, enabled, signe
     return () => { active = false; };
   }, [client, workspaceId, campaignId, enabled, signedIn]);
   if (!enabled) return null;
-  return <section aria-label="GauPoints recognition" className="gaupoints-panel">
-    <h2>GauPoints</h2>
-    <p>Campaign recognition only. No cash value or redemption.</p>
-    {loading && <p role="status">Loading GauPoints…</p>}
-    {error && <p role="alert">{error}</p>}
+  return <section aria-label={here("GauPoints recognition")} className="gaupoints-panel">
+    <h2>{here("GauPoints")}</h2>
+    <p>{here("Campaign recognition only. No cash value or redemption.")}</p>
+    {loading && <p role="status">{here("Loading GauPoints…")}</p>}
+    {error && <p role="alert">{tell(error)}</p>}
     {signedIn && wallet && <div>
-      <p>Available: <strong>{wallet.balance.toLocaleString()}</strong> GP</p>
-      <p>Lifetime valid: <strong>{wallet.lifetimeValid.toLocaleString()}</strong> GP</p>
-      <p>Completed round: <strong>{wallet.currentRound}</strong></p>
-      {wallet.referralCode && <p>Your referral code: <code>{wallet.referralCode}</code></p>}
+      <p>{here("Available:")}{" "}<strong>{wallet.balance.toLocaleString()}</strong>{" "}{here("GP")}</p>
+      <p>{here("Lifetime valid:")}{" "}<strong>{wallet.lifetimeValid.toLocaleString()}</strong>{" "}{here("GP")}</p>
+      <p>{here("Completed round:")}{" "}<strong>{wallet.currentRound}</strong></p>
+      {wallet.referralCode && <p>{here("Your referral code:")}{" "}<code>{wallet.referralCode}</code></p>}
     </div>}
-    {!signedIn && <p>Sign in to view your private wallet.</p>}
-    <h3>Recognition leaderboard</h3>
+    {!signedIn && <p>{here("Sign in to view your private wallet.")}</p>}
+    <h3>{here("Recognition leaderboard")}</h3>
     <ol>{leaders.map((leader, index) => <li key={`${leader.rank}-${index}`}>
-      #{leader.rank} {leader.alias}: {leader.lifetimeValid.toLocaleString()} GP
+      #{leader.rank} {leader.alias}: {leader.lifetimeValid.toLocaleString()}{" "}{here("GP")}
     </li>)}</ol>
   </section>;
 }

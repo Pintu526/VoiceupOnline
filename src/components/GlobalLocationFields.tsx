@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import type { LocationWithPin } from "../geography";
 import type { LocationGovernanceLevel, SignerRequiredField } from "../types";
 import { Field } from "../ui/Field";
@@ -45,19 +46,19 @@ export function GlobalLocationFields({
   }
 
   function LockedBadge({ level }: { level: LocationGovernanceLevel }) {
-    return <span className="lock-badge">{getLocationLevelLabel(level, { geographyMode: "global" })} locked</span>;
+    return <span className="lock-badge">{getLocationLevelLabel(level, { geographyMode: "global" })}{" "}{here("locked")}</span>;
   }
 
   return (
     <>
       <Field label={fieldLabel(labels.country, "country")}>
         <input
-          placeholder="Country"
+          placeholder={here("Country")}
           value={allowedLocation?.country ?? values.country ?? ""}
           disabled={countryLocked}
           onChange={(event) => onChange({ ...values, country: event.target.value })}
         />
-        {countryLocked && <span className="lock-badge">Country locked</span>}
+        {countryLocked && <span className="lock-badge">{here("Country locked")}</span>}
       </Field>
 
       {!hideState && (

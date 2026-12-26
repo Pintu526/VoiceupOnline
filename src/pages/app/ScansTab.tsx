@@ -1,6 +1,6 @@
 import { DeskNotice, FieldDeskTask, FieldQueue } from "./FieldDesk";
 import { deskAccess, inMyArea } from "../../fieldCollection/deskAccess";
-import { phrase } from "../../i18n/phrases";
+import { phrase, here, tell } from "../../i18n/phrases";
 import { PaperLocation } from "../../fieldCollection/PaperLocation";
 import { paperTargets } from "../../businessOs/location/smart/model";
 import { assignDocumentedResidence } from "../../businessOs/location/persistence/paperLocation";
@@ -1432,7 +1432,7 @@ export function ScansTab({
               )}
               {(isScanning || captureProgress > 0) && <progress className="scan-upload-progress" max={100} value={isScanning ? Math.max(captureProgress, 60) : captureProgress} />}
               {captureError && <p className="error-message">{captureError}</p>}
-              {scanMessage && scanMessage !== secureFieldUploadMessage && <p className="info-message">{scanMessage}</p>}
+              {scanMessage && scanMessage !== secureFieldUploadMessage && <p className="info-message">{tell(scanMessage)}</p>}
             </div>
           )}
 
@@ -1499,7 +1499,7 @@ export function ScansTab({
                     <details>
                       <summary>{language === "hi" ? "AI निर्देश" : language === "or" ? "AI ନିର୍ଦ୍ଦେଶ" : "AI extraction instructions"}</summary>
                       <p className="helper-text">{language === "hi" ? "केवल अनुमति प्राप्त दस्तावेज़ साझा करें।" : language === "or" ? "କେବଳ ଅନୁମତିପ୍ରାପ୍ତ ଦଲିଲ ସେୟାର କରନ୍ତୁ।" : "Share only documents authorized for external AI processing. Copy the instructions below."}</p>
-                      <textarea readOnly aria-label="AI extraction prompt" rows={6} value={manualAiExtractionPrompt} onFocus={(event) => event.currentTarget.select()} />
+                      <textarea readOnly aria-label={here("AI extraction prompt")} rows={6} value={manualAiExtractionPrompt} onFocus={(event) => event.currentTarget.select()} />
                     </details>
                     <form onSubmit={(event) => {
                       event.preventDefault();
@@ -1523,7 +1523,7 @@ export function ScansTab({
                         input.reportValidity();
                       }
                     }}>
-                      <textarea name="aiExtraction" aria-label="AI extraction JSON" maxLength={65536} required placeholder={'{"name":"","mobile":"","village":"","district":"","state":""}'} onChange={(event) => event.currentTarget.setCustomValidity("")} />
+                      <textarea name="aiExtraction" aria-label={here("AI extraction JSON")} maxLength={65536} required placeholder={'{"name":"","mobile":"","village":"","district":"","state":""}'} onChange={(event) => event.currentTarget.setCustomValidity("")} />
                       <button className="secondary-button" type="button" disabled={isBatchApproving || approvingScanItemIds.has(currentReviewItem.id)} onClick={(e) => {
                         const form = e.currentTarget.form;
                         const textarea = form?.elements.namedItem("aiExtraction") as HTMLTextAreaElement | null;
@@ -1546,10 +1546,10 @@ export function ScansTab({
                           textarea.setCustomValidity("Invalid batch extraction JSON");
                           textarea.reportValidity();
                         }
-                      }}>Import batch JSON (up to 30 rows)</button>
+                      }}>{here("Import batch JSON (up to 30 rows)")}</button>
                       <details>
-                        <summary>Batch ChatGPT / Gemini prompt (up to 30 documents)</summary>
-                        <textarea readOnly aria-label="Batch AI extraction prompt" rows={4} value={manualAiBatchExtractionPrompt} onFocus={(e) => e.currentTarget.select()} />
+                        <summary>{here("Batch ChatGPT / Gemini prompt (up to 30 documents)")}</summary>
+                        <textarea readOnly aria-label={here("Batch AI extraction prompt")} rows={4} value={manualAiBatchExtractionPrompt} onFocus={(e) => e.currentTarget.select()} />
                       </details>
                       <button className="secondary-button" type="submit" disabled={isBatchApproving || approvingScanItemIds.has(currentReviewItem.id)}>{language === "hi" ? "समीक्षा के लिए आयात" : language === "or" ? "ସମୀକ୍ଷା ପାଇଁ ଆମଦାନି" : "Import for review"}</button>
                     </form>
@@ -1745,38 +1745,38 @@ export function ScansTab({
         {csvImportPreview && (
           <div className="field-card" style={{ marginTop: 10, display: "grid", gap: 8 }}>
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-              <strong>CSV Preview: {csvImportFileName}</strong>
+              <strong>{here("CSV Preview:")}{" "}{csvImportFileName}</strong>
               <button className="secondary-button" type="button" style={{ minHeight: 30, padding: "2px 8px" }} onClick={() => { setCsvImportPreview(null); setCsvImportFileName(""); }}>
-                Clear
+                {here("Clear")}
               </button>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: "0.86rem" }}>
-              <span><strong>{csvImportPreview.totalRows}</strong> rows</span>
-              <span><strong>{csvImportPreview.readyCount}</strong> ready</span>
-              <span><strong>{csvImportPreview.missingPhoneCount}</strong> missing/invalid phone</span>
-              <span><strong>{csvImportPreview.duplicateExistingCount}</strong> duplicate existing</span>
-              <span><strong>{csvImportPreview.duplicateInFileCount}</strong> duplicate in file</span>
-              <span><strong>{csvImportPreview.skippedEmptyCount}</strong> empty</span>
+              <span><strong>{csvImportPreview.totalRows}</strong>{" "}{here("rows")}</span>
+              <span><strong>{csvImportPreview.readyCount}</strong>{" "}{here("ready")}</span>
+              <span><strong>{csvImportPreview.missingPhoneCount}</strong>{" "}{here("missing/invalid phone")}</span>
+              <span><strong>{csvImportPreview.duplicateExistingCount}</strong>{" "}{here("duplicate existing")}</span>
+              <span><strong>{csvImportPreview.duplicateInFileCount}</strong>{" "}{here("duplicate in file")}</span>
+              <span><strong>{csvImportPreview.skippedEmptyCount}</strong>{" "}{here("empty")}</span>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: "0.86rem" }}>
               <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                 <input type="checkbox" checked={csvIncludeMissingPhone} onChange={(e) => setCsvIncludeMissingPhone(e.target.checked)} />
-                <span>Include rows with missing/invalid phone in review queue</span>
+                <span>{here("Include rows with missing/invalid phone in review queue")}</span>
               </label>
               <label style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                 <input type="checkbox" checked={csvImportConsent} onChange={(e) => setCsvImportConsent(e.target.checked)} />
-                <span>I confirm these rows are authorized source records requiring human review (no OTP fabricated)</span>
+                <span>{here("I confirm these rows are authorized source records requiring human review (no OTP fabricated)")}</span>
               </label>
             </div>
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.82rem" }}>
                 <thead>
                   <tr style={{ textAlign: "left", borderBottom: "1px solid var(--border, #d4d4d8)" }}>
-                    <th style={{ padding: 4 }}>Line</th>
-                    <th style={{ padding: 4 }}>Name</th>
-                    <th style={{ padding: 4 }}>Phone</th>
-                    <th style={{ padding: 4 }}>District / State</th>
-                    <th style={{ padding: 4 }}>Status</th>
+                    <th style={{ padding: 4 }}>{here("Line")}</th>
+                    <th style={{ padding: 4 }}>{here("Name")}</th>
+                    <th style={{ padding: 4 }}>{here("Phone")}</th>
+                    <th style={{ padding: 4 }}>{here("District / State")}</th>
+                    <th style={{ padding: 4 }}>{here("Status")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1786,13 +1786,13 @@ export function ScansTab({
                       <td style={{ padding: 4 }}>{row.name || "—"}</td>
                       <td style={{ padding: 4 }}>{row.canonicalPhone || row.phone || "—"}</td>
                       <td style={{ padding: 4 }}>{[row.district, row.state].filter(Boolean).join(", ") || "—"}</td>
-                      <td style={{ padding: 4 }}>{row.warnings.length > 0 ? row.warnings.join("; ") : "Ready"}</td>
+                      <td style={{ padding: 4 }}>{row.warnings.length > 0 ? row.warnings.join("; ") : here("Ready")}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               {csvImportPreview.rows.length > 8 && (
-                <small className="helper-text">Showing first 8 of {csvImportPreview.rows.length} rows.</small>
+                <small className="helper-text">{here("Showing first 8 of")}{" "}{csvImportPreview.rows.length} rows.</small>
               )}
             </div>
             <div className="button-row">
@@ -1819,12 +1819,12 @@ export function ScansTab({
                   setCsvImportConsent(false);
                 }}
               >
-                Import into Review Queue
+                {here("Import into Review Queue")}
               </button>
             </div>
           </div>
         )}
-        {csvImportNotice && <p className="success-message" style={{ marginTop: 6 }}>{csvImportNotice}</p>}
+        {csvImportNotice && <p className="success-message" style={{ marginTop: 6 }}>{tell(csvImportNotice)}</p>}
         <div className="paper-import-fields">
           {[
             t("scans.fields.name"),
@@ -1892,7 +1892,7 @@ export function ScansTab({
         </div>
         {secureFieldUploadMessage && (
           <p className={secureFieldUploadAvailable ? "success-message" : "error-message"}>
-            {secureFieldUploadAvailable ? "Secure field-upload access is active." : secureFieldUploadMessage}
+            {secureFieldUploadAvailable ? here("Secure field-upload access is active.") : secureFieldUploadMessage}
           </p>
         )}
         {scanMessage && scanMessage !== secureFieldUploadMessage && (() => {
@@ -1903,7 +1903,7 @@ export function ScansTab({
               role={isError ? "alert" : "status"}
               aria-live={isError ? "assertive" : "polite"}
             >
-              {scanMessage}
+              {tell(scanMessage)}
             </p>
           );
         })()}
@@ -1968,7 +1968,7 @@ export function ScansTab({
               {t("scans.review.batchReject")}
             </button>
             <button className="secondary-button" type="button" onClick={() => setShowBatchTable((v) => !v)}>
-              {showBatchTable ? "Card view" : "Batch table view"}
+              {showBatchTable ? here("Card view") : here("Batch table view")}
             </button>
           </div>
         </div>
@@ -2192,13 +2192,13 @@ export function ScansTab({
           <div className="confirmation-preview-card">
             <span>{t("scans.confirmation.estimatedCost")}</span>
             <strong>{t("scans.confirmation.costPlaceholder")}</strong>
-            <small data-url-helper={voidKeepUrlUtil.name}>SMS: {smsConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")} · WhatsApp: {whatsappConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")} · Email: {emailConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")}</small>
+            <small data-url-helper={voidKeepUrlUtil.name}>SMS: {smsConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")}{" "}· WhatsApp:{" "}{whatsappConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")}{" "}{here("· Email:")}{" "}{emailConfirmationAdapter.enabled ? t("scans.confirmation.enabled") : t("scans.confirmation.disabled")}</small>
           </div>
         </div>
         <div className="helper-text">
-          <span>Email: {commPolicy.emailEnabled ? (commPolicy.providerReadiness.email ? t("scans.confirmation.enabled") : "Enabled (provider off)") : t("scans.confirmation.disabled")}</span>{" · "}
-          <span>SMS: {commPolicy.smsEnabled ? (commPolicy.providerReadiness.sms ? t("scans.confirmation.enabled") : "Enabled (provider off)") : t("scans.confirmation.disabled")}</span>{" · "}
-          <span>WhatsApp: {commPolicy.whatsappEnabled ? (commPolicy.providerReadiness.whatsapp ? t("scans.confirmation.enabled") : "Enabled (provider off)") : t("scans.confirmation.disabled")}</span>
+          <span>{here("Email:")}{" "}{commPolicy.emailEnabled ? (commPolicy.providerReadiness.email ? t("scans.confirmation.enabled") : here("Enabled (provider off)")) : t("scans.confirmation.disabled")}</span>{" · "}
+          <span>SMS: {commPolicy.smsEnabled ? (commPolicy.providerReadiness.sms ? t("scans.confirmation.enabled") : here("Enabled (provider off)")) : t("scans.confirmation.disabled")}</span>{" · "}
+          <span>WhatsApp: {commPolicy.whatsappEnabled ? (commPolicy.providerReadiness.whatsapp ? t("scans.confirmation.enabled") : here("Enabled (provider off)")) : t("scans.confirmation.disabled")}</span>
         </div>
         <div className="confirmation-template-list">
           {(["en", "hi", "or"] as const).map((tplLocale) => {

@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { useCallback, useEffect, useState } from "react";
 import {
   confirmStoredSheet, downloadFieldCollectionDocument, listFieldCollectionDocumentsPage,
@@ -65,31 +66,31 @@ export function DocumentArchivePanel({ workspaceId, campaignId, isAdmin, refresh
   }
   const set = (k: keyof FieldCollectionDocumentFilters, v: string) => setFilters((f) => ({ ...f, [k]: v || undefined }));
 
-  return <section aria-label="Document archive" className="field-hint">
-    <h3>Documents ({items.length}{hasMore ? "+" : ""})</h3>
+  return <section aria-label={here("Document archive")} className="field-hint">
+    <h3>{here("Documents (")}{items.length}{hasMore ? "+" : ""})</h3>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: "0.4rem" }}>
-      <label>Type<select value={filters.media ?? ""} onChange={(e) => set("media", e.target.value)}><option value="">All</option><option value="pdf">PDF</option><option value="image">Image</option></select></label>
-      <label>Kind<select value={filters.origin ?? ""} onChange={(e) => set("origin", e.target.value)}><option value="">All</option><option value="original">Originals</option><option value="derived_page">Derived page images</option></select></label>
-      <label>From<input type="date" value={filters.from?.slice(0, 10) ?? ""} onChange={(e) => set("from", e.target.value ? new Date(e.target.value).toISOString() : "")} /></label>
-      <label>To<input type="date" value={filters.to?.slice(0, 10) ?? ""} onChange={(e) => set("to", e.target.value ? new Date(new Date(e.target.value).getTime() + 86_400_000).toISOString() : "")} /></label>
-      <label>State<input value={filters.state ?? ""} onChange={(e) => set("state", e.target.value)} /></label>
-      <label>District<input value={filters.district ?? ""} onChange={(e) => set("district", e.target.value)} /></label>
-      <label>Batch id<input value={filters.batch ?? ""} onChange={(e) => set("batch", e.target.value.trim())} /></label>
-      {isAdmin && <label>Uploader id<input value={filters.uploader ?? ""} onChange={(e) => set("uploader", e.target.value.trim())} /></label>}
+      <label>{here("Type")}<select value={filters.media ?? ""} onChange={(e) => set("media", e.target.value)}><option value="">{here("All")}</option><option value="pdf">PDF</option><option value="image">{here("Image")}</option></select></label>
+      <label>{here("Kind")}<select value={filters.origin ?? ""} onChange={(e) => set("origin", e.target.value)}><option value="">{here("All")}</option><option value="original">{here("Originals")}</option><option value="derived_page">{here("Derived page images")}</option></select></label>
+      <label>{here("From")}<input type="date" value={filters.from?.slice(0, 10) ?? ""} onChange={(e) => set("from", e.target.value ? new Date(e.target.value).toISOString() : "")} /></label>
+      <label>{here("To")}<input type="date" value={filters.to?.slice(0, 10) ?? ""} onChange={(e) => set("to", e.target.value ? new Date(new Date(e.target.value).getTime() + 86_400_000).toISOString() : "")} /></label>
+      <label>{here("State")}<input value={filters.state ?? ""} onChange={(e) => set("state", e.target.value)} /></label>
+      <label>{here("District")}<input value={filters.district ?? ""} onChange={(e) => set("district", e.target.value)} /></label>
+      <label>{here("Batch id")}<input value={filters.batch ?? ""} onChange={(e) => set("batch", e.target.value.trim())} /></label>
+      {isAdmin && <label>{here("Uploader id")}<input value={filters.uploader ?? ""} onChange={(e) => set("uploader", e.target.value.trim())} /></label>}
     </div>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{tell(error)}</p>}
     {status && <p role="status">{status}</p>}
     <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.35rem" }}>
       {items.map((d) => <li key={`${d.kind}-${d.id}`} style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
         <span style={{ overflowWrap: "anywhere" }}>
-          <strong>{d.isOriginal ? (d.mediaType === "pdf" ? "Original PDF" : "Original image") : "Derived page image"}</strong> · {d.filename} · {new Date(d.createdAt).toLocaleString()}
+          <strong>{d.isOriginal ? (d.mediaType === "pdf" ? here("Original PDF") : here("Original image")) : here("Derived page image")}</strong> · {d.filename} · {new Date(d.createdAt).toLocaleString()}
           {d.state ? ` · ${d.state}${d.district ? `/${d.district}` : ""}` : ""}{d.ownedByMe ? "" : " · other uploader"}
         </span>
         {d.kind === "sheet" && <button type="button" className="secondary-button" disabled={busy} onClick={() => void extract(d)}>{copy.extractStored}</button>}
-        {d.isOriginal && <button type="button" className="secondary-button" onClick={() => void download(d)}>Download original</button>}
+        {d.isOriginal && <button type="button" className="secondary-button" onClick={() => void download(d)}>{here("Download original")}</button>}
       </li>)}
     </ul>
-    <button type="button" className="secondary-button" disabled={busy} onClick={() => void exportCsv()}>Export CSV (current filters)</button>
-    {hasMore && <button type="button" className="secondary-button" disabled={busy} onClick={() => void load(false, cursor)}>{busy ? "Loading…" : "Load more"}</button>}
+    <button type="button" className="secondary-button" disabled={busy} onClick={() => void exportCsv()}>{here("Export CSV (current filters)")}</button>
+    {hasMore && <button type="button" className="secondary-button" disabled={busy} onClick={() => void load(false, cursor)}>{busy ? here("Loading…") : here("Load more")}</button>}
   </section>;
 }

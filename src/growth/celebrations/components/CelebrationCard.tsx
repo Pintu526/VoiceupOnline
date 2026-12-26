@@ -1,3 +1,4 @@
+import { here } from "../../../i18n/phrases";
 import { Sparkles } from "lucide-react";
 import type { CelebrationItem } from "../types";
 import { ProgressRing, StatusBadge } from "../../ui";
@@ -19,8 +20,8 @@ export function CelebrationCard({ item }: CelebrationCardProps) {
       </div>
       <p>{item.description}</p>
       <div className="growth-celebration-meta">
-        <span>Next target: {item.nextTarget}</span>
-        <span>{item.certificateReady ? "Certificate preview ready" : "Certificate locked"}</span>
+        <span>{here("Next target:")}{" "}{item.nextTarget}</span>
+        <span>{item.certificateReady ? here("Certificate preview ready") : here("Certificate locked")}</span>
       </div>
       <button type="button" className="secondary-button">
         <Sparkles size={14} /> {item.shareLabel}

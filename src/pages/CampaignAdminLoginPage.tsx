@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import type { FormEvent } from "react";
 import { ClipboardList, FileScan, LockKeyhole, Megaphone, MessageCircle, ShieldCheck } from "lucide-react";
 import { PasswordField } from "../ui/PasswordField";
@@ -106,7 +107,7 @@ export function CampaignAdminLoginPage({
             <button className="primary-button" type="submit">
               {t("campaignAdmin.login.submit")}
             </button>
-            {message && <p className="error-message" role="alert" aria-live="assertive">{message}</p>}
+            {message && <p className="error-message" role="alert" aria-live="assertive">{tell(message)}</p>}
           </form>
         </div>
       </section>
@@ -123,7 +124,7 @@ export function CampaignAdminNotFound() {
         <h1>{t("campaignAdmin.notFound.title")}</h1>
         <p>{t("campaignAdmin.notFound.description")}</p>
         <div className="button-row" style={{ marginTop: 16 }}>
-          <a className="primary-button" href="/">{t("common.backToHome") === "common.backToHome" ? "Go to VoiceUp" : t("common.backToHome")}</a>
+          <a className="primary-button" href="/">{t("common.backToHome") === "common.backToHome" ? here("Go to VoiceUp") : t("common.backToHome")}</a>
         </div>
       </section>
     </main>

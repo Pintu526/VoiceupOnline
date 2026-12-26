@@ -76,8 +76,8 @@ test("Development Preview recovery uses the public Development reset route witho
 });
 
 test("reset UI includes confirmation, expiry handling and a safe return to admin login", () => {
-  assert.match(resetSource, />New Password</);
-  assert.match(resetSource, />Confirm Password</);
+  assert.match(resetSource, />(?:\{here\(")?New Password(?:"\)\})?</);
+  assert.match(resetSource, />(?:\{here\(")?Confirm Password(?:"\)\})?</);
   assert.match(resetSource, /newPassword !== confirmPassword/);
   assert.match(resetSource, /errorCode === "otp_expired"/);
   assert.match(resetSource, /invalid or has already been used/);

@@ -110,8 +110,8 @@ export function SaasLocationGovernancePicker({
       {selectedNode && canonicalSelection.length > 1 && (
         <div className="info-message wide" data-testid="saas-canonical-location-identity">
           <strong>{selectedNode.label}</strong>
-          <span>Canonical node: {selectedNode.canonicalNodeId}</span>
-          <span>Official code: {selectedNode.officialCode ?? "Not assigned"}</span>
+          <span>{here("Canonical node:")}{" "}{selectedNode.canonicalNodeId}</span>
+          <span>{here("Official code:")}{" "}{selectedNode.officialCode ?? here("Not assigned")}</span>
           <span>{selectedNode.authority} / {selectedNode.sourceDataset} / {selectedNode.datasetVersion}</span>
         </div>
       )}

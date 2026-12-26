@@ -36,3 +36,12 @@ test("Hindi rows are written in Devanagari and Odia rows in Odia, and both keep 
     for (const blank of words.match(/\{[a-z]+\}/g) ?? []) { assert.ok(hindi.includes(blank), words); assert.ok(odia.includes(blank), words); }
   }
 });
+
+test("a message with names and numbers in it is told in the reader's language, with the same names and numbers", async () => {
+  const { tell } = await import("../src/i18n/phrases.ts"); const before = globalThis.document;
+  const at = (lang, text) => { globalThis.document = { documentElement: { lang } }; try { return tell(text); } finally { globalThis.document = before; } };
+  assert.match(at("hi", "Uploaded 4 sheet(s), extracted 61 row(s)."), /^4 .*61 /);
+  assert.match(at("or", 'Created trial campaign "Water (all of it)" in local preview mode.'), /Water \(all of it\)/);
+  assert.equal(at("en", "Saved to shared campaign database."), "Saved.");
+  assert.equal(at("hi", "Something nobody has written down"), "Something nobody has written down");
+});

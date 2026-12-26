@@ -1,3 +1,4 @@
+import { here, tell } from "../../i18n/phrases";
 import { useMemo, useState } from "react";
 import {
   Award,
@@ -169,23 +170,23 @@ export function ViralPostSignExperience({
           <span />
         </div>
         <div>
-          <span className="eyebrow">Congratulations</span>
-          <h2>{supporterName}, your voice is live.</h2>
-          <p>{publicMessage || `You have joined ${campaign.title}. Keep the momentum going by inviting people you trust.`}</p>
+          <span className="eyebrow">{here("Congratulations")}</span>
+          <h2>{supporterName}{here(", your voice is live.")}</h2>
+          <p>{publicMessage || tell(`You have joined ${campaign.title}. Keep the momentum going by inviting people you trust.`)}</p>
         </div>
         <div className="viral-credit-burst">
           <Sparkles size={20} />
           <strong>+{formatNumber(earnedCredits)}</strong>
-          <span>Credits Earned</span>
+          <span>{here("Credits Earned")}</span>
         </div>
         <div className="viral-badge-strip">
           <span><Award size={16} /> {levelName}</span>
-          <span><WalletCards size={16} /> {formatNumber(walletCredits)} available</span>
-          <span><Trophy size={16} /> {rank ? `Rank #${rank}` : "Rank building"}</span>
+          <span><WalletCards size={16} /> {formatNumber(walletCredits)}{" "}{here("available")}</span>
+          <span><Trophy size={16} /> {rank ? tell(`Rank #${rank}`) : here("Rank building")}</span>
         </div>
         <div className="viral-progress">
           <div><span style={{ width: `${progress}%` }} /></div>
-          <small>{formatNumber(metrics.verified)} verified of {formatNumber(campaignGoal)} goal</small>
+          <small>{formatNumber(metrics.verified)}{" "}{here("verified of")}{" "}{formatNumber(campaignGoal)}{" "}{here("goal")}</small>
         </div>
       </section>
 
@@ -194,19 +195,19 @@ export function ViralPostSignExperience({
           <div className="viral-card-heading">
             <Target />
             <div>
-              <span className="eyebrow">Next goal</span>
+              <span className="eyebrow">{here("Next goal")}</span>
               <h3>{nextGoal}</h3>
             </div>
           </div>
-          <p>One clear action keeps your campaign journey moving.</p>
+          <p>{here("One clear action keeps your campaign journey moving.")}</p>
         </article>
 
         <article className="viral-card">
           <div className="viral-card-heading">
             <WalletCards />
             <div>
-              <span className="eyebrow">Wallet</span>
-              <h3>Credits summary</h3>
+              <span className="eyebrow">{here("Wallet")}</span>
+              <h3>{here("Credits summary")}</h3>
             </div>
           </div>
           <div className="viral-metric-grid">
@@ -222,14 +223,14 @@ export function ViralPostSignExperience({
           <div className="viral-card-heading">
             <QrCode />
             <div>
-              <span className="eyebrow">Referral experience</span>
-              <h3>Your personal invite</h3>
+              <span className="eyebrow">{here("Referral experience")}</span>
+              <h3>{here("Your personal invite")}</h3>
             </div>
           </div>
-          <ReferralQrPreview value={personalReferralUrl} label="Personal QR" caption={personalReferralCode} compact />
+          <ReferralQrPreview value={personalReferralUrl} label={here("Personal QR")} caption={personalReferralCode} compact />
           <code>{personalReferralUrl}</code>
           <div className="viral-referral-card-preview">
-            <strong>{supporterName} invited you</strong>
+            <strong>{supporterName}{" "}{here("invited you")}</strong>
             <p>{shareMessages.social}</p>
           </div>
           <div className="viral-share-grid">
@@ -238,12 +239,12 @@ export function ViralPostSignExperience({
             <a className="secondary-link-button" href={`https://t.me/share/url?url=${encodeURIComponent(personalReferralUrl)}&text=${encodeURIComponent(shareMessages.social)}`} target="_blank" rel="noreferrer" onClick={() => onTrackShareClick("telegram")}>Telegram</a>
             <a className="secondary-link-button" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(personalReferralUrl)}`} target="_blank" rel="noreferrer" onClick={() => onTrackShareClick("facebook")}>Facebook</a>
             <a className="secondary-link-button" href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(personalReferralUrl)}`} target="_blank" rel="noreferrer" onClick={() => onTrackShareClick("linkedin")}>LinkedIn</a>
-            <a className="secondary-link-button" href={`mailto:?subject=${encodeURIComponent(shareMessages.emailSubject)}&body=${encodeURIComponent(shareMessages.emailBody)}`} onClick={() => onTrackShareClick("email")}>Email</a>
-            <button className="secondary-button" type="button" onClick={() => onCopyReferralText("Referral link", personalReferralUrl, "copy")}><Copy size={16} /> Copy Link</button>
-            <button className="secondary-button" type="button" onClick={onShareNatively}><Share2 size={16} /> Native Share</button>
+            <a className="secondary-link-button" href={`mailto:?subject=${encodeURIComponent(shareMessages.emailSubject)}&body=${encodeURIComponent(shareMessages.emailBody)}`} onClick={() => onTrackShareClick("email")}>{here("Email")}</a>
+            <button className="secondary-button" type="button" onClick={() => onCopyReferralText("Referral link", personalReferralUrl, "copy")}><Copy size={16} />{" "}{here("Copy Link")}</button>
+            <button className="secondary-button" type="button" onClick={onShareNatively}><Share2 size={16} />{" "}{here("Native Share")}</button>
           </div>
           <div className="viral-asset-actions">
-            <button className="secondary-button" type="button" onClick={onDownloadQrPoster}><Download size={16} /> Download QR</button>
+            <button className="secondary-button" type="button" onClick={onDownloadQrPoster}><Download size={16} />{" "}{here("Download QR")}</button>
             <button className="secondary-button" type="button" onClick={() => downloadReferralCardSvg({
               supporterName,
               campaignTitle: campaign.title,
@@ -251,8 +252,8 @@ export function ViralPostSignExperience({
               supporterCode: personalReferralCode,
               referralLink: personalReferralUrl,
               journeyDisplayName
-            })}><Download size={16} /> Download Referral Card</button>
-            <button className="secondary-button" type="button" onClick={onPrintPoster}><Download size={16} /> Generate Poster</button>
+            })}><Download size={16} />{" "}{here("Download Referral Card")}</button>
+            <button className="secondary-button" type="button" onClick={onPrintPoster}><Download size={16} />{" "}{here("Generate Poster")}</button>
           </div>
           {copiedReferral && <p className="success-message">{copiedReferral}</p>}
         </article>
@@ -261,8 +262,8 @@ export function ViralPostSignExperience({
           <div className="viral-card-heading">
             <BarChart3 />
             <div>
-              <span className="eyebrow">Campaign impact</span>
-              <h3>Your influence</h3>
+              <span className="eyebrow">{here("Campaign impact")}</span>
+              <h3>{here("Your influence")}</h3>
             </div>
           </div>
           <div className="viral-metric-grid">
@@ -279,8 +280,8 @@ export function ViralPostSignExperience({
           <div className="viral-card-heading">
             <GitBranch />
             <div>
-              <span className="eyebrow">Live campaign</span>
-              <h3>Recent movement</h3>
+              <span className="eyebrow">{here("Live campaign")}</span>
+              <h3>{here("Recent movement")}</h3>
             </div>
           </div>
           <div className="viral-live-list">
@@ -291,7 +292,7 @@ export function ViralPostSignExperience({
                 <small>{item.detail}</small>
               </div>
             )) : (
-              <p className="helper-text">Live updates appear as supporters join, verify, volunteer, and unlock growth events.</p>
+              <p className="helper-text">{here("Live updates appear as supporters join, verify, volunteer, and unlock growth events.")}</p>
             )}
           </div>
         </article>
@@ -300,8 +301,8 @@ export function ViralPostSignExperience({
           <div className="viral-card-heading">
             <Trophy />
             <div>
-              <span className="eyebrow">Leaderboard</span>
-              <h3>{rank ? `Current rank #${rank}` : "Rank building"}</h3>
+              <span className="eyebrow">{here("Leaderboard")}</span>
+              <h3>{rank ? tell(`Current rank #${rank}`) : here("Rank building")}</h3>
             </div>
           </div>
           <div className="viral-metric-grid">
@@ -315,8 +316,8 @@ export function ViralPostSignExperience({
           <div className="viral-card-heading">
             <Sparkles />
             <div>
-              <span className="eyebrow">Projection</span>
-              <h3>What if I invite...</h3>
+              <span className="eyebrow">{here("Projection")}</span>
+              <h3>{here("What if I invite...")}</h3>
             </div>
           </div>
           <div className="viral-projection-buttons">
@@ -333,21 +334,21 @@ export function ViralPostSignExperience({
             {metric("Campaign Influence", projection.expectedRankScore)}
             {metric("Achievements", projection.expectedPrizeEligibility ? "Prize ready" : "Progressing")}
           </div>
-          <p className="helper-text">Simulation only. No wallet or leaderboard values are changed.</p>
+          <p className="helper-text">{here("Simulation only. No wallet or leaderboard values are changed.")}</p>
         </article>
 
         <article className="viral-card">
           <div className="viral-card-heading">
             <Gift />
             <div>
-              <span className="eyebrow">Achievements</span>
-              <h3>Celebrate milestones</h3>
+              <span className="eyebrow">{here("Achievements")}</span>
+              <h3>{here("Celebrate milestones")}</h3>
             </div>
           </div>
           <div className="viral-toast-stack" role="status" aria-live="polite">
-            <span><BadgeCheck size={16} /> Badge progress started</span>
-            <span><ShieldCheck size={16} /> Verification protects campaign quality</span>
-            <span><Award size={16} /> Certificate eligibility grows with participation</span>
+            <span><BadgeCheck size={16} />{" "}{here("Badge progress started")}</span>
+            <span><ShieldCheck size={16} />{" "}{here("Verification protects campaign quality")}</span>
+            <span><Award size={16} />{" "}{here("Certificate eligibility grows with participation")}</span>
           </div>
         </article>
 
@@ -355,14 +356,14 @@ export function ViralPostSignExperience({
           <div className="viral-card-heading">
             <MessageCircle />
             <div>
-              <span className="eyebrow">Contact invitations</span>
-              <h3>Invite with permission</h3>
+              <span className="eyebrow">{here("Contact invitations")}</span>
+              <h3>{here("Invite with permission")}</h3>
             </div>
           </div>
-          <p>Contact access is optional. Messages are never sent automatically.</p>
+          <p>{here("Contact access is optional. Messages are never sent automatically.")}</p>
           <label className="check-row">
             <input type="checkbox" checked={contactConsent} onChange={(event) => setContactConsent(event.target.checked)} />
-            I want to choose contacts and edit the invitation first.
+            {here("I want to choose contacts and edit the invitation first.")}
           </label>
           <textarea value={contactMessage} onChange={(event) => setContactMessage(event.target.value)} rows={3} />
           <button
@@ -371,25 +372,25 @@ export function ViralPostSignExperience({
             disabled={!contactConsent}
             onClick={() => setContactStatus("Contact selection is ready. Your device must ask permission before any contact is selected or message is sent.")}
           >
-            Prepare contact invite
+            {here("Prepare contact invite")}
           </button>
           {contactStatus && <p className="info-message">{contactStatus}</p>}
         </article>
       </section>
 
       <div className="viral-secondary-actions">
-        <button className="secondary-button" type="button" onClick={onDownloadAppealPdf}>Download signed appeal PDF</button>
-        {journeyPath && <a className="primary-link-button" href={journeyPath}><Sparkles size={16} /> Open {journeyDisplayName}</a>}
+        <button className="secondary-button" type="button" onClick={onDownloadAppealPdf}>{here("Download signed appeal PDF")}</button>
+        {journeyPath && <a className="primary-link-button" href={journeyPath}><Sparkles size={16} />{" "}{here("Open")}{" "}{journeyDisplayName}</a>}
         <button className="secondary-button" type="button" onClick={() => onCopyReferralText("Instagram caption", shareMessages.instagramCaption, "poster")}>
-          <Copy size={16} /> Copy Instagram Caption
+          <Copy size={16} />{" "}{here("Copy Instagram Caption")}
         </button>
       </div>
 
-      <nav className="viral-bottom-share" aria-label="One tap sharing">
+      <nav className="viral-bottom-share" aria-label={here("One tap sharing")}>
         <a href={whatsAppLink("", shareMessages.whatsapp)} target="_blank" rel="noreferrer" onClick={() => onTrackShareClick("whatsapp")}><MessageCircle size={18} /> WhatsApp</a>
         <a href={smsLink("", shareMessages.sms)} onClick={() => onTrackShareClick("sms")}><Mail size={18} /> SMS</a>
-        <button type="button" onClick={() => onCopyReferralText("Referral link", personalReferralUrl, "copy")}><Copy size={18} /> Copy</button>
-        <button type="button" onClick={onShareNatively}><Share2 size={18} /> Share</button>
+        <button type="button" onClick={() => onCopyReferralText("Referral link", personalReferralUrl, "copy")}><Copy size={18} />{" "}{here("Copy")}</button>
+        <button type="button" onClick={onShareNatively}><Share2 size={18} />{" "}{here("Share")}</button>
       </nav>
     </div>
   );

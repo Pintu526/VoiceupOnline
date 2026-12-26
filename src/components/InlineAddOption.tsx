@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { Plus } from "lucide-react";
 
 interface InlineAddOptionProps {
@@ -29,11 +30,11 @@ export function InlineAddOption({
         type="button"
         onClick={onAdd}
         disabled={disabled}
-        title="Add to dropdown"
+        title={here("Add to dropdown")}
       >
         <Plus size={16} />
       </button>
-      {duplicate && <small>Already in dropdown</small>}
+      {duplicate && <small>{here("Already in dropdown")}</small>}
     </div>
   );
 }

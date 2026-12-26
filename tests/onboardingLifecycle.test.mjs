@@ -55,6 +55,7 @@ function wizard({auth:authOverrides={},backend:backendOverrides={},onComplete=as
       if(name.includes('utils/campaign'))return{getCampaignPublicUrl:(_o,c)=>`http://localhost:5173/c/${c.slug}`,getCampaignAdminUrl:(_o,c)=>`http://localhost:5173/admin/${c.slug}`};
       if(name.includes('utils/referrals'))return{downloadQrPosterSvg(){}};if(name.includes('utils/qr'))return{downloadQrPng(){}};
       if(name.includes('QrCodeGraphic'))return{QrCodeGraphic:'qr'};
+      if (name.endsWith('/i18n/phrases')) return { here: x => x, tell: x => x, phrase: (_, x) => x };
       throw Error(`Unexpected dependency ${name}`);
     }});
   vm.runInContext(code,context);

@@ -404,7 +404,7 @@ test("Phase 1 keeps Coordinator Network mobile-first, accessible, and behavior-n
     /tabIndex=\{view === item \|\| \(view === "profile" && item === "directory"\) \? 0 : -1\}/,
     /handleViewKeyDown\(event, item\)/,
     /aria-busy=\{loading\}/,
-    /aria-label="Coordinator reporting hierarchy"/,
+    /aria-label=(?:\{here\()?"Coordinator reporting hierarchy"/,
     /aria-invalid=\{Boolean\(formErrors\.phone\)\}/
   ]) assert.match(uiSource, evidence);
 

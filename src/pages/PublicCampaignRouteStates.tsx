@@ -1,3 +1,4 @@
+import { tell } from "../i18n/phrases";
 import { useTranslation } from "../i18n";
 export function PublicCampaignNotFound({ onRetry }: { onRetry?: () => void }) {
   const { t } = useTranslation();
@@ -31,7 +32,7 @@ export function PublicCampaignLoading({ message }: { message: string }) {
       <section className="empty-state public-not-found">
         <span className="eyebrow">{t("public.loading.eyebrow")}</span>
         <h1>{t("public.loading.title")}</h1>
-        <p>{message}</p>
+        <p>{tell(message)}</p>
       </section>
     </main>
   );

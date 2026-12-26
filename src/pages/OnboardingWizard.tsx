@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { countryChoices, deviceCountry } from "../onboarding/countries";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "../i18n/useTranslation";
@@ -348,7 +349,7 @@ function buildShareText(result: OnboardingCompletionResult): string {
 }
 
 function QrPreview({ value }: { value: string }) {
-  return <QrCodeGraphic className="onboarding-qr" value={value} label="Campaign QR code preview" />;
+  return <QrCodeGraphic className="onboarding-qr" value={value} label={here("Campaign QR code preview")} />;
 }
 
 function ProvisioningSkeleton() {
@@ -972,7 +973,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     >
                       {availableOtpChannels.map((channel) => (
                         <option key={channel} value={channel}>
-                          {channel === "email" ? "Email" : channel === "sms" ? "SMS" : "WhatsApp"}
+                          {channel === "email" ? here("Email") : channel === "sms" ? "SMS" : "WhatsApp"}
                         </option>
                       ))}
                     </select>
@@ -1100,7 +1101,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     >
                       {availableOtpChannels.map((channel) => (
                         <option key={channel} value={channel}>
-                          {channel === "email" ? "Email" : channel === "sms" ? "SMS" : "WhatsApp"}
+                          {channel === "email" ? here("Email") : channel === "sms" ? "SMS" : "WhatsApp"}
                         </option>
                       ))}
                     </select>
@@ -1116,7 +1117,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                       : `${civicInkText(language, selectedOtpChannel === "sms" ? "verifyMobile" : "verifyWhatsapp")}: ${maskPhone(draft.mobileNumber)}`}</h3>
                     <p>{selectedOtpChannel === "email"
                       ? civicInkText(language, "verifyEmailHint")
-                      : `${selectedOtpChannel === "sms" ? "MSG91 SMS" : "WhatsApp"} verification securely binds this session to the verified number.`}</p>
+                      : tell(`${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"} verification securely binds this session to the verified number.`)}</p>
                   </div>
                 </div>
 
@@ -1127,7 +1128,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                       : onboardingMessage(language, selectedOtpChannel === "sms" ? "MSG91 SMS verification" : "WhatsApp verification")}</strong>
                     <span>{selectedOtpChannel === "email"
                       ? civicInkText(language, emailOtpRequested ? "codeRequested" : "requestEmailCode")
-                      : `We will send one code by ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"}.`}</span>
+                      : tell(`We will send one code by ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"}.`)}</span>
                   </div>
                   <button
                     className="secondary-button"
@@ -1254,10 +1255,10 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     rel="noreferrer"
                     onClick={() => trackEvent("share_clicked", { channel: "facebook" })}
                   >
-                    <Share2 size={16} /> Facebook
+                    <Share2 size={16} />{" "}Facebook
                   </a>
                   <button className="secondary-button" type="button" onClick={() => copyText("Instagram caption", shareText)}>
-                    <Copy size={16} /> Instagram
+                    <Copy size={16} />{" "}Instagram
                   </button>
                   <a
                     className="secondary-link-button"
@@ -1266,7 +1267,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     rel="noreferrer"
                     onClick={() => trackEvent("share_clicked", { channel: "twitter_x" })}
                   >
-                    <Share2 size={16} /> Twitter/X
+                    <Share2 size={16} />{" "}Twitter/X
                   </a>
                   <a
                     className="secondary-link-button"
@@ -1275,7 +1276,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     rel="noreferrer"
                     onClick={() => trackEvent("share_clicked", { channel: "linkedin" })}
                   >
-                    <Share2 size={16} /> LinkedIn
+                    <Share2 size={16} />{" "}LinkedIn
                   </a>
                   <a
                     className="secondary-link-button"
@@ -1284,14 +1285,14 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     rel="noreferrer"
                     onClick={() => trackEvent("share_clicked", { channel: "telegram" })}
                   >
-                    <Send size={16} /> Telegram
+                    <Send size={16} />{" "}Telegram
                   </a>
                   <a
                     className="secondary-link-button"
                     href={`mailto:?subject=${encodeURIComponent(result.campaign.title)}&body=${encodedShareText}`}
                     onClick={() => trackEvent("share_clicked", { channel: "email" })}
                   >
-                    <Mail size={16} /> Email
+                    <Mail size={16} />{" "}{here("Email")}
                   </a>
                   <a
                     className="secondary-link-button"

@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { reportError } from "../monitoring";
 
@@ -41,10 +42,9 @@ export class ErrorBoundary extends Component<Props, State> {
             textAlign: "center"
           }}
         >
-          <strong style={{ fontSize: "1.4rem" }}>Something went wrong</strong>
+          <strong style={{ fontSize: "1.4rem" }}>{here("Something went wrong")}</strong>
           <p style={{ color: "#667085", maxWidth: "480px" }}>
-            An unexpected error occurred. Please reload the page. If the problem persists,
-            clear your browser storage and try again.
+            {here("An unexpected error occurred. Please reload the page. If the problem persists, clear your browser storage and try again.")}
           </p>
           <pre
             style={{
@@ -75,7 +75,7 @@ export class ErrorBoundary extends Component<Props, State> {
             type="button"
             onClick={() => window.location.reload()}
           >
-            Reload page
+            {here("Reload page")}
           </button>
         </main>
       );

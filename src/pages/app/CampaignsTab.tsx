@@ -1,6 +1,6 @@
 import { daysAfter, indiaDay } from "../../utils/indiaDay";
 import { getSupporterAuthClient } from "../../supporterAuth";
-import { phrase } from "../../i18n/phrases";
+import { phrase, here, tell } from "../../i18n/phrases";
 import { isBackendConfigured } from "../../backend";
 import { CampaignStudioRevisionEditor } from "./CampaignStudioRevisionEditor";
 import { newStops, publishChecks, type StudioStep } from "../../campaignStudio/publishChecks";
@@ -1071,8 +1071,8 @@ export function CampaignsTab({
                             <h4>{template.name}</h4>
                             <p>{template.preview}</p>
                             <div className="template-meta">
-                              <span>{template.suggestedTarget.toLocaleString(`${language}-IN`)} supporters</span>
-                              <span>{template.suggestedDurationDays} days</span>
+                              <span>{template.suggestedTarget.toLocaleString(`${language}-IN`)}{" "}{here("supporters")}</span>
+                              <span>{template.suggestedDurationDays}{" "}{here("days")}</span>
                               <span>{template.suggestedCategory}</span>
                             </div>
                             <details>
@@ -1300,7 +1300,7 @@ export function CampaignsTab({
                       <strong>{campaignDraft.title || t("campaignAdmin.fields.campaignTitle")}</strong>
                       <p>{campaignDraft.description || t("campaignAdmin.links.posterSummary")}</p>
                       <code>{hasDraftSlug ? publicCampaignUrl : t("campaignAdmin.links.slugRequired")}</code>
-                      <small>Scan to sign · {organization.name || "Voiceup"} · {campaignDraft.category}</small>
+                      <small>{here("Scan to sign ·")}{" "}{organization.name || "VoiceUp"} · {campaignDraft.category}</small>
                     </div>
                   </div>
                   <div className="campaign-link-row referral-route">
@@ -1743,7 +1743,7 @@ export function CampaignsTab({
                           <strong>{entry.designation}</strong>
                           <small>{entry.department} - {entry.level}</small>
                           <div className="authority-edit-grid" aria-label={`${entry.designation} editable directory fields`}>
-                            <input aria-label="Name" value={entry.name} readOnly />
+                            <input aria-label={here("Name")} value={entry.name} readOnly />
                             <input aria-label={say("Email")} value={entry.email} readOnly placeholder={say("Email")} />
                             <input aria-label={say("Phone")} value={entry.phone} readOnly placeholder={say("Phone")} />
                             <input aria-label={say("Office address")} value={entry.officeAddress} readOnly placeholder={say("Office address")} />
@@ -1774,7 +1774,7 @@ export function CampaignsTab({
                   <p className="helper-text">
                     {authorityDirectory.length === 0
                       ? say("Loading authority directory...")
-                      : `Showing ${Math.min(filteredAuthorityDirectory.length, 12)} of ${filteredAuthorityDirectory.length} profiles. Local office details remain editable in uploaded authority rules.`}
+                      : tell(`Showing ${Math.min(filteredAuthorityDirectory.length, 12)} of ${filteredAuthorityDirectory.length} profiles. Local office details remain editable in uploaded authority rules.`)}
                   </p>
                 </div>
 
@@ -1789,8 +1789,8 @@ export function CampaignsTab({
                       })
                     }
                   >
-                    <option value="district">{locationLabels.district} level authority</option>
-                    <option value="state">{locationLabels.state} level authority</option>
+                    <option value="district">{locationLabels.district}{" "}{here("level authority")}</option>
+                    <option value="state">{locationLabels.state}{" "}{here("level authority")}</option>
                     <option value="country">{t("campaignAdmin.options.nationalAuthority")}</option>
                   </select>
                 </Field>
@@ -1925,7 +1925,7 @@ export function CampaignsTab({
                         <div>
                           <span className="label">{t("campaignAdmin.authority.file")}</span>
                           <strong>{authorityCsvFile.name}</strong>
-                          <small>{Math.round(authorityCsvFile.size / 1024)} KB selected</small>
+                          <small>{Math.round(authorityCsvFile.size / 1024)}{" "}{here("KB selected")}</small>
                         </div>
                         <div>
                           <span className="label">{t("campaignAdmin.authority.validation")}</span>
@@ -2104,8 +2104,8 @@ export function CampaignsTab({
                   >
                     {campaignDraft.heroImage ? (
                       <div className="media-preview-overlay">
-                        <span>Focus: {campaignDraft.heroImagePosition}</span>
-                        <span>Zoom: {campaignDraft.heroImageZoom}%</span>
+                        <span>{here("Focus:")}{" "}{campaignDraft.heroImagePosition}</span>
+                        <span>{here("Zoom:")}{" "}{campaignDraft.heroImageZoom}%</span>
                       </div>
                     ) : (
                       <span>{t("campaignAdmin.media.bannerPreview")}</span>
@@ -2223,8 +2223,8 @@ export function CampaignsTab({
                       })}
                     >
 
-                      <option value="enabled">ON</option>
-                      <option value="disabled">OFF</option>
+                      <option value="enabled">{here("ON")}</option>
+                      <option value="disabled">{here("OFF")}</option>
                     </select>
                   </Field>
                   <small>{say("Screen verification does not verify mobile number ownership. Default: OFF. SMS verification is configured separately.")}</small>
@@ -2240,7 +2240,7 @@ export function CampaignsTab({
                         smsOtpEnabled: e.target.checked
                       })}
                     />
-                    Enable SMS OTP for this campaign (disabled by default)
+                    {here("Enable SMS OTP for this campaign (disabled by default)")}
                   </label>
                   <small>{say("Requires a configured SMS provider. The existing on-screen verification remains unchanged while its development flag is enabled.")}</small>
                 </div>
@@ -2326,7 +2326,7 @@ export function CampaignsTab({
                   {campaignDraft.donationQrImage && (
                     <img
                       className="donation-qr-preview"
-                      alt="Donation QR preview"
+                      alt={here("Donation QR preview")}
                       src={campaignDraft.donationQrImage}
                     />
                   )}

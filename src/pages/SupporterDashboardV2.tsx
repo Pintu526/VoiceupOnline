@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type FormEvent } from "react";
 import {
   Activity,
@@ -245,12 +246,12 @@ export function SupporterDashboardV2({
         </div>
         <div className="supporter-profile-photo-control" style={{ display: "grid", justifyItems: "center", gap: 8, padding: 4, flex: "0 0 auto" }}>
           {profilePhotoUrl ? (
-            <img src={profilePhotoUrl} alt="Your profile" style={{ width: 92, height: 92, borderRadius: "50%", objectFit: "cover", border: "3px solid currentColor" }} />
+            <img src={profilePhotoUrl} alt={here("Your profile")} style={{ width: 92, height: 92, borderRadius: "50%", objectFit: "cover", border: "3px solid currentColor" }} />
           ) : (
-            <div aria-label="Profile photo not set" style={{ width: 92, height: 92, borderRadius: "50%", display: "grid", placeItems: "center", background: "#e9eef5", color: "#41536b" }}><UserRound size={44} /></div>
+            <div aria-label={here("Profile photo not set")} style={{ width: 92, height: 92, borderRadius: "50%", display: "grid", placeItems: "center", background: "#e9eef5", color: "#41536b" }}><UserRound size={44} /></div>
           )}
           <button type="button" className="secondary-button" onClick={() => setProfilePhotoEditorOpen((value) => !value)}>
-            <Camera size={16} /> {profilePhotoUrl ? "Change photo" : "Add profile photo"}
+            <Camera size={16} /> {profilePhotoUrl ? here("Change photo") : here("Add profile photo")}
           </button>
         </div>
         <div className="account-supporter-v2-hero-side" style={{ display: "flex", flexDirection: "column", gap: 10, justifyContent: "center", alignItems: "flex-start", flex: "0 0 auto" }}>
@@ -268,10 +269,10 @@ export function SupporterDashboardV2({
       </div>
       {profilePhotoEditorOpen && (
         <div role="presentation" style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(9, 19, 40, .78)", display: "grid", placeItems: "center", padding: 16, overflowY: "auto" }}>
-          <div role="dialog" aria-modal="true" aria-label="Edit supporter profile photo" className="account-panel" style={{ background: "#fff", color: "#16243a", width: "min(100%, 580px)", maxHeight: "calc(100dvh - 32px)", overflowY: "auto", padding: "20px 24px", borderRadius: 18, boxShadow: "0 20px 80px rgba(0,0,0,.35)" }}>
+          <div role="dialog" aria-modal="true" aria-label={here("Edit supporter profile photo")} className="account-panel" style={{ background: "#fff", color: "#16243a", width: "min(100%, 580px)", maxHeight: "calc(100dvh - 32px)", overflowY: "auto", padding: "20px 24px", borderRadius: 18, boxShadow: "0 20px 80px rgba(0,0,0,.35)" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
-              <strong style={{ fontSize: "1.2rem" }}>Your profile photo</strong>
-              <button type="button" className="secondary-button" onClick={() => setProfilePhotoEditorOpen(false)} aria-label="Close photo editor">Close</button>
+              <strong style={{ fontSize: "1.2rem" }}>{here("Your profile photo")}</strong>
+              <button type="button" className="secondary-button" onClick={() => setProfilePhotoEditorOpen(false)} aria-label={here("Close photo editor")}>{here("Close")}</button>
             </div>
             <PublicSupporterPhoto
               copy={profileCopy}
@@ -286,7 +287,7 @@ export function SupporterDashboardV2({
           </div>
         </div>
       )}
-      {profilePhotoError && <p role="alert" className="info-message">{profilePhotoError}</p>}
+      {profilePhotoError && <p role="alert" className="info-message">{tell(profilePhotoError)}</p>}
       <div className="account-supporter-v2-nav-shell">
         <nav className="account-supporter-v2-nav" aria-label={t("account.dashboard.portal.sectionsLabel")} role="tablist">
           {portalSections.map((section, index) => {
@@ -490,28 +491,28 @@ export function SupporterDashboardV2({
             <Image size={34} aria-hidden="true" />
             <span className="eyebrow">{t("account.dashboard.portal.media")}</span>
             <h2 id="supporter-media-title">{t("account.dashboard.portal.mediaTitle")}</h2>
-            <p>Share campaign photographs or videos for review. Submissions remain private and pending until moderated.</p>
+            <p>{here("Share campaign photographs or videos for review. Submissions remain private and pending until moderated.")}</p>
             <form onSubmit={handleMediaSubmit} className="account-panel" style={{ display: "grid", gap: 12 }}>
-              <label htmlFor="supporter-media-file">Photo or video (JPEG/PNG/WebP up to 5 MB; MP4/WebM up to 25 MB)</label>
+              <label htmlFor="supporter-media-file">{here("Photo or video (JPEG/PNG/WebP up to 5 MB; MP4/WebM up to 25 MB)")}</label>
               <input id="supporter-media-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
                 onChange={(event) => setMediaFile(event.target.files?.[0] ?? null)} required />
-              <label htmlFor="supporter-media-caption">Caption (optional)</label>
+              <label htmlFor="supporter-media-caption">{here("Caption (optional)")}</label>
               <textarea id="supporter-media-caption" maxLength={500} value={mediaCaption}
                 onChange={(event) => setMediaCaption(event.target.value)} rows={2} />
               <label><input type="checkbox" checked={mediaConsent}
-                onChange={(event) => setMediaConsent(event.target.checked)} /> I confirm I have permission to share this media for campaign review.</label>
+                onChange={(event) => setMediaConsent(event.target.checked)} />{" "}{here("I confirm I have permission to share this media for campaign review.")}</label>
               <button className="primary-link-button" type="submit" disabled={!mediaFile || !mediaConsent || mediaBusy}>
-                {mediaBusy ? "Processing…" : "Submit for review"}
+                {mediaBusy ? here("Processing…") : here("Submit for review")}
               </button>
             </form>
-            {mediaError && <p role="alert">Media service: {mediaError}</p>}
-            {mediaProgress && <p role="status">{mediaProgress}</p>}
+            {mediaError && <p role="alert">{here("Media service:")}{" "}{mediaError}</p>}
+            {mediaProgress && <p role="status">{tell(mediaProgress)}</p>}
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",margin:"28px 0 16px"}}>
               <div>
-                <h3 style={{margin:0,fontSize:"1.35rem"}}>My media gallery</h3>
-                <p style={{margin:"5px 0 0",opacity:.75}}>{mediaItems.length} submission{mediaItems.length === 1 ? "" : "s"} · Approved media can be shared publicly</p>
+                <h3 style={{margin:0,fontSize:"1.35rem"}}>{here("My media gallery")}</h3>
+                <p style={{margin:"5px 0 0",opacity:.75}}>{mediaItems.length}{" "}{here("submission")}{mediaItems.length === 1 ? "" : "s"}{" "}{here("· Approved media can be shared publicly")}</p>
               </div>
-              <div role="group" aria-label="Filter submissions" style={{display:"flex",flexWrap:"wrap",gap:6,padding:5,borderRadius:16,background:"var(--surface-muted, #eef2f6)"}}>
+              <div role="group" aria-label={here("Filter submissions")} style={{display:"flex",flexWrap:"wrap",gap:6,padding:5,borderRadius:16,background:"var(--surface-muted, #eef2f6)"}}>
                 {(["all","approved","pending","rejected"] as const).map(status => {
                   const count = status === "all" ? mediaItems.length : mediaItems.filter(item => item.moderationStatus === status).length;
                   return <button key={status} type="button" aria-pressed={mediaFilter === status}
@@ -522,10 +523,10 @@ export function SupporterDashboardV2({
                 })}
               </div>
             </div>
-            {mediaBusy && <p role="status">Processing media…</p>}
-            {!mediaBusy && mediaItems.length === 0 && <p>No media submitted yet. Add a photo or video above to get started.</p>}
+            {mediaBusy && <p role="status">{here("Processing media…")}</p>}
+            {!mediaBusy && mediaItems.length === 0 && <p>{here("No media submitted yet. Add a photo or video above to get started.")}</p>}
             {mediaItems.length > 0 && mediaItems.filter(item => mediaFilter === "all" || item.moderationStatus === mediaFilter).length === 0 &&
-              <p role="status">No {mediaFilter} submissions yet.</p>}
+              <p role="status">{here("No")}{" "}{mediaFilter}{" "}{here("submissions yet.")}</p>}
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill, minmax(min(100%, 280px), 1fr))",gap:18,width:"100%",minWidth:0}}>
               {mediaItems.filter(item => mediaFilter === "all" || item.moderationStatus === mediaFilter).map(item => {
                 const approved = item.moderationStatus === "approved";
@@ -533,31 +534,31 @@ export function SupporterDashboardV2({
                 return <article key={item.id} style={{overflow:"hidden",borderRadius:20,background:"var(--surface, #fff)",border:"1px solid rgba(127,145,160,.22)",boxShadow:"0 8px 24px rgba(17,42,65,.08)"}}>
                   <div style={{position:"relative",background:"#14283b",minHeight:190,display:"grid",placeItems:"center"}}>
                     {item.url ? item.mediaType === "photo"
-                      ? <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label="Open full-size photo" style={{display:"block",width:"100%"}}>
-                          <img src={item.url} alt={item.caption || "Campaign submission"} loading="lazy" style={{width:"100%",height:210,objectFit:"cover",display:"block"}} />
+                      ? <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={here("Open full-size photo")} style={{display:"block",width:"100%"}}>
+                          <img src={item.url} alt={item.caption || here("Campaign submission")} loading="lazy" style={{width:"100%",height:210,objectFit:"cover",display:"block"}} />
                         </a>
-                      : <video src={item.url} controls preload="metadata" playsInline aria-label={item.caption || "Campaign video"} style={{width:"100%",height:210,objectFit:"contain",display:"block"}} />
-                      : <div style={{color:"#dbe6ee",padding:20,textAlign:"center"}}><Image size={36} aria-hidden="true" /><p>Preview unavailable</p></div>}
+                      : <video src={item.url} controls preload="metadata" playsInline aria-label={item.caption || here("Campaign video")} style={{width:"100%",height:210,objectFit:"contain",display:"block"}} />
+                      : <div style={{color:"#dbe6ee",padding:20,textAlign:"center"}}><Image size={36} aria-hidden="true" /><p>{here("Preview unavailable")}</p></div>}
                     <span style={{position:"absolute",top:12,left:12,padding:"6px 11px",borderRadius:99,background:statusColor,color:"white",fontSize:12,fontWeight:800,textTransform:"capitalize",boxShadow:"0 2px 9px #0003"}}>
                       {item.moderationStatus}
                     </span>
                     <span style={{position:"absolute",top:12,right:12,padding:"6px 10px",borderRadius:99,background:"#14283bdc",color:"white",fontSize:12,fontWeight:700}}>
-                      {item.mediaType === "photo" ? "PHOTO" : "VIDEO"}
+                      {item.mediaType === "photo" ? here("PHOTO") : here("VIDEO")}
                     </span>
                   </div>
                   <div style={{padding:16}}>
-                    <p style={{fontWeight:750,fontSize:"1rem",margin:"0 0 10px",overflowWrap:"anywhere"}}>{item.caption || "Campaign submission"}</p>
+                    <p style={{fontWeight:750,fontSize:"1rem",margin:"0 0 10px",overflowWrap:"anywhere"}}>{item.caption || here("Campaign submission")}</p>
                     {item.moderationStatus === "rejected" && item.rejectionReason &&
-                      <p role="status" style={{fontSize:13,color:"#ad3442",margin:"0 0 12px"}}>Reason: {item.rejectionReason}</p>}
+                      <p role="status" style={{fontSize:13,color:"#ad3442",margin:"0 0 12px"}}>{here("Reason:")}{" "}{item.rejectionReason}</p>}
                     <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                       {approved && <button type="button" disabled={mediaBusy} onClick={() => void handleMediaAction(item,"share_media")}
                         style={{display:"inline-flex",alignItems:"center",gap:6,border:0,borderRadius:11,padding:"10px 14px",background:"#087a53",color:"#fff",fontWeight:700,cursor:"pointer"}}>
-                        <Link2 size={16} aria-hidden="true" /> Share
+                        <Link2 size={16} aria-hidden="true" />{" "}{here("Share")}
                       </button>}
                       <button type="button" disabled={mediaBusy} onClick={() => void handleMediaAction(item,"download_media")}
-                        style={{border:"1px solid #b8c7d3",borderRadius:11,padding:"10px 14px",background:"transparent",color:"inherit",fontWeight:700,cursor:"pointer"}}>Download</button>
+                        style={{border:"1px solid #b8c7d3",borderRadius:11,padding:"10px 14px",background:"transparent",color:"inherit",fontWeight:700,cursor:"pointer"}}>{here("Download")}</button>
                       <button type="button" disabled={mediaBusy} onClick={() => void handleMediaAction(item,"delete_media")}
-                        style={{border:"1px solid #e9b9be",borderRadius:11,padding:"10px 14px",background:"transparent",color:"#ad3442",fontWeight:700,cursor:"pointer"}}>Delete</button>
+                        style={{border:"1px solid #e9b9be",borderRadius:11,padding:"10px 14px",background:"transparent",color:"#ad3442",fontWeight:700,cursor:"pointer"}}>{here("Delete")}</button>
                     </div>
                   </div>
                 </article>;

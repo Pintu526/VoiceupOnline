@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { VoiceupAccessManifest, SupporterOwnershipAccess } from "../accountAccess";
 import { useTranslation } from "../i18n/useTranslation";
@@ -161,7 +162,7 @@ export function ParticipantProfileCompletion({ manifest }: { manifest: VoiceupAc
   const lang: Lang = language === "hi" || language === "or" ? language : "en";
   if (!manifest.supporterOwnerships.length) return null;
   return (
-    <section aria-label="Participation profile" style={{ display: "grid", gap: "1rem" }}>
+    <section aria-label={here("Participation profile")} style={{ display: "grid", gap: "1rem" }}>
       {manifest.supporterOwnerships.map((o) => <ProfileCard key={`${o.workspaceId}:${o.campaignId}:${o.supporterId}`} ownership={o} lang={lang} />)}
     </section>
   );

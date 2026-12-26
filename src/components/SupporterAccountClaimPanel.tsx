@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, LockKeyhole, UserRound } from "lucide-react";
 import {
@@ -333,7 +334,7 @@ export function SupporterAccountClaimPanel({
         <a className="secondary-link-button" href={`/account/supporter/${encodeURIComponent(linked.accountId)}`} target="_blank" rel="noopener noreferrer">
           <UserRound size={18} /> {copy.openProfile}
         </a>
-        {message && <p className="public-supporter-account-message" data-tone={isError ? "error" : "status"} role="status" aria-live="polite">{message}</p>}
+        {message && <p className="public-supporter-account-message" data-tone={isError ? "error" : "status"} role="status" aria-live="polite">{tell(message)}</p>}
       </section>
     );
   }
@@ -351,8 +352,8 @@ export function SupporterAccountClaimPanel({
       </dl>
       {authMode === "verify_signup_otp" && !linked ? (
         <div className="public-supporter-account-form" aria-busy={busy}>
-          <p>Enter the verification code sent to <strong>{signingEmail}</strong>.</p>
-          <label htmlFor="supporter-signup-otp">Email verification code</label>
+          <p>{here("Enter the verification code sent to")}{" "}<strong>{signingEmail}</strong>.</p>
+          <label htmlFor="supporter-signup-otp">{here("Email verification code")}</label>
           <input
             id="supporter-signup-otp"
             type="text"
@@ -365,7 +366,7 @@ export function SupporterAccountClaimPanel({
           />
           <div className="public-post-sign-actions">
             <button className="primary-button" type="button" disabled={busy || !/^\d{6,10}$/.test(signupOtp)} onClick={() => void verifySignupOtpAndLink()}>
-              Verify & Continue
+              {here("Verify & Continue")}
             </button>
           </div>
         </div>
@@ -431,7 +432,7 @@ export function SupporterAccountClaimPanel({
           </a>
         </div>
       )}
-      {message && <p className="public-supporter-account-message" data-tone={isError ? "error" : "status"} role="status" aria-live="polite">{message}</p>}
+      {message && <p className="public-supporter-account-message" data-tone={isError ? "error" : "status"} role="status" aria-live="polite">{tell(message)}</p>}
     </section>
   );
 }

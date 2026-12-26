@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { useEffect, useRef, useState } from "react";
 import { Bell, Mail, ShieldCheck } from "lucide-react";
 import { invokeCampaignNotificationPolicies } from "../backend";
@@ -138,7 +139,7 @@ export function CampaignNotificationSettingsPanel({
       <div style={{display:"flex", gap:12, alignItems:"center"}}>
         <Bell size={22} aria-hidden="true" />
         <div>
-          <h3 style={{margin:0}}>Notification settings</h3>
+          <h3 style={{margin:0}}>{here("Notification settings")}</h3>
           <small>{campaignTitle}</small>
         </div>
       </div>
@@ -151,10 +152,10 @@ export function CampaignNotificationSettingsPanel({
         <ShieldCheck size={20} aria-hidden="true" />
         <small>
           {deliveryEnabled === true
-            ? "Automatic email delivery is enabled. Enabled preferences apply to eligible administrators."
+            ? here("Automatic email delivery is enabled. Enabled preferences apply to eligible administrators.")
             : deliveryEnabled === false
-              ? "Configuration mode. Automatic email delivery is disabled."
-              : "Automatic email delivery status is unavailable."}
+              ? here("Configuration mode. Automatic email delivery is disabled.")
+              : here("Automatic email delivery status is unavailable.")}
         </small>
       </div>
 
@@ -162,8 +163,8 @@ export function CampaignNotificationSettingsPanel({
         display:"flex", justifyContent:"space-between",
         alignItems:"center", paddingBlock:8
       }}>
-        <strong>Administrator notifications</strong>
-        <span><Mail size={16} aria-hidden="true" /> Email</span>
+        <strong>{here("Administrator notifications")}</strong>
+        <span><Mail size={16} aria-hidden="true" />{" "}{here("Email")}</span>
       </div>
 
       {events.map(([eventType, label]) => {
@@ -181,8 +182,8 @@ export function CampaignNotificationSettingsPanel({
               <strong>{label}</strong>
               <small style={{display:"block"}}>
                 {saving === eventType
-                  ? "Saving preference..."
-                  : "Notify authorized administrators"}
+                  ? here("Saving preference...")
+                  : here("Notify authorized administrators")}
               </small>
             </span>
             <input
@@ -200,13 +201,13 @@ export function CampaignNotificationSettingsPanel({
         borderTop:"1px solid var(--border, #cbd5e1)",
         paddingTop:12, display:"grid", gap:8
       }}>
-        <small>SMS: Not available</small>
-        <small>WhatsApp: Not available</small>
-        <small>SMS OTP settings are managed separately.</small>
+        <small>{here("SMS: Not available")}</small>
+        <small>{here("WhatsApp: Not available")}</small>
+        <small>{here("SMS OTP settings are managed separately.")}</small>
       </div>
 
       <div role="status" aria-live="polite" style={{marginTop:12}}>
-        {loading ? "Loading notification settings..." : message}
+        {loading ? here("Loading notification settings...") : message}
       </div>
 
       {!loading && !loaded && (
@@ -215,7 +216,7 @@ export function CampaignNotificationSettingsPanel({
           className="secondary-button"
           onClick={() => setReload(n => n + 1)}
         >
-          Reload settings
+          {here("Reload settings")}
         </button>
       )}
     </section>

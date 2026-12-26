@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { useState } from "react";
 import { useTranslation } from "../i18n/useTranslation";
 import { buildIndividualAppealLetter } from "../businessOs/individualAppeal.ts";
@@ -156,23 +157,23 @@ export function IndividualAppealLetter({ recipient, campaignTitle, appeal, suppo
         <div className="form-stack">
           <div className="button-row" style={{ flexWrap: "wrap", gap: 6 }}>
             <button type="button" className="secondary-button" disabled={!text.trim() || archiveBusy} onClick={() => void archiveCopy("pdf")}>
-              Archive PDF privately
+              {here("Archive PDF privately")}
             </button>
             <button type="button" className="secondary-button" disabled={!text.trim() || archiveBusy} onClick={() => void archiveCopy("txt")}>
-              Archive UTF-8 text privately
+              {here("Archive UTF-8 text privately")}
             </button>
           </div>
-          {archiveMessage && <p role="status" className="field-hint">{archiveMessage}</p>}
+          {archiveMessage && <p role="status" className="field-hint">{tell(archiveMessage)}</p>}
           {archivedDocs.length > 0 && (
             <ul className="form-stack" style={{ listStyle: "none", padding: 0, margin: 0 }}>
               {archivedDocs.map((doc) => (
                 <li key={doc.id} className="panel" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <div>
-                    <strong>v{doc.documentVersion} · {doc.mimeType === "application/pdf" ? "PDF" : "UTF-8 TXT"} ({doc.locale.toUpperCase()})</strong>
-                    <small style={{ display: "block" }}>SHA-256: <code>{doc.sha256Hash.slice(0, 12)}…</code> · {doc.accessibilityNote}</small>
+                    <strong>v{doc.documentVersion} · {doc.mimeType === "application/pdf" ? "PDF" : here("UTF-8 TXT")} ({doc.locale.toUpperCase()})</strong>
+                    <small style={{ display: "block" }}>SHA-256:{" "}<code>{doc.sha256Hash.slice(0, 12)}…</code> · {doc.accessibilityNote}</small>
                   </div>
                   <button type="button" className="secondary-button" onClick={() => void openArchived(doc.storagePath)}>
-                    Signed download
+                    {here("Signed download")}
                   </button>
                 </li>
               ))}

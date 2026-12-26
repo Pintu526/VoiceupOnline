@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { BatchLocationSave } from "./BatchLocationSave";
 import { batchManifest, writeSnapshot } from "./profileRecovery";
 import { SourceReview } from "./SourceReview";
@@ -1517,16 +1518,16 @@ export function FieldCollectionPortal({
 
   if (authorization && !authorization.authorized) {
     return (
-      <section className="vu-design fc-portal-root" data-mode={themeMode} lang={language} aria-label="Field Collection Access Denied">
+      <section className="vu-design fc-portal-root" data-mode={themeMode} lang={language} aria-label={here("Field Collection Access Denied")}>
         <style>{PORTAL_SCOPED_STYLES}</style>
         <div className="panel" role="alert">
-          <h2>Field Collection Access Restricted</h2>
+          <h2>{here("Field Collection Access Restricted")}</h2>
           <p>
-            You do not currently hold an active Collector, Volunteer, Reviewer, Coordinator, or Campaign Admin assignment for this campaign ({authorization.reason ?? "operational_role_required"}).
+            {here("You do not currently hold an active Collector, Volunteer, Reviewer, Coordinator, or Campaign Admin assignment for this campaign (")}{authorization.reason ?? "operational_role_required"}).
           </p>
           {onSignOut && (
             <button type="button" className="secondary-button" onClick={onSignOut}>
-              Return to Login / Account Switcher
+              {here("Return to Login / Account Switcher")}
             </button>
           )}
         </div>
@@ -1541,7 +1542,7 @@ export function FieldCollectionPortal({
       className="vu-design fc-portal-root"
       data-mode={themeMode}
       lang={language}
-      aria-label="VoiceUp Field Collection Operational Workbench"
+      aria-label={here("VoiceUp Field Collection Operational Workbench")}
     >
       <style>{PORTAL_SCOPED_STYLES}</style>
 
@@ -1549,18 +1550,18 @@ export function FieldCollectionPortal({
         <div>
           <h1 style={{ margin: 0, fontSize: "1.25rem" }}>{copy.portalTitle}</h1>
           <small>
-            Role: <strong>{authorization?.operationalRole ?? "verifying..."}</strong>
-            {authorization?.jurisdictionScoped ? " · Jurisdiction-scoped" : " · Campaign-wide"}
-            {activeQueueDepth > 0 ? ` · ${activeQueueDepth} OCR job(s) queued` : ""}
+            {here("Role:")}{" "}<strong>{authorization?.operationalRole ?? "verifying..."}</strong>
+            {authorization?.jurisdictionScoped ? ` · ${here("Your area only")}` : ` · ${here("The whole campaign")}`}
+            {activeQueueDepth > 0 ? ` · ${here("Sheets waiting to be read:")} ${activeQueueDepth}` : ""}
           </small>
         </div>
 
         <div className="button-row" style={{ alignItems: "center", flexWrap: "wrap", gap: "0.45rem" }}>
           {campaigns.length > 0 && (
             <label>
-              <span className="sr-only">Active Campaign</span>
+              <span className="sr-only">{here("Active Campaign")}</span>
               <select
-                aria-label="Active Field Collection Campaign"
+                aria-label={here("Active Field Collection Campaign")}
                 value={selectedScope ? `${selectedScope.workspaceId}:${selectedScope.campaignId}` : ""}
                 style={{ minHeight: "44px" }}
                 onChange={(e) => {
@@ -1576,7 +1577,7 @@ export function FieldCollectionPortal({
               >
                 {campaigns.map((c) => (
                   <option key={`${c.workspaceId}:${c.campaignId}`} value={`${c.workspaceId}:${c.campaignId}`}>
-                    Campaign {c.campaignId} ({c.operationalRole})
+                    {here("Campaign")}{" "}{c.campaignId} ({c.operationalRole})
                   </option>
                 ))}
               </select>
@@ -1586,7 +1587,7 @@ export function FieldCollectionPortal({
           <label style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
             <Globe2 size={16} aria-hidden="true" />
             <select
-              aria-label="Field Collection Language"
+              aria-label={here("Field Collection Language")}
               value={language}
               style={{ minHeight: "44px" }}
               onChange={(e) => {
@@ -1609,7 +1610,7 @@ export function FieldCollectionPortal({
             type="button"
             className="secondary-button"
             style={{ minHeight: "44px" }}
-            aria-label="Toggle Light/Dark Theme"
+            aria-label={here("Toggle Light/Dark Theme")}
             onClick={() => setThemeMode((m) => (m === "light" ? "dark" : "light"))}
           >
             {themeMode === "light" ? <Moon size={16} /> : <Sun size={16} />}
@@ -1628,11 +1629,11 @@ export function FieldCollectionPortal({
         </div>
       </header>
 
-      <div className="fc-portal-hero" aria-label="Quick field actions">
+      <div className="fc-portal-hero" aria-label={here("Quick field actions")}>
         <div>
-          <strong>Live Operational Status</strong>
+          <strong>{here("Live Operational Status")}</strong>
           <div className="field-hint">
-            Batches: {batches.length} · Approved: {operationalSummary?.approvedRows ?? 0} · Pending Review:{" "}
+            {here("Batches:")}{" "}{batches.length}{" "}{here("· Approved:")}{" "}{operationalSummary?.approvedRows ?? 0}{" "}{here("· Pending Review:")}{" "}
             {operationalSummary?.pendingReviewRows ?? reviewRows.filter((r) => r.reviewStatus === "needs_review").length}
           </div>
         </div>
@@ -1691,7 +1692,7 @@ export function FieldCollectionPortal({
         </div>
       )}
 
-      <nav className="fc-portal-tabs" role="tablist" aria-label="Field Collection Operations">
+      <nav className="fc-portal-tabs" role="tablist" aria-label={here("Field Collection Operations")}>
         {(
           [
             { id: "capture", label: copy.captureTab, icon: <Camera size={16} /> },
@@ -1725,7 +1726,7 @@ export function FieldCollectionPortal({
       </nav>
 
       {busy && <div className="field-hint" role="status">{copy.loadingLabel}</div>}
-      {statusMessage && <div className="panel" role="status">{statusMessage}</div>}
+      {statusMessage && <div className="panel" role="status">{tell(statusMessage)}</div>}
       {errorMessage && (
         <div className="error-message panel" role="alert">
           <ShieldAlert size={16} /> {errorMessage}
@@ -1759,7 +1760,7 @@ export function FieldCollectionPortal({
               onStage={(files) => handleIngestFiles(files.map((file) => ({ file, sourceKind: "upload" as const }))).then(() => undefined)} />
           )}
           <p className="field-hint">
-            Capture 20–30 physical signature sheets back-to-back with real-time framing, blur, glare, skew, auto-capture, and SHA-256 duplicate checks.
+            {here("Capture 20–30 physical signature sheets back-to-back with real-time framing, blur, glare, skew, auto-capture, and SHA-256 duplicate checks.")}
           </p>
           <div className="button-row" style={{ alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
             <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", minHeight: "44px" }}>
@@ -1768,7 +1769,7 @@ export function FieldCollectionPortal({
                 checked={continuousCapture}
                 onChange={(e) => setContinuousCapture(e.target.checked)}
               />
-              Continuous multi-sheet capture session
+              {here("Continuous multi-sheet capture session")}
             </label>
             <button
               type="button"
@@ -1813,7 +1814,7 @@ export function FieldCollectionPortal({
         <div className="panel page-stack">
           <h2>{copy.uploadHeading}</h2>
           <label style={{ display: "block" }}>
-            <span>Select physical scan photos or multi-page PDF sheets (up to 50 MB per sheet):</span>
+            <span>{here("Select physical scan photos or multi-page PDF sheets (up to 50 MB per sheet):")}</span>
             <input
               type="file"
               disabled={!canSelectFiles}
@@ -1828,14 +1829,14 @@ export function FieldCollectionPortal({
             />
           </label>
           <label style={{ display: "block" }}>
-            <span>Or select a whole folder of scans (images and PDFs, in physical order):</span>
+            <span>{here("Or select a whole folder of scans (images and PDFs, in physical order):")}</span>
             <input
               type="file"
               disabled={!canSelectFiles}
               // Folder selection is a non-standard but widely supported attribute (Chromium, Safari, Firefox).
               {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
               multiple
-              aria-label="Select a folder of scans"
+              aria-label={here("Select a folder of scans")}
               style={{ display: "block", marginTop: "0.5rem", minHeight: "44px" }}
               onChange={(e) => {
                 if (!canSelectFiles) return;
@@ -1854,7 +1855,7 @@ export function FieldCollectionPortal({
                   ? "अपलोड किए गए दस्तावेज़ देखें"
                   : language === "or"
                     ? "ଅପଲୋଡ୍ ହୋଇଥିବା ଦଲିଲ ଦେଖନ୍ତୁ"
-                    : "View Uploaded Documents"}
+                    : here("See what was uploaded")}
               </summary>
               <DocumentArchivePanel
                 workspaceId={selectedScope.workspaceId}
@@ -1867,7 +1868,7 @@ export function FieldCollectionPortal({
           )}
           {skippedIngestFiles.length > 0 && (
             <div role="status" className="field-hint">
-              <strong>{skippedIngestFiles.length} file(s) were not ingested</strong> (unsupported, empty, hidden or over 50 MB):{" "}
+              <strong>{skippedIngestFiles.length}{" "}{here("file(s) were not ingested")}</strong>{" "}{here("(unsupported, empty, hidden or over 50 MB):")}{" "}
               {skippedIngestFiles.slice(0, 8).map((f) => `${f.name} [${f.reason}]`).join("; ")}
               {skippedIngestFiles.length > 8 ? `; and ${skippedIngestFiles.length - 8} more` : ""}
             </div>
@@ -1876,12 +1877,12 @@ export function FieldCollectionPortal({
             const p = summarizeIngestProgress(ingestTracker);
             return (
               <div role="status" className="field-hint">
-                <progress max={p.totalItems} value={p.itemsDone} aria-label="Folder ingestion progress" /> {p.itemsDone} / {p.totalItems} files staged
+                <progress max={p.totalItems} value={p.itemsDone} aria-label={here("Folder ingestion progress")} /> {p.itemsDone} / {p.totalItems}{" "}{here("files staged")}
                 {p.failed > 0 && (
                   <>
-                    {" "}· <strong>{p.itemsFailed} failed</strong> ({ingestTracker.filter((c) => c.status === "failed").map((c) => `chunk ${c.index + 1}: ${c.error ?? "error"}`).slice(0, 3).join("; ")}){" "}
+                    {" "}· <strong>{p.itemsFailed}{" "}{here("failed")}</strong> ({ingestTracker.filter((c) => c.status === "failed").map((c) => `chunk ${c.index + 1}: ${c.error ?? "error"}`).slice(0, 3).join("; ")}){" "}
                     <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => void handleRetryFailedIngest()}>
-                      Retry failed chunks ({p.failed})
+                      {here("Retry failed chunks (")}{p.failed})
                     </button>
                   </>
                 )}
@@ -1912,14 +1913,14 @@ export function FieldCollectionPortal({
             <ul>
               {stagedSheets.slice(0, 40).map((s) => (
                 <li key={s.localSheetId} style={{ marginBottom: "0.35rem" }}>
-                  <strong>{s.sourceFilename}</strong> ({s.sourceKind}) · Quality {s.quality.overallScore}% ({s.quality.status}) ·{" "}
+                  <strong>{s.sourceFilename}</strong> ({s.sourceKind}{here(") · Quality")}{" "}{s.quality.overallScore}% ({s.quality.status}) ·{" "}
                   <code>{s.status}</code>
-                  {s.reconciledRows ? ` · ${s.reconciledRows.length} rows extracted` : ""}
-                  {s.detectedLayout ? ` · Layout: ${s.detectedLayout.layoutKind} (${s.detectedLayout.detectedScripts.join("/")})` : ""}
+                  {s.reconciledRows ? ` · ${here("Rows read:")} ${s.reconciledRows.length}` : ""}
+                  {s.detectedLayout ? ` · ${here("Layout:")} ${s.detectedLayout.layoutKind} (${s.detectedLayout.detectedScripts.join("/")})` : ""}
                   {s.layoutMatch && (s.layoutMatch.status === "unknown" || s.layoutMatch.status === "ambiguous") && (
-                    <strong role="status"> · Form not recognised ({s.layoutMatch.status}); default parsing used, every row needs review</strong>
+                    <strong role="status">{" "}{here("· Form not recognised (")}{s.layoutMatch.status}{here("); default parsing used, every row needs review")}</strong>
                   )}
-                  {s.layoutMatch?.status === "recognized" && ` · Form: ${s.layoutMatch.templateName} v${s.layoutMatch.version} (${Math.round(s.layoutMatch.score * 100)}%)`}
+                  {s.layoutMatch?.status === "recognized" && ` · ${here("Form:")} ${s.layoutMatch.templateName} v${s.layoutMatch.version} (${Math.round(s.layoutMatch.score * 100)}%)`}
                   {s.error ? ` — ${s.error}` : ""}{" "}
                   {(s.status === "failed" || s.status === "needs_manual_transcription") && (
                     <button
@@ -1930,7 +1931,7 @@ export function FieldCollectionPortal({
                         setActiveTab("manual");
                       }}
                     >
-                      Transcribe Manually
+                      {here("Transcribe Manually")}
                     </button>
                   )}
                 </li>
@@ -1957,31 +1958,31 @@ export function FieldCollectionPortal({
               }} />}
           {manualFallbackSheetId && (
             <p className="field-hint">
-              Transcribing against preserved evidence sheet <code>{manualFallbackSheetId.slice(0, 8)}</code>.
+              {here("Transcribing against preserved evidence sheet")}{" "}<code>{manualFallbackSheetId.slice(0, 8)}</code>.
             </p>
           )}
           <label>
-            Supporter Full Name *
+            {here("Supporter Full Name *")}
             <input required value={manualName} onChange={(e) => setManualName(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
           </label>
           <label>
-            Mobile Number
+            {here("Mobile Number")}
             <input type="tel" value={manualMobile} onChange={(e) => setManualMobile(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
           </label>
           <label>
-            Village / GP / Ward
+            {here("Village / GP / Ward")}
             <input value={manualVillage} onChange={(e) => setManualVillage(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
           </label>
           <label>
-            District
+            {here("District")}
             <input value={manualDistrict} onChange={(e) => setManualDistrict(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
           </label>
           <label>
-            State
+            {here("State")}
             <input value={manualState} onChange={(e) => setManualState(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
           </label>
           <label>
-            Collector Note (saved with your attestation, max 500 characters; the reviewer can read it)
+            {here("Collector Note (saved with your attestation, max 500 characters; the reviewer can read it)")}
             <input maxLength={500} value={manualCollectorNote} onChange={(e) => setManualCollectorNote(e.target.value)} style={{ width: "100%", minHeight: "44px" }} />
           </label>
           <label style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", minHeight: "44px" }}>
@@ -2009,10 +2010,10 @@ export function FieldCollectionPortal({
             </fieldset>
           )}
           <p style={{ margin: 0, fontSize: "0.85rem", opacity: 0.8 }}>
-            What you tick here is your attestation of what the participant marked on the paper. The reviewer confirms consent independently at approval, and you are recorded as the collector by the server from your sign-in; it cannot be edited here.
+            {here("What you tick here is your attestation of what the participant marked on the paper. The reviewer confirms consent independently at approval, and you are recorded as the collector by the server from your sign-in; it cannot be edited here.")}
           </p>
           <button type="submit" className="primary-button" style={{ minHeight: "44px" }} disabled={busy || !authorization?.canCapture}>
-            <CheckCircle2 size={16} /> Submit Manual Record
+            <CheckCircle2 size={16} />{" "}{here("Submit Manual Record")}
           </button>
         </form>
       )}
@@ -2021,14 +2022,14 @@ export function FieldCollectionPortal({
         <div className="panel page-stack">
           <h2>{copy.batchesHeading}</h2>
           {batches.length === 0 ? (
-            <p className="field-hint">No server batches recorded for this campaign yet.</p>
+            <p className="field-hint">{here("No server batches recorded for this campaign yet.")}</p>
           ) : (
             <ul>
               {batches.map((b) => (
                 <li key={b.batch_id} style={{ marginBottom: "0.55rem" }}>
-                  <strong>Batch {b.batch_id.slice(0, 8)}</strong> ({b.capture_source}) · <code>{b.status}</code> · Sheets:{" "}
-                  {b.processed_sheets}/{b.total_sheets} · Approved: {b.approved_rows}/{b.total_rows}
-                  {b.failed_rows > 0 ? ` · Failed: ${b.failed_rows}` : ""}{" "}
+                  <strong>{here("Batch")}{" "}{b.batch_id.slice(0, 8)}</strong> ({b.capture_source}) · <code>{b.status}</code>{" "}{here("· Sheets:")}{" "}
+                  {b.processed_sheets}/{b.total_sheets}{" "}{here("· Approved:")}{" "}{b.approved_rows}/{b.total_rows}
+                  {b.failed_rows > 0 ? ` · ${here("Not read:")} ${b.failed_rows}` : ""}{" "}
                   <button
                     type="button"
                     className="secondary-button"
@@ -2039,7 +2040,7 @@ export function FieldCollectionPortal({
                       setStatusMessage(`Resumed active batch ${b.batch_id.slice(0, 8)}.`);
                     }}
                   >
-                    {activeBatchId === b.batch_id ? "Active Batch" : "Resume Batch"}
+                    {activeBatchId === b.batch_id ? here("Active Batch") : here("Resume Batch")}
                   </button>
                 </li>
               ))}
@@ -2052,13 +2053,13 @@ export function FieldCollectionPortal({
         <div className="page-stack">
           {!authorization?.canReview && (authorization?.operationalRole === "collector" || authorization?.operationalRole === "volunteer") ? (
             <div className="panel" role="alert">
-              <strong>Review Queue Authorization Boundary</strong>
+              <strong>{here("Review Queue Authorization Boundary")}</strong>
               <p>{copy.roleBoundaryNotice}</p>
             </div>
           ) : (
             <>
               <div className="button-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                <strong>Paginated Server Exception Queue (Keyset Cursor, 25/page)</strong>
+                <strong>{here("Paginated Server Exception Queue (Keyset Cursor, 25/page)")}</strong>
                 {!injectedReviewRows && (
                   <div className="button-row" style={{ flexWrap: "wrap", gap: "0.45rem" }}>
                     {authorization?.canReview && fcOps && (
@@ -2084,7 +2085,7 @@ export function FieldCollectionPortal({
                       </button>
                     )}
                     <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={() => { setClaimMode(false); setParkedMode(false); void loadServerReviewPage(false); }}>
-                      <RefreshCw size={16} /> Refresh Queue
+                      <RefreshCw size={16} />{" "}{here("Refresh Queue")}
                     </button>
                   </div>
                 )}
@@ -2173,8 +2174,8 @@ export function FieldCollectionPortal({
           />
         ) : (
           <div className="panel" role="alert">
-            <strong>Participant communications</strong>
-            <p>Only a Campaign Admin or Coordinator can contact participants.</p>
+            <strong>{here("Participant communications")}</strong>
+            <p>{here("Only a Campaign Admin or Coordinator can contact participants.")}</p>
           </div>
         )
       )}

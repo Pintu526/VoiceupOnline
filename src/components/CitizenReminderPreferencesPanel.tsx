@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { useCallback, useEffect, useState } from "react";
 import {
   fetchMyReminderPreferences,
@@ -69,16 +70,16 @@ export function CitizenReminderPreferencesPanel({ workspaceId, campaignId }: { w
   }
 
   return (
-    <section className="form-stack" aria-label="Campaign reminder preferences">
+    <section className="form-stack" aria-label={here("Campaign reminder preferences")}>
       <div className="info-message" role="status">
         {deliveryEnabled
-          ? "Opt-in reminders respect your selected cadence and monthly cap."
-          : "Preference storage active (automated external dispatch is disabled at INR 0). You may opt in or opt out at any time."}
+          ? here("Opt-in reminders respect your selected cadence and monthly cap.")
+          : here("Preference storage active (automated external dispatch is disabled at INR 0). You may opt in or opt out at any time.")}
       </div>
-      {error && <p role="alert" className="error-message">{error}</p>}
-      {notice && <p role="status" className="success-message">{notice}</p>}
+      {error && <p role="alert" className="error-message">{tell(error)}</p>}
+      {notice && <p role="status" className="success-message">{tell(notice)}</p>}
       {loading ? (
-        <p className="field-hint">Loading reminder preferences…</p>
+        <p className="field-hint">{here("Loading reminder preferences…")}</p>
       ) : (
         CHANNELS.map(({ key, label }) => {
           const current = prefs.find((p) => p.channel === key);
@@ -86,7 +87,7 @@ export function CitizenReminderPreferencesPanel({ workspaceId, campaignId }: { w
             <div key={key} className="panel" style={{ display: "grid", gap: 8 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <strong>{label}</strong>
-                <small>{current ? `Current: ${current.frequency} (cap ${current.maxPerMonth}/mo · r${current.revision})` : "Not opted in (off)"}</small>
+                <small>{current ? `Current: ${current.frequency} (cap ${current.maxPerMonth}/mo · r${current.revision})` : here("Not opted in (off)")}</small>
               </div>
               <label className="check-row">
                 <input
@@ -95,7 +96,7 @@ export function CitizenReminderPreferencesPanel({ workspaceId, campaignId }: { w
                   disabled={busy === key}
                   onChange={(e) => setOptIn((prev) => ({ ...prev, [key]: e.target.checked }))}
                 />
-                <span>I explicitly consent to opt-in {label} campaign updates (I can opt out anytime).</span>
+                <span>{here("I explicitly consent to opt-in")}{" "}{label}{" "}{here("campaign updates (I can opt out anytime).")}</span>
               </label>
               <div className="button-row" style={{ flexWrap: "wrap", gap: 6 }}>
                 {(["daily", "weekly", "monthly", "off"] as ReminderFrequency[]).map((freq) => (
@@ -106,7 +107,7 @@ export function CitizenReminderPreferencesPanel({ workspaceId, campaignId }: { w
                     disabled={busy === key}
                     onClick={() => void save(key, freq)}
                   >
-                    {freq === "off" ? "Opt out / Off" : freq}
+                    {freq === "off" ? here("Opt out / Off") : freq}
                   </button>
                 ))}
               </div>

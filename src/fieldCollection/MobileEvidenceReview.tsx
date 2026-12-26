@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -194,7 +195,7 @@ export function MobileEvidenceReview({
     return (
       <div className="panel" role="status">
         <strong>{copy.noRowsLoaded}</strong>
-        <p className="field-hint">Capture or upload sheets, or load the next review batch from the server queue.</p>
+        <p className="field-hint">{here("Capture or upload sheets, or load the next review batch from the server queue.")}</p>
       </div>
     );
   }
@@ -226,8 +227,8 @@ export function MobileEvidenceReview({
   }
 
   return (
-    <div className="fc-portal-review" aria-label="Mobile-first split evidence review">
-      <div className="button-row fc-portal-filter-bar" role="tablist" aria-label="Exception triage filter" style={{ flexWrap: "wrap", gap: "0.4rem" }}>
+    <div className="fc-portal-review" aria-label={here("Mobile-first split evidence review")}>
+      <div className="button-row fc-portal-filter-bar" role="tablist" aria-label={here("Exception triage filter")} style={{ flexWrap: "wrap", gap: "0.4rem" }}>
         {(
           [
             { id: "all", label: `All (${rows.length})` },
@@ -259,9 +260,9 @@ export function MobileEvidenceReview({
         <div className="panel button-row" style={{ justifyContent: "space-between", alignItems: "center", marginTop: "0.5rem", flexWrap: "wrap", gap: "0.5rem" }}>
           <div className="button-row" style={{ alignItems: "center" }}>
             <button type="button" className="secondary-button" style={{ minHeight: "44px" }} onClick={selectSafeRows}>
-              <CopyCheck size={16} /> Select Clean Rows
+              <CopyCheck size={16} />{" "}{here("Select Clean Rows")}
             </button>
-            <span>Selected: <strong>{selectedRowIds.size}</strong></span>
+            <span>{here("Selected:")}{" "}<strong>{selectedRowIds.size}</strong></span>
           </div>
           <button
             type="button"
@@ -280,32 +281,32 @@ export function MobileEvidenceReview({
 
       {!current ? (
         <div className="panel" style={{ marginTop: "0.5rem" }}>
-          <p>No rows match the selected exception filter.</p>
+          <p>{here("No rows match the selected exception filter.")}</p>
         </div>
       ) : (
         <div className="fc-portal-split" style={{ marginTop: "0.6rem" }}>
-          <section className="panel fc-portal-evidence-pane" aria-label="Original sheet evidence">
+          <section className="panel fc-portal-evidence-pane" aria-label={here("Original sheet evidence")}>
             {sourceReview?.(current)}
             <div className="button-row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
               <strong>
-                {current.sourceFilename} · P.{current.sourcePageNumber} · Row #{current.sheetRowIndex}
+                {current.sourceFilename} · P.{current.sourcePageNumber}{" "}{here("· Row #")}{current.sheetRowIndex}
               </strong>
               <div className="button-row" style={{ alignItems: "center" }}>
                 <button
                   type="button"
                   className="secondary-button"
                   style={{ minHeight: "44px", minWidth: "44px" }}
-                  aria-label="Zoom out evidence"
+                  aria-label={here("Zoom out evidence")}
                   onClick={() => setZoom((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
                 >
                   <ZoomOut size={16} />
                 </button>
-                <span aria-label="Current zoom level">{zoom.toFixed(1)}×</span>
+                <span aria-label={here("Current zoom level")}>{zoom.toFixed(1)}×</span>
                 <button
                   type="button"
                   className="secondary-button"
                   style={{ minHeight: "44px", minWidth: "44px" }}
-                  aria-label="Zoom in evidence"
+                  aria-label={here("Zoom in evidence")}
                   onClick={() => setZoom((z) => Math.min(4, Number((z + 0.5).toFixed(1))))}
                 >
                   <ZoomIn size={16} />
@@ -314,7 +315,7 @@ export function MobileEvidenceReview({
                   type="button"
                   className="secondary-button"
                   style={{ minHeight: "44px", minWidth: "44px" }}
-                  aria-label="Rotate evidence 90 degrees"
+                  aria-label={here("Rotate evidence 90 degrees")}
                   onClick={() => setRotationDeg((r) => (r + 90) % 360)}
                 >
                   <RotateCw size={16} />
@@ -323,7 +324,7 @@ export function MobileEvidenceReview({
                   type="button"
                   className="secondary-button"
                   style={{ minHeight: "44px", minWidth: "44px" }}
-                  aria-label="Reset zoom and pan"
+                  aria-label={here("Reset zoom and pan")}
                   onClick={() => {
                     setZoom(1);
                     setPan({ x: 0, y: 0 });
@@ -399,7 +400,7 @@ export function MobileEvidenceReview({
                   />
                   {current.evidenceBbox && (
                     <div
-                      aria-label="Highlighted source row region"
+                      aria-label={here("Highlighted source row region")}
                       style={{
                         position: "absolute",
                         left: `${current.evidenceBbox.x * 100}%`,
@@ -415,16 +416,16 @@ export function MobileEvidenceReview({
                 </div>
               ) : (
                 <p style={{ color: "#e2e8f0", padding: "1.5rem" }}>
-                  Private evidence reference: <code>{current.privateStoragePath}</code> (short-lived signed URL requested when connected).
+                  {here("Private evidence reference:")}{" "}<code>{current.privateStoragePath}</code>{" "}{here("(short-lived signed URL requested when connected).")}
                 </p>
               )}
             </div>
             <small className="field-hint">
-              Shortcuts: J/K or Alt+Arrows (Prev/Next) · +/-/0 (Zoom/Reset) · Ctrl+Enter (Approve) · R (Reject)
+              {here("Shortcuts: J/K or Alt+Arrows (Prev/Next) · +/-/0 (Zoom/Reset) · Ctrl+Enter (Approve) · R (Reject)")}
             </small>
           </section>
 
-          <section className="panel fc-portal-editor-pane" aria-label="Extracted fields and consensus triage">
+          <section className="panel fc-portal-editor-pane" aria-label={here("Extracted fields and consensus triage")}>
             <div className="button-row" style={{ justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
               <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", minHeight: "44px" }}>
                 {canApprove && (
@@ -436,12 +437,12 @@ export function MobileEvidenceReview({
                   />
                 )}
                 <strong>
-                  Row {clampedIndex + 1}/{filteredRows.length}
+                  {here("Row")}{" "}{clampedIndex + 1}/{filteredRows.length}
                   {current.reportedSerialNumber !== null ? ` · Serial #${current.reportedSerialNumber}` : ""}
                 </strong>
               </label>
               <span>
-                Consensus: <strong>{Math.round(current.consensusConfidence * 100)}%</strong> · <code>{current.reviewStatus}</code>
+                {here("Consensus:")}{" "}<strong>{Math.round(current.consensusConfidence * 100)}%</strong> · <code>{current.reviewStatus}</code>
               </span>
             </div>
 
@@ -452,7 +453,7 @@ export function MobileEvidenceReview({
                 style={{ marginTop: "0.5rem", padding: "0.5rem 0.65rem", borderRadius: "6px" }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontWeight: 700 }}>
-                  <Sparkles size={15} /> AI Exception Copilot ({currentCopilot.tier.replace(/_/g, " ")})
+                  <Sparkles size={15} />{" "}{here("AI Exception Copilot (")}{currentCopilot.tier.replace(/_/g, " ")})
                 </div>
                 <ul style={{ margin: "0.25rem 0 0 1.1rem", padding: 0 }}>
                   {currentCopilot.reasons.map((reason) => (
@@ -464,11 +465,11 @@ export function MobileEvidenceReview({
 
             {currentCopilot && currentCopilot.duplicateSuggestions.length > 0 && (
               <div className="error-message" role="alert" style={{ marginTop: "0.5rem", padding: "0.5rem 0.65rem", borderRadius: "6px" }}>
-                <strong>Smart Duplicate Intelligence (No Auto-Merge)</strong>
+                <strong>{here("Smart Duplicate Intelligence (No Auto-Merge)")}</strong>
                 <ul style={{ margin: "0.25rem 0 0 1.1rem", padding: 0 }}>
                   {currentCopilot.duplicateSuggestions.map((d) => (
                     <li key={`${d.matchedSupporterId}-${d.matchKind}`}>
-                      [{d.severity === "blocking_exact_contact" ? "BLOCKING" : "ADVISORY"}] {d.reason}
+                      [{d.severity === "blocking_exact_contact" ? here("BLOCKING") : here("ADVISORY")}] {d.reason}
                     </li>
                   ))}
                 </ul>
@@ -477,13 +478,13 @@ export function MobileEvidenceReview({
 
             {current.missingBeforeRow && (
               <div className="warning-message" role="alert" style={{ marginTop: "0.5rem" }}>
-                <AlertTriangle size={16} /> Serial gap detected prior to this row — inspect physical evidence for missed signature(s).
+                <AlertTriangle size={16} />{" "}{here("Serial gap detected prior to this row — inspect physical evidence for missed signature(s).")}
               </div>
             )}
 
             {current.conflictingFields.length > 0 && (
               <div className="warning-message" role="alert" style={{ marginTop: "0.5rem" }}>
-                <ShieldAlert size={16} /> OCR engines disagreed on: <strong>{current.conflictingFields.join(", ")}</strong>. Select the verified value below:
+                <ShieldAlert size={16} />{" "}{here("OCR engines disagreed on:")}{" "}<strong>{current.conflictingFields.join(", ")}</strong>{here(". Select the verified value below:")}
               </div>
             )}
 
@@ -509,7 +510,7 @@ export function MobileEvidenceReview({
                     }}
                   >
                     <label style={{ display: "block", fontWeight: 600 }}>
-                      {label} <small>({conf}% conf)</small>
+                      {label} <small>({conf}{here("% conf)")}</small>
                       <input
                         type={type ?? "text"}
                         value={currentVal}
@@ -537,7 +538,7 @@ export function MobileEvidenceReview({
                               });
                             }}
                           >
-                            Use “{cand}”
+                            {here("Use “")}{cand}”
                           </button>
                         ))}
                       </div>
@@ -610,7 +611,7 @@ export function MobileEvidenceReview({
                   disabled={clampedIndex === 0}
                   onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
                 >
-                  <ChevronLeft size={16} /> Prev
+                  <ChevronLeft size={16} />{" "}{here("Prev")}
                 </button>
                 <button
                   type="button"
@@ -619,7 +620,7 @@ export function MobileEvidenceReview({
                   disabled={clampedIndex >= filteredRows.length - 1}
                   onClick={() => setActiveIndex((i) => Math.min(filteredRows.length - 1, i + 1))}
                 >
-                  Next <ChevronRight size={16} />
+                  {here("Next")}{" "}<ChevronRight size={16} />
                 </button>
               </div>
 
@@ -627,8 +628,8 @@ export function MobileEvidenceReview({
                 <div className="button-row" style={{ flexWrap: "wrap", gap: "0.45rem" }}>
                   <input
                     ref={rejectInputRef}
-                    aria-label="Rejection reason"
-                    placeholder="Reject reason (if invalid)"
+                    aria-label={here("Rejection reason")}
+                    placeholder={here("Reject reason (if invalid)")}
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
                     style={{ minHeight: "44px" }}
@@ -698,7 +699,7 @@ export function MobileEvidenceReview({
       {hasMore && (
         <div className="button-row" style={{ marginTop: "0.75rem", justifyContent: "center" }}>
           <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={onLoadMore}>
-            Load next paginated review slice
+            {here("Load next paginated review slice")}
           </button>
         </div>
       )}

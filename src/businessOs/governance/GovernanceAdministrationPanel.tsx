@@ -1,3 +1,4 @@
+import { here, tell } from "../../i18n/phrases";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { getVoiceupSupabaseClient } from "../../voiceupSupabaseClient";
@@ -178,24 +179,24 @@ export function GovernanceAdministrationPanel({
 
   return (
     <Panel title={title} icon={<ShieldCheck />}>
-      {loading ? <p role="status">Loading governance state…</p> : (
+      {loading ? <p role="status">{here("Loading governance state…")}</p> : (
         <div className="page-stack">
           <section>
-            <h3>Effective configuration</h3>
-            <p>Lower levels may only narrow inherited values. Locked or invalid overrides are rejected by the server.</p>
+            <h3>{here("Effective configuration")}</h3>
+            <p>{here("Lower levels may only narrow inherited values. Locked or invalid overrides are rejected by the server.")}</p>
             {sectionErrors.configuration ? (
               <div role="alert" className="panel">
                 <p>
                   {sectionErrors.configuration.kind === "unauthorized"
-                    ? "Access denied loading configuration: "
-                    : "Failed to load configuration: "}
+                    ? here("Access denied loading configuration: ")
+                    : here("Failed to load configuration: ")}
                   {sectionErrors.configuration.message}
                 </p>
                 <button type="button" className="secondary-button" onClick={() => void loadAllGovernance()}>
-                  Retry
+                  {here("Retry")}
                 </button>
               </div>
-            ) : configuration.length === 0 ? <p>No configuration keys are available for this application.</p> : (
+            ) : configuration.length === 0 ? <p>{here("No configuration keys are available for this application.")}</p> : (
               <div className="form-grid">
                 {configuration.map((row) => {
                   const enforcementMode = runtimePolicy?.enforcement?.[row.key] ?? "";
@@ -204,22 +205,22 @@ export function GovernanceAdministrationPanel({
                       <Field label={`${row.key} (${row.kind})`}>
                         {row.kind === "flag" ? (
                           <select value={drafts[row.key] ?? ""} onChange={(event) => setDrafts((current) => ({ ...current, [row.key]: event.target.value }))}>
-                            <option value="">Choose</option>
-                            <option value="true">Enabled</option>
-                            <option value="false">Disabled</option>
+                            <option value="">{here("Choose")}</option>
+                            <option value="true">{here("Enabled")}</option>
+                            <option value="false">{here("Disabled")}</option>
                           </select>
                         ) : (
                           <input value={drafts[row.key] ?? ""} onChange={(event) => setDrafts((current) => ({ ...current, [row.key]: event.target.value }))} />
                         )}
                       </Field>
-                      <small>Platform: {displayValue(row.platform)} · Application: {displayValue(row.application)} · Effective: {displayValue(row.effective)}</small>
+                      <small>Platform:{" "}{displayValue(row.platform)}{" "}{here("· Application:")}{" "}{displayValue(row.application)}{" "}{here("· Effective:")}{" "}{displayValue(row.effective)}</small>
                       {enforcementMode.startsWith("enforced_edge_") && (
                         <small style={{ display: "block", marginTop: "0.25rem" }}>
-                          Enforced at workspace and notification API security boundaries.
+                          {here("Enforced at workspace and notification API security boundaries.")}
                         </small>
                       )}
                       <button type="button" className="secondary-button" onClick={() => void saveConfiguration(row)}>
-                        Save
+                        {here("Save")}
                       </button>
                     </div>
                   );
@@ -229,12 +230,12 @@ export function GovernanceAdministrationPanel({
           </section>
 
           <section>
-            <h3>Capabilities and provider readiness</h3>
+            <h3>{here("Capabilities and provider readiness")}</h3>
             {(sectionErrors.capabilities || sectionErrors.providers) && (
               <div role="alert" className="panel">
                 <p>{sectionErrors.capabilities?.message ?? sectionErrors.providers?.message}</p>
                 <button type="button" className="secondary-button" onClick={() => void loadAllGovernance()}>
-                  Retry
+                  {here("Retry")}
                 </button>
               </div>
             )}
@@ -248,7 +249,7 @@ export function GovernanceAdministrationPanel({
                     disabled={scope !== "platform"}
                     onChange={(event) => void updateCapability(row, "platform", event.target.checked)}
                   />
-                  Platform permitted
+                  {here("Platform permitted")}
                 </label>
                 <label className="checkbox-field">
                   <input
@@ -257,7 +258,7 @@ export function GovernanceAdministrationPanel({
                     disabled={scope !== "application" || !row.platformPermitted}
                     onChange={(event) => void updateCapability(row, "application", event.target.checked)}
                   />
-                  Application allocated
+                  {here("Application allocated")}
                 </label>
               </div>
             ))}
@@ -266,26 +267,26 @@ export function GovernanceAdministrationPanel({
                 <strong>{row.featureKey} / {row.providerKey}</strong>
                 <label className="checkbox-field">
                   <input type="checkbox" checked={row.declared} onChange={(event) => void updateProvider(row, "declared", event.target.checked)} />
-                  Declared
+                  {here("Declared")}
                 </label>
                 <label className="checkbox-field">
                   <input type="checkbox" checked={row.operational} disabled={!row.declared} onChange={(event) => void updateProvider(row, "operational", event.target.checked)} />
-                  Operational
+                  {here("Operational")}
                 </label>
               </div>
             ))}
           </section>
 
           <section>
-            <h3>Audit history</h3>
+            <h3>{here("Audit history")}</h3>
             {sectionErrors.audit ? (
               <div role="alert" className="panel">
                 <p>{sectionErrors.audit.message}</p>
                 <button type="button" className="secondary-button" onClick={() => void loadAllGovernance()}>
-                  Retry
+                  {here("Retry")}
                 </button>
               </div>
-            ) : audit.length === 0 ? <p>No governance changes are recorded.</p> : (
+            ) : audit.length === 0 ? <p>{here("No governance changes are recorded.")}</p> : (
               <ul>
                 {audit.slice(0, 30).map((row) => (
                   <li key={row.id}><strong>{row.action}</strong> · {row.subjectKey} · {new Date(row.createdAt).toLocaleString()}</li>
@@ -293,7 +294,7 @@ export function GovernanceAdministrationPanel({
               </ul>
             )}
           </section>
-          {message && <p role="status">{message}</p>}
+          {message && <p role="status">{tell(message)}</p>}
         </div>
       )}
     </Panel>

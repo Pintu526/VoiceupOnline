@@ -178,7 +178,7 @@ export function CanonicalLocationPicker({
       )}
 
       {state.resolution.status === "resolved" && (
-        <section aria-label="Resolved canonical location" data-testid="canonical-location-resolved">
+        <section aria-label={here("Resolved canonical location")} data-testid="canonical-location-resolved">
           <p>{state.resolution.node.label}</p>
           <button
             type="button"
@@ -192,11 +192,11 @@ export function CanonicalLocationPicker({
       )}
 
       {state.resolution.status === "ambiguous" && (
-        <section aria-label="Ambiguous canonical locations" data-testid="canonical-location-ambiguous">
+        <section aria-label={here("Ambiguous canonical locations")} data-testid="canonical-location-ambiguous">
           <p>{state.resolution.reason}</p>
           <div
             role="listbox"
-            aria-label="Choose one canonical location"
+            aria-label={here("Choose one canonical location")}
             tabIndex={0}
             onKeyDown={handleCandidateKeys}
           >
@@ -210,7 +210,7 @@ export function CanonicalLocationPicker({
                 onFocus={() => setActiveCandidateIndex(index)}
                 onClick={() => void actions.confirmResolution(candidate.nodeId)}
               >
-                {candidate.label} · {formatLevelLabel(candidate.level)} · {candidate.officialCode ?? "No official code"}
+                {candidate.label} · {formatLevelLabel(candidate.level)} · {candidate.officialCode ?? here("No official code")}
               </button>
             ))}
           </div>
@@ -218,10 +218,10 @@ export function CanonicalLocationPicker({
       )}
 
       {state.resolution.status === "unresolved" && (
-        <section aria-label="Unresolved location" data-testid="canonical-location-unresolved">
+        <section aria-label={here("Unresolved location")} data-testid="canonical-location-unresolved">
           <p>{state.resolution.reason}</p>
           {state.resolution.suggestions.length > 0 && (
-            <ul aria-label="Canonical suggestions">
+            <ul aria-label={here("Canonical suggestions")}>
               {state.resolution.suggestions.map((suggestion) => <li key={suggestion.nodeId}>{suggestion.label}</li>)}
             </ul>
           )}
@@ -251,7 +251,7 @@ export function CanonicalLocationPicker({
           }}
           data-testid="canonical-location-clear"
         >
-          Clear location
+          {here("Clear location")}
         </button>
       )}
     </fieldset>

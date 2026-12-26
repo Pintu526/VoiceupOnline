@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { useCallback, useEffect, useState } from "react";
 import { getSupporterAuthClient } from "../supporterAuth.ts";
 
@@ -35,19 +36,19 @@ export function SupporterMediaModerationPanel({ workspaceId, campaignId, campaig
       await refresh();
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   }
-  return <section aria-label="Campaign media moderation">
-    <h2>Pending campaign media</h2>
-    {error && <p role="alert">{error}</p>}
-    {busy && <p>Processing…</p>}
-    {!busy && items.length === 0 && <p>No pending submissions.</p>}
+  return <section aria-label={here("Campaign media moderation")}>
+    <h2>{here("Pending campaign media")}</h2>
+    {error && <p role="alert">{tell(error)}</p>}
+    {busy && <p>{here("Processing…")}</p>}
+    {!busy && items.length === 0 && <p>{here("No pending submissions.")}</p>}
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 220px), 320px))", gap: 16 }}>
       {items.map(item => <article key={item.id} className="account-panel">
         {item.url && (item.mediaType === "photo" ?
-          <img src={item.url} alt={item.caption || "Submitted photo"} style={{ width: "100%", height: 180, objectFit: "cover" }} /> :
+          <img src={item.url} alt={item.caption || here("Submitted photo")} style={{ width: "100%", height: 180, objectFit: "cover" }} /> :
           <video src={item.url} controls preload="metadata" style={{ width: "100%" }} />)}
-        <p>{item.caption}</p><p>Status: {item.moderationStatus}</p>
-        <button type="button" disabled={busy} onClick={() => void decide(item.id, "approved")}>Approve</button>{" "}
-        <button type="button" disabled={busy} onClick={() => void decide(item.id, "rejected")}>Reject</button>
+        <p>{item.caption}</p><p>{here("Status:")}{" "}{item.moderationStatus}</p>
+        <button type="button" disabled={busy} onClick={() => void decide(item.id, "approved")}>{here("Approve")}</button>{" "}
+        <button type="button" disabled={busy} onClick={() => void decide(item.id, "rejected")}>{here("Reject")}</button>
       </article>)}
     </div>
   </section>;

@@ -223,7 +223,7 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
           <table className="v-run-table"><thead><tr><th>{say("Evidence")}</th><th>{say("Original")}</th><th>{say("Status")}</th><th>{say("Next step")}</th></tr></thead>
             <tbody>{evidence.shown.map((item) => <tr key={item.id}>
               <th scope="row">{item.title}<small>{[day(item.evidenceDate), say(types[item.category]), item.summary].filter(Boolean).join(", ")}</small></th>
-              <td data-label={say("Original")}>{item.sourceRef || "—"}{item.sha256Hash && <small>SHA-256 {item.sha256Hash.slice(0, 12)}…</small>}</td>
+              <td data-label={say("Original")}>{item.sourceRef || "—"}{item.sha256Hash && <small>SHA-256{" "}{item.sha256Hash.slice(0, 12)}…</small>}</td>
               <td data-label={say("Status")}><StatusText tone={sure[item.verificationState][1]}>{say(sure[item.verificationState][0])}</StatusText></td>
               <td data-label={say("Next step")}>{item.verificationState !== "verified"
                 ? <button type="button" className="secondary-button" disabled={busy} aria-label={`${say("Mark as verified")}: ${item.title}`} onClick={() => void change(() => verifyProveEvidence({ campaignId, evidenceId: item.id, expectedRevision: item.revision, targetState: "verified" }), "Evidence updated.")}>{say("Mark as verified")}</button>

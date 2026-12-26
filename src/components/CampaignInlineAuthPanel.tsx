@@ -1,3 +1,4 @@
+import { tell } from "../i18n/phrases";
 import { EmailCodePasswordRecovery } from "./EmailCodePasswordRecovery";
 import { SupporterEnrollmentForm } from "./SupporterEnrollmentForm";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -331,7 +332,7 @@ export function CampaignInlineAuthPanel({
         <div className="campaign-inline-auth-no-access" aria-live="polite">
           <ShieldCheck size={28} aria-hidden="true" />
           <strong>{t("account.login.noCampaignAccessTitle")}</strong>
-          <p>{message}</p>
+          <p>{tell(message)}</p>
           {alternatives.length > 0 && (
             <div className="account-login-alternatives" aria-label={t("account.login.authorizedAlternatives")}>
               {alternatives.map((destination) => (
@@ -413,7 +414,7 @@ export function CampaignInlineAuthPanel({
                 {t("account.login.forgotPassword")}
               </button>
             )}
-            {message && <p className={isError ? "error-message" : "info-message"} role="status" aria-live="polite">{message}</p>}
+            {message && <p className={isError ? "error-message" : "info-message"} role="status" aria-live="polite">{tell(message)}</p>}
           </form>
           </>}
         </>

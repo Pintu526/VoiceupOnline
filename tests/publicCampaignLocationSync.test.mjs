@@ -111,7 +111,7 @@ test("Campaign Admin uses canonical hierarchy fields and public India renders on
   for (const field of ["country", "state", "district", "block", "panchayat", "village", "postalCode"]) {
     assert.match(manager, new RegExp(`update\\("${field}"`));
   }
-  assert.match(manager, /<Field label="State">/);
+  assert.match(manager, /<Field label=(?:\{here\()?"State"/);
   assert.match(manager, /Block \/ ULB/);
   assert.match(manager, /Panchayat \/ Ward/);
   assert.equal((page.match(/addressLabel/g) ?? []).length > 0, true);

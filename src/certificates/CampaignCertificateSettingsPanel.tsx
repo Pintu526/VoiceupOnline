@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Image as ImageIcon, Save, ShieldCheck, Trash2, Upload } from "lucide-react";
 import type { Campaign } from "../types";
@@ -110,36 +111,36 @@ export function CampaignCertificateSettingsPanel({ campaign, workspaceId }: { ca
   async function upload(file: File) { setMessage(""); setSaving(true); try { const artwork = await uploadCertificateArtwork(scope, file); setSettings((current) => ({ ...current, artwork })); } catch (error) { setMessage(error instanceof Error ? error.message : "Artwork upload failed."); } finally { setSaving(false); } }
   async function save() { if (settings.certificatesEnabled && !settings.artwork) { setMessage("Upload valid certificate artwork before enabling issuance."); return; } setSaving(true); setMessage(""); try { setSettings(await saveCampaignCertificateSettings(settings)); setMessage("Certificate settings saved securely."); } catch (error) { setMessage(error instanceof Error ? error.message : "Certificate settings could not be saved."); } finally { setSaving(false); } }
   return <section className="certificate-admin-panel" aria-labelledby="certificate-admin-title">
-    <div className="certificate-admin-heading"><div><span className="eyebrow">Campaign-owned feature</span><h4 id="certificate-admin-title">Participation certificates</h4><p className="helper-text">Only the exact assigned Campaign Admin can change these campaign-scoped settings.</p></div><ShieldCheck size={28} aria-hidden="true" /></div>
-    {loading ? <p>Loading certificate settings…</p> : <>
-      <label className="toggle-row certificate-enable-toggle"><input type="checkbox" checked={settings.certificatesEnabled} onChange={(event) => setSettings({ ...settings, certificatesEnabled: event.target.checked })} /><span><strong>Enable Participation Certificates</strong><small>Off by default. Issuance also requires valid artwork.</small></span></label>
+    <div className="certificate-admin-heading"><div><span className="eyebrow">{here("Campaign-owned feature")}</span><h4 id="certificate-admin-title">{here("Participation certificates")}</h4><p className="helper-text">{here("Only the exact assigned Campaign Admin can change these campaign-scoped settings.")}</p></div><ShieldCheck size={28} aria-hidden="true" /></div>
+    {loading ? <p>{here("Loading certificate settings…")}</p> : <>
+      <label className="toggle-row certificate-enable-toggle"><input type="checkbox" checked={settings.certificatesEnabled} onChange={(event) => setSettings({ ...settings, certificatesEnabled: event.target.checked })} /><span><strong>{here("Enable Participation Certificates")}</strong><small>{here("Off by default. Issuance also requires valid artwork.")}</small></span></label>
       {settings.certificatesEnabled && <div className="certificate-settings-grid"><div className="certificate-settings-controls">
-        <label className="drop-zone compact-drop"><Upload size={24} /><strong>{settings.artwork ? "Replace Certificate Image" : "Upload Certificate Image"}</strong><span>PNG, JPEG or WebP; up to 12 MB.</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} /></label>
-        {settings.artwork && <button className="secondary-button" type="button" onClick={() => setSettings({ ...settings, certificatesEnabled: false, artwork: null })}><Trash2 size={16} /> Remove Image</button>}
-        <label>Preview language<select value={language} onChange={(event) => setLanguage(event.target.value as Language)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="or">ଓଡ଼ିଆ</option></select></label>
-        <fieldset className="certificate-wording-fields" data-certificate-language={language}><legend>Dynamic wording for this language</legend>{CERTIFICATE_WORDING_FIELDS.map((field) => <label key={field}>{WORDING_FIELD_LABELS[field]}{MULTILINE_WORDING_FIELDS.has(field)
+        <label className="drop-zone compact-drop"><Upload size={24} /><strong>{settings.artwork ? here("Replace Certificate Image") : here("Upload Certificate Image")}</strong><span>{here("PNG, JPEG or WebP; up to 12 MB.")}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} /></label>
+        {settings.artwork && <button className="secondary-button" type="button" onClick={() => setSettings({ ...settings, certificatesEnabled: false, artwork: null })}><Trash2 size={16} />{" "}{here("Remove Image")}</button>}
+        <label>{here("Preview language")}<select value={language} onChange={(event) => setLanguage(event.target.value as Language)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="or">ଓଡ଼ିଆ</option></select></label>
+        <fieldset className="certificate-wording-fields" data-certificate-language={language}><legend>{here("Dynamic wording for this language")}</legend>{CERTIFICATE_WORDING_FIELDS.map((field) => <label key={field}>{WORDING_FIELD_LABELS[field]}{MULTILINE_WORDING_FIELDS.has(field)
           ? <textarea rows={field === "acknowledgement" || field === "qrInstructions" ? 3 : 2} value={settings.wording[language][field]} onChange={(event) => updateWording(field, event.target.value)} />
           : <input value={settings.wording[language][field]} onChange={(event) => updateWording(field, event.target.value)} />}</label>)}</fieldset>
-        <label>Issuer name<input value={settings.issuer.name} onChange={(event) => setSettings({ ...settings, issuer: { ...settings.issuer, name: event.target.value } })} /></label>
-        <label>Issuer title<input value={settings.issuer.title} onChange={(event) => setSettings({ ...settings, issuer: { ...settings.issuer, title: event.target.value } })} /></label>
-        <details><summary>Safe content placement and typography</summary><p className="helper-text">Position and size values stay within the certificate artwork. Preview, PDF and print all use this same saved layout.</p>{PLACEMENT_KEYS.map((key) => {
+        <label>{here("Issuer name")}<input value={settings.issuer.name} onChange={(event) => setSettings({ ...settings, issuer: { ...settings.issuer, name: event.target.value } })} /></label>
+        <label>{here("Issuer title")}<input value={settings.issuer.title} onChange={(event) => setSettings({ ...settings, issuer: { ...settings.issuer, title: event.target.value } })} /></label>
+        <details><summary>{here("Safe content placement and typography")}</summary><p className="helper-text">{here("Position and size values stay within the certificate artwork. Preview, PDF and print all use this same saved layout.")}</p>{PLACEMENT_KEYS.map((key) => {
           const item = settings.placement[key];
           return <fieldset className="certificate-placement-row" key={key}><legend>{key}</legend>
             <label>X %<input type="number" min="0" max="100" step="0.1" value={item.x} onChange={(event) => updatePlacement(key, { x: Number(event.target.value) })} /></label>
             <label>Y %<input type="number" min="0" max="100" step="0.1" value={item.y} onChange={(event) => updatePlacement(key, { y: Number(event.target.value) })} /></label>
-            <label>Width %<input type="number" min="5" max="90" step="0.1" value={item.width} onChange={(event) => updatePlacement(key, { width: Number(event.target.value) })} /></label>
-            <label>Height %<input type="number" min="1" max="30" step="0.1" value={item.height} onChange={(event) => updatePlacement(key, { height: Number(event.target.value) })} /></label>
-            <label>Font size<input type="number" min="6" max="72" step="1" value={item.fontSize} onChange={(event) => updatePlacement(key, { fontSize: Number(event.target.value) })} /></label>
-            <label>Font family<select value={item.fontFamily} onChange={(event) => updatePlacement(key, { fontFamily: event.target.value as CertificateTextPlacement["fontFamily"] })}><option value="language-default">Language optimized</option><option value="sans-serif">Sans serif</option><option value="serif">Serif</option></select></label>
-            <label>Style<select value={item.fontWeight} onChange={(event) => updatePlacement(key, { fontWeight: event.target.value as CertificateTextPlacement["fontWeight"] })}><option value="regular">Regular</option><option value="bold">Bold</option></select></label>
-            <label>Text color<input type="color" value={item.color} onChange={(event) => updatePlacement(key, { color: event.target.value })} /></label>
-            <label>Alignment<select value={item.align} onChange={(event) => updatePlacement(key, { align: event.target.value as CertificateTextPlacement["align"] })}><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></label>
+            <label>{here("Width %")}<input type="number" min="5" max="90" step="0.1" value={item.width} onChange={(event) => updatePlacement(key, { width: Number(event.target.value) })} /></label>
+            <label>{here("Height %")}<input type="number" min="1" max="30" step="0.1" value={item.height} onChange={(event) => updatePlacement(key, { height: Number(event.target.value) })} /></label>
+            <label>{here("Font size")}<input type="number" min="6" max="72" step="1" value={item.fontSize} onChange={(event) => updatePlacement(key, { fontSize: Number(event.target.value) })} /></label>
+            <label>{here("Font family")}<select value={item.fontFamily} onChange={(event) => updatePlacement(key, { fontFamily: event.target.value as CertificateTextPlacement["fontFamily"] })}><option value="language-default">{here("Language optimized")}</option><option value="sans-serif">{here("Sans serif")}</option><option value="serif">{here("Serif")}</option></select></label>
+            <label>{here("Style")}<select value={item.fontWeight} onChange={(event) => updatePlacement(key, { fontWeight: event.target.value as CertificateTextPlacement["fontWeight"] })}><option value="regular">{here("Regular")}</option><option value="bold">{here("Bold")}</option></select></label>
+            <label>{here("Text color")}<input type="color" value={item.color} onChange={(event) => updatePlacement(key, { color: event.target.value })} /></label>
+            <label>{here("Alignment")}<select value={item.align} onChange={(event) => updatePlacement(key, { align: event.target.value as CertificateTextPlacement["align"] })}><option value="left">{here("Left")}</option><option value="center">{here("Center")}</option><option value="right">{here("Right")}</option></select></label>
           </fieldset>;
         })}</details>
-      </div><div className="certificate-admin-preview"><span className="eyebrow"><ImageIcon size={14} /> Live sample preview</span><strong className="certificate-sample-notice">Sample data — not an issued certificate</strong><p className="helper-text">Drag a labelled box to move certificate content. Use arrow keys for fine adjustment, then save settings.</p>
+      </div><div className="certificate-admin-preview"><span className="eyebrow"><ImageIcon size={14} />{" "}{here("Live sample preview")}</span><strong className="certificate-sample-notice">{here("Sample data — not an issued certificate")}</strong><p className="helper-text">{here("Drag a labelled box to move certificate content. Use arrow keys for fine adjustment, then save settings.")}</p>
         {preview ? <div className="certificate-drag-editor" ref={editorRef} style={{ aspectRatio: `${preview.artwork.width} / ${preview.artwork.height}` }}>
           <CertificatePreview certificate={preview} language={language} verificationUrl={certificateVerificationUrl(preview)} />
-          <div className="certificate-drag-layer" aria-label="Certificate content placement editor">
+          <div className="certificate-drag-layer" aria-label={here("Certificate content placement editor")}>
             {PLACEMENT_KEYS.map(key => {
               const item = settings.placement[key];
               return <button type="button" key={key} className={`certificate-drag-handle${selectedPlacement === key ? " is-selected" : ""}`}
@@ -158,8 +159,8 @@ export function CampaignCertificateSettingsPanel({ campaign, workspaceId }: { ca
                 }}><span>{key}</span></button>;
             })}
           </div>
-        </div> : <div className="certificate-artwork-empty">Upload certificate artwork to preview.</div>}</div></div>}
-      <div className="certificate-admin-actions"><button className="primary-button" type="button" disabled={loadFailed || saving || (settings.certificatesEnabled && !settings.artwork)} onClick={() => void save()}><Save size={16} /> {saving ? "Saving…" : "Save Certificate Settings"}</button>{message && <p role="status">{message}</p>}</div>
+        </div> : <div className="certificate-artwork-empty">{here("Upload certificate artwork to preview.")}</div>}</div></div>}
+      <div className="certificate-admin-actions"><button className="primary-button" type="button" disabled={loadFailed || saving || (settings.certificatesEnabled && !settings.artwork)} onClick={() => void save()}><Save size={16} /> {saving ? here("Saving…") : here("Save Certificate Settings")}</button>{message && <p role="status">{message}</p>}</div>
     </>}
   </section>;
 }

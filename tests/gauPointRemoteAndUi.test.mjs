@@ -92,7 +92,7 @@ test("Connected Modules exposes the existing GauPoints surface only in Developme
   assert.match(navButton, /\| "gaupoints"/);
   assert.match(app, /"growth", "gaupoints", "scans"/);
   assert.match(shell, /VITE_GAUPOINTS_READ_ONLY === "true"/);
-  assert.match(shell, /label="GauPoints"/);
+  assert.match(shell, /label=(?:\{here\()?"GauPoints"/);
   assert.match(shell, /tab="gaupoints"/);
   assert.match(shell, /activeTab === "gaupoints"/);
   assert.match(shell, /<GauPointsDashboardPreview campaignId=\{activeCampaign\.id\}/);

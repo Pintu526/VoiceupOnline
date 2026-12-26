@@ -11,10 +11,13 @@ import { team } from "./phraseTables/team.ts";
 import { places } from "./phraseTables/places.ts";
 import { studio } from "./phraseTables/studio.ts";
 import { ownPlaces } from "./phraseTables/ownPlaces.ts";
+import { wide1 } from "./phraseTables/wide1.ts";
+import { wide2 } from "./phraseTables/wide2.ts";
+import { told } from "./phraseTables/told.ts";
 import { start } from "./phraseTables/start.ts";
 import { proof } from "./phraseTables/proof.ts";
 const phrases: Phrases = {
-  ...figures, ...studio, ...ownPlaces, ...messages, ...money, ...proof, ...people, ...reports, ...settings, ...team, ...places, ...start,
+  ...figures, ...studio, ...ownPlaces, ...wide1, ...wide2, ...told, ...messages, ...money, ...proof, ...people, ...reports, ...settings, ...team, ...places, ...start,
   "Find by name, phone or place": ["नाम, फ़ोन या जगह से खोजें", "ନାମ, ଫୋନ୍ କିମ୍ବା ସ୍ଥାନରେ ଖୋଜନ୍ତୁ"],
   "Responsible department": ["ज़िम्मेदार विभाग", "ଦାୟିତ୍ୱରେ ଥିବା ବିଭାଗ"],
   "Choose a template to map department": ["विभाग जोड़ने के लिए टेम्पलेट चुनें", "ବିଭାଗ ଯୋଡ଼ିବାକୁ ଟେମ୍ପଲେଟ୍ ବାଛନ୍ତୁ"],
@@ -54,8 +57,17 @@ const phrases: Phrases = {
 };
 /** The phrase in the reader's language; the English itself where there is no translation yet. */
 export const phrase = (language: string, english: string): string => {
-  const pair = phrases[english]; return !pair ? english : language === "hi" ? pair[0] : language === "or" ? pair[1] : english;
+  const pair = phrases[english]; return !pair ? english : language === "hi" ? pair[0] : language === "or" ? pair[1] : pair[2] ?? english;
 };
 export const knownPhrases = Object.keys(phrases);
 /** For shared parts that know no language of their own: the language the page is set to. */
 export const here = (english: string): string => phrase(typeof document === "undefined" ? "en" : document.documentElement.lang, english);
+
+const patterns = Object.keys(told).filter((words) => words.includes("{}")).map((words) => ({ words, match: new RegExp(`^${words.split("{}").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("([\\s\\S]*?)")}$`) }));
+/** For a message the program put together: the whole sentence, or a known pattern with its names and numbers filled in again. */
+export const tell = (message: string): string => {
+  if (!message) return message;
+  if (phrases[message]) return here(message);
+  for (const { words, match } of patterns) { const found = match.exec(message); if (found) { let at = 0; return here(words).replace(/\{\}/g, () => found[at += 1] ?? ""); } }
+  return message;
+};

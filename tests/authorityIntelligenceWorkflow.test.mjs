@@ -119,6 +119,7 @@ function runComponent(component, props, environment = {}) {
         useRef(initial) { const i = cursor++; return cells[i] ??= { current: initial }; }
       };
       if (name.includes("useTranslation")) return { useTranslation: () => ({ t: key => key }) };
+      if (name.endsWith("/i18n/phrases")) return { here: x => x, tell: x => x, phrase: (_, x) => x };
       if (name.includes("authorityIntelligence")) return research;
       if (name.includes("officialAuthorityMetadata")) return { readOfficialAuthorityMetadata };
       if (name.includes("PublicOfficeholderProfileResults")) return { PublicOfficeholderProfileResults: "public-profile-results" };

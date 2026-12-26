@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 interface PlanCardProps {
   title: string;
   price: string;
@@ -32,7 +33,7 @@ export function PlanCard({
           type="button"
           onClick={onSelect}
         >
-          {displayActionLabel ?? actionLabel ?? "Select plan"}
+          {displayActionLabel ?? actionLabel ?? here("Select plan")}
         </button>
       )}
     </div>

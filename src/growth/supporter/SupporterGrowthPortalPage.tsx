@@ -1,3 +1,4 @@
+import { here } from "../../i18n/phrases";
 import { lazy, Suspense, useMemo, useState } from "react";
 import {
   Award,
@@ -83,7 +84,7 @@ export function SupporterGrowthPortalNotFound({ message, onRetry }: SupporterGro
         <h1>{t("supporters.portal.notFound")}</h1>
         <p>{message ?? t("supporters.portal.notConnected")}</p>
         <button className="primary-button" type="button" onClick={onRetry}>{t("supporters.portal.retry")}</button>
-        <a className="secondary-link-button" href="/">{t("common.backToHome") === "common.backToHome" ? "Go to VoiceUp" : t("common.backToHome")}</a>
+        <a className="secondary-link-button" href="/">{t("common.backToHome") === "common.backToHome" ? here("Go to VoiceUp") : t("common.backToHome")}</a>
       </section>
     </main>
   );
@@ -183,7 +184,7 @@ export function PublicCampaignJourneyPage({ journey }: { journey: PublicCampaign
             <a className="secondary-link-button" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(journey.campaignTitle)}`} target="_blank" rel="noreferrer">X</a>
             <a className="secondary-link-button" href={`https://t.me/share/url?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(journey.campaignTitle)}`} target="_blank" rel="noreferrer">Telegram</a>
             <a className="secondary-link-button" href={smsLink("", shareText)}>SMS</a>
-            <a className="secondary-link-button" href={`mailto:?subject=${encodeURIComponent(journey.campaignTitle)}&body=${encodeURIComponent(shareText)}`}>Email</a>
+            <a className="secondary-link-button" href={`mailto:?subject=${encodeURIComponent(journey.campaignTitle)}&body=${encodeURIComponent(shareText)}`}>{here("Email")}</a>
           </div>
           {copied && <p className="success-message" role="status">{copied}</p>}
         </article>
@@ -434,7 +435,7 @@ export function SupporterGrowthPortalPage({ portal, onRewardAction }: SupporterG
             <a className="secondary-link-button" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralLink)}`} target="_blank" rel="noreferrer">Facebook</a>
             <a className="secondary-link-button" href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(referralLink)}`} target="_blank" rel="noreferrer">LinkedIn</a>
             <a className="secondary-link-button" href={smsLink("", referralLink)}>SMS</a>
-            <a className="secondary-link-button" href={`mailto:?subject=${encodeURIComponent(portal.campaign.title)}&body=${encodeURIComponent(referralLink)}`}>Email</a>
+            <a className="secondary-link-button" href={`mailto:?subject=${encodeURIComponent(portal.campaign.title)}&body=${encodeURIComponent(referralLink)}`}>{here("Email")}</a>
             <button type="button" className="secondary-button" onClick={() => copy(`Support ${portal.campaign.title}: ${referralLink}`, t("referrals.instagramCopied"))}>Instagram</button>
             <button type="button" className="secondary-button" onClick={() => downloadReferralCardSvg({
               supporterName: displayName,
@@ -646,7 +647,7 @@ export function SupporterGrowthPortalPage({ portal, onRewardAction }: SupporterG
         <button type="button" onClick={() => void shareNative()}><Share2 size={18} /> {t("public.share")}</button>
         <a href={whatsAppLink("", referralLink)} target="_blank" rel="noreferrer"><MessageCircle size={18} /> WhatsApp</a>
         <button type="button" onClick={() => copy(referralLink, t("referrals.linkCopied"))}><Copy size={18} /> {t("common.copy")}</button>
-        <a href={`mailto:?subject=${encodeURIComponent(portal.campaign.title)}&body=${encodeURIComponent(referralLink)}`}><Mail size={18} /> Email</a>
+        <a href={`mailto:?subject=${encodeURIComponent(portal.campaign.title)}&body=${encodeURIComponent(referralLink)}`}><Mail size={18} />{" "}{here("Email")}</a>
       </nav>
     </main>
   );

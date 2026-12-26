@@ -1,3 +1,4 @@
+import { here, tell } from "../i18n/phrases";
 import { FormEvent, useEffect, useState } from "react";
 import { LockKeyhole, ShieldCheck } from "lucide-react";
 import {
@@ -107,13 +108,13 @@ export function SaasAdminPasswordResetPage() {
             </div>
             <div>
               <strong>Voiceup Global</strong>
-              <span>Protected platform access</span>
+              <span>{here("Protected platform access")}</span>
             </div>
           </div>
           <div className="login-copy">
-            <span className="eyebrow">SaaS Admin recovery</span>
-            <h1 id="saas-reset-title">Choose a new password</h1>
-            <p>A valid Supabase recovery session is required before any password can be changed.</p>
+            <span className="eyebrow">{here("SaaS Admin recovery")}</span>
+            <h1 id="saas-reset-title">{here("Choose a new password")}</h1>
+            <p>{here("A valid Supabase recovery session is required before any password can be changed.")}</p>
           </div>
         </div>
 
@@ -123,19 +124,19 @@ export function SaasAdminPasswordResetPage() {
               <LockKeyhole size={20} />
             </span>
             <div>
-              <span className="eyebrow">Account recovery</span>
-              <h2>Reset password</h2>
+              <span className="eyebrow">{here("Account recovery")}</span>
+              <h2>{here("Reset password")}</h2>
             </div>
           </div>
 
           {status === "checking" && (
-            <p className="info-message" role="status">Validating your recovery link...</p>
+            <p className="info-message" role="status">{here("Validating your recovery link...")}</p>
           )}
 
           {(status === "expired" || status === "invalid") && (
             <div className="form-stack login-form">
-              <p className="error-message" role="alert">{statusMessage}</p>
-              <a className="primary-link-button" href="/admin">Return to SaaS Admin sign in</a>
+              <p className="error-message" role="alert">{tell(statusMessage)}</p>
+              <a className="primary-link-button" href="/admin">{here("Return to SaaS Admin sign in")}</a>
             </div>
           )}
 
@@ -144,7 +145,7 @@ export function SaasAdminPasswordResetPage() {
               {status === "ready" && (
                 <>
                   <label className="field" htmlFor="saas-admin-new-password">
-                    <span className="label">New Password</span>
+                    <span className="label">{here("New Password")}</span>
                     <PasswordField
                       id="saas-admin-new-password"
                       name="new-password"
@@ -154,7 +155,7 @@ export function SaasAdminPasswordResetPage() {
                     />
                   </label>
                   <label className="field" htmlFor="saas-admin-confirm-password">
-                    <span className="label">Confirm Password</span>
+                    <span className="label">{here("Confirm Password")}</span>
                     <PasswordField
                       id="saas-admin-confirm-password"
                       name="confirm-password"
@@ -163,15 +164,15 @@ export function SaasAdminPasswordResetPage() {
                       onChange={(event) => setConfirmPassword(event.target.value)}
                     />
                   </label>
-                  <p className="helper-text">Use at least {MINIMUM_PASSWORD_LENGTH} characters.</p>
+                  <p className="helper-text">{here("Use at least")}{" "}{MINIMUM_PASSWORD_LENGTH} characters.</p>
                   <button className="primary-button" type="submit" disabled={saving}>
-                    {saving ? "Updating password..." : "Update password"}
+                    {saving ? here("Updating password...") : here("Update password")}
                   </button>
                 </>
               )}
               {message && (
                 <p className={status === "success" ? "info-message" : "error-message"} role="status">
-                  {message}
+                  {tell(message)}
                 </p>
               )}
             </form>

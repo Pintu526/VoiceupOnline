@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { useEffect, useMemo, useState } from "react";
 import { IndiaLocationFields } from "../components/IndiaLocationFields";
 import { emptyLocationDeletions, isUrbanLocalBodySelection, type LocationWithPin } from "../geography";
@@ -53,14 +54,14 @@ export function SessionCollectionGeography({ language="en", userKey, workspaceId
   }, [geo, capture, loaded, storageKey]);
 
   return <fieldset style={{ border: "1px solid currentColor", borderRadius: 8, padding: "0.5rem", minWidth: 0 }}>
-    <legend>Collection location{required ? " (required once per session)" : " (optional)"}</legend>
+    <legend>{here("Collection location")}{required ? " (required once per session)" : " (optional)"}</legend>
     <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", minHeight: 40 }}>
       <input type="checkbox" checked={unknown} onChange={(e) => {setCapture(undefined);setUnknown(e.target.checked)}} />
-      The original collection location is genuinely unknown (historical sheets)
+      {here("The original collection location is genuinely unknown (historical sheets)")}
     </label>
     {!unknown && <IndiaLocationFields smart={{onCapture:setCapture,lang:language,purpose:"collection",storageKey:userKey==="unknown"?undefined:storageKey+".locations"}} idPrefix="fc-session-geo" values={values} onChange={(v) => setValues({ ...EMPTY, ...v })}
       locationOverrides={NO_OVERRIDES} locationDeletions={emptyLocationDeletions} campaign={{ id: campaignId, slug: campaignSlug, workspaceId }}
       requiredFields={["state", "district", "block"]} verifiedSuggestionsOnly />}
-    <p className="field-hint" role="status">{geo ? (geo.locationClass === "unknown_historical" ? "Recorded as: historical location unknown." : `Recorded as ${geo.locationClass}: ${geo.block}, ${geo.district}, ${geo.state}`) : "Select state, district and block / urban local body to continue."}</p>
+    <p className="field-hint" role="status">{geo ? (geo.locationClass === "unknown_historical" ? here("Recorded as: historical location unknown.") : `Recorded as ${geo.locationClass}: ${geo.block}, ${geo.district}, ${geo.state}`) : here("Select state, district and block / urban local body to continue.")}</p>
   </fieldset>;
 }

@@ -1,3 +1,4 @@
+import { here } from "../../../i18n/phrases";
 import { useEffect, useMemo, useState } from "react";
 import {
   LocationBrowserCatalogClient,
@@ -122,7 +123,7 @@ export function PublicCampaignCanonicalLocationDisplay({
   ]);
 
   if (state.status === "loading") {
-    return <p className="public-structured-location" role="status">Loading structured location…</p>;
+    return <p className="public-structured-location" role="status">{here("Loading structured location…")}</p>;
   }
   if (state.status === "error") {
     return <p className="public-structured-location" role="status">{unavailableMessage}</p>;
@@ -160,11 +161,11 @@ export function PublicCampaignCanonicalLocationDisplay({
             createCanonicalLocationReferenceClaim(state.canonicalSelection)
           )}
         >
-          Use verified location
+          {here("Use verified location")}
         </button>
       )}
       {(state.status === "ambiguous" || state.status === "unresolved") && (
-        <small role="status">The remaining location is unverified.</small>
+        <small role="status">{here("The remaining location is unverified.")}</small>
       )}
     </div>
   );

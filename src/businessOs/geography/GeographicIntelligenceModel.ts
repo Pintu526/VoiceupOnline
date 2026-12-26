@@ -33,7 +33,8 @@ export interface GeographicIntelligenceModel {
 }
 
 export function isVerifiedSupporter(signer: Signer): boolean {
-  return signer.status === "verified";
+  // A confirmed phone counts as verified on the map, but never a duplicate or a rejected row.
+  return signer.status === "verified" || (signer.status === "pending" && signer.otpVerified === true);
 }
 
 export function isAppointedCoordinator(signer: Signer): boolean {

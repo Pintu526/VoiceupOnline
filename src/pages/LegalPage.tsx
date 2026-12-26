@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { Megaphone } from "lucide-react";
 
 type LegalPageType = "privacy" | "terms" | "refund" | "data-deletion";
@@ -57,11 +58,11 @@ export function LegalPage({ page }: LegalPageProps) {
           </div>
         </div>
         <a className="secondary-link-button" href="/">
-          Back home
+          {here("Back home")}
         </a>
       </header>
       <section className="empty-state public-not-found">
-        <span className="eyebrow">Legal</span>
+        <span className="eyebrow">{here("Legal")}</span>
         <h1>{content.title}</h1>
         {content.body.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>

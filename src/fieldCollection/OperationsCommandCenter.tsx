@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import { assessHeaderSignature } from "./formTemplateRecognition.ts";
 import { useMemo, useState } from "react";
 import {
@@ -170,34 +171,34 @@ export function OperationsCommandCenter({
       <div className="fc-metrics-grid">
         <MetricCard
           icon={<Activity size={18} />}
-          label="Measured: Rows Detected"
+          label={here("Measured: Rows Detected")}
           value={advisor.measured.totalRowsDetected}
           detail={`${advisor.measured.processedSheets}/${advisor.measured.totalSheetsReceived} sheets processed`}
         />
         <MetricCard
           icon={<CheckCircle2 size={18} />}
-          label="Measured: Approved Participation"
+          label={here("Measured: Approved Participation")}
           value={advisor.measured.approvedParticipation}
           detail={`Today processed: ${advisor.measured.todayProcessedRows}`}
         />
         <MetricCard
           icon={<AlertTriangle size={18} />}
-          label="Measured: Pending Review"
+          label={here("Measured: Pending Review")}
           value={advisor.measured.pendingReviewRows}
           detail={`Duplicates blocked: ${advisor.measured.duplicateBlockedCount}`}
         />
         <MetricCard
           icon={<RefreshCw size={18} />}
-          label="Measured: Active / Failed Jobs"
+          label={here("Measured: Active / Failed Jobs")}
           value={advisor.measured.activeQueueDepth + advisor.measured.failedJobsCount}
           detail={`${advisor.measured.failedJobsCount} failed · ${advisor.measured.rejectedRows} rejected`}
         />
       </div>
 
-      <Panel title="AI Operations Advisor & Processing Queue Worker" icon={<Sparkles size={18} />}>
+      <Panel title={here("AI Operations Advisor & Processing Queue Worker")} icon={<Sparkles size={18} />}>
         <div className="page-stack">
           <p>
-            <strong>Calculated Estimate (ETA):</strong> {advisor.calculatedEstimates.etaStatusLabel} · Bottleneck:{" "}
+            <strong>{here("Calculated Estimate (ETA):")}</strong> {advisor.calculatedEstimates.etaStatusLabel}{" "}{here("· Bottleneck:")}{" "}
             <code>{advisor.calculatedEstimates.bottleneckStage}</code>
           </p>
           <ul>
@@ -207,34 +208,34 @@ export function OperationsCommandCenter({
           </ul>
           <div className="button-row" style={{ flexWrap: "wrap", gap: "0.5rem" }}>
             <button type="button" className="primary-button" style={{ minHeight: "44px" }} disabled={busy || workerProgress?.running} onClick={onRunQueueWorker}>
-              <Play size={16} /> Run Bounded OCR Worker ({activeQueueDepth} queued)
+              <Play size={16} />{" "}{here("Run Bounded OCR Worker (")}{activeQueueDepth}{" "}{here("queued)")}
             </button>
             {onRunServerWorkerTick && (
               <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={onRunServerWorkerTick}>
-                <RefreshCw size={16} /> Reclaim Leases &amp; Server Tick
+                <RefreshCw size={16} />{" "}{here("Reclaim Leases & Server Tick")}
               </button>
             )}
             {workerProgress?.running && onPauseQueueWorker && (
               <button type="button" className="secondary-button" style={{ minHeight: "44px" }} onClick={onPauseQueueWorker}>
-                <Pause size={16} /> Pause Worker
+                <Pause size={16} />{" "}{here("Pause Worker")}
               </button>
             )}
             {workerProgress?.running && onInterruptQueueWorker && (
               <button type="button" className="secondary-button" style={{ minHeight: "44px" }} onClick={onInterruptQueueWorker}>
-                <Square size={16} /> Interrupt &amp; Release Leases
+                <Square size={16} />{" "}{here("Interrupt & Release Leases")}
               </button>
             )}
             <button type="button" className="secondary-button" style={{ minHeight: "44px" }} disabled={busy} onClick={onRetryFailedJobs}>
-              <RefreshCw size={16} /> Retry Failed Jobs ({failedJobsCount})
+              <RefreshCw size={16} />{" "}{here("Retry Failed Jobs (")}{failedJobsCount})
             </button>
             <button type="button" className="secondary-button" style={{ minHeight: "44px" }} onClick={exportOperationalReportCsv}>
-              <Download size={16} /> Export Operations CSV
+              <Download size={16} />{" "}{here("Export Operations CSV")}
             </button>
           </div>
           {workerProgress && (
             <p className="field-hint" role="status">
-              Worker <code>{workerProgress.workerId}</code>: {workerProgress.running ? "Running" : workerProgress.interrupted ? "Interrupted (recoverable)" : "Idle"} · Claimed{" "}
-              {workerProgress.claimedCount} · Succeeded {workerProgress.succeededCount} · Retried {workerProgress.retriedCount} · Dead-letter{" "}
+              {here("Worker")}{" "}<code>{workerProgress.workerId}</code>: {workerProgress.running ? here("Running") : workerProgress.interrupted ? here("Interrupted (recoverable)") : here("Idle")}{" "}{here("· Claimed")}{" "}
+              {workerProgress.claimedCount}{" "}{here("· Succeeded")}{" "}{workerProgress.succeededCount}{" "}{here("· Retried")}{" "}{workerProgress.retriedCount}{" "}{here("· Dead-letter")}{" "}
               {workerProgress.deadLetterCount}
             </p>
           )}
@@ -246,7 +247,7 @@ export function OperationsCommandCenter({
           <div className="button-row" style={{ flexWrap: "wrap", gap: "0.5rem" }}>
             <input
               type="text"
-              aria-label="Operational question"
+              aria-label={here("Operational question")}
               placeholder={translations.askAiPlaceholder}
               value={nlQuery}
               onChange={(e) => setNlQuery(e.target.value)}
@@ -281,7 +282,7 @@ export function OperationsCommandCenter({
           </div>
           {nlReply && (
             <div className="panel" role="status">
-              <strong>Answer ({nlReply.dataProvenance.replace(/_/g, " ")}):</strong>
+              <strong>{here("Answer (")}{nlReply.dataProvenance.replace(/_/g, " ")}):</strong>
               <p style={{ margin: "0.35rem 0 0" }}>{nlReply.answer}</p>
             </div>
           )}
@@ -291,7 +292,7 @@ export function OperationsCommandCenter({
       <div className="fc-portal-split">
         <Panel title={`AI Quality Supervisor (${supervisorAlerts.length})`} icon={<ShieldCheck size={18} />}>
           {supervisorAlerts.length === 0 ? (
-            <p className="field-hint">No batch quality anomalies detected in loaded sheets and review slices.</p>
+            <p className="field-hint">{here("No batch quality anomalies detected in loaded sheets and review slices.")}</p>
           ) : (
             <ul style={{ margin: 0, paddingLeft: "1.1rem" }}>
               {supervisorAlerts.map((alert) => (
@@ -305,7 +306,7 @@ export function OperationsCommandCenter({
                     style={{ marginTop: "0.25rem", minHeight: "36px" }}
                     onClick={() => onNavigateAlert(alert)}
                   >
-                    Inspect Affected Records
+                    {here("Inspect Affected Records")}
                   </button>
                 </li>
               ))}
@@ -313,7 +314,7 @@ export function OperationsCommandCenter({
           )}
         </Panel>
 
-        <Panel title="Pending District Backlog" icon={<Users size={18} />}>
+        <Panel title={here("Pending District Backlog")} icon={<Users size={18} />}>
           <BarList
             data={Object.fromEntries(
               advisor.districtBacklog.slice(0, 8).map((d) => [d.district, d.pendingCount])
@@ -324,23 +325,23 @@ export function OperationsCommandCenter({
       </div>
 
       {authorization?.canAssign && (
-        <Panel title="Coordinator Work Allocation & Sheet Layout Governance" icon={<Users size={18} />}>
+        <Panel title={here("Coordinator Work Allocation & Sheet Layout Governance")} icon={<Users size={18} />}>
           <div className="page-stack">
-            <h4>Intelligent Work Allocation Recommendations (Human Confirmation Required)</h4>
+            <h4>{here("Intelligent Work Allocation Recommendations (Human Confirmation Required)")}</h4>
             {allocationRecommendations.length === 0 ? (
-              <p className="field-hint">No pending batches require allocation.</p>
+              <p className="field-hint">{here("No pending batches require allocation.")}</p>
             ) : (
               <ul>
                 {allocationRecommendations.map((rec) => (
                   <li key={rec.batchId} style={{ marginBottom: "0.45rem" }}>
-                    Batch <code>{rec.batchLabel}</code> → <strong>{rec.recommendedOperatorName}</strong> ({rec.rationale}){" "}
+                    {here("Batch")}{" "}<code>{rec.batchLabel}</code> → <strong>{rec.recommendedOperatorName}</strong> ({rec.rationale}){" "}
                     <button
                       type="button"
                       className="secondary-button"
                       disabled={busy}
                       onClick={() => void onConfirmAllocation(rec.batchId, rec.recommendedOperatorUserId)}
                     >
-                      Confirm Assignment
+                      {here("Confirm Assignment")}
                     </button>
                   </li>
                 ))}
@@ -348,14 +349,14 @@ export function OperationsCommandCenter({
             )}
 
             <hr />
-            <h4>Approved Sheet Layout Templates ({layoutTemplates.length}) &amp; Adaptive Rules ({correctionRules.length})</h4>
+            <h4>{here("Approved Sheet Layout Templates (")}{layoutTemplates.length}{here(") & Adaptive Rules (")}{correctionRules.length})</h4>
             <p className="field-hint">
-              Adaptive learning uses deterministic correction rules &amp; versioned column maps only (zero supporter PII exported, zero external training).
+              {here("Adaptive learning uses deterministic correction rules & versioned column maps only (zero supporter PII exported, zero external training).")}
             </p>
             <label style={{ display: "block", marginBottom: "0.45rem" }}>
-              Printed header of the blank form (teaches recognition; no signer data)
+              {here("Printed header of the blank form (teaches recognition; no signer data)")}
               <textarea
-                aria-label="Printed header text of the blank form"
+                aria-label={here("Printed header text of the blank form")}
                 rows={3}
                 value={headerText}
                 onChange={(e) => setHeaderText(e.target.value)}
@@ -364,12 +365,12 @@ export function OperationsCommandCenter({
             </label>
             {onScanBlankFormHeader && (
               <label style={{ display: "block", marginBottom: "0.45rem" }}>
-                Scan the blank form header
+                {here("Scan the blank form header")}
                 <input
                   type="file"
                   accept="image/*"
                   capture="environment"
-                  aria-label="Scan blank form header"
+                  aria-label={here("Scan blank form header")}
                   disabled={busy}
                   style={{ minHeight: "44px" }}
                   onChange={async (e) => {
@@ -384,22 +385,22 @@ export function OperationsCommandCenter({
               const a = assessHeaderSignature(headerText, templateName, layoutTemplates);
               return (
                 <div role="status" className="field-hint">
-                  <strong>Recognition words that will be saved ({a.signature.length}):</strong> {a.signature.slice(0, 30).join(" · ") || "—"}
-                  {a.problems.includes("too_few_tokens") && <p>Too few printed words. Re-scan the top of the blank form so its title and column headings are visible.</p>}
-                  {a.problems.includes("contains_personal_data") && <p>This text contains a phone number or e-mail address. Use a blank form, never a filled sheet.</p>}
-                  {a.collidesWith && <p>Too similar to the existing template "{a.collidesWith.templateName}" ({Math.round(a.collidesWith.score * 100)}% of its words). Use that name to save a new version, or scan a more distinctive area.</p>}
+                  <strong>{here("Recognition words that will be saved (")}{a.signature.length}):</strong> {a.signature.slice(0, 30).join(" · ") || "—"}
+                  {a.problems.includes("too_few_tokens") && <p>{here("Too few printed words. Re-scan the top of the blank form so its title and column headings are visible.")}</p>}
+                  {a.problems.includes("contains_personal_data") && <p>{here("This text contains a phone number or e-mail address. Use a blank form, never a filled sheet.")}</p>}
+                  {a.collidesWith && <p>{here("Too similar to the existing template \"")}{a.collidesWith.templateName}" ({Math.round(a.collidesWith.score * 100)}{here("% of its words). Use that name to save a new version, or scan a more distinctive area.")}</p>}
                 </div>
               );
             })()}
             <div className="button-row" style={{ flexWrap: "wrap", gap: "0.45rem" }}>
               <input
-                aria-label="Template name"
+                aria-label={here("Template name")}
                 value={templateName}
                 onChange={(e) => setTemplateName(e.target.value)}
                 style={{ minHeight: "44px" }}
               />
               <input
-                aria-label="Column order"
+                aria-label={here("Column order")}
                 value={columnOrderText}
                 onChange={(e) => setColumnOrderText(e.target.value)}
                 style={{ flex: "1 1 240px", minHeight: "44px" }}
@@ -416,20 +417,20 @@ export function OperationsCommandCenter({
                   )
                 }
               >
-                Save Versioned Template
+                {here("Save Versioned Template")}
               </button>
             </div>
             {stagedSheets.some((s) => s.detectedLayout) && (
               <div>
-                <strong>Detected Sheet Layouts in Session:</strong>
+                <strong>{here("Detected Sheet Layouts in Session:")}</strong>
                 <ul>
                   {stagedSheets
                     .filter((s) => s.detectedLayout)
                     .slice(0, 5)
                     .map((s) => (
                       <li key={s.localSheetId}>
-                        {s.sourceFilename}: <code>{s.detectedLayout!.layoutKind}</code> · Scripts:{" "}
-                        {s.detectedLayout!.detectedScripts.join(", ")} · Columns:{" "}
+                        {s.sourceFilename}: <code>{s.detectedLayout!.layoutKind}</code>{" "}{here("· Scripts:")}{" "}
+                        {s.detectedLayout!.detectedScripts.join(", ")}{" "}{here("· Columns:")}{" "}
                         <code>{s.detectedLayout!.columnOrder.join(" | ")}</code>{" "}
                         <button
                           type="button"
@@ -439,7 +440,7 @@ export function OperationsCommandCenter({
                             setColumnOrderText(s.detectedLayout!.columnOrder.join(", "));
                           }}
                         >
-                          Load into Template Editor
+                          {here("Load into Template Editor")}
                         </button>
                       </li>
                     ))}
@@ -454,31 +455,31 @@ export function OperationsCommandCenter({
         <Panel title={`Adaptive Document Learning Rules (${correctionRules.length})`} icon={<Sparkles size={18} />}>
           <div className="page-stack">
             <p className="field-hint">
-              Deterministic non-PII correction rules (village/district/state/header spellings only; supporter names and phone numbers are excluded).
+              {here("Deterministic non-PII correction rules (village/district/state/header spellings only; supporter names and phone numbers are excluded).")}
             </p>
             {onSaveCorrectionRule && (
               <div className="button-row" style={{ flexWrap: "wrap", gap: "0.45rem" }}>
                 <select
-                  aria-label="Correction rule field"
+                  aria-label={here("Correction rule field")}
                   value={ruleField}
                   onChange={(e) => setRuleField(e.target.value as typeof ruleField)}
                   style={{ minHeight: "44px" }}
                 >
-                  <option value="district">District</option>
-                  <option value="village">Village</option>
-                  <option value="state">State</option>
-                  <option value="header_label">Header Label</option>
+                  <option value="district">{here("District")}</option>
+                  <option value="village">{here("Village")}</option>
+                  <option value="state">{here("State")}</option>
+                  <option value="header_label">{here("Header Label")}</option>
                 </select>
                 <input
-                  aria-label="OCR misread pattern"
-                  placeholder="Observed OCR text (e.g. Khurda)"
+                  aria-label={here("OCR misread pattern")}
+                  placeholder={here("Observed OCR text (e.g. Khurda)")}
                   value={ruleSource}
                   onChange={(e) => setRuleSource(e.target.value)}
                   style={{ minHeight: "44px" }}
                 />
                 <input
-                  aria-label="Canonical replacement"
-                  placeholder="Approved replacement (e.g. Khordha)"
+                  aria-label={here("Canonical replacement")}
+                  placeholder={here("Approved replacement (e.g. Khordha)")}
                   value={ruleReplacement}
                   onChange={(e) => setRuleReplacement(e.target.value)}
                   style={{ minHeight: "44px" }}
@@ -498,12 +499,12 @@ export function OperationsCommandCenter({
                     setRuleReplacement("");
                   }}
                 >
-                  Add Deterministic Rule
+                  {here("Add Deterministic Rule")}
                 </button>
               </div>
             )}
             {correctionRules.length === 0 ? (
-              <p className="field-hint">No correction rules saved yet; reviewer location edits automatically suggest rules.</p>
+              <p className="field-hint">{here("No correction rules saved yet; reviewer location edits automatically suggest rules.")}</p>
             ) : (
               <ul>
                 {correctionRules.slice(0, 15).map((r) => (
@@ -517,13 +518,13 @@ export function OperationsCommandCenter({
         </Panel>
       )}
 
-      <Panel title="100M Physical Signature Capacity Model (Explicit Parameterized Estimate)" icon={<Activity size={18} />}>
+      <Panel title={here("100M Physical Signature Capacity Model (Explicit Parameterized Estimate)")} icon={<Activity size={18} />}>
         <ul>
-          <li>Target records: <strong>{capacityReport.targetSignatures.toLocaleString("en-IN")}</strong> across ~<strong>{capacityReport.estimatedSheets.toLocaleString("en-IN")}</strong> physical sheets</li>
-          <li>Private bucket evidence storage: ~<strong>{capacityReport.estimatedEvidenceStorageGb} GB</strong> (immutable originals excluded from workspace JSON)</li>
-          <li>Indexed relational DB footprint: ~<strong>{capacityReport.estimatedRowIndexStorageGb} GB</strong> (saves ~{capacityReport.workspaceJsonAntiBloatBytesSavedPerMillionRowsMb} MB JSON bloat per 1M rows)</li>
-          <li>Estimated human exception queue (~18%): <strong>{capacityReport.estimatedExceptionRows.toLocaleString("en-IN")}</strong> rows ({capacityReport.daysToClearHumanReview} days at {capacityReport.dailyReviewCapacityRows.toLocaleString("en-IN")} reviews/day)</li>
-          <li>OCR worker capacity (64 concurrent free local workers @ 3.5s/sheet): ~<strong>{capacityReport.distributedOcrWallHours} wall hours</strong> ({capacityReport.singleWorkerOcrHours} worker hours)</li>
+          <li>{here("Target records:")}{" "}<strong>{capacityReport.targetSignatures.toLocaleString("en-IN")}</strong>{" "}{here("across ~")}<strong>{capacityReport.estimatedSheets.toLocaleString("en-IN")}</strong>{" "}{here("physical sheets")}</li>
+          <li>{here("Private bucket evidence storage: ~")}<strong>{capacityReport.estimatedEvidenceStorageGb}{" "}GB</strong>{" "}{here("(immutable originals excluded from workspace JSON)")}</li>
+          <li>{here("Indexed relational DB footprint: ~")}<strong>{capacityReport.estimatedRowIndexStorageGb}{" "}GB</strong>{" "}{here("(saves ~")}{capacityReport.workspaceJsonAntiBloatBytesSavedPerMillionRowsMb}{" "}{here("MB JSON bloat per 1M rows)")}</li>
+          <li>{here("Estimated human exception queue (~18%):")}{" "}<strong>{capacityReport.estimatedExceptionRows.toLocaleString("en-IN")}</strong>{" "}{here("rows (")}{capacityReport.daysToClearHumanReview}{" "}{here("days at")}{" "}{capacityReport.dailyReviewCapacityRows.toLocaleString("en-IN")}{" "}{here("reviews/day)")}</li>
+          <li>{here("OCR worker capacity (64 concurrent free local workers @ 3.5s/sheet): ~")}<strong>{capacityReport.distributedOcrWallHours}{" "}{here("wall hours")}</strong> ({capacityReport.singleWorkerOcrHours}{" "}{here("worker hours)")}</li>
         </ul>
       </Panel>
     </div>

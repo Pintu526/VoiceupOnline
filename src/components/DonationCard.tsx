@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import type { Campaign } from "../types";
 
 interface DonationCardProps {
@@ -12,18 +13,18 @@ export function DonationCard({ campaign, compact = false }: DonationCardProps) {
 
   return (
     <div className={compact ? "donation-card compact-donation" : "donation-card"}>
-      <span className="eyebrow">Support the campaign</span>
-      <strong>{campaign.donationCaption || "Voluntary contribution"}</strong>
+      <span className="eyebrow">{here("Support the campaign")}</span>
+      <strong>{campaign.donationCaption || here("Voluntary contribution")}</strong>
       <div className="button-row">
-        {campaign.donationAllowOneTime && <span className="status-pill">One-time</span>}
-        {campaign.donationAllowRecurring && <span className="status-pill">Recurring pledge</span>}
+        {campaign.donationAllowOneTime && <span className="status-pill">{here("One-time")}</span>}
+        {campaign.donationAllowRecurring && <span className="status-pill">{here("Recurring pledge")}</span>}
       </div>
       {campaign.donationQrImage && (
-        <img className="donation-qr" alt="Donation UPI QR" src={campaign.donationQrImage} />
+        <img className="donation-qr" alt={here("Donation UPI QR")} src={campaign.donationQrImage} />
       )}
       {campaign.donationUpiId && (
         <a className="secondary-link-button" href={upiLink}>
-          Pay via UPI: {campaign.donationUpiId}
+          {here("Pay via UPI:")}{" "}{campaign.donationUpiId}
         </a>
       )}
       {campaign.donationPaymentDetails && <p>{campaign.donationPaymentDetails}</p>}

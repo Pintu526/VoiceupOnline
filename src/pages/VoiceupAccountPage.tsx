@@ -230,7 +230,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
   return (
     <main className={`account-shell account-supporter-v2-shell${dashboard ? "" : " civic-ink-account"} v-acct`}>
       <header className="account-header account-supporter-v2-header">
-        <a className="brand" href="/account" aria-label={here("VoiceUp account")}>
+        <a className="brand" href="/account">
           <span className="brand-mark"><Megaphone size={22} /></span>
           <span><strong>VoiceUp</strong><small>{t("account.dashboard.portal.productName")}</small></span>
         </a>

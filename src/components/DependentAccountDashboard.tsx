@@ -12,7 +12,7 @@ export function DependentAccountDashboard({ manifest, onSignOut, onRefresh }: {
   const statusLabel = (status: string) => tr(["pending", "approved", "rejected"].includes(status) ? status : "unknown");
   return <main className="account-shell account-supporter-v2-shell">
     <header className="account-header account-supporter-v2-header">
-      <a className="brand" href="/account" aria-label={t("account.dashboard.portal.productName")}><span className="brand-mark"><Megaphone size={22} /></span><span><strong>VoiceUp</strong><small>{tr("title")}</small></span></a>
+      <a className="brand" href="/account"><span className="brand-mark"><Megaphone size={22} /></span><span><strong>VoiceUp</strong><small>{tr("title")}</small></span></a>
       <div className="account-header-actions"><LanguageSwitcher /><span className="account-identity"><bdi>{manifest.chosenId}</bdi></span>
         <button className="secondary-button" type="button" onClick={onSignOut}><LogOut size={16} /> {t("account.dashboard.signOut")}</button></div>
     </header>

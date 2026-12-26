@@ -3,6 +3,7 @@ import {
   type SupporterAuthClient
 } from "./supporterAuth.ts";
 import { bindPasswordVisibilityToggle } from "./passwordVisibility.ts";
+import { say, speak } from "./authPages/say.ts";
 
 export interface SupporterRecoveryRequest {
   code: string | null;
@@ -127,6 +128,7 @@ function showSection(id: string): void {
   for (const sectionId of [
     "supporter-reset-checking",
     "supporter-reset-invalid",
+    "supporter-reset-code",
     "supporter-reset-ready",
     "supporter-reset-success"
   ]) {
@@ -138,9 +140,12 @@ function showSection(id: string): void {
 }
 
 async function initializeSupporterPasswordResetPage(): Promise<void> {
+  speak();
   if (!isLocalRecoveryHost(window.location.hostname)) {
-    document.body.replaceChildren();
-    document.documentElement.classList.remove("recovery-pending");
+    // Hosted sites set a new password with the code from the e-mail. The link is not used there; say so instead of showing nothing.
+    delete window.__voiceupSupporterRecoveryRequest;
+    window.history.replaceState(null, "", window.location.pathname);
+    showSection("supporter-reset-code");
     return;
   }
 
@@ -188,16 +193,16 @@ async function initializeSupporterPasswordResetPage(): Promise<void> {
     event.preventDefault();
     void (async () => {
       if (password.value.length < 12) {
-        message.textContent = "Use at least 12 characters.";
+        message.textContent = say("length");
         return;
       }
       if (password.value !== confirmation.value) {
-        message.textContent = "The password confirmation does not match.";
+        message.textContent = say("differ");
         return;
       }
 
       submit.disabled = true;
-      message.textContent = "Updating password…";
+      message.textContent = say("saving");
       const updated = await controller.updatePassword(password.value);
       password.value = "";
       confirmation.value = "";
@@ -205,7 +210,7 @@ async function initializeSupporterPasswordResetPage(): Promise<void> {
       if (updated) {
         showSection("supporter-reset-success");
       } else {
-        message.textContent = "Password could not be updated. Request a new recovery link and try again.";
+        message.textContent = say("failed");
       }
     })();
   });

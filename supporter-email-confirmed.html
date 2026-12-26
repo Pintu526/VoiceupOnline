@@ -4,32 +4,47 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex" />
-    <title>Email confirmation | VoiceUp</title>
+    <title>VoiceUp: your e-mail address</title>
     <style>
       html.confirmation-pending body { visibility: hidden; }
-      body { margin: 0; background: #f8fafc; color: #172033; font: 16px/1.5 system-ui, sans-serif; }
-      main { box-sizing: border-box; width: min(92vw, 34rem); margin: 12vh auto; padding: 2rem; border: 1px solid #e2e8f0; border-radius: 1rem; background: #fff; box-shadow: 0 1rem 3rem rgb(15 23 42 / 8%); }
-      h1 { margin-top: 0; font-size: 1.75rem; }
-      a { color: #2855d9; font-weight: 700; }
+      @font-face { font-family: "Anek"; src: url("/fonts/anek-latin.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F; }
+      @font-face { font-family: "Anek"; src: url("/fonts/anek-devanagari.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0900-097F, U+200C-200D, U+25CC; }
+      @font-face { font-family: "Anek"; src: url("/fonts/anek-odia.woff2") format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0B00-0B7F, U+200C-200D, U+25CC; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #fff; color: #14233b; font: 1.06rem/1.5 "Anek", "Noto Sans", system-ui, sans-serif; }
+      header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .7rem max(1rem, calc((100vw - 60rem) / 2)); border-block-end: 1px solid #d5dce6; }
+      header a { display: inline-flex; align-items: center; min-height: 2.75rem; color: #14233b; font-size: 1.25rem; font-weight: 700; text-decoration: none; }
+      header div { display: flex; gap: .2rem; }
+      header button { min-height: 2.75rem; padding: 0 .6rem; border: 0; border-block-end: 3px solid transparent; background: none; color: #14233b; font: inherit; cursor: pointer; }
+      header button[aria-pressed="true"] { border-color: #1f47c7; color: #1f47c7; font-weight: 600; }
+      main { max-width: 60rem; margin: 0 auto; padding: clamp(2rem, 9vh, 5rem) 1rem 3rem; }
+      section { max-width: 34rem; }
+      h1 { margin: 0 0 .6rem; font-size: clamp(1.8rem, 5vw, 2.5rem); font-weight: 700; line-height: 1.12; text-wrap: balance; }
+      :lang(hi) h1, :lang(or) h1 { line-height: 1.3; }
+      p { margin: 0 0 1.3rem; }
+      .button { display: inline-flex; align-items: center; justify-content: center; min-height: 3rem; padding: .4rem 1.3rem; border: 0; border-radius: 6px; background: #1f47c7; color: #fff; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+      .button:disabled { cursor: wait; background: #5b6b84; }
+      :focus-visible { outline: 3px solid #1f47c7; outline-offset: 2px; }
     </style>
     <script src="/supporter-email-confirmation-bootstrap.js"></script>
     <script type="module" src="/src/supporterEmailConfirmation.ts"></script>
   </head>
   <body>
+    <header><a href="/">VoiceUp</a><div role="group" aria-label="Language, भाषा, ଭାଷା"><button type="button" data-language="en" lang="en">English</button><button type="button" data-language="hi" lang="hi">हिन्दी</button><button type="button" data-language="or" lang="or">ଓଡ଼ିଆ</button></div></header>
     <main aria-live="polite" aria-busy="true">
       <section id="confirmation-checking">
-        <h1>Confirming your email</h1>
-        <p>Please wait while we securely verify your confirmation link.</p>
+        <h1 data-say="checkMail">Checking your link…</h1>
+        <p data-say="checkHelp">This takes a moment.</p>
       </section>
       <section id="confirmation-success" hidden>
-        <h1>Email confirmed</h1>
-        <p>Your supporter email is confirmed. You can now sign in.</p>
-        <a href="/login" data-supporter-login-link>Return to login</a>
+        <h1 data-say="confirmed">Your e-mail address is confirmed</h1>
+        <p data-say="confirmedHelp">You can sign in now.</p>
+        <a class="button" href="/login" data-supporter-login-link data-say="signIn">Sign in</a>
       </section>
       <section id="confirmation-invalid" hidden>
-        <h1>Confirmation link unavailable</h1>
-        <p>This confirmation link is missing, expired, already used, or invalid. Request a new confirmation email and try again.</p>
-        <a href="/login" data-supporter-login-link>Return to login</a>
+        <h1 data-say="linkOver">This link does not work any more</h1>
+        <p data-say="confirmOver">It was used already or is too old. Go to sign-in: if your address is not confirmed yet, you can have a new e-mail sent there.</p>
+        <a class="button" href="/login" data-supporter-login-link data-say="toSignIn">Go to sign-in</a>
       </section>
     </main>
   </body>

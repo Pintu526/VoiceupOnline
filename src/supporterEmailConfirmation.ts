@@ -1,3 +1,4 @@
+import { speak } from "./authPages/say.ts";
 import {
   getSupporterAuthClient,
   type SupporterAuthClient
@@ -152,6 +153,7 @@ function showResult(result: SupporterEmailConfirmationResult, returnPath: string
 }
 
 async function initializeSupporterEmailConfirmation(): Promise<void> {
+  speak();
   const captured = window.__voiceupSupporterConfirmationRequest ?? {
     search: window.location.search,
     hash: window.location.hash

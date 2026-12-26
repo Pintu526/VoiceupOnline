@@ -300,6 +300,7 @@ interface AppShellProps {
   onGrowthShare: (share: GrowthShareContext) => void;
   secureFieldUploadAvailable: boolean;
   secureFieldUploadMessage: string;
+  secureFieldUploadReason?: string;
   onUploadScan: (file: File, metadata?: ScanCaptureMetadata) => Promise<boolean>;
   onOpenPrivateScan: (scan: SRI) => Promise<string>;
   onCreateManualScanItem: () => void;
@@ -439,6 +440,7 @@ export function AppShell({
   onGrowthShare,
   secureFieldUploadAvailable,
   secureFieldUploadMessage,
+  secureFieldUploadReason,
   onUploadScan,
   onOpenPrivateScan,
   onCreateManualScanItem,
@@ -1970,6 +1972,7 @@ export function AppShell({
                 scanMessage={scanMessage}
                 secureFieldUploadAvailable={secureFieldUploadAvailable}
                 secureFieldUploadMessage={secureFieldUploadMessage}
+                secureFieldUploadReason={secureFieldUploadReason}
                 onUploadScan={onUploadScan}
                 onOpenPrivateScan={onOpenPrivateScan}
                 onCreateManualScanItem={onCreateManualScanItem}

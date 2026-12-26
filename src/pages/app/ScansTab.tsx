@@ -1,4 +1,6 @@
-import { FieldDeskTask, FieldQueue } from "./FieldDesk";
+import { DeskNotice, FieldDeskTask, FieldQueue } from "./FieldDesk";
+import { deskAccess, inMyArea } from "../../fieldCollection/deskAccess";
+import { phrase } from "../../i18n/phrases";
 import { PaperLocation } from "../../fieldCollection/PaperLocation";
 import { paperTargets } from "../../businessOs/location/smart/model";
 import { assignDocumentedResidence } from "../../businessOs/location/persistence/paperLocation";
@@ -134,6 +136,8 @@ interface ScansTabProps {
   scanMessage: string;
   secureFieldUploadAvailable: boolean;
   secureFieldUploadMessage: string;
+  /** Why uploading is not available, as the access check found it. */
+  secureFieldUploadReason?: string;
   onUploadScan: (file: File, metadata?: ScanCaptureMetadata) => Promise<boolean>;
   onOpenPrivateScan: (scan: ScanReviewItem) => Promise<string>;
   onCreateManualScanItem: () => void;
@@ -184,6 +188,7 @@ export function ScansTab({
   scanMessage,
   secureFieldUploadAvailable,
   secureFieldUploadMessage,
+  secureFieldUploadReason = "",
   onUploadScan,
   onOpenPrivateScan,
   onCreateManualScanItem,
@@ -191,6 +196,7 @@ export function ScansTab({
   onApproveScan
 }: ScansTabProps) {
   const { t, language } = useTranslation();
+  const say = (english: string) => phrase(language, english);
   const captureUploadInFlight = useRef(false);
   const approvalLockRef = useRef<ScanApprovalLock>(createScanApprovalLock());
   const [approvingScanItemIds, setApprovingScanItemIds] = useState<Set<string>>(new Set());
@@ -240,7 +246,7 @@ export function ScansTab({
   const [privateEvidence, setPrivateEvidence] = useState<{ scanId: string; url?: string; failed?: boolean }>();
   const evidenceRequest = useRef(0);
   const [showCaptureNext, setShowCaptureNext] = useState(false);
-  const [fieldCollectionStep, setFieldCollectionStep] = useState<1 | 2 | 3 | 4>(1);
+  const [chosenStep, setFieldCollectionStep] = useState<1 | 2 | 3 | 4>(1);
   const [wizardApprovalSuccess, setWizardApprovalSuccess] = useState(false);
   const [ocrDiagnosticId, setOcrDiagnosticId] = useState("");
   const [documentCameraOpen, setDocumentCameraOpen] = useState(false);
@@ -410,7 +416,10 @@ export function ScansTab({
     runtimeOrigin: typeof window !== "undefined" ? window.location.origin : undefined
   });
   const voidKeepUrlUtil = getPublicCampaignUrlForOrigin;
-  const campaignScanItems = scanItems.filter((item) => item.campaignId === activeCampaign.id);
+  const access = deskAccess({ connected: isBackendConfigured, available: secureFieldUploadAvailable, reason: secureFieldUploadReason, role: serverDashboard?.authorizedRole, areaOnly: serverDashboard?.jurisdictionScoped });
+  // Looking only: the rows are shown as they are, without the steps for adding and approving.
+  const fieldCollectionStep = access.mayWork ? chosenStep : 3;
+  const campaignScanItems = inMyArea(scanItems.filter((item) => item.campaignId === activeCampaign.id), serverDashboard ? { areaOnly: serverDashboard.jurisdictionScoped, ids: serverDashboard.scanItems.map((item) => item.id) } : undefined);
   const reviewQueueItems = campaignScanItems.filter((item) => item.status === "Needs review");
   const importedSupporters = campaignSigners.filter((signer) => signer.source === "scan");
   const duplicateOrRejectedSigners = campaignSigners.filter(
@@ -576,7 +585,7 @@ export function ScansTab({
     } else if (event.key === "ArrowRight" && reviewQueueItems.length > 1) {
       event.preventDefault();
       setReviewIndex((value) => Math.min(reviewQueueItems.length - 1, value + 1));
-    } else if (event.key === "Enter" && currentReviewItem && !isBatchApproving && !approvingScanItemIds.has(currentReviewItem.id)) {
+    } else if (event.key === "Enter" && currentReviewItem && access.mayWork && !isBatchApproving && !approvingScanItemIds.has(currentReviewItem.id)) {
       event.preventDefault();
       void approveWizardReviewItem(currentReviewItem);
     }
@@ -593,7 +602,7 @@ export function ScansTab({
   }
 
   function selectCaptureFile(file: File) {
-    if (captureUploadInFlight.current) return false;
+    if (!access.mayWork || captureUploadInFlight.current) return false;
     const nextDiagnosticId = createDocumentDiagnosticId(file.name);
     logDocumentIntelligenceStage(nextDiagnosticId, "1. Image received", {
       fileName: file.name,
@@ -1171,56 +1180,29 @@ export function ScansTab({
 
   return (
     <section className="page-stack fd-page" style={{ minWidth: 0, maxWidth: "100%" }}>
-      <FieldDeskTask waiting={reviewQueueItems.length} onCheck={() => { setWizardApprovalSuccess(false); setFieldCollectionStep(3); }} onAdd={() => { setWizardApprovalSuccess(false); setFieldCollectionStep(1); }} />
-      <div className="field-card" aria-label="Field collection status summary" style={{ display: "grid", gap: 8, padding: "10px 14px" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, fontSize: "0.88rem", alignItems: "center" }}>
-            <span><strong>{campaignScanItems.length}</strong> {t("scans.common.rows")}</span>
-            <span><strong>{reviewQueueItems.length}</strong> {t("scans.review.rowsWaiting")}</span>
-            <span><strong>{approvedScanItems.length}</strong> {t("scans.status.approved")}</span>
-            <span><strong>{duplicateReviewItems.length}</strong> {t("scans.status.duplicates")}</span>
-            <span><strong>{missingPhoneReviewItems.length}</strong> {t("scans.status.missingPhone")}</span>
-            <span><strong>{isScanning ? "Processing…" : secureFieldUploadAvailable ? "Upload ready" : "Read-only / restricted"}</strong></span>
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6, fontSize: "0.85rem" }}>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <span>{t("crm.volunteers.dailyTarget")}</span>
-              <input
-                type="number"
-                min={1}
-                max={50000}
-                value={dailyTargetInput}
-                disabled={isBackendConfigured && !dailyTargetMeta?.canEdit}
-                style={{ width: 76, padding: "4px 6px", minHeight: 32 }}
-                onChange={(event) => {
-                  setDailyTargetInput(event.target.value);
-                  setDailyTargetNotice("");
-                  setDailyTargetError("");
-                }}
-              />
+      {access.mayWork
+        ? <FieldDeskTask waiting={reviewQueueItems.length} onCheck={() => { setWizardApprovalSuccess(false); setFieldCollectionStep(3); }} onAdd={() => { setWizardApprovalSuccess(false); setFieldCollectionStep(1); }} />
+        : <DeskNotice access={access} />}
+      {access.areaOnly && <p className="helper-text">{say("You see the sheets of your area only.")}</p>}
+      <div className="field-card fd-strip" aria-label={say("Sheets of this campaign")}>
+        <dl>
+          <div><dt>{t("scans.common.rows")}</dt><dd>{campaignScanItems.length.toLocaleString(`${language}-IN`)}</dd></div>
+          <div><dt>{t("scans.review.rowsWaiting")}</dt><dd>{reviewQueueItems.length.toLocaleString(`${language}-IN`)}</dd></div>
+          <div><dt>{t("scans.status.approved")}</dt><dd>{approvedScanItems.length.toLocaleString(`${language}-IN`)}</dd></div>
+          <div><dt>{t("scans.status.duplicates")}</dt><dd>{duplicateReviewItems.length.toLocaleString(`${language}-IN`)}</dd></div>
+          <div><dt>{t("scans.status.missingPhone")}</dt><dd>{missingPhoneReviewItems.length.toLocaleString(`${language}-IN`)}</dd></div>
+        </dl>
+        {isBackendConfigured && dailyTargetMeta?.canEdit ? (
+          <div className="fd-target">
+            <label>{t("crm.volunteers.dailyTarget")}
+              <input type="number" min={1} max={50000} value={dailyTargetInput}
+                onChange={(event) => { setDailyTargetInput(event.target.value); setDailyTargetNotice(""); setDailyTargetError(""); }} />
             </label>
-            {isBackendConfigured && dailyTargetMeta?.canEdit && (
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={dailyTargetSaving}
-                style={{ minHeight: 32, padding: "4px 10px", fontSize: "0.82rem" }}
-                onClick={() => void handleSaveDailyTarget()}
-              >
-                {dailyTargetSaving ? "Saving…" : "Save"}
-              </button>
-            )}
-            <small className="helper-text" style={{ margin: 0 }}>
-              {dailyTargetMeta
-                ? `${dailyTargetMeta.source === "server" ? `Server r${dailyTargetMeta.revision}` : "Default"}`
-                : isBackendConfigured
-                  ? "Read-only"
-                  : "Local"}
-            </small>
-            {dailyTargetNotice && <small className="success-message" style={{ margin: 0 }}>{dailyTargetNotice}</small>}
-            {dailyTargetError && <small className="error-message" style={{ margin: 0 }}>{dailyTargetError}</small>}
+            <button className="secondary-button" type="button" disabled={dailyTargetSaving} onClick={() => void handleSaveDailyTarget()}>{say(dailyTargetSaving ? "Saving…" : "Save")}</button>
           </div>
-        </div>
+        ) : <p className="fd-target">{t("crm.volunteers.dailyTarget")}: <strong>{Number(dailyTargetInput || 0).toLocaleString(`${language}-IN`)}</strong></p>}
+        {dailyTargetNotice && <small className="success-message" role="status">{say(dailyTargetNotice)}</small>}
+        {dailyTargetError && <small className="error-message" role="alert">{say(dailyTargetError)}</small>}
       </div>
       {isOffline && (
         <div className="field-card" role="status" aria-live="polite">
@@ -1324,8 +1306,8 @@ export function ScansTab({
         <div className="fd-desk">
         <FieldQueue items={reviewQueueItems} selectedId={fieldCollectionStep > 1 ? currentReviewItem?.id : undefined} duplicates={new Set(duplicateReviewItems.map((entry) => entry.id))}
           onSelect={(index) => { setWizardApprovalSuccess(false); setReviewIndex(index); setFieldCollectionStep(3); }} />
-        <div className="field-collection-wizard">
-          <div className="field-collection-stepper" aria-label={t("scans.workflow.progressLabel")}>
+        <fieldset className="field-collection-wizard fd-lock" disabled={!access.mayWork}>
+          {access.mayWork && <><div className="field-collection-stepper" aria-label={t("scans.workflow.progressLabel")}>
             {([
               [1, "captureUpload"],
               [2, "aiReview"],
@@ -1378,7 +1360,7 @@ export function ScansTab({
                   }}>{t("scans.capture.batchClear")}</button>
               </>
             )}
-          </div>
+          </div></>}
           {fieldCollectionStep === 1 && (
             <div className="field-collection-step-card">
               <div className="field-collection-step-heading">
@@ -1390,10 +1372,10 @@ export function ScansTab({
               </div>
               <div className="mobile-capture-actions">
                 <button className="primary-button" type="button" onClick={() => setDocumentCameraOpen(true)}>
-                  <Camera size={20} /> Open Document Camera
+                  <Camera size={20} /> {say("Photograph the sheet")}
                 </button>
-                <label className="primary-button mobile-file-button">
-                  <Camera size={20} /> {t("scans.capture.takePhoto")}
+                <label className="secondary-button mobile-file-button">
+                  <Camera size={20} /> {say("Use the phone's own camera")}
                   <input
                     ref={cameraInputRef}
                     type="file"
@@ -1469,10 +1451,10 @@ export function ScansTab({
                 <>
                   {cameraRecommended && (
                     <div className="document-camera-recommendation" role="alert">
-                      <strong>Document quality is too low for reliable automatic extraction.</strong>
-                      <span>Recommended: Retake using VoiceUp Document Camera.</span>
+                      <strong>{say("The photo is not clear enough to read the rows by itself.")}</strong>
+                      <span>{say("Photograph the sheet again, flat and in good light.")}</span>
                       <button className="primary-button" type="button" onClick={() => setDocumentCameraOpen(true)}>
-                        <Camera size={20} /> Open Camera
+                        <Camera size={20} /> {say("Photograph the sheet")}
                       </button>
                     </div>
                   )}
@@ -1504,14 +1486,14 @@ export function ScansTab({
                 <UserCheck size={24} />
                 <div>
                   <span>{t("scans.workflow.stepLabel")} 3</span>
-                  <h3>{t("scans.workflow.steps.humanVerify")}</h3>
+                  <h3>{access.mayWork ? t("scans.workflow.steps.humanVerify") : say("What was read from the sheet")}</h3>
                 </div>
               </div>
               {!currentReviewItem ? (
                 <p className="helper-text">{t("scans.review.empty")}</p>
               ) : (
                 <>
-                  <details key={`${activeCampaignId}:${currentReviewItem.id}`}>
+                  {access.mayWork && <details key={`${activeCampaignId}:${currentReviewItem.id}`}>
                     <summary>{language === "hi" ? "AI परिणाम आयात करें" : language === "or" ? "AI ଫଳାଫଳ ଆମଦାନି" : "Import AI extraction"}</summary>
                     <p className="helper-text">{language === "hi" ? "केवल अधिकृत डेटा का JSON चिपकाएँ। मूल दस्तावेज़ से सभी विवरण जाँचें। खाली फ़ील्ड भरे जाएंगे। मौजूदा मान बदलने से पहले पुष्टि करें।" : language === "or" ? "କେବଳ ଅନୁମୋଦିତ ତଥ୍ୟର JSON ପେଷ୍ଟ କରନ୍ତୁ। ମୂଳ ଦଲିଲ ସହ ସବୁ ତଥ୍ୟ ଯାଞ୍ଚ କରନ୍ତୁ। ଖାଲି ଘର ପୂରଣ ହେବ। ପୁରୁଣା ମୂଲ୍ୟ ବଦଳାଇବା ପୂର୍ବରୁ ସମ୍ମତି ଦିଅନ୍ତୁ।" : "Paste only authorized data as JSON. Check every value against the original document. Empty fields are filled; existing values are preserved unless you confirm each replacement."}</p>
                     <details>
@@ -1571,13 +1553,13 @@ export function ScansTab({
                       </details>
                       <button className="secondary-button" type="submit" disabled={isBatchApproving || approvingScanItemIds.has(currentReviewItem.id)}>{language === "hi" ? "समीक्षा के लिए आयात" : language === "or" ? "ସମୀକ୍ଷା ପାଇଁ ଆମଦାନି" : "Import for review"}</button>
                     </form>
-                  </details>
+                  </details>}
                   {currentDuplicateConflict && (
                     <div className="error-message" role="alert">
                       {paperReviewCopy[language].conflictAlertLabel}
                     </div>
                   )}
-                  <div className="helper-text">{paperReviewCopy[language].keyboardShortcutsHint}</div>
+                  {access.mayWork && <div className="helper-text fd-keys">{paperReviewCopy[language].keyboardShortcutsHint}</div>}
                   <div className="field-collection-split-review" onKeyDown={handleReviewKeyboard}>
                     {currentReviewItem.filePath && (
                       <div className="private-evidence-card">
@@ -1619,14 +1601,14 @@ export function ScansTab({
                     </div>
                   </div>
                   {renderReviewMetadata(currentReviewItem)}
-                  <div className="field-collection-wizard-actions">
+                  {access.mayWork && <div className="field-collection-wizard-actions">
                     <button className="secondary-button" type="button" onClick={() => setFieldCollectionStep(2)}>
                       <ChevronLeft size={19} /> {t("scans.workflow.back")}
                     </button>
                     <button className="primary-button" type="button" onClick={() => setFieldCollectionStep(4)}>
                       {t("scans.workflow.continueToApprove")} <ChevronRight size={19} />
                     </button>
-                  </div>
+                  </div>}
                 </>
               )}
             </div>
@@ -1678,11 +1660,11 @@ export function ScansTab({
               )}
             </div>
           )}
-        </div>
+        </fieldset>
         </div>
       </Panel>
 
-      {documentCameraOpen && (
+      {documentCameraOpen && access.mayWork && (
         <DocumentCamera
           onCapture={acceptDocumentCameraCapture}
           onClose={() => setDocumentCameraOpen(false)}
@@ -1691,11 +1673,10 @@ export function ScansTab({
 
       <details className="field-collection-advanced">
         <summary>{t("scans.workflow.advanced")}</summary>
-        <div className="page-stack">
-      <Panel title={t("scans.import.title")} icon={<FileScan />}>
+        <fieldset className="page-stack fd-lock" disabled={!access.mayWork}>
+      {access.mayWork && <Panel title={t("scans.import.title")} icon={<FileScan />}>
         <div className="paper-import-hero">
           <div>
-            <span className="eyebrow">Voiceup v0.6</span>
             <h2>{t("scans.import.headline")}</h2>
             <p>{t("scans.import.description")}</p>
           </div>
@@ -1710,7 +1691,7 @@ export function ScansTab({
         <div className="paper-import-grid">
           <label className="paper-import-option real">
             <FileScan size={28} />
-            <strong>{t("scans.import.imageUpload")} <small>(Live)</small></strong>
+            <strong>{t("scans.import.imageUpload")}</strong>
             <span>{t("scans.import.imageHelp")}</span>
             <input
               type="file"
@@ -1727,12 +1708,12 @@ export function ScansTab({
             style={{ textDecoration: "none", color: "inherit" }}
           >
             <FileText size={28} />
-            <strong>{t("scans.import.pdfUpload")} <small>(Portal)</small></strong>
+            <strong>{t("scans.import.pdfUpload")}</strong>
             <span>{t("scans.import.documentSetup")}</span>
           </a>
           <label className="paper-import-option real">
             <FileSpreadsheet size={28} />
-            <strong>{t("scans.import.spreadsheetImport")} <small>(CSV live · .xlsx export to CSV)</small></strong>
+            <strong>{t("scans.import.spreadsheetImport")} <small>CSV</small></strong>
             <span>{t("scans.import.spreadsheetSetup")}</span>
             <input
               type="file"
@@ -1862,7 +1843,7 @@ export function ScansTab({
           ))}
         </div>
         <p className="helper-text">{t("scans.import.optionalFields")}</p>
-      </Panel>
+      </Panel>}
 
       <Panel title={t("scans.operations.title")} icon={<ClipboardList />}>
         <div className="field-ops-grid">
@@ -1896,7 +1877,7 @@ export function ScansTab({
       <Panel title={t("scans.upload.title")} icon={<Upload />}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <p className="helper-text" style={{ margin: 0 }}>
-            Upload, camera capture, batch controls, collector metadata, and consent are consolidated in Step 1 above to prevent duplicate entries.
+            {say("Sheets are photographed and uploaded in step 1 above.")}
           </p>
           <button
             className="secondary-button"
@@ -1906,7 +1887,7 @@ export function ScansTab({
               window.scrollTo({ top: 0, behavior: "smooth" });
             }}
           >
-            <Upload size={16} /> Go to Step 1 Upload &amp; Consent
+            <Upload size={16} /> {say("Go to step 1")}
           </button>
         </div>
         {secureFieldUploadMessage && (
@@ -1928,7 +1909,7 @@ export function ScansTab({
         })()}
       </Panel>
 
-      <Panel title={t("scans.manual.title")} icon={<Plus />}>
+      {access.mayWork && <Panel title={t("scans.manual.title")} icon={<Plus />}>
         <div className="form-stack">
           <p className="helper-text">
             {t("scans.manual.description")}
@@ -1957,7 +1938,7 @@ export function ScansTab({
             </button>
           </div>
         </div>
-      </Panel>
+      </Panel>}
 
       <Panel title={t("scans.review.title")} icon={<SearchCheck />}>
         <div className="batch-review-toolbar">
@@ -1970,7 +1951,7 @@ export function ScansTab({
               className="primary-button"
               type="button"
               disabled={
-                reviewQueueItems.length === 0 ||
+                !access.mayWork || reviewQueueItems.length === 0 ||
                 isBatchApproving ||
                 approvalLockRef.current.hasSingleLocks()
               }
@@ -2189,6 +2170,8 @@ export function ScansTab({
         </div>
       </Panel>
 
+      </fieldset>
+      <div className="page-stack">
       <Panel title={t("scans.confirmation.title")} icon={<ShieldCheck />}>
         <div className="confirmation-preview-grid">
           <div className="confirmation-preview-card">

@@ -5211,6 +5211,7 @@ function App() {
         scanMessage={scanMessage}
         secureFieldUploadAvailable={secureFieldUploadAvailable}
         secureFieldUploadMessage={secureFieldUploadAccess.message}
+        secureFieldUploadReason={secureFieldUploadAccess.reason}
         broadcastMessage={broadcastMessage}
         setBroadcastMessage={setBroadcastMessage}
         copiedMessage={copiedMessage}

@@ -263,7 +263,7 @@ if (process.env.SWEEP !== "0") for (const [who, path] of [["buyer", "/engine/dec
       assert.deepEqual(nameless, [], `${path} ${lang}`);
       if (axe) { await p.setViewportSize({ width: 390, height: 900 }); await p.evaluate(axe); const r = await p.evaluate(() => globalThis.axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] })); audited += 1; for (const v of r.violations) violations.set(`${v.id} (${v.impact}): ${v.nodes[0].target} ${v.nodes[0].failureSummary?.split("\n")[1]?.trim() ?? ""}`, (violations.get(v.id) ?? 0) + v.nodes.length); }
     }
-    if (path.endsWith("odisha")) { await p.locator(".es-listings a").first().click(); await p.locator(".ec-buy").waitFor(); for (const width of [390, 820, 1440]) { await p.setViewportSize({ width, height: 900 }); await fits(p, `item ${lang} ${width}`); looked += 1; if (width === 390 && lang === "hi") await shot(p, "phone-item"); } }
+    if (path.endsWith("odisha")) { await p.locator(".es-listings a").first().press("Enter"); await p.locator(".ec-buy").waitFor(); for (const width of [390, 820, 1440]) { await p.setViewportSize({ width, height: 900 }); await fits(p, `item ${lang} ${width}`); looked += 1; if (width === 390 && lang === "hi") await shot(p, "phone-item"); } }
   }
   await p.context().close(); people.clear();
 }

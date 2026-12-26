@@ -168,12 +168,12 @@ function Shop({ saas, installationId, slug, base, locale, t, onDetail, designed 
     return () => { current = false; clearTimeout(timer); };
   }, [saas, slug, filter, asked, t, signedIn]);
   // The choices stand beside the goods where there is room; on a phone they open when asked for.
-  const [wide] = useState(() => matchMedia("(min-width: 62rem)").matches), phone = useNarrow(), narrowed = [filter.minRating, filter.available, filter.certified, filter.territory.length, designed && filter.category.length > 1].filter(Boolean).length;
+  const [keepAsk] = useState(() => ({ open: false, question: "" })), [wide] = useState(() => matchMedia("(min-width: 62rem)").matches), phone = useNarrow(), narrowed = [filter.minRating, filter.available, filter.certified, filter.territory.length, designed && filter.category.length > 1].filter(Boolean).length;
   const set = (next: Partial<typeof filter>) => setFilter({ ...filter, offset: 0, ...next });
   const bar = signedIn && <div className="ec-bar"><Button variant="outline" onClick={() => show({ basket: true })}><ShoppingBasket size={18} aria-hidden="true" />{c.t("basket")}{count > 0 && ` (${formatNumber(count, locale)})`}</Button></div>;
   // On a phone the goods come first; what the shop would like to show follows them.
   const offers = <><Promoted onOpen={(item) => show({ item })} c={c} />{!filter.q && !filter.category.length && <WantedNow onOpen={(item) => show({ item })} c={c} />}{signedIn && <ForYou onOpen={(item) => show({ item })} c={c} />}</>;
-  const asking = signedIn && <AskShop categories={page?.categories ?? []} onSearch={(x) => { setFiner({ ...finer, max: x.maxPriceMinor ? String(x.maxPriceMinor / 100) : "" }); set({ q: x.q, category: x.category ?? [], available: x.available ?? false }); }} c={c} />;
+  const asking = signedIn && <AskShop keep={keepAsk} categories={page?.categories ?? []} onSearch={(x) => { setFiner({ ...finer, max: x.maxPriceMinor ? String(x.maxPriceMinor / 100) : "" }); set({ q: x.q, category: x.category ?? [], available: x.available ?? false }); }} c={c} />;
   const sorting = <label>{t("sort")}<select value={filter.sort} onChange={(e) => set({ sort: e.target.value })}><option value="">{filter.q.trim() ? k("best") : t("newest")}</option><option value="popular">{k("popular")}</option><option value="price-asc">{t("priceLow")}</option><option value="price-desc">{t("priceHigh")}</option><option value="rating">{c.t("bestRated")}</option></select></label>, found = page && <p role="status" className="es-help">{formatNumber(page.total, locale)} {t("results")}</p>;
   if (showing.product) return <div className="es-store">{bar}<ProductCard key={showing.product} id={showing.product} onOpen={(item) => show({ item })} onBack={() => show({})} c={c} /></div>;
   if (showing.seller) return <div className="es-store">{bar}<SellerPage key={showing.seller} id={showing.seller} onBack={() => show({})} onOpen={(item) => show({ item })} c={c} /></div>;

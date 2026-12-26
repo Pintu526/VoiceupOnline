@@ -243,7 +243,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
         </div>
       </header>
 
-      {invitation && <InvitationCard link={invitation} service={createSupabaseRoleManagementService(getSupporterAuthClient() as unknown as Parameters<typeof createSupabaseRoleManagementService>[0])} onDone={() => { forgetInvitation(window.sessionStorage); window.history.replaceState(null, "", "/account?manage=identifiers"); setInvitation(undefined); }} />}
+      {invitation && <InvitationCard link={invitation} service={createSupabaseRoleManagementService(getSupporterAuthClient() as unknown as Parameters<typeof createSupabaseRoleManagementService>[0])} onSent={() => forgetInvitation(window.sessionStorage)} onDone={() => { forgetInvitation(window.sessionStorage); window.history.replaceState(null, "", "/account?manage=identifiers"); setInvitation(undefined); }} />}
       {dashboard ? (
         <SupporterDashboardV2
           key={dashboard.account.accountId}

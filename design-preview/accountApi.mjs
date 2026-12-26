@@ -30,6 +30,7 @@ export function accountApi({ origin }) {
     if (name === "voiceup_get_role_management_snapshot") return json({ policy: null, invitations: [invitation], applications: applied, assignments: [], relationships: [], proposals: [] });
     if (name === "voiceup_accept_role_invitation") { invitation.status = "accepted"; invitation.version = 2; return json(null); }
     if (name === "voiceup_compute_role_eligibility_snapshot") return json({ eligibility_snapshot_id: "e1", eligible: true, profile_complete: true, qualification_count: 0, qualification_required: 0, valid_until: "2099-01-01T00:00:00Z", evidence: [] });
+    if (name === "voiceup_submit_role_application") { invitation.consumed_by_application_id = "a1"; return json("a1"); }
     if (name === "voiceup_list_dependent_reviews") return json({ activations: [], participations: [] });
     if (name === "voiceup-certificates") { if (b.action === "admin-read") return json({ settings }); if (b.action === "admin-save") { settings = { ...b.settings, configurationVersion: settings.configurationVersion + 1 }; return json({ settings }); } if (b.action === "list") return json({ certificates: [certificate] }); return json({ error: "Nothing new to give.", code: "certificate_not_available" }); }
     if (name === "voiceup-supporter-media") { if (b.action === "profile_get") return json({ url: null }); if (b.action === "delete_media") pictures = pictures.filter((x) => x.id !== b.mediaId); return json({ items: pictures }); }

@@ -1,6 +1,6 @@
 // Shows the design on this computer, in one window: the website and CampaignOS workspace (4360), the petition with a practice signing
 // service (4361), Engine with a practice business (4362) and the account of an invented supporter (4363). It answers only this computer, sends no message and takes no money.
-//   node serve.mjs [--no-browser]
+//   node serve.mjs [--no-browser] [--empty]
 import { createServer } from "node:http"; import { existsSync, readFileSync, statSync } from "node:fs"; import { spawn } from "node:child_process";
 import { dirname, extname, join, normalize, sep } from "node:path"; import { fileURLToPath } from "node:url";
 import { petitionApi } from "./petitionApi.mjs"; import { accountApi, signIn } from "./accountApi.mjs"; import { sample } from "./sample.mjs";
@@ -28,7 +28,8 @@ const accounts = createServer((req, res) => { try { const url = new URL(req.url,
 const listen = (server, port) => new Promise((ok, no) => { server.once("error", no); server.listen(port, "127.0.0.1", ok); });
 try { await listen(site, SITE); await listen(petition, PETITION); await listen(accounts, ACCOUNT); } catch (e) { console.error(e.code === "EADDRINUSE" ? `It is already running. Open ${at(SITE)}/screens` : e.message); process.exit(1); }
 console.log(`\n  All screens:  ${at(SITE)}/screens\n`);
-const engine = spawn(process.execPath, ["server.mjs", "--data", join(here, "engine-data"), "--port", String(ENGINE), "--sample", join(here, "engine-sample.sql"), "--no-browser"], { cwd: join(here, "engine"), stdio: ["ignore", "inherit", "inherit"] });
+const empty = process.argv.includes("--empty"); // Engine as a customer meets it on the first day: no trade, no plan, no shop
+const engine = spawn(process.execPath, ["server.mjs", "--data", join(here, empty ? "engine-data-empty" : "engine-data"), "--port", String(ENGINE), ...(empty ? [] : ["--sample", join(here, "engine-sample.sql")]), "--no-browser"], { cwd: join(here, "engine"), stdio: ["ignore", "inherit", "inherit"] });
 engine.on("exit", (code) => { if (code) console.error("  Engine stopped. The website, CampaignOS and the petition still work."); });
 if (!process.argv.includes("--no-browser")) { const [cmd, ...rest] = process.platform === "win32" ? ["cmd", "/c", "start", "", `${at(SITE)}/screens`] : process.platform === "darwin" ? ["open", `${at(SITE)}/screens`] : ["xdg-open", `${at(SITE)}/screens`]; spawn(cmd, rest, { stdio: "ignore", detached: true }).on("error", () => {}).unref(); }
 const stop = () => { site.close(); petition.close(); accounts.close(); if (engine.exitCode === null) { engine.once("exit", () => process.exit(0)); engine.kill("SIGINT"); setTimeout(() => process.exit(0), 8000).unref(); } else process.exit(0); };

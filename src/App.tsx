@@ -249,9 +249,11 @@ import {
   getConfiguredAppealAuthority,
   getAuthorityDepartmentLabel,
   getAuthorityPositionLabel,
+  addressesOwnMla,
   getSignerSelectedAuthority,
   normalizeAuthorityLevel
 } from "./utils/authority";
+import { loadElectoralResolver } from "./businessOs/electoral/electoralGateway";
 import {
   createUnverifiedLocationReference,
   legacyLocationPathKey
@@ -2650,11 +2652,17 @@ function App() {
       setPublicMessage(`${signerFieldLabel(missingRequiredField)} is required to sign this campaign.`);
       return;
     }
+    if (authorities.some((item) => item.constituencyCode)) await loadElectoralResolver();
     const signerAuthority = getSignerSelectedAuthority(
       activeCampaign,
       restrictedPublicForm.selectedAuthorityId,
-      authorities
+      authorities,
+      { district: restrictedPublicForm.district, block: restrictedPublicForm.block }
     );
+    if (!signerAuthority.id && addressesOwnMla(activeCampaign, authorities)) {
+      setPublicMessage("Choose your Assembly constituency, so that your appeal goes to your own MLA.");
+      return;
+    }
     const referralInput = restrictedPublicForm.referredByPhoneOrCode?.trim() ?? "";
     const localReferrer = isBackendConfigured
       ? undefined

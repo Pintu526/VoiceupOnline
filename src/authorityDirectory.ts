@@ -1,3 +1,5 @@
+import { listAllVerifiedOdishaMlaDirectoryEntries } from "./businessOs/electoral/electoralAuthorityResolver.ts";
+
 export type AuthorityDirectoryKind = "Government" | "Political" | "NGO";
 export type AuthorityDirectoryStatus = "Active" | "Retired" | "Vacant";
 
@@ -177,9 +179,12 @@ function makeEntry(group: (typeof authorityGroups)[number], designation: string)
   };
 }
 
-export const authorityDirectory = authorityGroups.flatMap((group) =>
-  group.designations.map((designation) => makeEntry(group, designation))
-);
+export const authorityDirectory = [
+  ...authorityGroups.flatMap((group) =>
+    group.designations.map((designation) => makeEntry(group, designation))
+  ),
+  ...listAllVerifiedOdishaMlaDirectoryEntries()
+];
 
 export const authorityDirectoryCategories = ["All", ...Array.from(new Set(authorityDirectory.map((entry) => entry.category)))];
 export const authorityDirectoryKinds: Array<"All" | AuthorityDirectoryKind> = ["All", "Government", "Political", "NGO"];

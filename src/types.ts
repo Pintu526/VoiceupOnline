@@ -442,6 +442,9 @@ export interface Campaign {
   authorityTargetLevel: AuthorityTargetLevel;
   authoritySelectionMode: AuthoritySelectionMode;
   selectedAuthorityId: string;
+  /** Further recipients and copies, by the id of an authority of the workspace. */
+  secondaryAuthorityIds?: string[];
+  ccAuthorityIds?: string[];
   geographyMode?: CampaignGeographyMode;
   campaignScope?: CampaignScope;
   country?: string;
@@ -680,6 +683,17 @@ export interface AuthorityRule {
   confidence: number;
   /** Additive jurisdiction identity; legacy labels remain available to older readers. */
   jurisdictionLocationReference?: PersistedLocationReference | null;
+  /** Optional additive electoral constituency metadata for reusable MP/MLA routing. */
+  constituencyCode?: string;
+  constituencyName?: string;
+  constituencyReservation?: "GEN" | "SC" | "ST";
+  party?: string;
+  electoralVerification?: {
+    status: "verified" | "conflict" | "unverified";
+    sourceUrl: string;
+    jurisdictionSourceUrl: string;
+    retrievedOn: string;
+  };
   intelligence?: AuthorityIntelligence;
 }
 

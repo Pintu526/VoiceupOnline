@@ -50,4 +50,5 @@ export const told: Phrases = {
   "Trial ended on {}": ["परीक्षण {} को समाप्त हुआ", "ପରୀକ୍ଷା {} ରେ ସରିଲା"],
   "1 day trial remaining; ends on {}": ["परीक्षण का 1 दिन बाकी, {} तक", "ପରୀକ୍ଷାର 1 ଦିନ ବାକି, {} ପର୍ଯ୍ୟନ୍ତ", "1 day of the trial is left, until {}"],
   "{} days trial remaining; ends on {}": ["परीक्षण के {} दिन बाकी, {} तक", "ପରୀକ୍ଷାର {} ଦିନ ବାକି, {} ପର୍ଯ୍ୟନ୍ତ", "{} days of the trial are left, until {}"],
+  "Send each appeal to the signer’s own MLA ({} constituencies)": ["हर अपील हस्ताक्षरकर्ता के अपने विधायक के नाम करें ({} विधानसभा क्षेत्र)", "ପ୍ରତି ଆବେଦନ ଦସ୍ତଖତକାରୀଙ୍କ ନିଜ ବିଧାୟକଙ୍କ ନାମରେ କରନ୍ତୁ ({}ଟି ନିର୍ବାଚନମଣ୍ଡଳୀ)"],
 };

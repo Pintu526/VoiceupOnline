@@ -1,6 +1,8 @@
+import { loadElectoralResolver } from "../../businessOs/electoral/electoralGateway";
+import { addressesOwnMla, authoritiesById, authorityOfSigner } from "../../utils/authority";
 import { campaignFigures, isVerified } from "../../metrics/campaignFigures";
 import { HowCounted, WaysOfSigning } from "../../metrics/HowCounted";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Copy, Download, FileText, Printer } from "lucide-react";
 import type { AuthorityRule, Campaign, IntegrationSettings, Organization, ScanReviewItem, Signer } from "../../types";
 import type { getCampaignMetrics } from "../../lib";
@@ -35,6 +37,7 @@ interface ReportsTabProps {
   campaignSigners: Signer[];
   metrics: ReturnType<typeof getCampaignMetrics>;
   authorityMatch: { authority: AuthorityRule; score: number } | undefined;
+  authorities?: AuthorityRule[];
   dailyTotals: Record<string, number>;
   weeklyTotals: Record<string, number>;
   stateTotals: Record<string, number>;
@@ -55,7 +58,7 @@ export function ReportsTab(props: ReportsTabProps) {
 
 /** What to hand in, and the figures behind it. */
 function Reports({
-  activeCampaign, campaigns, organization, signers, scanItems, integrations, campaignSigners, authorityMatch,
+  activeCampaign, campaigns, organization, signers, scanItems, integrations, campaignSigners, authorityMatch, authorities = [],
   weeklyTotals, stateTotals, districtTotals, blockTotals, panchayatTotals, onUpdateSignerStatus
 }: ReportsTabProps & { activeCampaign: Campaign }) {
   const { t, language } = useTranslation();
@@ -75,7 +78,14 @@ function Reports({
   const waiting = scanItems.filter((item) => item.campaignId === activeCampaign.id && item.status === "Needs review").length;
   const others = campaigns.map((campaign) => { const people = signers.filter((signer) => signer.campaignId === campaign.id); return { campaign, total: people.length, verified: people.filter(isVerified).length }; }).sort((a, b) => b.total - a.total).slice(0, 8);
   const most = Math.max(1, ...Object.values(totals[level])), weeks = Object.entries(weeklyTotals).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 8), busiest = Math.max(1, ...weeks.map(([, count]) => count));
-  const options = { organization, integrations, theme };
+  const options = { organization, integrations, theme, alsoTo: authoritiesById(authorities, activeCampaign.secondaryAuthorityIds), copyTo: authoritiesById(authorities, activeCampaign.ccAuthorityIds) };
+  // A campaign that addresses MLAs hands in one file for each of them, with the signatures of that constituency.
+  const toMlas = addressesOwnMla(activeCampaign, authorities), [, setReady] = useState(false);
+  useEffect(() => { let open = true; if (toMlas) void loadElectoralResolver().then((ready) => { if (open) setReady(ready); }); return () => { open = false; }; }, [toMlas]);
+  const officeOf = (signer: Signer) => authorityOfSigner(activeCampaign, signer, authorities, authorityMatch?.authority);
+  const perMla = new Map<string, { authority: AuthorityRule; signers: Signer[] }>(), unplaced: Signer[] = [];
+  if (toMlas) for (const signer of campaignSigners) { const office = officeOf(signer); if (!office) unplaced.push(signer); else perMla.set(office.id, { authority: office, signers: [...(perMla.get(office.id)?.signers ?? []), signer] }); }
+  const mlas = useRegister([...perMla.values()].sort((a, b) => b.signers.length - a.signers.length), ({ authority }) => `${authority.name} ${authority.constituencyName ?? ""} ${authority.district}`, 12);
   const place = (signer: Signer, at: "state" | "district" | "block" | "panchayat") => locationReferenceDisplay(signer.locationReference, signer, at).label || signer[at];
 
   async function copyLetter() {
@@ -93,7 +103,7 @@ function Reports({
         { label: say("Verified signatures"), value: number(verified), note: `${number(campaignSigners.length)} ${say("signatures in all")}` },
         { label: say("Districts reached"), value: number(Object.keys(districtTotals).length), note: `${number(Object.keys(stateTotals).length)} ${say("states")}` },
         { label: say("Sheets waiting for review"), value: number(waiting), note: waiting ? say("Not in the file until reviewed") : undefined },
-        { label: say("Addressed to"), value: <span className="v-fact-text">{authorityMatch?.authority.name ?? say("No authority chosen")}</span> }
+        { label: say("Addressed to"), value: <span className="v-fact-text">{authorityMatch ? say(authorityMatch.authority.name) : say("No authority chosen")}</span>, note: options.alsoTo.length + options.copyTo.length ? [options.alsoTo.length ? `${say("also to")} ${number(options.alsoTo.length)}` : "", options.copyTo.length ? `${say("copy to")} ${number(options.copyTo.length)}` : ""].filter(Boolean).join(", ") : undefined }
       ]} />
       <SectionTabs label={say("Parts of reports")} activeTab={part} onChange={(next) => { setPart(next as Part); setMessage(""); }} tabs={[
         { id: "downloads", label: say("Files to hand in") }, { id: "summary", label: say("Figures") }, { id: "register", label: say("Signature register") }
@@ -113,6 +123,16 @@ function Reports({
           <li><div><strong>{say("The figures on paper")}</strong><p>{say("Prints the figures as you see them on this page.")}</p></div>
             <button type="button" className="secondary-button" onClick={() => { setPart("summary"); window.setTimeout(() => window.print(), 300); }}><Printer size={16} aria-hidden="true" /> {say("Print figures")}</button></li>
         </ul>
+        {toMlas && <section className="v-mla-files" aria-labelledby="mla-files"><h2 id="mla-files">{say("One file for each MLA")}</h2>
+          <p>{say("Each file is addressed to one MLA and holds only the signatures given to that MLA. A signature that was given to another office stays with it.")}</p>
+          {perMla.size === 0 ? <Empty title={say("No signature has an MLA yet")}>{say("An online signature keeps its MLA. A paper signature gets one from its block or town.")}</Empty> : <>
+            <div className="v-run-bar" data-start=""><label className="v-find"><span>{say("Find by MLA, constituency or district")}</span><input type="search" value={mlas.query} onChange={(event) => mlas.setQuery(event.target.value)} /></label></div>
+            <table className="v-run-table"><thead><tr><th>{say("MLA or office")}</th><th>{say("District")}</th><th className="num">{say("Signatures")}</th><th>{say("File")}</th></tr></thead><tbody>{mlas.shown.map(({ authority, signers: own }) => <tr key={authority.id}>
+              <th scope="row">{authority.name}</th><td data-label={say("District")}>{authority.district}</td><td className="num" data-label={say("Signatures")}>{number(own.length)}</td>
+              <td><button type="button" className="v-quiet" aria-label={`${say("Download PDF")}: ${authority.name}`} onClick={() => exportPdf(activeCampaign, own, authority, { ...options, fileSuffix: authority.constituencyCode ?? authority.id })}>{say("Download PDF")}</button></td></tr>)}</tbody></table>
+            <RegisterFoot register={mlas} /></>}
+          {unplaced.length > 0 && <p role="note">{number(unplaced.length)} {say("signatures have no MLA yet, because their block or town lies in more than one constituency or is missing. They are in the full petition file.")}</p>}
+        </section>}
       </div>}
 
       {part === "summary" && <div className="v-run-part v-run-pair">
@@ -141,7 +161,7 @@ function Reports({
               <td data-label={say("Status")}><select aria-label={`${say("Status")}: ${signer.name}`} value={signer.status} onChange={(event) => onUpdateSignerStatus(signer.id, event.target.value as Signer["status"])}>
                 <option value="verified">{say("Verified")}</option><option value="pending">{say("Waiting")}</option><option value="duplicate">{say("Signed twice")}</option><option value="rejected">{say("Refused")}</option></select>
                 {signer.otpVerified && signer.status !== "verified" && <small>{say("Typed the code, still waiting for a check")}</small>}</td>
-              <td><button type="button" className="v-quiet" aria-label={`${say("Download letter")}: ${signer.name}`} onClick={() => exportSignerAppealPdf(activeCampaign, signer, authorityMatch?.authority)}>{say("Download letter")}</button></td>
+              <td><button type="button" className="v-quiet" aria-label={`${say("Download letter")}: ${signer.name}`} onClick={() => exportSignerAppealPdf(activeCampaign, signer, officeOf(signer))}>{say("Download letter")}</button></td>
             </tr>)}</tbody></table>
           <RegisterFoot register={register} /></>}</>}
       </div>}

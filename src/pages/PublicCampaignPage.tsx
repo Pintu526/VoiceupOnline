@@ -134,8 +134,11 @@ import {
   getAppealAuthority,
   getConfiguredAppealAuthority,
   getPublicAuthorityOptions,
-  formatAuthorityDisplay
+  formatAuthorityDisplay,
+  resolveElectoralAuthoritiesForSigner
 } from "../utils/authority";
+import { loadElectoralResolver } from "../businessOs/electoral/electoralGateway";
+import { ConstituencyChoice } from "../publicPage/ConstituencyChoice";
 import {
   applySignerLocationRestriction,
   formatLocationForCampaign,
@@ -892,9 +895,20 @@ export function PublicCampaignPage({
   });
   const publicOrganizationLabel = organization?.name?.trim() ?? "";
   const publicAuthorityOptions = getPublicAuthorityOptions(campaign, authorities);
+  // MLA campaigns: the constituency records are fetched only here, and the choice follows the place that the signer gives.
+  const addressesMlas = campaign.authoritySelectionMode === "public_choice" && publicAuthorityOptions.some((item) => item.constituencyCode);
+  const [, setElectoralReady] = useState(false);
+  useEffect(() => { let open = true; if (addressesMlas) void loadElectoralResolver().then((ready) => { if (open) setElectoralReady(ready); }); return () => { open = false; }; }, [addressesMlas]);
+  const electoralPlace = applySignerLocationRestriction(campaign, publicForm, organization);
+  const electoralResolution = resolveElectoralAuthoritiesForSigner(campaign, publicAuthorityOptions, electoralPlace, publicForm.selectedAuthorityId);
+  const signerPlace = `${publicForm.district}|${publicForm.block}`, lastSignerPlace = useRef(signerPlace);
+  useEffect(() => {
+    if (lastSignerPlace.current === signerPlace) return;
+    lastSignerPlace.current = signerPlace;
+    if (addressesMlas) setPublicForm((current) => current.selectedAuthorityId ? { ...current, selectedAuthorityId: "", selectedAuthorityName: "" } : current);
+  }, [addressesMlas, signerPlace]);
   const campaignConfiguredAuthority = campaign.authoritySelectionMode === "public_choice"
-    ? publicAuthorityOptions.find((item, index) =>
-        publicForm.selectedAuthorityId ? item.id === publicForm.selectedAuthorityId : index === 0)
+    ? electoralResolution.chosen
     : getConfiguredAppealAuthority(campaign, authorities);
   const hasConfiguredAuthority = Boolean(authority || publicAuthorityOptions.length);
   const showNeutralAuthority =
@@ -1520,7 +1534,7 @@ export function PublicCampaignPage({
   const locationRequired = requiredFields.some((field) =>
     ["country", "state", "district", "block", "panchayat", "postalCode"].includes(field)
   );
-  const detailsRequired = Boolean(restrictionMessage || locationRequired || isRequired("address"));
+  const detailsRequired = Boolean(restrictionMessage || locationRequired || isRequired("address") || addressesMlas);
   const hasOptionalDetails = Boolean(
     publicForm.country ||
       publicForm.state ||
@@ -1555,7 +1569,7 @@ export function PublicCampaignPage({
     .filter((field) =>
       ["country", "state", "district", "block", "panchayat", "postalCode", "address"].includes(field)
     )
-    .every((field) => Boolean(restrictedPublicForm[field]?.trim()));
+    .every((field) => Boolean(restrictedPublicForm[field]?.trim())) && (!addressesMlas || Boolean(electoralResolution.chosen));
   const requiredConsentsAccepted = appealConsent && campaignConsent;
 
   useEffect(() => {
@@ -3738,7 +3752,7 @@ export function PublicCampaignPage({
                   />
                 </Field>
               )}
-              {campaign.authoritySelectionMode === "public_choice" && publicAuthorityOptions.length > 0 && (
+              {campaign.authoritySelectionMode === "public_choice" && !addressesMlas && publicAuthorityOptions.length > 0 && (
                 <Field label={copy.authorityLabel}>
                   <select
                     value={publicForm.selectedAuthorityId || publicAuthorityOptions[0]?.id || ""}
@@ -3821,6 +3835,8 @@ export function PublicCampaignPage({
               )}
               {(restrictionMessage || locationRequired) && locationFields}
               {!restrictionMessage && !locationRequired && locationFields}
+              {addressesMlas && <ConstituencyChoice key={signerPlace} found={electoralResolution} hasPlace={Boolean(electoralPlace.district)}
+                onChoose={(item) => setPublicForm({ ...publicForm, selectedAuthorityId: item?.id ?? "", selectedAuthorityName: item?.name ?? "" })} />}
               {isGlobalMode && !isGoudhanExperience && (
                 <Field label={isRequired("address") ? signerFieldLabel(addressLabel, "address") : addressLabel}>
                   <input

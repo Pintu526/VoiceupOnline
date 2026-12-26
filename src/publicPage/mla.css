@@ -1,0 +1,6 @@
+.v-mla { border: 0; border-block-start: 1px solid #d5dce6; margin: 1.25rem 0 0; padding: 1rem 0 0; min-inline-size: 0; }
+.v-mla > legend { float: inline-start; inline-size: 100%; padding: 0; font-weight: 700; font-size: 1.1rem; color: #14233b; } .v-mla > legend + * { clear: both; }
+.v-mla-name { display: grid; gap: .1rem; margin: .5rem 0 0; padding: .7rem .9rem; background: #eef2fb; border-radius: .5rem; color: #14233b; } .v-mla-name strong { font-size: 1.1rem; }
+.v-mla .field { margin: .75rem 0 0; } .v-mla select { inline-size: 100%; min-inline-size: 0; min-block-size: 2.75rem; }
+.v-mla-help, .v-mla small { color: #3d4b60; } .v-mla-help { margin: .5rem 0 0; }
+.v-mla .v-quiet { background: transparent; border: 0; padding: .5rem 0; min-block-size: 2.75rem; font: inherit; color: #1f47c7; text-decoration: underline; text-underline-offset: .22em; cursor: pointer; }

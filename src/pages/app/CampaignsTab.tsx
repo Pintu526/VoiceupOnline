@@ -49,6 +49,7 @@ import type {
 } from "../../types";
 import type { CampaignTemplate } from "../../campaignTemplates";
 import type { AuthorityDirectoryEntry } from "../../authorityDirectory";
+import { MoreAuthorities } from "./MoreAuthorities";
 import {
   getCurrentWorkspaceId,
   invokeWorkspaceLocationCatalog
@@ -83,8 +84,15 @@ import { createId } from "../../lib";
 import {
   formatAuthorityDisplay,
   getAppealAuthority,
+  addressesOwnMla,
   getAuthorityOptionsForCampaign
 } from "../../utils/authority";
+import {
+  constituencyToAuthorityRule,
+  findVerifiedOdishaConstituencyByAuthorityId,
+  getElectoralDatasetForState,
+  resolveElectoralDistrictName
+} from "../../businessOs/electoral/electoralAuthorityResolver";
 import {
   getCampaignAdminUrl,
   getCampaignGeographyMode,
@@ -328,8 +336,6 @@ export function CampaignsTab({
   const [authorityDistrictFilter, setAuthorityDistrictFilter] = useState("");
   const [favoriteAuthorityIds, setFavoriteAuthorityIds] = useState<string[]>([]);
   const [recentAuthorityIds, setRecentAuthorityIds] = useState<string[]>([]);
-  const [secondaryAuthorityIds, setSecondaryAuthorityIds] = useState<string[]>([]);
-  const [ccAuthorityIds, setCcAuthorityIds] = useState<string[]>([]);
   const [copiedCampaignLink, setCopiedCampaignLink] = useState("");
   const canUseCampaignCreationTools = campaignFormMode === "create" && !isCampaignAdminRoute;
   const [campaignLinkMessage, setCampaignLinkMessage] = useState("");
@@ -542,9 +548,16 @@ export function CampaignsTab({
       const matchesState =
         !authorityStateFilter.trim() ||
         entry.state.toLowerCase().includes(authorityStateFilter.trim().toLowerCase());
-      const matchesDistrict =
-        !authorityDistrictFilter.trim() ||
-        entry.district.toLowerCase().includes(authorityDistrictFilter.trim().toLowerCase());
+      const matchesDistrict = (() => {
+        const filter = authorityDistrictFilter.trim();
+        if (!filter) return true;
+        if (entry.district.toLowerCase().includes(filter.toLowerCase())) return true;
+        const dataset = getElectoralDatasetForState(entry.state || authorityStateFilter);
+        if (!dataset) return false;
+        const canonicalFilter = resolveElectoralDistrictName(dataset, filter);
+        const canonicalEntry = resolveElectoralDistrictName(dataset, entry.district);
+        return Boolean(canonicalFilter && canonicalEntry && canonicalFilter === canonicalEntry);
+      })();
       return matchesSearch && matchesCategory && matchesKind && matchesDepartment && matchesState && matchesDistrict;
     });
   }, [
@@ -691,13 +704,49 @@ export function CampaignsTab({
     });
   }
 
+  function ensureElectoralAuthorityRule(entry: AuthorityDirectoryEntry): AuthorityRule | undefined {
+    const existing = authorities.find((item) => item.id === entry.id);
+    if (existing) return existing;
+    const record = findVerifiedOdishaConstituencyByAuthorityId(entry.id);
+    if (!record || !campaignDraft) return undefined;
+    const created = constituencyToAuthorityRule(record, campaignDraft.category);
+    setAuthorities((current) =>
+      current.some((item) => item.id === created.id) ? current : [...current, created]
+    );
+    return created;
+  }
+
+  function addFilteredElectoralAuthorities() {
+    if (!campaignDraft) return;
+    const toAdd = filteredAuthorityDirectory
+      .map((entry) => findVerifiedOdishaConstituencyByAuthorityId(entry.id))
+      .filter((record): record is NonNullable<typeof record> => Boolean(record))
+      .map((record) => constituencyToAuthorityRule(record, campaignDraft.category));
+    if (toAdd.length === 0) return;
+    setAuthorities((current) => {
+      const existingIds = new Set(current.map((item) => item.id));
+      const fresh = toAdd.filter((item) => !existingIds.has(item.id));
+      return fresh.length > 0 ? [...current, ...fresh] : current;
+    });
+    // Every signer then writes to their own MLA. An office that was the main one stays on the petition as a further recipient.
+    const earlier = campaignDraft.selectedAuthorityId;
+    setCampaignDraft({
+      ...campaignDraft,
+      authorityTargetLevel: "district",
+      authoritySelectionMode: "public_choice",
+      selectedAuthorityId: "",
+      secondaryAuthorityIds: earlier && !earlier.startsWith("electoral-") ? [...new Set([...secondaryAuthorityIds, earlier])] : secondaryAuthorityIds
+    });
+  }
+
   function useAuthorityEntry(entry: AuthorityDirectoryEntry) {
     if (!campaignDraft) return;
-    const uploadedMatch = findUploadedAuthorityMatch(entry);
+    const electoralRule = ensureElectoralAuthorityRule(entry);
+    const uploadedMatch = electoralRule ?? findUploadedAuthorityMatch(entry);
     setRecentAuthorityIds((current) => [entry.id, ...current.filter((id) => id !== entry.id)].slice(0, 5));
     setCampaignDraft({
       ...campaignDraft,
-      authorityTargetLevel: getAuthorityTargetLevel(entry),
+      authorityTargetLevel: electoralRule ? "district" : getAuthorityTargetLevel(entry),
       selectedAuthorityId: uploadedMatch?.id ?? campaignDraft.selectedAuthorityId
     });
   }
@@ -737,15 +786,18 @@ export function CampaignsTab({
     });
   }
 
-  function toggleAuthorityList(
-    entryId: string,
-    setter: React.Dispatch<React.SetStateAction<string[]>>
-  ) {
-    setter((current) =>
-      current.includes(entryId)
-        ? current.filter((id) => id !== entryId)
-        : [...current, entryId]
-    );
+  const secondaryAuthorityIds = campaignDraft?.secondaryAuthorityIds ?? [], ccAuthorityIds = campaignDraft?.ccAuthorityIds ?? [];
+  const ownMlas = Boolean(campaignDraft && !campaignDraft.selectedAuthorityId && addressesOwnMla(campaignDraft, authorities));
+  const authorityLocked = Boolean(isCampaignAdminRoute && campaignDraft?.authorityLockedBySaas);
+  /** The office of a directory entry in the campaign's own list. A general profile without a real office behind it has none. */
+  const ruleOf = (entry: AuthorityDirectoryEntry) => authorities.find((item) => item.id === entry.id) ?? (entry.id.startsWith("electoral-") ? undefined : findUploadedAuthorityMatch(entry));
+  const canRoute = (entry: AuthorityDirectoryEntry) => !authorityLocked && Boolean(ruleOf(entry) || entry.id.startsWith("electoral-"));
+  const isListed = (entry: AuthorityDirectoryEntry, ids: string[]) => { const rule = ruleOf(entry); return Boolean(rule && ids.includes(rule.id)); };
+  function toggleRecipient(entry: AuthorityDirectoryEntry, kind: "secondaryAuthorityIds" | "ccAuthorityIds") {
+    const rule = ensureElectoralAuthorityRule(entry) ?? ruleOf(entry);
+    if (!rule || !campaignDraft || authorityLocked) return;
+    const other = kind === "ccAuthorityIds" ? "secondaryAuthorityIds" : "ccAuthorityIds", ids = campaignDraft[kind] ?? [];
+    setCampaignDraft({ ...campaignDraft, [kind]: ids.includes(rule.id) ? ids.filter((id) => id !== rule.id) : [...ids, rule.id], [other]: (campaignDraft[other] ?? []).filter((id) => id !== rule.id) });
   }
 
   return (
@@ -1582,16 +1634,18 @@ export function CampaignsTab({
                             <button
                               className="secondary-button"
                               type="button"
-                              onClick={() => toggleAuthorityList(entry.id, setSecondaryAuthorityIds)}
+                              disabled={!canRoute(entry)}
+                              onClick={() => toggleRecipient(entry, "secondaryAuthorityIds")}
                             >
-                              {secondaryAuthorityIds.includes(entry.id) ? say("Remove secondary") : say("Secondary")}
+                              {isListed(entry, secondaryAuthorityIds) ? say("Remove secondary") : say("Secondary")}
                             </button>
                             <button
                               className="secondary-button"
                               type="button"
-                              onClick={() => toggleAuthorityList(entry.id, setCcAuthorityIds)}
+                              disabled={!canRoute(entry)}
+                              onClick={() => toggleRecipient(entry, "ccAuthorityIds")}
                             >
-                              {ccAuthorityIds.includes(entry.id) ? say("Remove CC") : say("CC")}
+                              {isListed(entry, ccAuthorityIds) ? say("Remove CC") : say("CC")}
                             </button>
                           </div>
                         </article>
@@ -1711,6 +1765,16 @@ export function CampaignsTab({
                     </div>
                   )}
 
+                  {(() => {
+                    const found = filteredAuthorityDirectory.filter((entry) => entry.id.startsWith("electoral-"));
+                    if (!found.length) return null;
+                    const missing = found.filter((entry) => !authorities.some((item) => item.id === entry.id)).length;
+                    return <div className="v-mla-add">
+                      <p>{missing ? say("Each signer can write to the MLA of their own constituency. The names come from the Odisha Legislative Assembly.") : say("The MLAs shown are in your list. Each signer writes to the MLA of their own constituency.")}</p>
+                      <button className="secondary-button" type="button" disabled={authorityLocked} onClick={addFilteredElectoralAuthorities}>{tell(found.length === 1 ? "Send each appeal to the signer’s own MLA (1 constituency)" : `Send each appeal to the signer’s own MLA (${found.length} constituencies)`)}</button>
+                    </div>;
+                  })()}
+
                   <div className="authority-directory-grid">
                     {authorityDirectory.length === 0 &&
                       Array.from({ length: 6 }).map((_, index) => (
@@ -1756,16 +1820,18 @@ export function CampaignsTab({
                             <button
                               className="secondary-button"
                               type="button"
-                              onClick={() => toggleAuthorityList(entry.id, setSecondaryAuthorityIds)}
+                              disabled={!canRoute(entry)}
+                              onClick={() => toggleRecipient(entry, "secondaryAuthorityIds")}
                             >
-                              {say("Secondary")}
+                              {isListed(entry, secondaryAuthorityIds) ? say("Remove secondary") : say("Secondary")}
                             </button>
                             <button
                               className="secondary-button"
                               type="button"
-                              onClick={() => toggleAuthorityList(entry.id, setCcAuthorityIds)}
+                              disabled={!canRoute(entry)}
+                              onClick={() => toggleRecipient(entry, "ccAuthorityIds")}
                             >
-                              {say("CC")}
+                              {isListed(entry, ccAuthorityIds) ? say("Remove CC") : say("CC")}
                             </button>
                           </div>
                         </article>
@@ -1834,34 +1900,11 @@ export function CampaignsTab({
                   </select>
                 </Field>
                 <Field label={t("campaignAdmin.fields.selectedAuthority")}>
-                  <input value={selectedAuthority} readOnly />
+                  <input value={ownMlas ? say("The MLA of each signer’s constituency") : selectedAuthority} readOnly />
                 </Field>
 
-                <div className="wide multi-authority-panel">
-                  <span className="eyebrow">{t("campaignAdmin.authority.multiRouting")}</span>
-                  <div className="campaign-review-summary">
-                    <div>
-                      <span className="label">{t("campaignAdmin.authority.primary")}</span>
-                      <strong>{selectedAuthority || say("Default authority routing")}</strong>
-                      <small>{t("campaignAdmin.authority.primaryHelp")}</small>
-                    </div>
-                    <div>
-                      <span className="label">{t("campaignAdmin.authority.secondary")}</span>
-                      <strong>{secondaryAuthorityIds.length}</strong>
-                      <small>{t("campaignAdmin.authority.secondaryHelp")}</small>
-                    </div>
-                    <div>
-                      <span className="label">{t("campaignAdmin.authority.cc")}</span>
-                      <strong>{ccAuthorityIds.length}</strong>
-                      <small>{t("campaignAdmin.authority.ccHelp")}</small>
-                    </div>
-                    <div>
-                      <span className="label">{t("campaignAdmin.authority.publicVisibility")}</span>
-                      <strong>{t("campaignAdmin.authority.configurable")}</strong>
-                      <small>{t("campaignAdmin.authority.visibilityHelp")}</small>
-                    </div>
-                  </div>
-                </div>
+                <MoreAuthorities campaign={campaignDraft} authorities={authorities} locked={authorityLocked}
+                  primary={ownMlas ? say("The MLA of each signer’s constituency") : selectedAuthority || say("Default authority routing")} onChange={(next) => setCampaignDraft({ ...campaignDraft, ...next })} />
 
                 <div className="wide upload-tools">
                   <div className="csv-upload-card">

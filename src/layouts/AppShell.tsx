@@ -1987,6 +1987,7 @@ export function AppShell({
           {activeTab === "reports" && canUseReports && (
             <Suspense fallback={<ModuleSkeleton />}>
               <ReportsTab
+                authorities={authorities}
                 activeCampaign={activeCampaign}
                 campaigns={campaigns}
                 organization={organization}

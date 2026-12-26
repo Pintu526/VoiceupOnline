@@ -3,6 +3,9 @@ import { getSupporterAuthClient } from "../../supporterAuth";
 import { phrase } from "../../i18n/phrases";
 import { isBackendConfigured } from "../../backend";
 import { CampaignStudioRevisionEditor } from "./CampaignStudioRevisionEditor";
+import { newStops, publishChecks, type StudioStep } from "../../campaignStudio/publishChecks";
+import { useKeptDraft } from "../../campaignStudio/useKeptDraft";
+import { KeptNotice, PlacesUnavailable, PublishList } from "../../campaignStudio/StudioNotices";
 import { AuthorityIntelligenceEditor } from "../../components/AuthorityIntelligenceEditor";
 import { OdishaAuthorityDiscoveryPanel } from "../../components/OdishaAuthorityDiscoveryPanel";
 import { CampaignNotificationSettingsPanel } from "../../components/CampaignNotificationSettingsPanel";
@@ -197,62 +200,6 @@ function getCampaignLocationReadinessSuggestion(campaign: Campaign) {
   return `Add ${labels.country.toLowerCase()}, ${labels.state.toLowerCase()}, ${labels.district.toLowerCase()}, and ${labels.panchayat.toLowerCase()}.`;
 }
 
-function getCampaignQuality(
-  campaign: Campaign,
-  selectedAuthority: string,
-  selectedTemplate: CampaignTemplate | undefined,
-  t: (key: string) => string
-) {
-  const checks = [
-    {
-      label: t("campaignAdmin.quality.title"),
-      ready: campaign.title.trim().length >= 18,
-      suggestion: t("campaignAdmin.quality.titleHelp")
-    },
-    {
-      label: t("campaignAdmin.quality.description"),
-      ready: campaign.description.trim().length >= 80 && (campaign.appealContent ?? "").trim().length >= 120,
-      suggestion: t("campaignAdmin.quality.descriptionHelp")
-    },
-    {
-      label: t("campaignAdmin.quality.banner"),
-      ready: Boolean(campaign.heroImage),
-      suggestion: t("campaignAdmin.quality.bannerHelp")
-    },
-    {
-      label: t("campaignAdmin.quality.authority"),
-      ready: Boolean(selectedAuthority || campaign.selectedAuthorityId || campaign.authorityTargetLevel),
-      suggestion: t("campaignAdmin.quality.authorityHelp")
-    },
-    {
-      label: t("campaignAdmin.quality.location"),
-      ready: isCampaignLocationReady(campaign),
-      suggestion: getCampaignLocationReadinessSuggestion(campaign)
-    },
-    {
-      label: t("campaignAdmin.quality.goal"),
-      ready: getCampaignGoalValue(campaign) >= 100,
-      suggestion: t("campaignAdmin.quality.goalHelp")
-    },
-    {
-      label: t("campaignAdmin.quality.supporterForm"),
-      ready: (campaign.requiredFields ?? []).length > 0,
-      suggestion: t("campaignAdmin.quality.supporterFormHelp")
-    },
-    {
-      label: t("campaignAdmin.quality.templateFit"),
-      ready: Boolean(selectedTemplate),
-      suggestion: t("campaignAdmin.quality.templateFitHelp")
-    }
-  ];
-  const score = Math.round((checks.filter((check) => check.ready).length / checks.length) * 100);
-  return {
-    score,
-    checks,
-    suggestions: checks.filter((check) => !check.ready).map((check) => check.suggestion)
-  };
-}
-
 export function CampaignsTab({
   campaignDraft,
   activeCampaign,
@@ -393,6 +340,11 @@ export function CampaignsTab({
     campaignFormMode === "create" || draftSnapshot !== savedSnapshot
   );
 
+  const [publishBlocked, setPublishBlocked] = useState(false);
+  const [officialPlaces, setOfficialPlaces] = useState("idle");
+  const [placesTry, setPlacesTry] = useState(0);
+  const onDevice = useKeptDraft({ workspace: getCurrentWorkspaceId(), creating: campaignFormMode === "create", draft: campaignDraft, saved: savedSnapshot, changed: hasUnsavedChanges, onUse: setCampaignDraft });
+
   useEffect(() => {
     if (campaignFormMode === "create") {
       setCreationMode("manual");
@@ -469,6 +421,15 @@ export function CampaignsTab({
   );
   const campaignLocationCatalog = loadedCampaignLocations.locations;
   const campaignLocationCatalogStatus = loadedCampaignLocations.status;
+  const placesDown = officialPlaces === "error" || campaignLocationCatalogStatus === "error";
+  const chosenPlace = effectiveCampaignDraft ? [effectiveCampaignDraft.panchayat, effectiveCampaignDraft.block, effectiveCampaignDraft.district, effectiveCampaignDraft.state].filter(Boolean).join(", ") : "";
+  const readPlacesAgain = () => { setOfficialPlaces("loading"); setPlacesTry((count) => count + 1); setCampaignLocationCatalogRevision((revision) => revision + 1); };
+  useEffect(() => {
+    if (!placesDown) return undefined;
+    // The line is back: read the lists again without waiting for a press.
+    window.addEventListener("online", readPlacesAgain);
+    return () => window.removeEventListener("online", readPlacesAgain);
+  }, [placesDown]);
   const campaignGeographyMode = getCampaignGeographyMode(effectiveCampaignDraft ?? campaignDraft ?? activeCampaign);
   const isGlobalMode = campaignGeographyMode === "global";
   const locationLabels = getCampaignLocationLabels(effectiveCampaignDraft ?? campaignDraft ?? activeCampaign);
@@ -495,17 +456,17 @@ export function CampaignsTab({
   const campaignScope = getCampaignScope(effectiveCampaignDraft ?? campaignDraft ?? activeCampaign);
   const signerRestrictionOptions: [LocationGovernanceLevel, string][] = isGlobalMode
     ? [
-        ["none", "No public location restriction"],
-        ["state", `Restrict public signing to campaign ${locationLabels.state}`],
-        ["district", `Restrict public signing to campaign ${locationLabels.district}`],
-        ["panchayat", `Restrict public signing to campaign ${locationLabels.panchayat}`]
+        ["none", say("Anyone may sign, wherever they live")],
+        ["state", `${say("Only people from the campaign area:")} ${say(locationLabels.state)}`],
+        ["district", `${say("Only people from the campaign area:")} ${say(locationLabels.district)}`],
+        ["panchayat", `${say("Only people from the campaign area:")} ${say(locationLabels.panchayat)}`]
       ]
     : [
-        ["none", "No public location restriction"],
-        ["state", `Restrict public signing to campaign ${locationLabels.state}`],
-        ["district", `Restrict public signing to campaign ${locationLabels.district}`],
-        ["block", `Restrict public signing to campaign ${locationLabels.block}`],
-        ["panchayat", `Restrict public signing to campaign ${locationLabels.panchayat}`]
+        ["none", say("Anyone may sign, wherever they live")],
+        ["state", `${say("Only people from the campaign area:")} ${say(locationLabels.state)}`],
+        ["district", `${say("Only people from the campaign area:")} ${say(locationLabels.district)}`],
+        ["block", `${say("Only people from the campaign area:")} ${say(locationLabels.block)}`],
+        ["panchayat", `${say("Only people from the campaign area:")} ${say(locationLabels.panchayat)}`]
       ];
   const selectedAuthority = effectiveCampaignDraft
     ? formatAuthorityDisplay(getAppealAuthority(effectiveCampaignDraft, authorities))
@@ -597,61 +558,21 @@ export function CampaignsTab({
   const recentAuthorities = recentAuthorityIds
     .map((id) => authorityDirectory.find((entry) => entry.id === id))
     .filter((entry): entry is AuthorityDirectoryEntry => Boolean(entry));
-  const authorityEscalationChain = isGlobalMode
-    ? ["Local", "City", "State / Province", "National", "Global"]
-    : ["Ward", "Panchayat", "Block", "District", "State", "National"];
-  const politicalHierarchy = isGlobalMode
-    ? ["Community Lead", "City Official", "Regional Representative", "National Office", "International Partner"]
-    : ["Ward Member", "Sarpanch", "Councillor", "MLA", "MP", "Minister"];
-  const departmentMapping = selectedTemplate
-    ? `${selectedTemplate.suggestedCategory} -> ${
-        authorityRecommendations[0]?.department ?? say("Responsible department")
-      }`
-    : say("Choose a template to map department");
-  const authorityConfidenceScore = Math.min(
-    98,
-    54 +
-      (authorityRecommendations.length ? 18 : 0) +
-      (effectiveCampaignDraft?.state ? 8 : 0) +
-      (effectiveCampaignDraft?.district ? 8 : 0) +
-      (campaignDraft?.selectedAuthorityId ? 10 : 0)
-  );
-  const duplicateAuthorityKeys = authorities
-    .map((authority) => `${authority.name}|${authority.department}|${authority.email}`.toLowerCase())
-    .filter((key, index, list) => key.trim() && list.indexOf(key) !== index);
-
-  const readinessItems = campaignDraft
-    ? [
-        {
-          label: t("campaignAdmin.quality.basics"),
-          ready: Boolean(campaignDraft.title && campaignDraft.slug && getCampaignGoalValue(campaignDraft) > 0),
-          detail: campaignDraft.title || t("campaignAdmin.quality.nameEmpty")
-        },
-        {
-          label: t("campaignAdmin.fields.locationGovernance"),
-          ready: effectiveCampaignDraft ? isCampaignLocationReady(effectiveCampaignDraft) : false,
-          detail:
-            effectiveCampaignDraft
-              ? formatLocationForCampaign(effectiveCampaignDraft, effectiveCampaignDraft) ||
-                getCampaignLocationReadinessSuggestion(effectiveCampaignDraft)
-              : t("campaignAdmin.quality.locationEmpty")
-        },
-        {
-          label: t("campaignAdmin.dashboard.authorityRouting"),
-          ready: Boolean(selectedAuthority),
-          detail: selectedAuthority || t("campaignAdmin.quality.defaultAuthority")
-        },
-        {
-          label: t("campaignAdmin.quality.publicContent"),
-          ready: Boolean(campaignDraft.description && campaignDraft.consentText),
-          detail: campaignDraft.description ? t("campaignAdmin.quality.descriptionPresent") : t("campaignAdmin.quality.descriptionEmpty")
-        }
-      ]
-    : [];
-  const readyCount = readinessItems.filter((item) => item.ready).length;
-  const campaignQuality = campaignDraft
-    ? getCampaignQuality(campaignDraft, selectedAuthority, selectedTemplate, t)
-    : null;
+  const checksOf = (campaign: Campaign) => publishChecks(campaign, { authorityChosen: Boolean(selectedAuthority || campaign.selectedAuthorityId), placeReady: isCampaignLocationReady(campaign) });
+  const publishing = effectiveCampaignDraft ? checksOf(effectiveCampaignDraft) : [];
+  const stopsPublishing = newStops(publishing, campaignFormMode === "edit" && activeCampaign?.status === "Published" ? checksOf(activeCampaign) : undefined);
+  const goToStep = (step: StudioStep) => { setActiveStep(Math.max(0, wizardSteps.findIndex((name) => name === step))); window.requestAnimationFrame(() => document.querySelector(".campaign-wizard-header")?.scrollIntoView({ block: "start" })); };
+  /** Drafts can always be saved. Going public waits until everything needed is there. */
+  const stoppedFromPublishing = () => {
+    if (!stopsPublishing.length) return false;
+    setPublishBlocked(true); setActiveStep(wizardSteps.length - 1);
+    window.requestAnimationFrame(() => document.querySelector(".v-publish")?.scrollIntoView({ block: "center" }));
+    return true;
+  };
+  const submitCampaign = (event: FormEvent) => {
+    if (!isBackendConfigured && campaignDraft?.status === "Published" && stoppedFromPublishing()) { event.preventDefault(); return; }
+    onDevice.saving(); setPublishBlocked(false); onSaveCampaign(event);
+  };
   const campaignVersionHistory = campaignDraft
     ? auditLogs
         .filter((log) => log.campaignId === campaignDraft.id)
@@ -851,7 +772,7 @@ export function CampaignsTab({
           <CampaignStudioRevisionEditor key={activeCampaign.id} campaignId={activeCampaign.id}
             onPublished={onStudioCampaignPublished} />
         ) : campaignDraft ? (
-          <form className="campaign-wizard" data-step={wizardSteps[activeStep]} onSubmit={onSaveCampaign}>
+          <form className="campaign-wizard" data-step={wizardSteps[activeStep]} onSubmit={submitCampaign}>
             <div className="campaign-wizard-progress" aria-label={t("campaignAdmin.studio.progressAria")}>
               {wizardSteps.map((step, index) => (
                 <button
@@ -886,6 +807,7 @@ export function CampaignsTab({
               </div>
             </div>
 
+            {onDevice.kept && <KeptNotice kept={onDevice.kept} changedSince={onDevice.changedSince} onUse={onDevice.use} onDrop={onDevice.drop} />}
             {hasUnsavedChanges && (
               <div className="unsaved-changes-banner" role="status">
                 <AlertTriangle size={18} />
@@ -895,6 +817,7 @@ export function CampaignsTab({
                     {campaignFormMode === "create"
                       ? t("campaignAdmin.studio.newDraftHelp")
                       : t("campaignAdmin.studio.updateBeforeLeaving")}
+                    {onDevice.onDevice && <> {say("A copy is kept on this device.")}</>}
                   </span>
                 </div>
               </div>
@@ -947,7 +870,7 @@ export function CampaignsTab({
                         >
                           {campaignScopeOptions.map((scope) => (
                             <option key={scope} value={scope}>
-                              {getCampaignScopeLabel(scope)}
+                              {say(getCampaignScopeLabel(scope))}
                             </option>
                           ))}
                         </select>
@@ -1148,7 +1071,7 @@ export function CampaignsTab({
                             <h4>{template.name}</h4>
                             <p>{template.preview}</p>
                             <div className="template-meta">
-                              <span>{template.suggestedTarget.toLocaleString()} supporters</span>
+                              <span>{template.suggestedTarget.toLocaleString(`${language}-IN`)} supporters</span>
                               <span>{template.suggestedDurationDays} days</span>
                               <span>{template.suggestedCategory}</span>
                             </div>
@@ -1185,17 +1108,17 @@ export function CampaignsTab({
                 {isCampaignAdminRoute && hasSaasLocks(campaignDraft) && (
                   <div className="info-message wide campaign-admin-control-summary">
                     <strong>{t("campaignAdmin.studio.saasControlsActive")}</strong>
-                    <span>{t("campaignAdmin.fields.targetSignatures")}: {getCampaignGoalValue(campaignDraft).toLocaleString()}</span>
+                    <span>{t("campaignAdmin.fields.targetSignatures")}: {getCampaignGoalValue(campaignDraft).toLocaleString(`${language}-IN`)}</span>
                     <span>
                       {t("campaignAdmin.fields.signerLimit")}: {" "}
                       {campaignDraft.maxSignersAllowed > 0
-                        ? campaignDraft.maxSignersAllowed.toLocaleString()
+                        ? campaignDraft.maxSignersAllowed.toLocaleString(`${language}-IN`)
                         : t("campaignAdmin.common.noSpecificLimit")}
                     </span>
                     <span>
                       {t("campaignAdmin.fields.scanLimit")}: {" "}
                       {campaignDraft.maxScansAllowed > 0
-                        ? campaignDraft.maxScansAllowed.toLocaleString()
+                        ? campaignDraft.maxScansAllowed.toLocaleString(`${language}-IN`)
                         : t("campaignAdmin.common.noSpecificLimit")}
                     </span>
                     <span>{t("campaignAdmin.fields.startDate")}: {campaignDraft.startDate || t("campaignAdmin.common.notSet")}</span>
@@ -1262,7 +1185,7 @@ export function CampaignsTab({
                     }
                   />
                   {isCampaignAdminRoute && campaignDraft.maxSignersAllowed > 0 && (
-                    <small>{t("campaignAdmin.studio.saasLimit")}: {campaignDraft.maxSignersAllowed.toLocaleString()} {t("campaignAdmin.fields.signers")}</small>
+                    <small>{t("campaignAdmin.studio.saasLimit")}: {campaignDraft.maxSignersAllowed.toLocaleString(`${language}-IN`)} {t("campaignAdmin.fields.signers")}</small>
                   )}
                 </Field>
                 <Field label={t("campaignAdmin.fields.locationLabel")}>
@@ -1499,7 +1422,7 @@ export function CampaignsTab({
                       >
                         {campaignScopeOptions.map((scope) => (
                           <option key={scope} value={scope}>
-                            {getCampaignScopeLabel(scope)}
+                            {say(getCampaignScopeLabel(scope))}
                           </option>
                         ))}
                       </select>
@@ -1509,15 +1432,9 @@ export function CampaignsTab({
                 {!isGlobalMode && locationGovernance.lockLevel !== "none" && (
                   <div className="info-message wide geography-lock-summary">
                     <strong>
-                      Location Governance lock: {getLocationLevelLabel(locationGovernance.lockLevel)}
+                      {say("Your organisation has set the place:")} {say(getLocationLevelLabel(locationGovernance.lockLevel))}
                     </strong>
-                    <span>
-                      India detailed campaign configuration is limited to{" "}
-                      {[locationGovernance.panchayat, locationGovernance.block, locationGovernance.district, locationGovernance.state]
-                        .filter(Boolean)
-                        .join(", ")}
-                      .
-                    </span>
+                    <span>{[locationGovernance.panchayat, locationGovernance.block, locationGovernance.district, locationGovernance.state].filter(Boolean).join(", ")}</span>
                   </div>
                 )}
                 {isGlobalMode ? (
@@ -1537,8 +1454,11 @@ export function CampaignsTab({
                   />
                 ) : (
                   <>
-                    <div className="wide">
+                    {placesDown && <PlacesUnavailable chosen={chosenPlace} typed={campaignLocationCatalogStatus !== "error"} busy={officialPlaces === "loading" || campaignLocationCatalogStatus === "loading"} onRetry={readPlacesAgain} />}
+                    <div className="wide" hidden={officialPlaces === "error"}>
                       <WorkspaceCanonicalLocationPicker
+                        key={placesTry}
+                        onStatus={setOfficialPlaces}
                         workspaceId={getCurrentWorkspaceId()}
                         transport={invokeWorkspaceLocationCatalog}
                         id="campaign-canonical-location"
@@ -1554,6 +1474,10 @@ export function CampaignsTab({
                         onClear={() => setCampaignDraft({ ...campaignDraft, locationReference: null })}
                       />
                     </div>
+                    {campaignLocationCatalogStatus !== "error" && <details className="wide v-how" open={officialPlaces === "error" || !effectiveCampaignDraft.locationReference || undefined}>
+                    <summary>{say("Type the place yourself")}</summary>
+                    <p className="helper-text">{say("A place typed here is not checked. You may have to choose it from the official list before publishing.")}</p>
+                    <div className="form-grid">
                     <IndiaLocationFields
                       idPrefix="campaign-location"
                       values={effectiveCampaignDraft}
@@ -1583,19 +1507,21 @@ export function CampaignsTab({
                         )
                       })}
                     />
+                    </div></details>}
                   </>
                 )}
                 {campaignFormMode === "edit" && (
                   <ResourceLocationManager
+                    unavailable={placesDown}
                     campaign={effectiveCampaignDraft}
                     onLocationsChanged={() => setCampaignLocationCatalogRevision((revision) => revision + 1)}
                   />
                 )}
 
                 <div className="wide signer-restriction-panel">
-                  <span className="eyebrow">{t("campaignAdmin.fields.signerLocationRestriction")}</span>
+                  <span className="eyebrow">{say("Who may sign")}</span>
                   <p className="helper-text">
-                    {say("Further restrict public signatures to the selected campaign geography for a local cause.")}
+                    {say("For a local matter you can accept signatures only from people who live there.")}
                   </p>
                   {signerRestrictionOptions.map(([level, label]) => (
                     <label className="check-row" key={level}>
@@ -2516,103 +2442,19 @@ export function CampaignsTab({
 
             {activeStep === 7 && (
               <div className="form-grid campaign-wizard-step">
-                <div className="wide campaign-review-panel">
-                  <div>
-                    <span className="eyebrow">{t("campaignAdmin.publish.readiness")}</span>
-                    <strong>{campaignQuality?.score ?? 0} / 100</strong>
-                    <p className="helper-text">
-                      {t("campaignAdmin.quality.visualOnly")}
-                    </p>
-                  </div>
-                  <div className="campaign-readiness-list">
-                    {campaignQuality?.checks.map((item) => (
-                      <div className={item.ready ? "ready" : ""} key={item.label}>
-                        <CheckCircle2 size={18} />
-                        <span>
-                          <strong>{item.label}</strong>
-                          <small>{item.ready ? t("campaignAdmin.quality.looksReady") : item.suggestion}</small>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {(campaignQuality?.suggestions.length ?? 0) > 0 && (
-                  <div className="wide quality-suggestions">
-                    <span className="eyebrow">{t("campaignAdmin.publish.suggestions")}</span>
-                    {campaignQuality?.suggestions.map((suggestion) => (
-                      <p key={suggestion}>{suggestion}</p>
-                    ))}
-                  </div>
-                )}
-
-                <div className="wide campaign-review-summary">
-                  <div>
-                    <span className="label">{t("campaignAdmin.publish.campaign")}</span>
-                    <strong>{campaignDraft.title || t("campaignAdmin.selector.untitled")}</strong>
-                    <small>{campaignDraft.slug ? `/${campaignDraft.slug}` : t("campaignAdmin.quality.noSlugYet")}</small>
-                  </div>
-                  <div>
-                    <span className="label">{t("campaignAdmin.fields.status")}</span>
-                    <strong>{campaignDraft.status}</strong>
-                    <small>{getCampaignGoalValue(campaignDraft).toLocaleString()} {t("campaignAdmin.fields.targetSignatures")}</small>
-                  </div>
-                  <div>
-                    <span className="label">{t("campaignAdmin.fields.authority")}</span>
-                    <strong>{selectedAuthority || t("campaignAdmin.quality.defaultAuthorityLabel")}</strong>
-                    <small>{campaignDraft.authorityTargetLevel ?? "district"} level routing</small>
-                  </div>
-                  <div>
-                    <span className="label">{t("campaignAdmin.links.publicUrl")}</span>
-                    <strong>{hasDraftSlug ? publicCampaignUrl : t("campaignAdmin.links.addSlug")}</strong>
-                    <small>{campaignDraft.startDate || t("campaignAdmin.quality.noStartDate")} {t("campaignAdmin.quality.to")} {campaignDraft.endDate || t("campaignAdmin.quality.noEndDate")}</small>
-                  </div>
-
-                  <div className="authority-2-grid">
-                    <div className="authority-2-card">
-                      <span className="eyebrow">{t("campaignAdmin.authority.escalationChain")}</span>
-                      <div className="hierarchy-chain">
-                        {authorityEscalationChain.map((level) => <span key={level}>{level}</span>)}
-                      </div>
-                      <small>
-                        {isGlobalMode
-                          ? "Governance path: Local -> City -> State/Province -> National -> Global"
-                          : "Government hierarchy: Ward -> Panchayat -> Block -> District -> State -> National"}
-                      </small>
-                    </div>
-                    <div className="authority-2-card">
-                      <span className="eyebrow">{t("campaignAdmin.authority.politicalHierarchy")}</span>
-                      <div className="hierarchy-chain">
-                        {politicalHierarchy.map((level) => <span key={level}>{level}</span>)}
-                      </div>
-                      <small>{t("campaignAdmin.authority.hierarchyHelp")}</small>
-                    </div>
-                    <div className="authority-2-card">
-                      <span className="eyebrow">{t("campaignAdmin.authority.departmentMapping")}</span>
-                      <strong>{departmentMapping}</strong>
-                      <small>{t("campaignAdmin.authority.departmentHelp")}</small>
-                    </div>
-                    <div className="authority-2-card">
-                      <span className="eyebrow">{t("campaignAdmin.authority.confidence")}</span>
-                      <strong>{authorityConfidenceScore}%</strong>
-                      <small>{t("campaignAdmin.authority.confidenceHelp")}</small>
-                    </div>
-                    <div className="authority-2-card">
-                      <span className="eyebrow">{t("campaignAdmin.authority.csvValidationPreview")}</span>
-                      <strong>{authorityCsvFile ? authorityCsvFile.name : t("campaignAdmin.quality.noCsv")}</strong>
-                      <small>{csvUploadMessage || t("campaignAdmin.quality.uploadPreview")}</small>
-                    </div>
-                    <div className="authority-2-card">
-                      <span className="eyebrow">{t("campaignAdmin.authority.duplicateDetection")}</span>
-                      <strong>{duplicateAuthorityKeys.length.toLocaleString()} {t("campaignAdmin.quality.possibleDuplicates")}</strong>
-                      <small>{t("campaignAdmin.authority.duplicateDetectionHelp")}</small>
-                    </div>
-                    <div className="authority-2-card selected-authority-package">
-                      <span className="eyebrow">{t("campaignAdmin.authority.selectedPackage")}</span>
-                      <strong>{selectedAuthority || t("campaignAdmin.quality.noPrimaryAuthority")}</strong>
-                      <small>{t("campaignAdmin.authority.selectedPackageHelp")}</small>
-                    </div>
-                  </div>
+                <PublishList checks={publishing} blocked={publishBlocked && stopsPublishing.length > 0} onStep={goToStep} />
+                <div className="wide v-page-ahead">
+                  <div><h4>{say("The page as people will find it")}</h4>
+                    <dl className="v-pairs">
+                      <div><dt>{t("campaignAdmin.publish.campaign")}</dt><dd>{campaignDraft.title || t("campaignAdmin.selector.untitled")}</dd></div>
+                      <div><dt>{t("campaignAdmin.fields.status")}</dt><dd>{t(`campaignAdmin.status.${campaignDraft.status.toLowerCase()}`)}</dd></div>
+                      <div><dt>{t("campaignAdmin.fields.targetSignatures")}</dt><dd>{getCampaignGoalValue(campaignDraft).toLocaleString(`${language}-IN`)}</dd></div>
+                      <div><dt>{t("campaignAdmin.fields.authority")}</dt><dd>{selectedAuthority || say("Not chosen yet")}</dd></div>
+                      <div><dt>{t("campaignAdmin.fields.startDate")}</dt><dd>{campaignDraft.startDate || t("campaignAdmin.quality.noStartDate")}</dd></div>
+                      <div><dt>{t("campaignAdmin.fields.endDate")}</dt><dd>{campaignDraft.endDate || t("campaignAdmin.quality.noEndDate")}</dd></div>
+                      <div><dt>{t("campaignAdmin.links.publicUrl")}</dt><dd>{hasDraftSlug ? publicCampaignUrl : say("Not chosen yet")}</dd></div>
+                    </dl></div>
+                  {hasDraftSlug && <QrCodeGraphic value={publicCampaignUrl} label={t("campaignAdmin.links.publicQr")} />}
                 </div>
 
                 <div className="wide campaign-version-history">
@@ -2628,7 +2470,7 @@ export function CampaignsTab({
                       {campaignVersionHistory.map((entry) => (
                         <div key={entry.id}>
                           <strong>{entry.description}</strong>
-                          <span>{new Date(entry.createdAt).toLocaleString()}</span>
+                          <span>{new Date(entry.createdAt).toLocaleString(`${language}-IN`, { dateStyle: "medium", timeStyle: "short" })}</span>
                         </div>
                       ))}
                     </div>
@@ -2638,13 +2480,12 @@ export function CampaignsTab({
                     </p>
                   )}
                   {campaignDraft.archivedAt && (
-                    <p className="info-message">{t("campaignAdmin.status.archivedOn")} {new Date(campaignDraft.archivedAt).toLocaleString()}.</p>
+                    <p className="info-message">{t("campaignAdmin.status.archivedOn")} {new Date(campaignDraft.archivedAt).toLocaleString(`${language}-IN`, { dateStyle: "medium", timeStyle: "short" })}.</p>
                   )}
                 </div>
 
                 {!isCampaignAdminRoute && (
-                  <div className="wide saas-control-panel">
-                    <span className="eyebrow">{say("SaaS admin campaign controls")}</span>
+                  <details className="wide v-how"><summary>{say("Who may change what")}</summary><div className="saas-control-panel">
                     <label className="check-row">
                       <input
                         type="checkbox"
@@ -2659,26 +2500,6 @@ export function CampaignsTab({
                       {say("Lock publishing for campaign admin")}
                     </label>
 
-                  <div className="wide publish-preview">
-                    <div>
-                      <span className="eyebrow">{t("campaignAdmin.publish.ready")}</span>
-                      <h4>{campaignDraft.title || say("Untitled campaign")}</h4>
-                      <p>{campaignDraft.description || say("Add a campaign summary before publishing.")}</p>
-                      <strong>{readyCount} of {readinessItems.length} publish readiness checks look ready</strong>
-                    </div>
-                    <div className="publish-url-card">
-                      <span className="label">{t("campaignAdmin.publish.urlPreview")}</span>
-                      <strong>{hasDraftSlug ? publicCampaignUrl : say("Add a campaign slug to generate links.")}</strong>
-                      <small>{campaignDraft.status} · {getCampaignGoalValue(campaignDraft).toLocaleString()} target signatures</small>
-                    </div>
-                    <div className="qr-preview-card">
-                      <QrCodeGraphic
-                        value={hasDraftSlug ? publicCampaignUrl : ""}
-                        label={t("campaignAdmin.links.publicQr")}
-                      />
-                      <span>{campaignDraft.qrLabel || campaignDraft.title || say("Campaign QR")}</span>
-                    </div>
-                  </div>
                     <label className="check-row">
                       <input
                         type="checkbox"
@@ -2768,12 +2589,8 @@ export function CampaignsTab({
                         }
                       />
                     </Field>
-                    <p className="helper-text">
-                      Set 0 for no campaign-specific limit. If signer limit is set, it also becomes the
-                      read-only target signature count for campaign admins. These controls are editable
-                      only from the SaaS admin workspace.
-                    </p>
-                  </div>
+                    <p className="helper-text">{say("Set 0 for no limit of its own. A signer limit also becomes the goal that campaign administrators see but cannot change.")}</p>
+                  </div></details>
                 )}
               </div>
             )}
@@ -2802,7 +2619,7 @@ export function CampaignsTab({
                   : "campaignAdmin.actions.update")}
               </button>
               {campaignFormMode === "create" && !isBackendConfigured && (
-                <button className="secondary-button" type="button" onClick={onPublishCampaign}>
+                <button className="secondary-button" type="button" onClick={() => { if (stoppedFromPublishing()) return; onDevice.saving(); setPublishBlocked(false); onPublishCampaign(); }}>
                   <Rocket size={18} /> {t("campaignAdmin.actions.publishCurrent")}
                 </button>
               )}

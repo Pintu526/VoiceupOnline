@@ -15,6 +15,8 @@ import {
   type CampaignStudioEditorState,
   type CampaignStudioVerificationMode
 } from "../../campaignStudio/editor";
+import { newStops, publishChecks } from "../../campaignStudio/publishChecks";
+import { PublishList } from "../../campaignStudio/StudioNotices";
 import { useTranslation } from "../../i18n";
 
 type TextField = "title" | "description" | "appealContent" | "consentText" | "thankYouMessage" | "socialShareText" | "participantUpdateMessage" | "qrLabel" | "donationCaption";
@@ -154,8 +156,15 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
   const dirty = Boolean(configuration && basis && !sameStudioConfiguration(configuration, basis));
   const busy = operation !== null;
   const latest = state?.revisions[0];
+  // The address is fixed here and has no field; a value the studio leaves to the campaign ("existing") is not judged.
+  const checksOf = (value: CampaignStudioConfiguration) => publishChecks({
+    ...Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== null)), title: value.title, description: value.description, consentText: value.consentText,
+    slug: state?.context?.slug ?? "kept", goal: value.goal ?? 1, startDate: value.startDate ?? "", endDate: value.endDate ?? "9999-12-31"
+  }, { authorityChosen: Boolean(value.selectedAuthorityId), placeReady: Boolean(value.geographyMode === "global" ? value.country : value.state && value.district) }).filter((check) => check.id !== "address");
+  const checks = configuration ? checksOf(configuration) : [];
+  const stops = configuration ? newStops(checks, state?.published ? checksOf(state.current) : undefined) : [];
   const canPublish = Boolean(preview && preview.id === latest?.id && preview.status === "draft"
-    && (state?.published || state?.firstPublicationEligible) && isStudioConfigurationReady(preview.configuration) && !dirty);
+    && (state?.published || state?.firstPublicationEligible) && isStudioConfigurationReady(preview.configuration) && !stops.length && !dirty);
   const currentMode = configuration && !(state?.versionedVerification && !configuration.studioVerificationUsesCampaignFlags)
     ? studioVerificationMode(configuration) : "existing";
 
@@ -301,7 +310,7 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
               </label>
             )}
           </div>
-          <p>{tr(isStudioConfigurationReady(configuration) ? "ready" : "incomplete")}</p>
+          <PublishList checks={checks} blocked={false} />
           {(state.campaignStatus ? state.campaignStatus === "Draft" : !state.published) && <p>{tr(state.firstPublicationEligible ? "firstPublicationReview" : "firstPublicationDenied")}</p>}
           <div className="inline-actions">
             <button type="button" className="button primary" disabled={busy || (!dirty && latest?.status === "draft")}

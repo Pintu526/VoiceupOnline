@@ -9,10 +9,12 @@ import { reports } from "./phraseTables/reports.ts";
 import { settings } from "./phraseTables/settings.ts";
 import { team } from "./phraseTables/team.ts";
 import { places } from "./phraseTables/places.ts";
+import { studio } from "./phraseTables/studio.ts";
+import { ownPlaces } from "./phraseTables/ownPlaces.ts";
 import { start } from "./phraseTables/start.ts";
 import { proof } from "./phraseTables/proof.ts";
 const phrases: Phrases = {
-  ...figures, ...messages, ...money, ...proof, ...people, ...reports, ...settings, ...team, ...places, ...start,
+  ...figures, ...studio, ...ownPlaces, ...messages, ...money, ...proof, ...people, ...reports, ...settings, ...team, ...places, ...start,
   "Find by name, phone or place": ["नाम, फ़ोन या जगह से खोजें", "ନାମ, ଫୋନ୍ କିମ୍ବା ସ୍ଥାନରେ ଖୋଜନ୍ତୁ"],
   "Responsible department": ["ज़िम्मेदार विभाग", "ଦାୟିତ୍ୱରେ ଥିବା ବିଭାଗ"],
   "Choose a template to map department": ["विभाग जोड़ने के लिए टेम्पलेट चुनें", "ବିଭାଗ ଯୋଡ଼ିବାକୁ ଟେମ୍ପଲେଟ୍ ବାଛନ୍ତୁ"],

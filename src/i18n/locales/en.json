@@ -3576,7 +3576,7 @@
         },
         "location": {
           "title": "Location",
-          "helper": "Choose geography mode, campaign reach, signer restrictions, and local context."
+          "helper": "Say where the campaign belongs and who may sign it."
         },
         "supporterForm": {
           "title": "Supporter Form",
@@ -3592,7 +3592,7 @@
         },
         "publish": {
           "title": "Publish",
-          "helper": "Check quality, public links, QR label, and final publish readiness."
+          "helper": "See what is still missing, and how people will find the page."
         }
       }
     },

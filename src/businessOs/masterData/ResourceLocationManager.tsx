@@ -22,6 +22,7 @@ import {
   type CampaignLocationSummary
 } from "../../backend";
 import { Field } from "../../ui/Field";
+import { here } from "../../i18n/phrases";
 import {
   downloadResourceLocationCsv,
   isLegacyImportLimits,
@@ -130,11 +131,13 @@ function isIndiaPinValid(path: CampaignLocationPath) {
 interface ResourceLocationManagerProps {
   campaign: Campaign;
   onLocationsChanged?: () => void;
+  /** The list of places cannot be read: the page around says so once, this part waits. */
+  unavailable?: boolean;
 }
 
 const locationPageSize = 50;
 
-export function ResourceLocationManager({ campaign, onLocationsChanged }: ResourceLocationManagerProps) {
+export function ResourceLocationManager({ campaign, onLocationsChanged, unavailable = false }: ResourceLocationManagerProps) {
   const scope = useMemo<CampaignLocationScope>(() => ({
     workspaceId: getCurrentWorkspaceId(),
     campaignId: campaign.id,
@@ -198,7 +201,7 @@ export function ResourceLocationManager({ campaign, onLocationsChanged }: Resour
       setLocations(result.locations);
       setLocationTotal(result.total);
       setConfigurationVersion(result.configurationVersion);
-      setStatus(`Showing ${result.locations.length} of ${result.total} ${activeTab} locations.`);
+      setStatus("");
     } catch (reason) {
       if (sequence !== locationsRequestSequence.current) return;
       setError(messageFor(reason));
@@ -485,16 +488,10 @@ export function ResourceLocationManager({ campaign, onLocationsChanged }: Resour
   };
 
   return (
-    <section className="wide location-mode-panel">
-      <div className="authority-intelligence-header">
-        <div>
-          <span className="eyebrow">Campaign scope</span>
-          <h3>Location Management</h3>
-          <p className="helper-text">{campaign.title} · custom locations only</p>
-        </div>
-      </div>
+    <section className="wide" hidden={unavailable}><details className="v-how"><summary>{here("Places you add yourself")}</summary>
+      <p className="helper-text">{here("A lane or a village that is missing from the official list. It counts for this campaign only.")}</p>
 
-      <div className="button-row" role="tablist" aria-label="Location management sections">
+      <div className="button-row" role="tablist" aria-label={here("Location management sections")}>
         {([
           ["overview", "Overview"],
           ["manual", "Manual Add"],
@@ -512,7 +509,7 @@ export function ResourceLocationManager({ campaign, onLocationsChanged }: Resour
             role="tab"
             type="button"
           >
-            {label}
+            {here(label)}
           </button>
         ))}
       </div>
@@ -520,74 +517,74 @@ export function ResourceLocationManager({ campaign, onLocationsChanged }: Resour
       {activeTab === "overview" && (
         <section aria-labelledby="location-tab-button-overview" id="location-tab-overview" role="tabpanel">
           <div className="button-row">
-            <span className="status-pill"><ShieldCheck size={15} /> Version {configurationVersion}</span>
+            <span className="status-pill"><ShieldCheck size={15} /> {here("Version")} {configurationVersion}</span>
             <button className="secondary-button" type="button" onClick={() => void refreshSummary()} disabled={summaryLoading}>
-              <RefreshCw size={16} /> Refresh
+              <RefreshCw size={16} /> {here("Refresh")}
             </button>
           </div>
-          {summaryLoading && <p className="helper-text" role="status">Loading summary…</p>}
-          <div className="metric-grid" aria-label="Location configuration summary">
-            <div className="metric-card"><span>Active custom</span><strong>{summary?.active ?? 0}</strong></div>
-            <div className="metric-card"><span>Inactive custom</span><strong>{summary?.inactive ?? 0}</strong></div>
-            <div className="metric-card"><span>Levels represented</span><strong>{summary?.levelsRepresented ?? 0}</strong></div>
+          {summaryLoading && <p className="helper-text" role="status">{here("Loading summary…")}</p>}
+          <div className="metric-grid" aria-label={here("Location configuration summary")}>
+            <div className="metric-card"><span>{here("Active custom")}</span><strong>{summary?.active ?? 0}</strong></div>
+            <div className="metric-card"><span>{here("Inactive custom")}</span><strong>{summary?.inactive ?? 0}</strong></div>
+            <div className="metric-card"><span>{here("Levels represented")}</span><strong>{summary?.levelsRepresented ?? 0}</strong></div>
           </div>
-          <section className="wide authority-picker-panel" aria-label="Campaign Locations">
-            <span className="eyebrow">Campaign Locations</span>
+          <section className="wide authority-picker-panel" aria-label={here("Campaign Locations")}>
+            <span className="eyebrow">{here("Campaign Locations")}</span>
             <div className="metric-grid">
-              <div className="metric-card"><span>States</span><strong>{summary?.coverage.states ?? 0}</strong></div>
-              <div className="metric-card"><span>Districts</span><strong>{summary?.coverage.districts ?? 0}</strong></div>
-              <div className="metric-card"><span>Blocks</span><strong>{summary?.coverage.blocks ?? 0}</strong></div>
-              <div className="metric-card"><span>Panchayats</span><strong>{summary?.coverage.panchayats ?? 0}</strong></div>
-              <div className="metric-card"><span>Villages</span><strong>{summary?.coverage.villages ?? 0}</strong></div>
-              <div className="metric-card"><span>PINs</span><strong>{summary?.coverage.pins ?? 0}</strong></div>
+              <div className="metric-card"><span>{here("States")}</span><strong>{summary?.coverage.states ?? 0}</strong></div>
+              <div className="metric-card"><span>{here("Districts")}</span><strong>{summary?.coverage.districts ?? 0}</strong></div>
+              <div className="metric-card"><span>{here("Blocks")}</span><strong>{summary?.coverage.blocks ?? 0}</strong></div>
+              <div className="metric-card"><span>{here("Panchayats")}</span><strong>{summary?.coverage.panchayats ?? 0}</strong></div>
+              <div className="metric-card"><span>{here("Villages")}</span><strong>{summary?.coverage.villages ?? 0}</strong></div>
+              <div className="metric-card"><span>{here("PINs")}</span><strong>{summary?.coverage.pins ?? 0}</strong></div>
             </div>
           </section>
         </section>
       )}
 
-      <p className="helper-text" aria-live="polite">{status}</p>
-      {error && <p className="info-message warning" role="alert"><AlertCircle size={16} /> {error}</p>}
+      <p className="helper-text" aria-live="polite">{here(status)}</p>
+      {error && <p className="error-message" role="alert"><AlertCircle size={16} /> {here(error)}</p>}
 
       {activeTab === "import" && (
         <section aria-labelledby="location-tab-button-import" id="location-tab-import" role="tabpanel">
           <div className="wide authority-picker-panel">
             <div className="authority-intelligence-header">
-              <div><span className="eyebrow">Bulk import</span><h4>Campaign location CSV</h4><p className="helper-text">Validate before import. Existing active locations are not changed.</p></div>
-              <button className="secondary-button" type="button" onClick={() => downloadResourceLocationCsv("campaign-location-template-v1.csv", resourceLocationTemplateCsv())}>Download Template</button>
+              <div><span className="eyebrow">{here("Bulk import")}</span><h4>{here("Campaign location CSV")}</h4><p className="helper-text">{here("Validate before import. Existing active locations are not changed.")}</p></div>
+              <button className="secondary-button" type="button" onClick={() => downloadResourceLocationCsv("campaign-location-template-v1.csv", resourceLocationTemplateCsv())}>{here("Download Template")}</button>
             </div>
             <div className="button-row">
-              <input aria-label="Campaign location CSV file" type="file" disabled={importState === "parsing" || importState === "importing"} accept=".csv,text/csv" onChange={(event) => { setImportFile(event.target.files?.[0] ?? null); setImportResult(null); setLargeImportView(null); setLargeImportSessionId(""); setImportMode("legacy"); setShadowDiagnostic(null); setImportState("idle"); }} />
+              <input aria-label={here("Campaign location CSV file")} type="file" disabled={importState === "parsing" || importState === "importing"} accept=".csv,text/csv" onChange={(event) => { setImportFile(event.target.files?.[0] ?? null); setImportResult(null); setLargeImportView(null); setLargeImportSessionId(""); setImportMode("legacy"); setShadowDiagnostic(null); setImportState("idle"); }} />
               <button className="secondary-button" type="button" disabled={!importFile || importState === "parsing" || importState === "importing"} onClick={() => void validateImport()}>
-                {importState === "parsing" ? "Validating…" : "Validate CSV"}
+                {importState === "parsing" ? here("Validating…") : here("Validate CSV")}
               </button>
               {importFile && <span className="helper-text">{importFile.name} · {(importFile.size / 1024).toFixed(1)} KB</span>}
             </div>
             {(importResult || largeImportView) && <>
               <div className="metric-grid">
                 {importMode === "large" && largeImportView ? <>
-                  <div className="metric-card"><span>Rows</span><strong>{largeImportView.totalRows}</strong></div>
-                  <div className="metric-card"><span>Ready</span><strong>{largeImportView.importableRows}</strong></div>
-                  <div className="metric-card"><span>Skipped</span><strong>{largeImportView.skippedDuplicateRows + largeImportView.skippedProtectedRows}</strong></div>
-                  <div className="metric-card"><span>Errors</span><strong>{largeImportView.validationFailedRows}</strong></div>
-                  <div className="metric-card"><span>Chunk</span><strong>{largeImportView.currentChunk}/{largeImportView.totalChunks}</strong></div>
+                  <div className="metric-card"><span>{here("Rows")}</span><strong>{largeImportView.totalRows}</strong></div>
+                  <div className="metric-card"><span>{here("Ready")}</span><strong>{largeImportView.importableRows}</strong></div>
+                  <div className="metric-card"><span>{here("Skipped")}</span><strong>{largeImportView.skippedDuplicateRows + largeImportView.skippedProtectedRows}</strong></div>
+                  <div className="metric-card"><span>{here("Errors")}</span><strong>{largeImportView.validationFailedRows}</strong></div>
+                  <div className="metric-card"><span>{here("Chunk")}</span><strong>{largeImportView.currentChunk}/{largeImportView.totalChunks}</strong></div>
                 </> : importResult ? <>
-                  <div className="metric-card"><span>Rows</span><strong>{importResult.totalRows}</strong></div>
-                  <div className="metric-card"><span>Ready</span><strong>{importResult.validRows}</strong></div>
-                  <div className="metric-card"><span>Errors</span><strong>{importResult.invalidRows}</strong></div>
+                  <div className="metric-card"><span>{here("Rows")}</span><strong>{importResult.totalRows}</strong></div>
+                  <div className="metric-card"><span>{here("Ready")}</span><strong>{importResult.validRows}</strong></div>
+                  <div className="metric-card"><span>{here("Errors")}</span><strong>{importResult.invalidRows}</strong></div>
                 </> : null}
               </div>
               {importMode === "large" && largeImportView && (
                 <p className="helper-text">
-                  Processed {largeImportView.processed} · Remaining {largeImportView.remaining} · Imported {largeImportView.imported} · Failed {largeImportView.failed}
+                  {here("Processed")} {largeImportView.processed} · {here("Remaining")} {largeImportView.remaining} · {here("Imported")} {largeImportView.imported} · {here("Failed")} {largeImportView.failed}
                 </p>
               )}
               {importMode === "legacy" && importResult && importResult.invalidRows > 0 && (
-                <button className="secondary-button" type="button" onClick={() => downloadResourceLocationCsv("campaign-location-import-errors.csv", resourceLocationErrorsCsv(toResourceLocationErrorCsvRows(importResult.rows.filter((row) => row.errorCode))))}>Download Errors CSV</button>
+                <button className="secondary-button" type="button" onClick={() => downloadResourceLocationCsv("campaign-location-import-errors.csv", resourceLocationErrorsCsv(toResourceLocationErrorCsvRows(importResult.rows.filter((row) => row.errorCode))))}>{here("Download Errors CSV")}</button>
               )}
               {importMode === "large" && largeImportView && largeImportView.issueRows.length > 0 && (
-                <button className="secondary-button" type="button" onClick={() => downloadResourceLocationCsv("campaign-location-import-errors.csv", resourceLocationLargeImportErrorsCsv(largeImportView.issueRows))}>Download Errors CSV</button>
+                <button className="secondary-button" type="button" onClick={() => downloadResourceLocationCsv("campaign-location-import-errors.csv", resourceLocationLargeImportErrorsCsv(largeImportView.issueRows))}>{here("Download Errors CSV")}</button>
               )}
-              {importState === "ready" && <button className="primary-button" type="button" onClick={() => void commitImport()} disabled={submitting}>Confirm Import</button>}
+              {importState === "ready" && <button className="primary-button" type="button" onClick={() => void commitImport()} disabled={submitting}>{here("Confirm Import")}</button>}
               {import.meta.env.DEV && shadowDiagnostic && (
                 shadowDiagnostic.status === "shadow_failed" ? (
                   <details className="helper-text">
@@ -614,7 +611,7 @@ export function ResourceLocationManager({ campaign, onLocationsChanged }: Resour
                   </details>
                 )
               )}
-              <p className="helper-text" aria-live="polite">Import status: {importState}</p>
+              <p className="helper-text" aria-live="polite">{here("Import status:")} {here(importState)}</p>
             </>}
           </div>
         </section>
@@ -624,21 +621,21 @@ export function ResourceLocationManager({ campaign, onLocationsChanged }: Resour
         <section aria-labelledby="location-tab-button-manual" id="location-tab-manual" role="tabpanel">
           <form className="wide" onSubmit={submit}>
             <div className="authority-intelligence-header">
-              <div><span className="eyebrow">Manual custom location</span><h4>Add a campaign location</h4></div>
+              <div><span className="eyebrow">{here("Manual custom location")}</span><h4>{here("Add a campaign location")}</h4></div>
               <button className="primary-button" type="submit" disabled={submitting}>
-                <Plus size={16} /> {submitting ? "Saving…" : "Add custom location"}
+                <Plus size={16} /> {submitting ? here("Saving…") : here("Add custom location")}
               </button>
             </div>
             <div className="form-grid">
-              <Field label="Country"><input aria-label="Country" value={form.country} onChange={(event) => update("country", event.target.value)} required /></Field>
-              <Field label="State"><input aria-label="State" value={form.state ?? ""} onChange={(event) => update("state", event.target.value)} /></Field>
-              <Field label="District"><input aria-label="District" value={form.district ?? ""} onChange={(event) => update("district", event.target.value)} /></Field>
-              <Field label="Block / ULB"><input aria-label="Block or ULB" value={form.block ?? ""} onChange={(event) => update("block", event.target.value)} /></Field>
-              <Field label="Panchayat / Ward"><input aria-label="Panchayat or Ward" value={form.panchayat ?? ""} onChange={(event) => update("panchayat", event.target.value)} /></Field>
-              <Field label="Village / Locality"><input aria-label="Village or Locality" value={form.village ?? ""} onChange={(event) => update("village", event.target.value)} /></Field>
-              <Field label="Postal / PIN"><input aria-label="Postal or PIN" inputMode="numeric" value={form.postalCode ?? ""} onChange={(event) => update("postalCode", event.target.value)} /></Field>
+              <Field label={here("Country")}><input aria-label={here("Country")} value={form.country} onChange={(event) => update("country", event.target.value)} required /></Field>
+              <Field label={here("State")}><input aria-label={here("State")} value={form.state ?? ""} onChange={(event) => update("state", event.target.value)} /></Field>
+              <Field label={here("District")}><input aria-label={here("District")} value={form.district ?? ""} onChange={(event) => update("district", event.target.value)} /></Field>
+              <Field label={here("Block / ULB")}><input aria-label={here("Block or ULB")} value={form.block ?? ""} onChange={(event) => update("block", event.target.value)} /></Field>
+              <Field label={here("Panchayat / Ward")}><input aria-label={here("Panchayat or Ward")} value={form.panchayat ?? ""} onChange={(event) => update("panchayat", event.target.value)} /></Field>
+              <Field label={here("Village / Locality")}><input aria-label={here("Village or Locality")} value={form.village ?? ""} onChange={(event) => update("village", event.target.value)} /></Field>
+              <Field label={here("Postal / PIN")}><input aria-label={here("Postal or PIN")} inputMode="numeric" value={form.postalCode ?? ""} onChange={(event) => update("postalCode", event.target.value)} /></Field>
             </div>
-            <p className="helper-text"><MapPin size={15} /> Path preview: {pathLabel(form) || "Choose a country"}</p>
+            <p className="helper-text"><MapPin size={15} /> {here("Path preview:")} {pathLabel(form) || here("Choose a country")}</p>
           </form>
         </section>
       )}
@@ -647,23 +644,23 @@ export function ResourceLocationManager({ campaign, onLocationsChanged }: Resour
         <section aria-labelledby={`location-tab-button-${activeTab}`} id={`location-tab-${activeTab}`} role="tabpanel">
           <div className="wide authority-picker-panel">
             <div className="authority-picker-toolbar">
-              <Field label="Search this page">
-                <div className="input-with-icon"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search custom locations" /></div>
+              <Field label={here("Search this page")}>
+                <div className="input-with-icon"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={here("Search custom locations")} /></div>
               </Field>
             </div>
-            {locationsLoading ? <p className="helper-text" role="status">Loading locations…</p> : visibleLocations.length === 0 ? (
-              <p className="helper-text">No {activeTab} custom locations match this page.</p>
+            {locationsLoading ? <p className="helper-text" role="status">{here("Loading locations…")}</p> : visibleLocations.length === 0 ? (
+              <p className="helper-text">{here("No {activeTab} custom locations match this page.").replace("{activeTab}", here(activeTab))}</p>
             ) : (
               <div className="campaign-link-list">
                 {visibleLocations.map((location) => (
                   <article className="campaign-link-row" key={location.id}>
                     <div>
                       <strong>{pathLabel(location)}</strong>
-                      <small>{location.postalCode ? `PIN ${location.postalCode} · ` : ""}{location.leafLevel} · {location.source === "campaign_import" ? "Imported custom" : "Campaign custom"}</small>
+                      <small>{location.postalCode ? `PIN ${location.postalCode} · ` : ""}{location.leafLevel} · {location.source === "campaign_import" ? here("Imported custom") : here("Campaign custom")}</small>
                     </div>
                     <div className="button-row">
-                      <span className="status-pill">{location.active ? "Active" : "Inactive"}</span>
-                      {location.active && <button className="secondary-button" type="button" onClick={() => setPendingDeactivate(location)}><Trash2 size={15} /> Deactivate</button>}
+                      <span className="status-pill">{location.active ? here("Active") : here("Inactive")}</span>
+                      {location.active && <button className="secondary-button" type="button" onClick={() => setPendingDeactivate(location)}><Trash2 size={15} /> {here("Deactivate")}</button>}
                     </div>
                   </article>
                 ))}
@@ -676,10 +673,10 @@ export function ResourceLocationManager({ campaign, onLocationsChanged }: Resour
                 disabled={locationsLoading || pageOffset === 0}
                 onClick={() => setPageOffset((offset) => Math.max(0, offset - locationPageSize))}
               >
-                Previous
+                {here("Previous")}
               </button>
               <span className="helper-text">
-                {locationTotal === 0 ? "0 locations" : `${pageOffset + 1}–${Math.min(pageOffset + locations.length, locationTotal)} of ${locationTotal}`}
+                {locationTotal === 0 ? `0` : `${pageOffset + 1}–${Math.min(pageOffset + locations.length, locationTotal)} of ${locationTotal}`}
               </span>
               <button
                 className="secondary-button"
@@ -687,10 +684,10 @@ export function ResourceLocationManager({ campaign, onLocationsChanged }: Resour
                 disabled={locationsLoading || pageOffset + locations.length >= locationTotal}
                 onClick={() => setPageOffset((offset) => offset + locationPageSize)}
               >
-                Next
+                {here("Next")}
               </button>
               <button className="secondary-button" type="button" disabled={locationsLoading} onClick={() => void refreshLocationsPage(pageOffset)}>
-                <RefreshCw size={15} /> Refresh page
+                <RefreshCw size={15} /> {here("Refresh page")}
               </button>
             </div>
           </div>
@@ -700,18 +697,18 @@ export function ResourceLocationManager({ campaign, onLocationsChanged }: Resour
       {pendingDeactivate && (
         <div className="modal-backdrop" role="presentation">
           <section className="confirmation-dialog" role="dialog" aria-modal="true" aria-labelledby="deactivate-location-title">
-            <h3 id="deactivate-location-title">Deactivate custom location?</h3>
+            <h3 id="deactivate-location-title">{here("Deactivate custom location?")}</h3>
             <p>{pathLabel(pendingDeactivate)}</p>
-            <p className="helper-text">Existing supporter records are unchanged. Active custom children must be deactivated first.</p>
+            <p className="helper-text">{here("Existing supporter records are unchanged. Active custom children must be deactivated first.")}</p>
             <div className="button-row">
-              <button className="secondary-button" type="button" onClick={() => setPendingDeactivate(null)} disabled={submitting}>Cancel</button>
+              <button className="secondary-button" type="button" onClick={() => setPendingDeactivate(null)} disabled={submitting}>{here("Cancel")}</button>
               <button className="primary-button" type="button" onClick={() => void confirmDeactivate()} disabled={submitting}>
-                {submitting ? "Deactivating…" : "Deactivate"}
+                {submitting ? here("Deactivating…") : here("Deactivate")}
               </button>
             </div>
           </section>
         </div>
       )}
-    </section>
+    </details></section>
   );
 }

@@ -20,6 +20,8 @@ export interface CanonicalLocationPickerProps {
   onChange?: (selection: readonly CanonicalLocationSelection[]) => void;
   onCustomLocation?: (selection: UnverifiedCustomLocationSelection) => void;
   onClear?: () => void;
+  /** Lets the page around it say once that the list cannot be read. */
+  onStatus?: (status: string) => void;
 }
 
 function defaultLevelLabel(level: string): string {
@@ -41,7 +43,8 @@ export function CanonicalLocationPicker({
   formatLevelLabel = defaultLevelLabel,
   onChange,
   onCustomLocation,
-  onClear
+  onClear,
+  onStatus
 }: CanonicalLocationPickerProps) {
   const generatedId = useId();
   const controlId = id ?? `canonical-location-${generatedId.replace(/:/gu, "")}`;
@@ -59,6 +62,10 @@ export function CanonicalLocationPicker({
   useEffect(() => {
     onChangeRef.current?.(state.selection);
   }, [state.selection]);
+
+  const onStatusRef = useRef(onStatus);
+  useEffect(() => { onStatusRef.current = onStatus; }, [onStatus]);
+  useEffect(() => { onStatusRef.current?.(state.error && !state.root ? "error" : state.status); }, [state.status, state.error, state.root]);
 
   useEffect(() => {
     setActiveCandidateIndex(0);

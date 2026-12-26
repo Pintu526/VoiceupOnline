@@ -24,6 +24,7 @@ export interface WorkspaceCanonicalLocationPickerProps {
     locationReference: PersistedCanonicalLocationReference
   ) => void;
   onClear?: () => void;
+  onStatus?: (status: string) => void;
 }
 
 /**
@@ -37,7 +38,8 @@ export function WorkspaceCanonicalLocationPicker({
   id,
   disabled = false,
   onChange,
-  onClear
+  onClear,
+  onStatus
 }: WorkspaceCanonicalLocationPickerProps) {
   const client = useMemo(() => createIndiaLgdCatalogReader(
     new LocationBrowserCatalogClient({
@@ -93,6 +95,7 @@ export function WorkspaceCanonicalLocationPicker({
       id={id}
       disabled={disabled}
       onChange={handleChange}
+      onStatus={onStatus}
       onClear={() => { generation.current += 1; setError(""); onClear?.(); }}
     />
     </>

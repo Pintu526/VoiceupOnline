@@ -14,7 +14,7 @@ test("every phrase used in a screen is translated", () => {
   for (const file of files) {
     const text = fs.readFileSync(file, "utf8");
     if (!text.includes("i18n/phrases")) continue;
-    for (const call of text.matchAll(/\b(?:say|fill)\(\s*([^)]*?)\)|\bphrase\(language,\s*([^)]*?)\)/g)) {
+    for (const call of text.matchAll(/\b(?:say|here|fill)\(\s*([^)]*?)\)|\bphrase\(language,\s*([^)]*?)\)/g)) {
       const inside = call[1] ?? call[2];
       if (/[\u0900-\u0b7f]/.test(inside)) continue; // a panel that brings its three languages along itself
       for (const found of inside.matchAll(/"((?:[^"\\]|\\.)+)"/g)) {

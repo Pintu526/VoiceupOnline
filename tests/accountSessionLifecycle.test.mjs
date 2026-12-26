@@ -38,7 +38,7 @@ function page({identity:identityRead,loadManifest=async()=>model(),loadDependent
   const jsx=(type,props)=>({type,props:props??{}});
   const ctx=vm.createContext({exports:{},URLSearchParams,window:{location:{search,replace:p=>navigation.push(p),assign:p=>navigation.push(p)},addEventListener:(name,fn)=>{if(name==='focus')focus.add(fn);},removeEventListener:(name,fn)=>focus.delete(fn)},require(name){
     if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};if(name==='lucide-react')return new Proxy({},{get:(_,key)=>key});
-    if(name.endsWith('/i18n/phrases'))return{here:x=>x,tell:x=>x,phrase:(_,x)=>x};if(name.endsWith('/i18n'))return{LanguageSwitcher:'languages'};if(name.includes('useTranslation'))return{useTranslation:()=>({t})};
+    if(name.endsWith('/support/SupportContact'))return{SupportContactLine:'support-contact'};if(name.endsWith('/i18n/phrases'))return{here:x=>x,tell:x=>x,phrase:(_,x)=>x};if(name.endsWith('/i18n'))return{LanguageSwitcher:'languages'};if(name.includes('useTranslation'))return{useTranslation:()=>({t})};
     if(name.includes('accountAccess'))return{...access,loadVoiceupAccessManifest:loadManifest,loadAccountEntryAccessManifest:loadManifest,loadOwnedSupporterDashboard:loadDashboard,selectVoiceupWorkspace:id=>selections.push(id),writeUnifiedLoginHandoff(){}};
     if(name.includes('supporterAuth'))return{getCurrentSupporterIdentity:identityRead??(async()=>identity),logoutSupporter:async()=>{events.push('logout');if(logoutHandler)await logoutHandler();else identity=null;}};
     if(name.includes('dependentAccounts'))return{loadDependentAccountManifest:loadDependent};

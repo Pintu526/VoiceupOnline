@@ -1,73 +1,38 @@
-import { here } from "../i18n/phrases";
-import { Megaphone } from "lucide-react";
+import { Printer } from "lucide-react";
+import { useTranslation } from "../i18n";
+import { phrase } from "../i18n/phrases";
+import { legalOrder, legalSections, legalText, type LegalPageKey, type LegalText } from "../legal/legalText";
+import { SupportContactLine } from "../support/SupportContact";
+import { SiteFooter, SiteHeader } from "./site/SiteFrame";
+import { siteWord } from "./site/copy";
+import "./site/legal.css";
 
-type LegalPageType = "privacy" | "terms" | "refund" | "data-deletion";
-
-interface LegalPageProps {
-  page: LegalPageType;
-}
-
-const legalContent: Record<LegalPageType, { title: string; body: string[] }> = {
-  privacy: {
-    title: "Privacy Policy",
-    body: [
-      "Voiceup Bharat helps campaign organizations collect supporter information for public campaigns.",
-      "Campaign organizers are responsible for collecting valid consent and using supporter data only for the stated campaign purpose.",
-      "Production deployments should configure secure authentication, tenant isolation, audit logs, and data deletion workflows before collecting sensitive data."
-    ]
-  },
-  terms: {
-    title: "Terms of Service",
-    body: [
-      "Organizations must use Voiceup Bharat only for lawful campaigns and public-interest engagement.",
-      "Campaign owners are responsible for the accuracy of campaign content, authority targeting, consent language, and legal compliance.",
-      "The current MVP requires production hardening before high-volume or legally sensitive campaigns."
-    ]
-  },
-  refund: {
-    title: "Refund and Cancellation Policy",
-    body: [
-      "Subscription billing should be connected through Razorpay or another approved provider before paid launch.",
-      "Refund windows, cancellation terms, and invoice handling must be configured by the SaaS operator.",
-      "Enterprise plans may use custom contracts and custom support terms."
-    ]
-  },
-  "data-deletion": {
-    title: "Data Deletion Request",
-    body: [
-      "Supporters may request export or deletion of their personal data through the campaign organizer.",
-      "Production deployments should include authenticated data export, delete, and retention controls.",
-      "Campaign organizations should maintain an audit trail for consent, submissions, and deletion requests."
-    ]
-  }
+const names: Record<LegalPageKey, readonly [title: string, about: string]> = {
+  privacy: ["Privacy policy", "What VoiceUp knows about you, why, for how long, and who else sees it."],
+  terms: ["Terms of use", "What you may expect from VoiceUp, and what VoiceUp expects from you."],
+  refund: ["Refunds and cancellation", "How to end a plan, and when money comes back."],
+  "data-deletion": ["Delete my data", "How to see, correct or delete what is stored about you."]
 };
 
-export function LegalPage({ page }: LegalPageProps) {
-  const content = legalContent[page];
-
-  return (
-    <main className="marketing-home">
-      <header className="marketing-nav">
-        <div className="brand">
-          <div className="brand-mark">
-            <Megaphone size={24} />
-          </div>
-          <div>
-            <strong>Voiceup Bharat</strong>
-            <span>{content.title}</span>
-          </div>
-        </div>
-        <a className="secondary-link-button" href="/">
-          {here("Back home")}
-        </a>
-      </header>
-      <section className="empty-state public-not-found">
-        <span className="eyebrow">{here("Legal")}</span>
-        <h1>{content.title}</h1>
-        {content.body.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
-      </section>
+export function LegalPage({ page, texts = legalText }: { page: LegalPageKey; texts?: Partial<Record<LegalPageKey, LegalText>> }) {
+  const { language } = useTranslation(), say = (english: string) => phrase(language, english);
+  const text = texts[page], shown = legalSections(text, language), [title, about] = names[page];
+  const day = (value: string) => new Date(`${value}T00:00:00+05:30`).toLocaleDateString(`${language}-IN`, { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+  return <div className="st-page" data-product="os">
+    <SiteHeader links={null} account={<a className="st-button" href="/login">{siteWord(language, "signIn")}</a>} />
+    <main id="main" className="lg-main" tabIndex={-1}>
+      <nav className="lg-pages" aria-label={say("Terms and policies")}><ul>{legalOrder.map((key) => <li key={key}><a href={`/${key}`} aria-current={key === page ? "page" : undefined}>{say(names[key][0])}</a></li>)}</ul></nav>
+      <article className="lg-text" lang={shown?.language}>
+        <h1>{say(title)}</h1><p className="lg-about">{say(about)}</p>
+        {shown && text ? <>
+          <p className="lg-version">{text.company} · {say("In force from")} {day(text.inForceFrom)} · {say("Version")} {text.version} <button type="button" className="lg-print" onClick={() => window.print()}><Printer size={18} aria-hidden="true" />{say("Print")}</button></p>
+          {shown.language !== language && <p className="lg-note">{say("This text is not available in your language yet.")}</p>}
+          {shown.sections.length > 3 && <nav className="lg-contents" aria-label={say("On this page")}><h2>{say("On this page")}</h2><ol>{shown.sections.map((section, at) => <li key={section.heading}><a href={`#part-${at + 1}`}>{section.heading}</a></li>)}</ol></nav>}
+          {shown.sections.map((section, at) => <section key={section.heading} id={`part-${at + 1}`}><h2>{section.heading}</h2>{section.paragraphs.map((words, n) => <p key={n}>{words}</p>)}</section>)}
+        </> : <section className="lg-waiting"><h2>{say("This text is not published yet")}</h2><p>{say("It appears here once it has been approved, with the date from which it applies.")}</p></section>}
+        <SupportContactLine topic={title} />
+      </article>
     </main>
-  );
+    <SiteFooter />
+  </div>;
 }

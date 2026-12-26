@@ -2021,7 +2021,7 @@ export function AppShell({
             </Suspense>
           )}
 
-          {activeTab === "activity" && hasWorkspaceFeature("roles") && <ActivityTab auditLogs={auditLogs} />}
+          {activeTab === "activity" && hasWorkspaceFeature("roles") && <ActivityTab auditLogs={auditLogs} campaigns={campaigns} />}
 
           {activeTab === "saas" && canAccessPlatformAdmin && (
             <SaasTab

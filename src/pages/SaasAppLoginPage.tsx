@@ -1,3 +1,7 @@
+import { LanguageSwitcher } from "../i18n";
+import { VoiceUpMark } from "../components/VoiceUpMark";
+import { SupportContactLine } from "../support/SupportContact";
+import "./site/signIn.css";
 import { here, tell } from "../i18n/phrases";
 import { useState, type FormEvent } from "react";
 import { Building2, CheckCircle2, LockKeyhole, Megaphone, ShieldCheck } from "lucide-react";
@@ -74,17 +78,12 @@ export function SaasAppLoginPage({
   }
 
   return (
-    <main className="login-shell">
+    <main className="login-shell civic-ink-login">
       <section className="login-layout" aria-labelledby="saas-login-title">
         <div className="login-hero-panel">
-          <div className="brand login-brand">
-            <div className="brand-mark">
-              <Megaphone size={24} />
-            </div>
-            <div>
-              <strong>VoiceUp Business OS</strong>
-              <span>{t("workspace.login.enterpriseOperations")}</span>
-            </div>
+          <div className="account-login-toolbar">
+            <a className="brand login-brand" href="/"><span className="brand-mark"><VoiceUpMark /></span><span><strong>VoiceUp</strong><span>{t("workspace.login.enterpriseOperations")}</span></span></a>
+            <LanguageSwitcher />
           </div>
 
           <div className="login-copy">
@@ -101,24 +100,6 @@ export function SaasAppLoginPage({
                 ? t("workspace.login.workspaceIntro")
                 : t("workspace.login.platformIntro")}
             </p>
-          </div>
-
-          <div className="login-value-grid" aria-label={t("workspace.login.capabilitiesAria")}>
-            <div>
-              <Building2 size={18} />
-              <span>{t("workspace.login.organizations")}</span>
-              <strong>{t("workspace.login.tenantReady")}</strong>
-            </div>
-            <div>
-              <ShieldCheck size={18} />
-              <span>{t("workspace.login.access")}</span>
-              <strong>{t("workspace.login.protected")}</strong>
-            </div>
-            <div>
-              <CheckCircle2 size={18} />
-              <span>{t("workspace.login.operations")}</span>
-              <strong>{t("workspace.login.protected")}</strong>
-            </div>
           </div>
         </div>
 

@@ -1,10 +1,13 @@
+import { VoiceUpMark } from "../components/VoiceUpMark";
+import { SupportContactLine } from "../support/SupportContact";
+import "./site/signIn.css";
 import { here, tell } from "../i18n/phrases";
 import type { FormEvent } from "react";
-import { ClipboardList, FileScan, LockKeyhole, Megaphone, MessageCircle, ShieldCheck } from "lucide-react";
+import { LockKeyhole, ShieldCheck } from "lucide-react";
 import { PasswordField } from "../ui/PasswordField";
 import type { Campaign } from "../types";
 import { blankAdminLogin } from "../constants";
-import { useTranslation } from "../i18n";
+import { LanguageSwitcher, useTranslation } from "../i18n";
 
 interface CampaignAdminLoginPageProps {
   campaign: Campaign;
@@ -23,17 +26,12 @@ export function CampaignAdminLoginPage({
 }: CampaignAdminLoginPageProps) {
   const { t } = useTranslation();
   return (
-    <main className="login-shell">
+    <main className="login-shell civic-ink-login">
       <section className="login-layout" aria-labelledby="campaign-admin-login-title">
         <div className="login-hero-panel">
-          <div className="brand login-brand">
-            <div className="brand-mark">
-              <Megaphone size={24} />
-            </div>
-            <div>
-              <strong>Voiceup Bharat</strong>
-              <span>{t("campaignAdmin.login.commandCenter")}</span>
-            </div>
+          <div className="account-login-toolbar">
+            <a className="brand login-brand" href="/"><span className="brand-mark"><VoiceUpMark /></span><span><strong>VoiceUp</strong><span>{t("campaignAdmin.login.commandCenter")}</span></span></a>
+            <LanguageSwitcher />
           </div>
 
           <div className="login-copy">
@@ -41,24 +39,6 @@ export function CampaignAdminLoginPage({
             <h1 id="campaign-admin-login-title">{campaign.title}</h1>
             <small className="route-context">/{campaign.slug}</small>
             <p>{t("campaignAdmin.login.intro")}</p>
-          </div>
-
-          <div className="login-value-grid" aria-label={t("campaignAdmin.login.capabilitiesAria")}>
-            <div>
-              <ClipboardList size={18} />
-              <span>{t("campaignAdmin.login.signers")}</span>
-              <strong>{t("campaignAdmin.login.review")}</strong>
-            </div>
-            <div>
-              <FileScan size={18} />
-              <span>{t("campaignAdmin.login.hardCopies")}</span>
-              <strong>{t("campaignAdmin.login.scan")}</strong>
-            </div>
-            <div>
-              <MessageCircle size={18} />
-              <span>{t("campaignAdmin.login.updates")}</span>
-              <strong>{t("campaignAdmin.login.engage")}</strong>
-            </div>
           </div>
         </div>
 
@@ -109,6 +89,7 @@ export function CampaignAdminLoginPage({
             </button>
             {message && <p className="error-message" role="alert" aria-live="assertive">{tell(message)}</p>}
           </form>
+          <SupportContactLine topic={`Sign in: ${campaign.slug}`} />
         </div>
       </section>
     </main>

@@ -1,3 +1,4 @@
+import { SupportContactLine } from "../support/SupportContact";
 import { VoiceUpMark } from "../components/VoiceUpMark";
 import { EmailCodePasswordRecovery } from "../components/EmailCodePasswordRecovery";
 import { SupporterEnrollmentForm } from "../components/SupporterEnrollmentForm";
@@ -531,6 +532,7 @@ export function VoiceupLoginPage({ theme, onToggleTheme }: { theme?: "light" | "
               </form>
               </>}
               <a className="secondary-link-button" href={campaignContext ? campaignPath : "/"}>{campaignContext ? t("account.login.returnCampaign") : t("account.login.back")}</a>
+              <SupportContactLine topic="Sign in" />
             </>
           )}
         </div>

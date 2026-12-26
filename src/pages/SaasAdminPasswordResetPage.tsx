@@ -1,3 +1,7 @@
+import { LanguageSwitcher } from "../i18n";
+import { VoiceUpMark } from "../components/VoiceUpMark";
+import { SupportContactLine } from "../support/SupportContact";
+import "./site/signIn.css";
 import { here, tell } from "../i18n/phrases";
 import { FormEvent, useEffect, useState } from "react";
 import { LockKeyhole, ShieldCheck } from "lucide-react";
@@ -99,18 +103,14 @@ export function SaasAdminPasswordResetPage() {
       : "";
 
   return (
-    <main className="login-shell">
+    <main className="login-shell civic-ink-login">
       <section className="login-layout" aria-labelledby="saas-reset-title">
         <div className="login-hero-panel">
-          <div className="brand login-brand">
-            <div className="brand-mark">
-              <ShieldCheck size={24} />
-            </div>
-            <div>
-              <strong>Voiceup Global</strong>
-              <span>{here("Protected platform access")}</span>
-            </div>
+          <div className="account-login-toolbar">
+            <a className="brand login-brand" href="/"><span className="brand-mark"><VoiceUpMark /></span><span><strong>VoiceUp</strong><span>{here("Protected platform access")}</span></span></a>
+            <LanguageSwitcher />
           </div>
+
           <div className="login-copy">
             <span className="eyebrow">{here("SaaS Admin recovery")}</span>
             <h1 id="saas-reset-title">{here("Choose a new password")}</h1>
@@ -164,7 +164,7 @@ export function SaasAdminPasswordResetPage() {
                       onChange={(event) => setConfirmPassword(event.target.value)}
                     />
                   </label>
-                  <p className="helper-text">{here("Use at least")}{" "}{MINIMUM_PASSWORD_LENGTH} characters.</p>
+                  <p className="helper-text">{here("Use at least")}{" "}{MINIMUM_PASSWORD_LENGTH} {here("characters.")}</p>
                   <button className="primary-button" type="submit" disabled={saving}>
                     {saving ? here("Updating password...") : here("Update password")}
                   </button>
@@ -177,6 +177,7 @@ export function SaasAdminPasswordResetPage() {
               )}
             </form>
           )}
+          <SupportContactLine topic="Administrator password" />
         </div>
       </section>
     </main>

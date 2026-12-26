@@ -1,0 +1,13 @@
+import type { Phrases } from "./type.ts";
+// Legal pages, support contact, activity.
+export const legal: Phrases = {
+  "Privacy policy": ["निजता नीति", "ଗୋପନୀୟତା ନୀତି"], "What VoiceUp knows about you, why, for how long, and who else sees it.": ["VoiceUp आपके बारे में क्या जानता है, क्यों, कब तक, और उसे और कौन देखता है।", "VoiceUp ଆପଣଙ୍କ ବିଷୟରେ କ’ଣ ଜାଣେ, କାହିଁକି, କେତେ ଦିନ, ଓ ତାହା ଆଉ କିଏ ଦେଖେ।"],
+  "Terms of use": ["उपयोग की शर्तें", "ବ୍ୟବହାର ସର୍ତ୍ତ"], "What you may expect from VoiceUp, and what VoiceUp expects from you.": ["आप VoiceUp से क्या उम्मीद कर सकते हैं, और VoiceUp आपसे।", "ଆପଣ VoiceUpରୁ କ’ଣ ଆଶା କରିପାରିବେ, ଓ VoiceUp ଆପଣଙ୍କଠାରୁ।"],
+  "Refunds and cancellation": ["पैसे की वापसी और योजना बंद करना", "ଟଙ୍କା ଫେରସ୍ତ ଓ ଯୋଜନା ବନ୍ଦ"], "How to end a plan, and when money comes back.": ["योजना कैसे बंद करें, और पैसा कब लौटता है।", "ଯୋଜନା କିପରି ବନ୍ଦ କରିବେ, ଓ ଟଙ୍କା କେବେ ଫେରେ।"],
+  "Delete my data": ["मेरा विवरण हटाएँ", "ମୋ ତଥ୍ୟ ହଟାନ୍ତୁ"], "How to see, correct or delete what is stored about you.": ["आपके बारे में जो दर्ज है उसे कैसे देखें, सुधारें या हटाएँ।", "ଆପଣଙ୍କ ବିଷୟରେ ଯାହା ଦର୍ଜ ଅଛି ତାହା କିପରି ଦେଖିବେ, ସୁଧାରିବେ କିମ୍ବା ହଟାଇବେ।"],
+  "Terms and policies": ["नियम और नीतियाँ", "ନିୟମ ଓ ନୀତି"], "In force from": ["लागू:", "ଲାଗୁ:"], "Print": ["छापें", "ଛାପନ୍ତୁ"], "This text is not available in your language yet.": ["यह लेख अभी आपकी भाषा में नहीं है।", "ଏହି ଲେଖା ଏପର୍ଯ୍ୟନ୍ତ ଆପଣଙ୍କ ଭାଷାରେ ନାହିଁ।"], "On this page": ["इस पन्ने में", "ଏହି ପୃଷ୍ଠାରେ"],
+  "This text is not published yet": ["यह लेख अभी प्रकाशित नहीं हुआ है", "ଏହି ଲେଖା ଏପର୍ଯ୍ୟନ୍ତ ପ୍ରକାଶ ହୋଇନାହିଁ"], "It appears here once it has been approved, with the date from which it applies.": ["मंज़ूरी के बाद यह यहाँ दिखेगा, साथ में वह तारीख़ जिससे यह लागू है।", "ଅନୁମୋଦନ ପରେ ଏହା ଏଠାରେ ଦେଖାଯିବ, ସାଙ୍ଗରେ ଯେଉଁ ତାରିଖରୁ ଲାଗୁ।"],
+  "What was done here, by whom and when": ["यहाँ क्या हुआ, किसने किया और कब", "ଏଠାରେ କ’ଣ ହେଲା, କିଏ କଲା ଓ କେବେ"], "Find in the activity": ["गतिविधि में खोजें", "କାର୍ଯ୍ୟକଳାପରେ ଖୋଜନ୍ତୁ"], "Everything": ["सब कुछ", "ସବୁ"], "Campaigns": ["अभियान", "ଅଭିଯାନ"], "Paper sheets": ["काग़ज़ की सूचियाँ", "କାଗଜ ତାଲିକା"], "Places": ["जगहें", "ସ୍ଥାନ"], "People and access": ["लोग और अनुमति", "ଲୋକ ଓ ଅନୁମତି"], "Other": ["अन्य", "ଅନ୍ୟ"], "Removed or archived": ["हटाए या संग्रह में रखे", "ହଟାଯାଇଛି କିମ୍ବା ସଂଗ୍ରହରେ"],
+  "Nothing here matches.": ["ऐसा कुछ नहीं मिला।", "ଏପରି କିଛି ମିଳିଲା ନାହିଁ।"], "Show everything again": ["फिर सब दिखाएँ", "ପୁଣି ସବୁ ଦେଖାନ୍ତୁ"], "Today": ["आज", "ଆଜି"], "Yesterday": ["कल", "ଗତକାଲି"], "Show more": ["और दिखाएँ", "ଆହୁରି ଦେଖାନ୍ତୁ"], "Download this list": ["यह सूची डाउनलोड करें", "ଏହି ତାଲିକା ଡାଉନଲୋଡ୍ କରନ୍ତୁ"], "by": ["द्वारा", "ଦ୍ୱାରା"], "Kind": ["किस बारे में", "କାହା ବିଷୟରେ"],
+  "characters.": ["अक्षर।", "ଅକ୍ଷର।"],
+};

@@ -1,3 +1,4 @@
+import { SupportContactLine } from "../support/SupportContact";
 import { here } from "../i18n/phrases";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -203,6 +204,7 @@ export function VoiceupAccountPage({ supporterAccountId }: VoiceupAccountPagePro
         <p>{message || t("account.dashboard.unavailable")}</p>
         <button className="secondary-button" type="button" onClick={() => { logoutObserved.current = false; setReload(value => value + 1); }}>{t("accountSession.retry")}</button>
         <a className="primary-link-button" href="/login">{t("account.dashboard.signIn")}</a>
+        <SupportContactLine topic="My account" />
       </section></main>
     );
   }

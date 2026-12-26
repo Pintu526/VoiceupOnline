@@ -1,5 +1,5 @@
 -- GENERATED. READ-ONLY. DEVELOPMENT ONLY. Exact reconciliation of local migration files against the target ledger.
--- Local files: 192. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
+-- Local files: 193. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
 WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20260716', 'campaign_admin_secure_storage_auth_pilot', false, false),
   ('20260717', 'storage_policy_consolidation', false, false),

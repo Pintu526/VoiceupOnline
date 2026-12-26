@@ -1,3 +1,4 @@
+import { agreedChannels } from "../../communication/consent";
 import { Fragment, useMemo, useState } from "react";
 import type { AuthorityRule, Campaign, ScanReviewItem, Signer } from "../../types";
 import { Facts, StatusText } from "../../design/kit";
@@ -26,7 +27,7 @@ type Part = "people" | "groups" | "places";
 const daysAgo = (value: string) => { const at = new Date(value).getTime(); return Number.isNaN(at) ? Infinity : Math.floor((Date.now() - at) / 86_400_000); };
 const onPaper = (signer: Signer) => signer.source === "scan" || signer.source === "field";
 const district = (signer: Signer) => locationReferenceDisplay(signer.locationReference, signer, "district");
-const mayWrite = (signer: Signer) => signer.noOngoingCommunications !== true && (signer.smsConsent === true || signer.whatsappConsent === true);
+const mayWrite = (signer: Signer) => agreedChannels(signer).length > 0;
 
 /** Everyone who signed. Every figure is counted from their records; nothing here is a score or an estimate. */
 export function MovementCrmTab({ campaigns, activeCampaign, signers, campaignSigners, onOpenOrganise }: MovementCrmTabProps) {

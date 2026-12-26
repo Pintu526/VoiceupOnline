@@ -83,7 +83,7 @@ function ProfileCard({ ownership, lang }: { ownership: SupporterOwnershipAccess;
   const client = useMemo(() => getSupporterAuthClient() as unknown as RpcClient, []);
   const [profile, setProfile] = useState<ProfileState | null | undefined>(undefined);
   const [fields, setFields] = useState<Fields>(EMPTY_FIELDS);
-  const [consents, setConsents] = useState<Consents>({ sms: true, whatsapp: true, email: true });
+  const [consents, setConsents] = useState<Consents>({ sms: false, whatsapp: false, email: false });
   const [state, setState] = useState<"idle" | "saving" | "saved" | "conflict" | "failed">("idle");
 
   const load = useCallback(async () => {
@@ -93,7 +93,7 @@ function ProfileCard({ ownership, lang }: { ownership: SupporterOwnershipAccess;
     setProfile(parsed);
     if (parsed) {
       setFields({ ...EMPTY_FIELDS, ...parsed.original, ...parsed.submitted } as Fields);
-      setConsents({ sms: parsed.submitted.consents?.sms ?? true, whatsapp: parsed.submitted.consents?.whatsapp ?? true, email: parsed.submitted.consents?.email ?? true });
+      setConsents({ sms: parsed.submitted.consents?.sms ?? false, whatsapp: parsed.submitted.consents?.whatsapp ?? false, email: parsed.submitted.consents?.email ?? false });
     }
   }, [client, ownership.workspaceId, ownership.campaignId]);
 

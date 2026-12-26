@@ -1,3 +1,4 @@
+import { agreedChannels, agreedTo, refusesMessages } from "../../communication/consent";
 import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { Copy, Download, Printer, Share2 } from "lucide-react";
 import type { Campaign, IntegrationSettings, Organization, Signer } from "../../types";
@@ -28,8 +29,7 @@ interface EngagementTabProps {
   onCopyText: (text: string) => void;
 }
 type Part = "write" | "share" | "services";
-const refuses = (signer: Signer) => signer.noOngoingCommunications === true;
-const agreed = (signer: Signer) => !refuses(signer) && (signer.smsConsent === true || signer.whatsappConsent === true);
+const agreed = (signer: Signer) => agreedChannels(signer).length > 0;
 
 export function EngagementTab(props: EngagementTabProps) {
   const { t } = useTranslation();
@@ -43,7 +43,7 @@ function Messages({ activeCampaign, organization, integrations, campaignSigners,
   const say = (english: string) => phrase(language, english);
   const number = (value: number) => value.toLocaleString(`${language}-IN`);
   const [part, setPart] = useState<Part>("write");
-  const [group, setGroup] = useState("all");
+  const [group, setGroup] = useState("agreed");
   const publicUrl = getCampaignPublicUrl(organization, activeCampaign);
   const fill = (text: string) => say(text).split("{title}").join(activeCampaign.title).split("{link}").join(publicUrl);
   const own = (text: string) => renderCampaignMessage(text, { ...activeCampaign, shareUrl: publicUrl }, metrics);
@@ -58,8 +58,9 @@ function Messages({ activeCampaign, organization, integrations, campaignSigners,
   const message = broadcastMessage || drafts[0][1];
 
   const groups = [
-    ["all", "Everyone with a phone number", (signer: Signer) => Boolean(signer.phone)],
     ["agreed", "Agreed to receive messages", (signer: Signer) => Boolean(signer.phone) && agreed(signer)],
+    ["not", "Has not agreed", (signer: Signer) => Boolean(signer.phone) && !agreed(signer)],
+    ["all", "Everyone with a phone number", (signer: Signer) => Boolean(signer.phone)],
     ["verified", "Verified", (signer: Signer) => Boolean(signer.phone) && signer.status === "verified"],
     ["waiting", "Not verified yet", (signer: Signer) => Boolean(signer.phone) && signer.status === "pending"],
     ["paper", "Signed on paper", (signer: Signer) => Boolean(signer.phone) && (signer.source === "scan" || signer.source === "field")]
@@ -103,7 +104,7 @@ function Messages({ activeCampaign, organization, integrations, campaignSigners,
             {drafts.map(([name]) => <option key={name} value={name}>{say(name)}</option>)}</select></label>
           <label className="v-find v-words"><span>{say("Message")}</span><textarea rows={8} value={message} onChange={(event) => setBroadcastMessage(event.target.value)} /></label>
           <div className="v-run-ways"><button type="button" className="secondary-button" onClick={() => onCopyText(message)}><Copy size={16} aria-hidden="true" /> {say("Copy message")}</button><a className="secondary-link-button" href={whatsAppLink("", message)} target="_blank" rel="noreferrer">{say("Send to a WhatsApp group")}</a></div>
-          <p className="v-run-note">{say("Write only to people who agreed. The links open your own WhatsApp or SMS app; VoiceUp cannot see whether a message arrived.")}</p>
+          <p className="v-run-note">{say("A person can be written to only on a channel they agreed to. The links open your own WhatsApp or SMS app; VoiceUp cannot see whether a message arrived.")}</p>
         </section>
         <section><h2>{say("Send to")}</h2>
           {campaignSigners.length === 0 ? <Empty title={say("Nobody has signed yet")}>{say("Share the campaign page or take paper sheets out. Each person appears here as soon as they sign.")}</Empty> : <>
@@ -111,12 +112,12 @@ function Messages({ activeCampaign, organization, integrations, campaignSigners,
               <label className="v-find"><span>{say("Show")}</span><select value={group} onChange={(event) => setGroup(event.target.value)}>{groups.map(([id, name, test]) => <option key={id} value={id}>{say(name)} ({number(campaignSigners.filter(test).length)})</option>)}</select></label>
               <label className="v-find"><span>{say("Find by name, phone or place")}</span><input type="search" value={people.query} onChange={(event) => people.setQuery(event.target.value)} /></label>
             </div>
-            {people.total === 0 ? <Empty title={say("Nobody matches")} action={<button type="button" className="secondary-button" onClick={() => { setGroup("all"); people.setQuery(""); }}>{say("Show everyone")}</button>} /> : <>
+            {people.total === 0 ? <Empty title={say(group === "agreed" && !people.query ? "Nobody has agreed to messages yet" : "Nobody matches")} action={<button type="button" className="secondary-button" onClick={() => { setGroup("all"); people.setQuery(""); }}>{say("Show everyone")}</button>} /> : <>
               <ul className="v-rows">{people.shown.map((signer) => <li key={signer.id}>
-                <div><strong>{signer.name || say("No name given")}</strong><p>{signer.phone}{agreed(signer) ? "" : `, ${say(refuses(signer) ? "asked for no messages" : "has not agreed to messages")}`}</p></div>
-                {refuses(signer) ? <span /> : <div className="v-run-ways">
-                  <a className="v-quiet" href={whatsAppLink(signer.phone, message)} target="_blank" rel="noreferrer" aria-label={`WhatsApp: ${signer.name || signer.phone}`}>WhatsApp</a>
-                  <a className="v-quiet" href={smsLink(signer.phone, message)} aria-label={`SMS: ${signer.name || signer.phone}`}>SMS</a></div>}
+                <div><strong>{signer.name || say("No name given")}</strong><p>{agreed(signer) ? signer.phone : say(refusesMessages(signer) ? "Asked for no messages" : "Has not agreed to SMS or WhatsApp")}</p></div>
+                {agreed(signer) ? <div className="v-run-ways">
+                  {agreedTo(signer, "whatsapp") && <a className="v-quiet" href={whatsAppLink(signer.phone, message)} target="_blank" rel="noreferrer" aria-label={`WhatsApp: ${signer.name || signer.phone}`}>WhatsApp</a>}
+                  {agreedTo(signer, "sms") && <a className="v-quiet" href={smsLink(signer.phone, message)} aria-label={`SMS: ${signer.name || signer.phone}`}>SMS</a>}</div> : <span />}
               </li>)}</ul>
               <RegisterFoot register={people} /></>}</>}
         </section>

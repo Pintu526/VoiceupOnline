@@ -53,6 +53,9 @@ export function records(now = Date.now()) {
     campaign("cmp-library", "evening-library-hours", { title: "Evening library hours", description: "Keep the district library open until 9 pm for students who work in the day.", appealContent: "Students who work in the day need the library in the evening." }, { category: "Education", goal: 300, status: "Draft", startDate: iso(now + 6 * DAY).slice(0, 10) })
   ];
   const signers = [];
+  const agreement = (source, i, supporterId, campaignId, recordedAt) => i % 17 === 0 ? { noOngoingCommunications: true }
+    : source === "online" ? { consents: { campaignCommunication: { granted: i % 5 < 3, recordedAt, version: "sample", captureSource: "public_web", campaignId, supporterId } } }
+    : { paperConsentRecorded: true, smsConsent: i % 3 === 0, whatsappConsent: i % 3 !== 1 };
   const add = (campaignId, count, days) => {
     for (let i = 0; i < count; i += 1) {
       const [state, district, blocks] = pick(WEIGHTED);
@@ -66,7 +69,7 @@ export function records(now = Date.now()) {
         id, campaignId, name, email: `person${signers.length + 1}@example.invalid`, phone: `90000${String(10000 + signers.length)}`, whatsappNumber: "", telegramHandle: "",
         otpVerified: status === "verified", verificationMethod: source === "online" ? "screen_otp" : "direct", selectedAuthorityId: "auth-1", selectedAuthorityName: "Transport Department (sample)",
         country: "India", state, district, block: pick(blocks), panchayat: "", address: "", postalCode: "", comment: pick(COMMENTS), source, status, signedAt: iso(now - age * DAY - 60000),
-        referralCode: `S${1000 + signers.length}`, consentAccepted: true, collectorName: source === "field" ? pick(["Field team A", "Field team B", "Field team C"]) : undefined
+        referralCode: `S${1000 + signers.length}`, consentAccepted: true, ...agreement(source, i, id, campaignId, iso(now - age * DAY - 60000)), collectorName: source === "field" ? pick(["Field team A", "Field team B", "Field team C"]) : undefined
       });
     }
   };

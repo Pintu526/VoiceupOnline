@@ -1,6 +1,6 @@
 // Draws the owner's pages from their parts. Text is always text: nothing on a page can carry markup, styles or scripts.
 import { signInHref } from "../../platform/signIn";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "../../../businessOs/design/Primitives";
 import { say, type Answers, type Words } from "../../forms/model";
 import { allParts, type CollectionLink, type Definition, type Page, type PageLink, type Part, type SimplePart } from "../../pages/model";
@@ -106,8 +106,12 @@ function SiteView({ installationId, slug, base, locale, name, tagline, page = "h
   // The first words of a page are what a search engine and a shared link show beneath its name.
   useEffect(() => { if (!site.data || detail) return; const first = p?.about ?? (p ? allParts(p.parts).find((x) => x.type === "text") as { text?: Words } | undefined : undefined)?.text; setApp({ name }); void setMeta({ title: p && !home ? `${say(p.title, locale)} · ${name}` : name, description: (first && say(first, locale)) || (tagline ?? undefined), address: new URL(home ? base : `${base}/${page}`, location.origin).href }); }, [p, home, locale, name, detail, tagline, base, page, site.data]);
   const theShop = home ? shop(setDetail, Boolean(p)) : null, needs = p ? allParts(p.parts).some((x) => x.type === "records" || x.type === "entry") : false, look: Looks = { base, slug, signedIn: site.data?.signedIn ?? false, collections: collections.data ?? [], shop: theShop, c };
+  // On a phone a buyer sees the goods first: the shop comes before the owner's opening and the menu of pages.
+  const phone = useSyncExternalStore((on) => { const m = matchMedia("(max-width: 700px)"); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, () => matchMedia("(max-width: 700px)").matches), shopFirst = phone && home && Boolean(p?.parts.some((x) => x.type === "shop"));
+  const inOrder = p ? shopFirst ? [...p.parts].sort((a, b) => Number(b.type === "shop") - Number(a.type === "shop")) : p.parts : [];
   if (!site.data && !site.error) return <p role="status">…</p>;
-  return <>{(site.data?.menu.length ?? 0) > 0 && <nav className="ep-menu" aria-label={t("pagesMenu")}>{!home && <a href={linkAddress({ area: "home" }, base, locale)}>{t("l_home")}</a>}{site.data!.menu.map((m) => <a key={m.slug} href={linkAddress({ page: m.slug }, base, locale)} aria-current={m.slug === page ? "page" : undefined}>{say(m.title, locale)}</a>)}</nav>}
-    <h1>{home || !p ? name : say(p.title, locale)}</h1>{home && !detail && tagline && !p && <p>{tagline}</p>}
-    {!p ? home ? theShop : <p role="alert">{t("notFound")}</p> : <div className="ep-page">{p.parts.filter((x) => seen(x, look.signedIn)).map((x) => needs && !collections.data && (x.type === "records" || x.type === "entry") ? null : <div key={x.id} className="ep-block" hidden={detail && x.type !== "shop"}><PartView part={x} look={look} /></div>)}</div>}</>;
+  const menu = (site.data?.menu.length ?? 0) > 0 && <nav className="ep-menu" aria-label={t("pagesMenu")}>{!home && <a href={linkAddress({ area: "home" }, base, locale)}>{t("l_home")}</a>}{site.data!.menu.map((m) => <a key={m.slug} href={linkAddress({ page: m.slug }, base, locale)} aria-current={m.slug === page ? "page" : undefined}>{say(m.title, locale)}</a>)}</nav>;
+  return <>{!shopFirst && menu}
+    <h1 className={shopFirst ? "ec-sr" : undefined}>{home || !p ? name : say(p.title, locale)}</h1>{home && !detail && tagline && (!p || shopFirst) && <p className="ep-tagline">{tagline}</p>}
+    {!p ? home ? theShop : <p role="alert">{t("notFound")}</p> : <div className="ep-page">{inOrder.filter((x) => seen(x, look.signedIn)).map((x) => needs && !collections.data && (x.type === "records" || x.type === "entry") ? null : <div key={x.id} className="ep-block" hidden={detail && x.type !== "shop"}><PartView part={x} look={look} /></div>)}</div>}{shopFirst && !detail && menu}</>;
 }

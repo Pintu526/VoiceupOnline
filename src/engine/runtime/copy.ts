@@ -12,6 +12,7 @@ const copy = {
   failed: ["The application could not be loaded. Try again.", "ऐप लोड नहीं हो सका। फिर कोशिश करें।", "ଆପ୍ ଲୋଡ୍ ହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।"],
   retry: ["Try again", "फिर कोशिश करें", "ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ"],
   notConfigured: ["Applications are not available in this environment.", "इस परिवेश में ऐप उपलब्ध नहीं हैं।", "ଏହି ପରିବେଶରେ ଆପ୍ ଉପଲବ୍ଧ ନାହିଁ।"],
+  language: ["Language", "भाषा", "ଭାଷା"],
   areas: ["Application areas", "ऐप के भाग", "ଆପ୍‌ର ଅଂଶ"],
   public: ["Home", "होम", "ମୂଳ ପୃଷ୍ଠା"],
   account: ["My account", "मेरा खाता", "ମୋ ଖାତା"],

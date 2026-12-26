@@ -5,7 +5,7 @@ import { faultSentence } from "../platform/fault";
 import { signInHref } from "../platform/signIn";
 import { BillingDesk, MyAgreements } from "./billing/Billing";
 import { translateBilling } from "./billing/copy";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, useSyncExternalStore } from "react";
 import { BadgeCheck, Search, ShoppingBasket } from "lucide-react";
 import { Button, Modal } from "../../businessOs/design/Primitives";
 import type { Locale } from "../ui/copy";
@@ -115,6 +115,7 @@ function useShowing() {
   return [showing, (next: Showing) => { const q = new URLSearchParams(location.search); q.delete("item"); q.delete("basket"); q.delete("product"); q.delete("seller"); if (next.seller) q.set("seller", next.seller); if (next.product) q.set("product", next.product); if (next.item) q.set("item", next.item); if (next.basket) q.set("basket", ""); history.pushState(null, "", `${location.pathname}${q.size ? `?${q}` : ""}`); set(next); scrollTo({ top: 0 }); }] as const;
 }
 
+const useNarrow = () => useSyncExternalStore((on) => { const m = matchMedia("(max-width: 700px)"); m.addEventListener("change", on); return () => m.removeEventListener("change", on); }, () => matchMedia("(max-width: 700px)").matches);
 /** No goods to show: either the choices leave nothing, or the shop is new. Both say what to do next. */
 function EmptyShelf({ narrowed, clear, base, k }: { narrowed: boolean; clear: () => void; base: string; k: ReturnType<typeof translateCatalogue> }) {
   return <div className="es-empty-shelf"><h3>{k(narrowed ? "shelfNone" : "shelfNew")}</h3><p>{k(narrowed ? "shelfNoneHelp" : "shelfNewHelp")}</p><div className="es-actions">{narrowed ? <Button variant="primary" onClick={clear}>{k("shelfClear")}</Button> : <a className="vu-button" data-variant="primary" href={`${base}/seller`}>{k("shelfSell")}</a>}</div></div>;
@@ -140,9 +141,16 @@ function Shop({ saas, installationId, slug, base, locale, t, onDetail, designed 
   const [page, setPage] = useState<Browse>();
   const cards = useCards((page?.listings ?? []).map((l) => l.listingId), c), wm = translateMedia(locale), prices = useLivePrices((page?.listings ?? []).map((l) => l.listingId), place, c), also = useAlso(c);
   const [error, setError] = useState<string>();
-  const [signedIn, setSignedIn] = useState(false);
+  const [signedIn, setSignedIn] = useState(false), [mine, setMine] = useState<Record<string, number>>({}), [putting, setPutting] = useState("");
   const [, named] = useState(0);
-  const recount = useCallback(() => { void c.api.basket(installationId).then((b) => setCount(b.lines.length)).catch(() => setCount(0)); }, [c, installationId]);
+  const recount = useCallback(() => { void c.api.basket(installationId).then((b) => { setCount(b.lines.length); setMine(Object.fromEntries(b.lines.map((l) => [l.listingId, l.quantity]))); }).catch(() => { setCount(0); setMine({}); }); }, [c, installationId]);
+  // One press buys what needs no choice. Whatever does (options, a time, a minimum) opens the article instead.
+  const buy = (l: { listingId: string; options?: number; bookable?: boolean }) => {
+    if (mine[l.listingId]) { show({ basket: true }); return; }
+    if (!signedIn || l.bookable || (l.options ?? 0) > 1) { show({ item: l.listingId }); return; }
+    setPutting(l.listingId);
+    void c.api.setBasket(l.listingId, null, 1).then(recount).catch(() => show({ item: l.listingId })).finally(() => setPutting(""));
+  };
   useEffect(() => { if (signedIn) recount(); }, [signedIn, recount, showing]);
   useEffect(() => { void saas.userId().then((id) => setSignedIn(Boolean(id))).catch(() => undefined); }, [saas]);
   const asked = useMemo(() => ({ ...(filter.q.trim() ? { q: filter.q.trim() } : {}), ...(filter.category.length ? { category: filter.category } : {}), ...(filter.territory.length ? { territory: filter.territory } : {}), ...(filter.minRating ? { minRating: filter.minRating } : {}), ...(filter.available ? { available: "true" } : {}), ...(filter.certified ? { certified: "true" } : {}), ...finerFilter(finer) }), [filter, finer]);
@@ -160,21 +168,25 @@ function Shop({ saas, installationId, slug, base, locale, t, onDetail, designed 
     return () => { current = false; clearTimeout(timer); };
   }, [saas, slug, filter, asked, t, signedIn]);
   // The choices stand beside the goods where there is room; on a phone they open when asked for.
-  const [wide] = useState(() => matchMedia("(min-width: 62rem)").matches), narrowed = [filter.minRating, filter.available, filter.certified, filter.territory.length, designed && filter.category.length > 1].filter(Boolean).length;
+  const [wide] = useState(() => matchMedia("(min-width: 62rem)").matches), phone = useNarrow(), narrowed = [filter.minRating, filter.available, filter.certified, filter.territory.length, designed && filter.category.length > 1].filter(Boolean).length;
   const set = (next: Partial<typeof filter>) => setFilter({ ...filter, offset: 0, ...next });
   const bar = signedIn && <div className="ec-bar"><Button variant="outline" onClick={() => show({ basket: true })}><ShoppingBasket size={18} aria-hidden="true" />{c.t("basket")}{count > 0 && ` (${formatNumber(count, locale)})`}</Button></div>;
+  // On a phone the goods come first; what the shop would like to show follows them.
+  const offers = <><Promoted onOpen={(item) => show({ item })} c={c} />{!filter.q && !filter.category.length && <WantedNow onOpen={(item) => show({ item })} c={c} />}{signedIn && <ForYou onOpen={(item) => show({ item })} c={c} />}</>;
+  const asking = signedIn && <AskShop categories={page?.categories ?? []} onSearch={(x) => { setFiner({ ...finer, max: x.maxPriceMinor ? String(x.maxPriceMinor / 100) : "" }); set({ q: x.q, category: x.category ?? [], available: x.available ?? false }); }} c={c} />;
+  const sorting = <label>{t("sort")}<select value={filter.sort} onChange={(e) => set({ sort: e.target.value })}><option value="">{filter.q.trim() ? k("best") : t("newest")}</option><option value="popular">{k("popular")}</option><option value="price-asc">{t("priceLow")}</option><option value="price-desc">{t("priceHigh")}</option><option value="rating">{c.t("bestRated")}</option></select></label>, found = page && <p role="status" className="es-help">{formatNumber(page.total, locale)} {t("results")}</p>;
   if (showing.product) return <div className="es-store">{bar}<ProductCard key={showing.product} id={showing.product} onOpen={(item) => show({ item })} onBack={() => show({})} c={c} /></div>;
   if (showing.seller) return <div className="es-store">{bar}<SellerPage key={showing.seller} id={showing.seller} onBack={() => show({})} onOpen={(item) => show({ item })} c={c} /></div>;
   if (showing.item) return <div className="es-store">{bar}<ProductView key={showing.item} id={showing.item} signedIn={signedIn} place={place} onPlace={setPlace} onBack={() => show({})} onBasket={() => show({ basket: true })} onOpen={(item) => show({ item })} onSeller={(seller) => show({ seller })} c={c} /></div>;
   if (showing.basket && signedIn) return <div className="es-store"><PolicyGate to="order" c={c} /><BasketView place={place} onPlace={setPlace} onBack={() => show({})} base={base} onChanged={recount} c={c} /></div>;
-  return <div className="es-store"><ServiceBanner c={c} /><Arrival signedIn={signedIn} c={c} /><Promoted onOpen={(item) => show({ item })} c={c} />{!filter.q && !filter.category.length && <WantedNow onOpen={(item) => show({ item })} c={c} />}{signedIn && <ForYou onOpen={(item) => show({ item })} c={c} />}
+  return <div className="es-store"><ServiceBanner c={c} /><Arrival signedIn={signedIn} c={c} />{!phone && offers}
     <div className="es-find">
       <div className="es-filters" role="search"><label className="es-search"><span>{t("search")}</span><span><Search size={18} aria-hidden="true" /><input type="search" list="engine-words" placeholder={t("search")} value={filter.q} maxLength={100} onChange={(e) => set({ q: e.target.value })} /><SpeakButton locale={locale} onWords={(q) => set({ q })} /></span></label><Suggestions id="engine-words" slug={slug} text={filter.q} c={c} />{bar}</div>
-      {signedIn && <AskShop categories={page?.categories ?? []} onSearch={(x) => { setFiner({ ...finer, max: x.maxPriceMinor ? String(x.maxPriceMinor / 100) : "" }); set({ q: x.q, category: x.category ?? [], available: x.available ?? false }); }} c={c} />}
+      {!phone && asking}
     </div>
     {(page?.categories.filter((x) => x.path.length === 1).length ?? 0) > 1 && <ul className="ek-kinds" aria-label={t("category")}>{page!.categories.filter((x) => x.path.length === 1).map((x) => { const on = pathKey(filter.category.slice(0, 1)) === pathKey(x.path); return <li key={pathKey(x.path)}><button type="button" aria-pressed={on} onClick={() => set({ category: on ? [] : x.path })}>{categoryName(page!.categories, x.path, locale, "")}</button></li>; })}</ul>}
-    <div className="es-shelves"><details className="es-narrow" open={wide || undefined}><summary>{k("narrow")}{narrowed > 0 && <span className="es-tag" data-state="active">{formatNumber(narrowed, locale)}</span>}</summary>
-      <form className="es-filters" onSubmit={(e) => e.preventDefault()}>
+    <div className="es-shelves"><details className="es-narrow" open={wide || undefined}><summary>{phone ? k("narrowSort") : k("narrow")}{narrowed > 0 && <span className="es-tag" data-state="active">{formatNumber(narrowed, locale)}</span>}{phone && found}</summary>
+      <form className="es-filters" onSubmit={(e) => e.preventDefault()}>{phone && sorting}
         {(!designed || page?.categories.some((x) => x.path.length > 1)) && <CategorySelect categories={page?.categories ?? []} value={filter.category} onChange={(category) => set({ category })} label={t("category")} locale={locale} t={t} all />}
         <label className="es-check"><input type="checkbox" checked={filter.available} onChange={(e) => set({ available: e.target.checked })} />{c.t("onlyAvailable")}</label>
         <label className="es-check"><input type="checkbox" checked={filter.certified} onChange={(e) => set({ certified: e.target.checked })} />{wm("onlyChecked")}</label>
@@ -187,19 +199,20 @@ function Shop({ saas, installationId, slug, base, locale, t, onDetail, designed 
     <div className="es-results">
     {picked.length > 1 && !comparing && <div className="ec-bar"><Button variant="primary" onClick={() => setComparing(true)}>{k("comparing", { n: formatNumber(picked.length, locale) })}</Button></div>}{comparing && picked.length > 0 && <Compare ids={picked} onClose={() => { setComparing(false); setPicked([]); }} onOpen={(item) => show({ item })} c={c} />}
     {error && <p role="alert">{error}</p>}
-    {page && <><Corrected groups={page.corrected} c={c} /><div className="es-count"><p role="status" className="es-help">{formatNumber(page.total, locale)} {t("results")}</p><label>{t("sort")}<select value={filter.sort} onChange={(e) => set({ sort: e.target.value })}><option value="">{filter.q.trim() ? k("best") : t("newest")}</option><option value="popular">{k("popular")}</option><option value="price-asc">{t("priceLow")}</option><option value="price-desc">{t("priceHigh")}</option><option value="rating">{c.t("bestRated")}</option></select></label></div>
+    {page && <><Corrected groups={page.corrected} c={c} />{!phone && <div className="es-count">{found}{sorting}</div>}
       {!page.listings.length ? <EmptyShelf narrowed={Object.keys(asked).length > 0} clear={() => { setFilter({ q: "", category: [], territory: [], sort: filter.sort, offset: 0, minRating: "", available: false, certified: false }); setFiner(nothingFiner); }} base={base} k={k} /> : <ul className="es-listings">{page.listings.map((x) => ({ ...x, title: cards.get(x.listingId)?.title ?? x.title, description: cards.get(x.listingId)?.description ?? x.description })).map((l) => <li key={l.listingId}><CardPicture card={cards.get(l.listingId)} title={l.title} />
-        <small>{categoryName(page.categories, l.category, locale, "")}</small><h3>{l.title}</h3>{l.description && <p>{l.description}</p>}
+        <small>{categoryName(page.categories, l.category, locale, "")}</small><h3>{l.title}</h3>{!phone && l.description && <p>{l.description}</p>}
         <strong className="es-price">{(l.options ?? 0) > 1 && <small>{c.t("from")} </small>}{formatMoney(prices.get(l.listingId)?.unitMinor ?? l.priceMinor, l.currency, locale)}{(prices.get(l.listingId)?.wasMinor ?? 0) > (prices.get(l.listingId)?.unitMinor ?? 0) && <s>{formatMoney(prices.get(l.listingId)!.wasMinor, l.currency, locale)}</s>}</strong><About minor={prices.get(l.listingId)?.unitMinor ?? l.priceMinor} currency={l.currency} also={also} c={c} /><PriceWhy price={prices.get(l.listingId)} c={c} /><Stars rating={l.rating ?? null} count={l.reviews} c={c} />
         <p className="es-help">{t("soldBy")} {l.seller}{l.verified && <span className="es-verified"><BadgeCheck size={15} aria-hidden="true" />{t("verified")}</span>}{cards.get(l.listingId)?.checked && <CheckedMark c={c} />}</p>
         {!l.available && <span className="es-tag">{t("outOfStock")}</span>}{l.productId && (l.offers ?? 0) > 1 && <Button onClick={() => show({ product: l.productId! })}>{k("offers", { n: formatNumber(l.offers ?? 0, locale) })}</Button>}
-        {!page.off?.includes("compare") && <label className="es-check"><input type="checkbox" checked={picked.includes(l.listingId)} disabled={picked.length >= 4 && !picked.includes(l.listingId)} aria-label={`${k("compare")}: ${l.title}`} onChange={(e) => setPicked(e.target.checked ? [...picked, l.listingId] : picked.filter((x) => x !== l.listingId))} />{k("compare")}</label>}
+        {!phone && !page.off?.includes("compare") && <label className="es-check"><input type="checkbox" checked={picked.includes(l.listingId)} disabled={picked.length >= 4 && !picked.includes(l.listingId)} aria-label={`${k("compare")}: ${l.title}`} onChange={(e) => setPicked(e.target.checked ? [...picked, l.listingId] : picked.filter((x) => x !== l.listingId))} />{k("compare")}</label>}
         <a className="vu-button" data-variant="primary" href={`?item=${l.listingId}`} aria-label={`${c.t(l.bookable ? "book" : "view")}: ${l.title}`} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); recent.put({ id: l.listingId, title: l.title }, (x, y) => x.id === y.id); show({ item: l.listingId }); }}>{c.t(l.bookable ? "book" : "view")}</a>
+        {l.available && !l.bookable && <Button className="es-buy" variant={mine[l.listingId] ? "outline" : "primary"} busy={putting === l.listingId} aria-label={`${k(mine[l.listingId] ? "inBasket" : "buy")}: ${l.title}`} onClick={() => buy(l)}>{k(mine[l.listingId] ? "inBasket" : "buy")}</Button>}
       </li>)}</ul>}
       {page.listings.length < page.total && <Button variant="outline" onClick={() => setFilter({ ...filter, offset: page.listings.length })}>{t("more")}</Button>}
 </>}
     </div></div>
-    {page && <div className="es-after">
+    {page && <div className="es-after">{phone && <>{offers}{asking}</>}
       {!page.off?.includes("sellers") && <FindSeller categories={page.categories} onSeller={(seller) => show({ seller })} c={c} />}<AlsoPicker also={also} c={c} /><Recent list={recent} onOpen={(item) => show({ item })} c={c} /><HelpPages c={c} />{!signedIn && <p className="er-notice">{t("signInToOrder")} <a href={signInHref()}>{t("signIn")}</a></p>}
       {signedIn && !page.off?.includes("now") && <NeedNow categories={page.categories} place={place} onPlace={setPlace} c={c} />}{signedIn && page.reverse && <PostNeed key={pathKey(area ?? [])} folded={designed} area={area} saas={saas} installationId={page.installationId} categories={page.categories} base={base} locale={locale} t={t} />}</div>}
   </div>;

@@ -1451,10 +1451,10 @@ export function ScansTab({
                 <>
                   {cameraRecommended && (
                     <div className="document-camera-recommendation" role="alert">
-                      <strong>{say("The photo is not clear enough to read the rows by itself.")}</strong>
-                      <span>{say("Photograph the sheet again, flat and in good light.")}</span>
+                      <strong>{say("Document quality is too low for reliable automatic extraction.")}</strong>
+                      <span>{say("Recommended: Retake using VoiceUp Document Camera.")}</span>
                       <button className="primary-button" type="button" onClick={() => setDocumentCameraOpen(true)}>
-                        <Camera size={20} /> {say("Photograph the sheet")}
+                        <Camera size={20} />{language === "en" ? <> Open Camera</> : <> {say("Photograph the sheet")}</>}
                       </button>
                     </div>
                   )}

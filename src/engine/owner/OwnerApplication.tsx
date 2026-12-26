@@ -1,3 +1,4 @@
+import { SupportView } from "../../support/SupportView";
 import { ProductMark } from "../../design/kit";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Plus, Settings2 } from "lucide-react";
@@ -69,8 +70,8 @@ function Header({ locale, setLocale, t, showLanguage }: {
         </a>
         <nav aria-label={t("home")}>
           {/^\/engine\/?$/.test(location.pathname) && <a href="/#products">← VoiceUp</a>}
-          <a href="/engine/apps" aria-current={location.pathname === "/engine/apps" ? "page" : undefined}>{t("apps")}</a>
           <a href="/engine/apps/saas" aria-current={location.pathname.startsWith("/engine/apps/saas") ? "page" : undefined}>{translateSaas(locale)("saasTitle")}</a>
+          <a href="/engine/apps" aria-current={location.pathname === "/engine/apps" ? "page" : undefined}>{t("apps")}</a>
           {showLanguage && <select aria-label={t("language")} value={locale} onChange={(event) => {
             if (isLocale(event.target.value)) setLocale(event.target.value);
           }}>
@@ -298,6 +299,7 @@ export default function OwnerApplication() {
       <a className="eo-skip" href="#engine-content">{translate(locale)("skip")}</a>
       <Header locale={locale} setLocale={setLocale} t={t} showLanguage={route.view !== "studio" || !draft} />
       {content}
+      {route.view !== "studio" && <div className="eo-support"><SupportView language={locale} topic="VoiceUp Engine" /></div>}
     </div>
   );
 }

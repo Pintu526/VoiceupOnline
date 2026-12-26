@@ -1,3 +1,4 @@
+import { here } from "../i18n/phrases";
 import * as Toast from "@radix-ui/react-toast";
 
 interface ToastState {
@@ -24,7 +25,7 @@ export function AppToast({ toast, setToast }: AppToastProps) {
         <Toast.Title>{toast.title}</Toast.Title>
         <Toast.Description>{toast.description}</Toast.Description>
       </Toast.Root>
-      <Toast.Viewport className="toast-viewport" />
+      <Toast.Viewport className="toast-viewport" label={`${here("Notifications")} ({hotkey})`} />
     </>
   );
 }

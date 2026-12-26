@@ -1,3 +1,4 @@
+import { printPoster } from "../../publicPage/poster";
 import { daysAfter, indiaDay } from "../../utils/indiaDay";
 import { getSupporterAuthClient } from "../../supporterAuth";
 import { phrase, here, tell } from "../../i18n/phrases";
@@ -1331,7 +1332,7 @@ export function CampaignsTab({
                     >
                       <Download size={16} /> {t("campaignAdmin.actions.downloadPoster")}
                     </button>
-                    <button className="secondary-button" type="button" disabled={!hasDraftSlug} onClick={() => window.print()}>
+                    <button className="secondary-button" type="button" disabled={!hasDraftSlug} onClick={() => void printPoster({ title: campaignDraft.title, line: campaignDraft.description, by: organization.name, url: publicCampaignUrl, language })}>
                       <Printer size={16} /> {t("campaignAdmin.actions.printPoster")}
                     </button>
                   </div>

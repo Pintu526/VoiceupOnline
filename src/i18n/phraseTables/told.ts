@@ -42,4 +42,12 @@ export const told: Phrases = {
   "An existing VoiceUp account was recognized for these details.": ["इस विवरण से VoiceUp खाता पहले से है।", "ଏହି ବିବରଣୀରେ VoiceUp ଖାତା ଆଗରୁ ଅଛି।", "There is already a VoiceUp account with these details."],
   "You have joined {}. Keep the momentum going by inviting people you trust.": ["आप “{}” से जुड़ गए। अपने भरोसे के लोगों को भी बुलाएँ।", "ଆପଣ “{}” ସହ ଯୋଡ଼ିହେଲେ। ନିଜ ଭରସାର ଲୋକଙ୍କୁ ମଧ୍ୟ ଡାକନ୍ତୁ।", "You have joined “{}”. Now invite people you trust."], "Rank #{}": ["स्थान {}", "ସ୍ଥାନ {}", "Place {}"], "Current rank #{}": ["इस समय स्थान {}", "ଏବେ ସ୍ଥାନ {}", "Your place now: {}"], "Showing {} of {} profiles. Local office details remain editable in uploaded authority rules.": ["{} / {} कार्यालय दिख रहे हैं।", "{} / {} କାର୍ଯ୍ୟାଳୟ ଦେଖାଯାଉଛି।", "{} of {} offices shown."],
   "SMS verification securely binds this session to the verified number.": ["SMS का कोड दिखाता है कि यह नंबर आपका है।", "SMS କୋଡ୍ ଦେଖାଏ ଯେ ଏହି ନମ୍ବର ଆପଣଙ୍କର।", "The code by SMS shows that this number is yours."], "WhatsApp verification securely binds this session to the verified number.": ["WhatsApp का कोड दिखाता है कि यह नंबर आपका है।", "WhatsApp କୋଡ୍ ଦେଖାଏ ଯେ ଏହି ନମ୍ବର ଆପଣଙ୍କର।", "The code by WhatsApp shows that this number is yours."], "We will send one code by {}.": ["हम {} से एक कोड भेजेंगे।", "ଆମେ {}ରେ ଗୋଟିଏ କୋଡ୍ ପଠାଇବୁ।"],
+  "{} selected feature add-ons noted for quote": ["{} के अतिरिक्त भाग कोटेशन में", "{} ର ଅତିରିକ୍ତ ଅଂଶ କୋଟେସନ୍‌ରେ", "Extra parts for {} go into the quote"],
+  "{} campaign day(s)": ["अभियान के {} दिन", "ଅଭିଯାନର {} ଦିନ", "{} campaign days"],
+  "{} supporter estimate": ["लगभग {} समर्थक", "ପ୍ରାୟ {} ସମର୍ଥକ", "About {} supporters"],
+  "{} feature add-ons": ["{} के अतिरिक्त भाग", "{} ର ଅତିରିକ୍ତ ଅଂଶ", "Extra parts for {}"],
+  "{} configured per-sign benchmark": ["प्रति हस्ताक्षर {}", "ପ୍ରତି ଦସ୍ତଖତ {}", "{} for each signature"],
+  "Trial ended on {}": ["परीक्षण {} को समाप्त हुआ", "ପରୀକ୍ଷା {} ରେ ସରିଲା"],
+  "1 day trial remaining; ends on {}": ["परीक्षण का 1 दिन बाकी, {} तक", "ପରୀକ୍ଷାର 1 ଦିନ ବାକି, {} ପର୍ଯ୍ୟନ୍ତ", "1 day of the trial is left, until {}"],
+  "{} days trial remaining; ends on {}": ["परीक्षण के {} दिन बाकी, {} तक", "ପରୀକ୍ଷାର {} ଦିନ ବାକି, {} ପର୍ଯ୍ୟନ୍ତ", "{} days of the trial are left, until {}"],
 };

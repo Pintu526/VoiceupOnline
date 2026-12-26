@@ -37,7 +37,7 @@
 [data-petition] .public-section-heading { text-align: start; margin: 0 0 .8rem; display: block; max-inline-size: 42rem; }
 [data-petition] .public-section-heading .eyebrow { display: none; }
 [data-petition] .public-section-heading h2 { font: 650 1.4rem/1.2 var(--v-font); color: var(--v-text); margin: 0; }
-[data-petition] .share-panel-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.4rem; align-items: center; }
+[data-petition] .share-panel-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; align-items: start; } [data-petition] .referral-qr-preview { display: flex; align-items: center; gap: 1.2rem; background: none; border: 0; padding: 0; box-shadow: none; } [data-petition] .referral-qr-preview .status-pill { display: none; } [data-petition] .referral-qr-preview small { display: block; font-size: 1rem; }
 [data-petition] .share-qr-card { background: none; border: 0; padding: 0; box-shadow: none; }
 [data-petition] .share-qr-card > code { display: none; }
 [data-petition] .share-actions-grid { display: flex; flex-wrap: wrap; gap: .5rem; align-content: center; }

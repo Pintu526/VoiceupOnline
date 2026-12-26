@@ -92,7 +92,7 @@ export function ProveModuleTab({ activeCampaign, signers, scanItems, auditLogs }
 
   const history = useMemo(() => {
     const rows: Array<{ id: string; at: string; title: string; detail: string }> = [];
-    for (const log of campaignAudits) rows.push({ id: `audit-${log.id}`, at: log.createdAt || "", title: log.action, detail: log.description || "" });
+    for (const log of campaignAudits) rows.push({ id: `audit-${log.id}`, at: log.createdAt || "", title: log.description || log.action, detail: log.actor || "" });
     for (const event of serverState?.fundAuditFeed ?? []) rows.push({ id: `fund-${event.id}`, at: event.createdAt, title: event.action, detail: phrase(language, "Money") });
     for (const item of serverState?.evidenceItems ?? []) rows.push({ id: `evidence-${item.id}`, at: item.createdAt, title: item.title, detail: `${phrase(language, "Evidence")}: ${phrase(language, sure[item.verificationState][0])}` });
     for (const signer of campaignSigners) rows.push({

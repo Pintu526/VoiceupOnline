@@ -2,6 +2,7 @@ import { QrCode } from "lucide-react";
 import { QrCodeGraphic } from "./QrCodeGraphic";
 import { isValidQrDestination } from "../utils/qr";
 import { useTranslation } from "../i18n";
+import { here } from "../i18n/phrases";
 
 interface ReferralQrPreviewProps {
   value: string;
@@ -14,7 +15,7 @@ export function ReferralQrPreview({ value, label, caption, compact = false }: Re
   const { t } = useTranslation();
   return (
     <div className={compact ? "referral-qr-preview compact" : "referral-qr-preview"}>
-      <QrCodeGraphic value={value} label={`${label} QR code`} />
+      <QrCodeGraphic value={value} label={here("{name} QR code").replace("{name}", label)} />
       <div>
         <strong><QrCode size={16} /> {label}</strong>
         {caption && <small>{caption}</small>}

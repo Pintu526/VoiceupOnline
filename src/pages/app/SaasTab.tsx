@@ -71,7 +71,7 @@ import {
 } from "../../utils/subscription";
 import { getLocationGovernance } from "../../utils/campaign";
 import { useTranslation } from "../../i18n/useTranslation";
-import { phrase } from "../../i18n/phrases";
+import { phrase, tell } from "../../i18n/phrases";
 import { problemOf, problemSentence } from "../../design/problem";
 import { Facts, StatusText } from "../../design/kit";
 import { SubscriptionEntitlementsPanel } from "./SubscriptionEntitlementsPanel";
@@ -291,8 +291,9 @@ export function SaasTab({
       />
 
       {saasSection === "organization" && (
-        <Panel title={t("organization.subscriptionTitle")} icon={<Building2 />}>
+        <Panel title={say("This workspace")} icon={<Building2 />}>
           <form className="form-grid">
+            <h3 className="wide v-form-part">{say("Name and contact")}</h3>
             <Field label={t("organization.name")}>
               <input
                 placeholder={t("organization.namePlaceholder")}
@@ -320,6 +321,7 @@ export function SaasTab({
                 }
               />
             </Field>
+            <h3 className="wide v-form-part">{say("Plan and limits")}</h3>
             <Field label={t("organization.subscriptionPlan")}>
               <select
                 value={currentPlan.name}
@@ -404,21 +406,22 @@ export function SaasTab({
                 }
               />
             </Field>
-            <Field label={t("organization.customDomain")}>
-              <input
-                placeholder="campaigns.customer.in"
-                value={organization.customDomain}
-                onChange={(e) =>
-                  setOrganization({ ...organization, customDomain: e.target.value })
-                }
-              />
-            </Field>
             <Field label={t("organization.paymentReference")}>
               <input
                 placeholder={t("organization.paymentReferencePlaceholder")}
                 value={organization.paymentReference}
                 onChange={(e) =>
                   setOrganization({ ...organization, paymentReference: e.target.value })
+                }
+              />
+            </Field>
+            <h3 className="wide v-form-part">{say("Web address and look")}</h3>
+            <Field label={t("organization.customDomain")}>
+              <input
+                placeholder="campaigns.customer.in"
+                value={organization.customDomain}
+                onChange={(e) =>
+                  setOrganization({ ...organization, customDomain: e.target.value })
                 }
               />
             </Field>
@@ -437,7 +440,7 @@ export function SaasTab({
       )}
 
       {saasSection === "organization" && (
-        <Panel title={t("organization.locationGovernance")} icon={<MapPin />}>
+        <Panel title={say("Area of the campaigns")} icon={<MapPin />}>
           <div className="form-grid">
             <SaasLocationGovernancePicker
               workspaceId={organization.id}
@@ -465,7 +468,7 @@ export function SaasTab({
                 <option value="panchayat">{t("organization.location.panchayat")}</option>
               </select>
             </Field>
-            <div className="info-message wide geography-governance-summary">
+            <div className="wide geography-governance-summary">
               <strong>{t("organization.locationLock")}: {t(`organization.location.${locationGovernance.lockLevel}`)}</strong>
               <span>
                 {t("organization.locationLockHelp")}
@@ -494,13 +497,13 @@ export function SaasTab({
       {saasSection === "usage" && (
         <Panel title={t("settings.usage.title")} icon={<WalletCards />}>
           <Facts label={say("Use this month")} items={[
-            { label: t("settings.usage.currentPlan"), value: currentPlan.name, note: organization.subscriptionStatus === "Trial" ? getTrialCountdownLabel(organization) : getSubscriptionStatusDetail(organization) },
+            { label: t("settings.usage.currentPlan"), value: currentPlan.name, note: tell(organization.subscriptionStatus === "Trial" ? getTrialCountdownLabel(organization) : getSubscriptionStatusDetail(organization)) },
             { label: t("settings.usage.activeCampaigns"), value: `${number(getActiveCampaignCount(campaigns))} / ${say(String(formatPlanLimit(currentPlan.campaignLimit)))}`, note: say("live or paused") },
             { label: say("Signatures"), value: number(activeMonthlySigners), note: `${say("of")} ${number(getEffectiveSignatureLimit(organization))}` },
             { label: say("Paper sheets"), value: number(getMonthlyScanCount(scanItems)), note: `${say("of")} ${number(getEffectiveScanLimit(organization))}` },
             { label: say("Messages"), value: number(getEffectiveMessageLimit(organization)), note: say("allowed; none are sent yet") }
           ]} />
-          <p className="v-run-note">{t("settings.packages.wallet")}: {organization.prepaidWalletEnabled ? `${formatInr(organization.signatureWalletBalanceInr ?? 0)}, ${number(walletCapacity)} ${t("settings.usage.signCapacity")}` : t("settings.usage.walletDisabled")} {say("Reference for a bill")}: {invoiceReference}, {pricingEstimate.label}.</p>
+          <p className="v-run-note">{t("settings.packages.wallet")}: {organization.prepaidWalletEnabled ? `${formatInr(organization.signatureWalletBalanceInr ?? 0)}, ${number(walletCapacity)} ${t("settings.usage.signCapacity")}` : t("settings.usage.walletDisabled")} {say("Reference for a bill")}: {invoiceReference}, {tell(pricingEstimate.label)}.</p>
           <h3 className="v-run-next">{say("Give extra")}</h3>
           <div className="form-grid">
             <Field label={t("settings.usage.extraSignatureCredits")}>
@@ -566,7 +569,7 @@ export function SaasTab({
             </button>
           </div>
           {getSubscriptionBlockReason(organization) && (
-            <p className="error-message">{getSubscriptionBlockReason(organization)}</p>
+            <p className="error-message">{tell(getSubscriptionBlockReason(organization))}</p>
           )}
         </Panel>
       )}
@@ -623,7 +626,7 @@ export function SaasTab({
                   <span>{t("settings.packages.scans")}: {pkg.scanCredits.toLocaleString()}</span>
                   <span>{t("settings.packages.messages")}: {pkg.messageCredits.toLocaleString()}</span>
                 </div>
-                <p>{pkg.description}</p>
+                <p>{say(pkg.description)}</p>
                 <button
                   className="secondary-button"
                   type="button"
@@ -1017,7 +1020,7 @@ export function SaasTab({
                           onChange={(e) => updateFeatureAddOn(feature.key, e.target.checked)}
                         />
                         <span>
-                          <strong>{feature.label}</strong>
+                          <strong>{say(feature.label)}</strong>
                           <small>
                             {included
                               ? `${t("settings.plans.includedIn")} ${currentPlan.name}`
@@ -1031,11 +1034,11 @@ export function SaasTab({
               </div>
               <div className="pricing-estimate-card">
                 <span className="eyebrow">{t("settings.plans.estimatedQuote")}</span>
-                <strong>{pricingEstimate.label}</strong>
+                <strong>{tell(pricingEstimate.label)}</strong>
                 <p>{pricingEstimate.cadenceLabel} {t("settings.plans.pricingFor")} {currentPlan.name}</p>
                 <ul>
                   {pricingEstimate.lineItems.map((item) => (
-                    <li key={item}>{item}</li>
+                    <li key={item}>{tell(item)}</li>
                   ))}
                 </ul>
                 <div className="button-row">
@@ -1052,7 +1055,7 @@ export function SaasTab({
             <table className="v-run-table">
               <thead><tr><th>{t("settings.plans.plan")}</th><th className="num">{t("settings.plans.monthly")}</th><th className="num">{t("settings.plans.quarterly")}</th><th className="num">{t("settings.plans.yearly")}</th><th className="num">{t("settings.plans.campaigns")}</th><th className="num">{t("settings.plans.supporters")}</th><th><span className="v-hide">{t("settings.plans.select")}</span></th></tr></thead>
               <tbody>{subscriptionPlans.map((plan) => { const price = (value: number | null | undefined) => value === null ? t("settings.plans.quote") : formatInr(value ?? plan.monthlyPriceInr ?? 0), now = currentPlan.name === plan.name; return <tr key={plan.name}>
-                <th scope="row">{plan.name}<small>{plan.description}</small></th>
+                <th scope="row">{plan.name}<small>{say(plan.description ?? "")}</small></th>
                 <td className="num" data-label={t("settings.plans.monthly")}>{price(plan.monthlyPriceInr)}</td><td className="num" data-label={t("settings.plans.quarterly")}>{price(plan.quarterlyPriceInr)}</td><td className="num" data-label={t("settings.plans.yearly")}>{price(plan.yearlyPriceInr)}</td>
                 <td className="num" data-label={t("settings.plans.campaigns")}>{say(String(formatPlanLimit(plan.campaignLimit)))}</td><td className="num" data-label={t("settings.plans.supporters")}>{say(String(formatPlanLimit(plan.supporterLimit)))}</td>
                 <td>{now ? <StatusText tone="ok">{t("settings.plans.selected")}</StatusText> : <button type="button" className="v-quiet" aria-label={`${t("settings.plans.select")} ${plan.name}`} onClick={() => onSelectSubscriptionPlan(plan.name)}>{t("settings.plans.select")}</button>}</td>

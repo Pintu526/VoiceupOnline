@@ -216,3 +216,4 @@ body:has(> #root > .engine-owner) { margin: 0; }
   .engine-owner .eo-steps li:not([aria-current="step"]) { font-size: 0; } .engine-owner .eo-steps li:not([aria-current="step"]) span { font-size: .95rem; } .engine-owner .eo-steps li:not([aria-current="step"]) button { font-size: 0; min-inline-size: 2.75rem; }
   .engine-owner .eo-steps { grid-template-columns: none; display: flex; } .engine-owner .eo-steps li { flex: 1 0 2.75rem; } .engine-owner .eo-steps li[aria-current="step"] { flex-grow: 4; white-space: nowrap; }
 }
+.eo-support { max-inline-size: 72rem; margin: 0 auto; padding: 0 1.25rem; } .eo-support address { font-style: normal; display: flex; flex-wrap: wrap; gap: .3rem 1.3rem; align-items: baseline; margin-block: 2rem 2.5rem; padding-block-start: 1rem; border-block-start: 1px solid #d9dfe8; } .eo-support strong { flex: 1 0 100%; } .eo-support a { display: inline-block; padding: .5rem 0; overflow-wrap: anywhere; }

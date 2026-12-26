@@ -44,6 +44,7 @@ const CampaignsTab = lazy(() =>
 );
 import { ActivityTab } from "../pages/app/ActivityTab";
 import { SaasTab } from "../pages/app/SaasTab";
+import { PublicPageTools } from "../publicPage/PublicPageTools";
 import { IdeasTab } from "../pages/app/IdeasTab";
 const PublicCampaignPage = lazy(async () => ({
   default: (await import("../pages/PublicCampaignPage")).PublicCampaignPage
@@ -746,7 +747,7 @@ export function AppShell({
   }
 
   function canAccessWorkspaceTab(tab: Tab): boolean {
-    if (tab === "ideas") return canAccessPlatformAdmin && !isCampaignAdminRoute;
+    if (tab === "ideas") return import.meta.env.DEV && canAccessPlatformAdmin && !isCampaignAdminRoute;
     if (tab === "act") return canPreviewDeferredCampaignOperations();
     if (tab === "growth") return canOpenGrowthModule;
     if (tab === "scans") return canUseFieldCollection;
@@ -1477,7 +1478,7 @@ export function AppShell({
             {!isCampaignAdminRoute && canAccessPlatformAdmin && (
               <NavButton icon={<WalletCards />} label={t("framework.nav.settings")} tab="saas" activeTab={activeTab} onClick={requestTabChange} />
             )}
-            {!isCampaignAdminRoute && canAccessPlatformAdmin && (
+            {import.meta.env.DEV && !isCampaignAdminRoute && canAccessPlatformAdmin && (
               <>
                 <NavButton
                   icon={<Sparkles />}
@@ -1860,7 +1861,8 @@ export function AppShell({
 
           {activeTab === "public" &&
             hasWorkspaceFeature("public_signing") &&
-            (activeCampaign ? (
+            (activeCampaign ? (<>
+              <PublicPageTools campaign={activeCampaign} organization={organization} />
               <div className="public-only-shell">
                 <Suspense fallback={<ModuleSkeleton />}>
 <PublicCampaignPage
@@ -1892,7 +1894,7 @@ export function AppShell({
                 />
 </Suspense>
               </div>
-            ) : (
+            </>) : (
               <div className="empty-state compact-empty">
                 <span className="eyebrow">{t("campaignAdmin.empty.noData")}</span>
                 <h2>{t("campaignAdmin.empty.noPublicCampaign")}</h2>

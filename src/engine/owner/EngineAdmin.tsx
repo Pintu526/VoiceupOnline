@@ -133,9 +133,9 @@ export default function EngineAdmin({ t, locale }: { t: OwnerTranslate; locale: 
       <div className="ea-section" id="governance"><GovernanceAdministrationPanel
         applicationId="engine"
         scope={admission.admission === "platform_owner" ? "platform" : "application"}
-        title="Engine governance"
+        title={adminWord(locale, "governance")}
       /></div>
-      <div className="ea-section" id="applications"><EngineApplicationManager /></div>
+      <div className="ea-section" id="applications"><EngineApplicationManager locale={locale} /></div>
       <section className="ea-section" id="registry" aria-labelledby="engine-admin-registry">
         <h3 id="engine-admin-registry">{t("adminRegistry")}</h3>
         <ul className="ea-blocks">

@@ -1892,7 +1892,7 @@ export function ScansTab({
         </div>
         {secureFieldUploadMessage && (
           <p className={secureFieldUploadAvailable ? "success-message" : "error-message"}>
-            {secureFieldUploadAvailable ? here("Secure field-upload access is active.") : secureFieldUploadMessage}
+            {secureFieldUploadAvailable ? here("Secure field-upload access is active.") : tell(secureFieldUploadMessage)}
           </p>
         )}
         {scanMessage && scanMessage !== secureFieldUploadMessage && (() => {
@@ -2311,7 +2311,7 @@ export function ScansTab({
             <ul className="checklist">
               {roleDashboard.collectorBreakdown.slice(0, 15).map((row) => (
                 <li key={row.collectorKey}>
-                  <strong>{row.collectorLabel}</strong> · {row.verificationStatus} · {row.approved}/{row.total} {t("scans.status.approved")}
+                  <strong>{row.collectorLabel}</strong> · {/^verified_/.test(row.verificationStatus) ? paperReviewCopy[language].verifiedCollectorBadge : row.verificationStatus === "reviewer_attested_collector_assignment" ? paperReviewCopy[language].reviewerAttestedAssignmentBadge : paperReviewCopy[language].reportedCollectorBadge} · {row.approved}/{row.total} {t("scans.status.approved")}
                 </li>
               ))}
             </ul>
@@ -2323,7 +2323,7 @@ export function ScansTab({
             <div className="activity-list">
               {auditSlice.items.map((entry) => (
                 <div className="activity-card" key={entry.id}>
-                  <div><strong>{entry.action}</strong><span>{entry.description}</span></div>
+                  <div><strong>{entry.description || entry.action}</strong></div>
                   <small>{entry.createdAt}</small>
                 </div>
               ))}

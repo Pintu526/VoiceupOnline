@@ -1,3 +1,4 @@
+import { PlainPage } from "../../pages/site/PlainPage";
 import { here } from "../../i18n/phrases";
 import { lazy, Suspense, useMemo, useState } from "react";
 import {
@@ -74,38 +75,20 @@ function metric(label: string, value: string | number, detail?: string) {
   );
 }
 
-export function SupporterGrowthPortalNotFound({ message, onRetry }: SupporterGrowthPortalNotFoundProps) {
+export function SupporterGrowthPortalNotFound({ message, onRetry, unreachable }: SupporterGrowthPortalNotFoundProps & { unreachable?: boolean }) {
   const { t } = useTranslation();
-  return (
-    <main className="supporter-portal-shell">
-      <section className="supporter-portal-empty">
-        <UserRound size={42} />
-        <span className="eyebrow">{t("supporters.portal.journey")}</span>
-        <h1>{t("supporters.portal.notFound")}</h1>
-        <p>{message ?? t("supporters.portal.notConnected")}</p>
-        <button className="primary-button" type="button" onClick={onRetry}>{t("supporters.portal.retry")}</button>
-        <a className="secondary-link-button" href="/">{t("common.backToHome") === "common.backToHome" ? here("Go to VoiceUp") : t("common.backToHome")}</a>
-      </section>
-    </main>
-  );
+  return <PlainPage alert><h1>{unreachable ? here("The page cannot be opened now") : t("supporters.portal.notFound")}</h1>
+    <p>{unreachable ? here("Check your connection and try again.") : message ?? t("supporters.portal.notConnected")}</p>
+    <div className="v-plain-ways"><button className="primary-button" type="button" onClick={onRetry}>{t("supporters.portal.retry")}</button><a className="secondary-link-button" href="/">{here("Go to VoiceUp")}</a></div></PlainPage>;
 }
 
 export function SupporterGrowthPortalLoading() {
   const { t } = useTranslation();
-  return (
-    <main className="supporter-portal-shell">
-      <section className="supporter-portal-skeleton" aria-live="polite" role="status">
-        <span />
-        <span />
-        <span />
-        <strong>{t("supporters.portal.loadingJourney")}</strong>
-      </section>
-    </main>
-  );
+  return <PlainPage><p role="status">{t("supporters.portal.loadingJourney")}</p></PlainPage>;
 }
 
 export function PublicCampaignJourneyPage({ journey }: { journey: PublicCampaignJourney }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [copied, setCopied] = useState("");
   const location = [journey.district, journey.state].filter(Boolean).join(", ");
   const referralUrl = useMemo(() => {
@@ -123,74 +106,39 @@ export function PublicCampaignJourneyPage({ journey }: { journey: PublicCampaign
         : journey.publicCampaignUrl;
     }
   }, [journey.publicCampaignUrl, journey.supporterCode]);
-  const shareText = `Support ${journey.campaignTitle} with me on VoiceUp: ${referralUrl}`;
+  const shareText = `${journey.campaignTitle}\n${here("Please read this and sign if you agree:")}\n${referralUrl}`;
 
   async function copyReferral() {
     try {
       await navigator.clipboard.writeText(referralUrl);
-      setCopied(t("referrals.linkCopied"));
+      setCopied(here("Copied"));
       window.setTimeout(() => setCopied(""), 2200);
     } catch {
-      setCopied(t("common.copied"));
+      setCopied(here("Select the link and copy it by hand"));
     }
   }
 
-  return (
-    <main className="supporter-portal-shell">
-      <section className="supporter-portal-hero">
-        <div className="supporter-avatar" aria-hidden="true">{firstInitial(journey.displayName)}</div>
-        <div>
-          <span className="eyebrow">{t("supporters.portal.journey")}</span>
-          <h1>{journey.displayName}</h1>
-          <p>{journey.campaignTitle}</p>
-          <div className="supporter-status-row">
-            <span><BadgeCheck size={16} /> {journey.status === "verified" ? t("supporters.status.verified") : t("supporters.status.pendingVerification")}</span>
-            {journey.joinedDate && <span><CalendarClock size={16} /> {formatDate(journey.joinedDate)}</span>}
-          </div>
-        </div>
-      </section>
-      <section className="supporter-portal-grid">
-        <article className="supporter-portal-card wide">
-          <div className="supporter-card-heading">
-            <UserRound />
-            <div>
-              <span className="eyebrow">{t("supporters.portal.myProgress")}</span>
-              <h2>{journey.supporterCode}</h2>
-            </div>
-          </div>
-          <div className="supporter-metric-grid">
-            {location && metric(t("supporters.fields.location"), location)}
-            {metric("Referrals", journey.referralCount)}
-          </div>
-        </article>
-        <article className="supporter-portal-card wide">
-          <div className="supporter-card-heading">
-            <Share2 />
-            <div>
-              <span className="eyebrow">{t("referrals.myLink")}</span>
-              <h2>{t("public.share")}</h2>
-            </div>
-          </div>
-          <code className="supporter-referral-code">{referralUrl}</code>
-          <div className="supporter-share-grid">
-            <a className="primary-button" href={referralUrl}>
-              {t("public.supportCampaign")}
-            </a>
-            <button type="button" className="secondary-button" onClick={() => void copyReferral()}>
-              <Copy size={16} /> {t("common.copy")}
-            </button>
-            <a className="secondary-link-button" href={whatsAppLink("", shareText)} target="_blank" rel="noreferrer">WhatsApp</a>
-            <a className="secondary-link-button" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralUrl)}`} target="_blank" rel="noreferrer">Facebook</a>
-            <a className="secondary-link-button" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(journey.campaignTitle)}`} target="_blank" rel="noreferrer">X</a>
-            <a className="secondary-link-button" href={`https://t.me/share/url?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(journey.campaignTitle)}`} target="_blank" rel="noreferrer">Telegram</a>
-            <a className="secondary-link-button" href={smsLink("", shareText)}>SMS</a>
-            <a className="secondary-link-button" href={`mailto:?subject=${encodeURIComponent(journey.campaignTitle)}&body=${encodeURIComponent(shareText)}`}>{here("Email")}</a>
-          </div>
-          {copied && <p className="success-message" role="status">{copied}</p>}
-        </article>
-      </section>
-    </main>
-  );
+  const joined = journey.joinedDate ? new Date(journey.joinedDate).toLocaleDateString(`${language}-IN`, { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }) : "";
+  return <PlainPage about={journey.campaignTitle}>
+    <h1>{journey.displayName}</h1>
+    <p>{here(journey.status === "verified" ? "The signature is counted." : "The signature is still being checked.")}</p>
+    <dl className="v-pairs">
+      {joined && <div><dt>{here("Signed on")}</dt><dd>{joined}</dd></div>}
+      {location && <div><dt>{t("supporters.fields.location")}</dt><dd>{location}</dd></div>}
+      <div><dt>{here("Signed through this link")}</dt><dd>{journey.referralCount.toLocaleString(`${language}-IN`)}</dd></div>
+    </dl>
+    <h2>{here("Invite more people")}</h2>
+    <p>{here("Everybody who signs through this link is counted here.")}</p>
+    <code className="v-plain-link">{referralUrl}</code>
+    <div className="v-plain-ways"><button type="button" className="primary-button" onClick={() => void copyReferral()}>{copied || here("Copy the link")}</button><a className="secondary-link-button" href={referralUrl}>{here("Open the campaign")}</a></div>
+    <div className="v-plain-ways" data-many="">
+      <a className="secondary-link-button" href={whatsAppLink("", shareText)} target="_blank" rel="noreferrer">WhatsApp</a>
+      <a className="secondary-link-button" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralUrl)}`} target="_blank" rel="noreferrer">Facebook</a>
+      <a className="secondary-link-button" href={`https://twitter.com/intent/tweet?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(journey.campaignTitle)}`} target="_blank" rel="noreferrer">X</a>
+      <a className="secondary-link-button" href={`https://t.me/share/url?url=${encodeURIComponent(referralUrl)}&text=${encodeURIComponent(journey.campaignTitle)}`} target="_blank" rel="noreferrer">Telegram</a>
+      <a className="secondary-link-button" href={smsLink("", shareText)}>SMS</a>
+      <a className="secondary-link-button" href={`mailto:?subject=${encodeURIComponent(journey.campaignTitle)}&body=${encodeURIComponent(shareText)}`}>{here("Email")}</a>
+    </div></PlainPage>;
 }
 
 export function SupporterGrowthPortalPage({ portal, onRewardAction }: SupporterGrowthPortalPageProps) {

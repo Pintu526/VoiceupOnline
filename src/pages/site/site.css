@@ -6,7 +6,7 @@
 :is(.st-page, .st-header):is(:lang(hi), :lang(or)) :is(h1, h2, h3), :lang(hi) .st-page :is(h1, h2, h3), :lang(or) .st-page :is(h1, h2, h3) { letter-spacing: 0; line-height: 1.25; }
 .st-wrap, .st-bar, .st-footer > div { max-inline-size: 82rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
 .st-page :is(a, button, input, select, summary):focus-visible, .st-header :is(a, button, select):focus-visible { outline: 3px solid color-mix(in srgb, var(--v-brand) 60%, transparent); outline-offset: 2px; border-radius: 3px; }
-.st-skip { position: absolute; inset-inline-start: 1rem; inset-block-start: -4rem; background: var(--v-ink); color: #fff; padding: .6rem 1rem; z-index: 60; } .st-skip:focus { inset-block-start: .5rem; }
+.st-skip { position: fixed; inset-inline-start: 1rem; inset-block-start: -4rem; background: var(--v-ink); color: #fff; padding: .6rem 1rem; z-index: 60; } .st-skip:focus { inset-block-start: .5rem; }
 
 .st-header { position: sticky; inset-block-start: 0; z-index: 50; background: var(--v-surface); border-block-end: 1px solid var(--v-line); font-family: var(--v-font); color: var(--v-text); }
 .st-bar { display: flex; align-items: center; gap: 1.5rem; min-block-size: 4.1rem; }

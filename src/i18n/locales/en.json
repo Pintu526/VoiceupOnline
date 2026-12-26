@@ -1283,10 +1283,10 @@
     },
     "portal": {
       "journey": "My Campaign Journey",
-      "notFound": "Journey not found yet",
-      "notConnected": "This referral code is not connected to a signed supporter yet.",
-      "retry": "Retry",
-      "loadingJourney": "Loading My Campaign Journey",
+      "notFound": "There is no page for this code",
+      "notConnected": "The address may be incomplete. The page of a supporter opens after the signature has reached the campaign.",
+      "retry": "Try again",
+      "loadingJourney": "Opening the page…",
       "rank": "Rank",
       "joined": "Joined",
       "myProgress": "My Progress",
@@ -2558,14 +2558,14 @@
     },
     "notFound": {
       "eyebrow": "Campaign link",
-      "title": "This campaign is not available.",
-      "description": "Please check the campaign link or ask the campaign organizer to publish the campaign again. The public signing page shows campaign content only when a published campaign is available.",
-      "retry": "Retry loading campaign",
+      "title": "There is no campaign at this address",
+      "description": "The address may be incomplete, or the campaign is not open. Ask the person who sent it to you, or try again.",
+      "retry": "Try again",
       "home": "Go to VoiceUp"
     },
     "loading": {
       "eyebrow": "Loading campaign",
-      "title": "Loading campaign details..."
+      "title": "Opening the campaign…"
     }
   },
   "act": {
@@ -3450,8 +3450,8 @@
     },
     "notFound": {
       "eyebrow": "Campaign admin",
-      "title": "Campaign admin page not found.",
-      "description": "Please check the admin link or ask the campaign owner to share the correct campaign admin URL."
+      "title": "There is no campaign administration at this address",
+      "description": "Check the address, or ask the owner of the campaign for the right one."
     },
     "status": {
       "draft": "Draft",
@@ -4663,7 +4663,8 @@
     "retry": "Retry account verification"
   },
   "fieldCollectionAccess": {
-    "title": "Field Collection Portal",
+    "notOpen": "This campaign does not take sheets from the public.",
+    "title": "Collect signatures on paper",
     "navigation": "Field Collection account navigation",
     "account": "My account",
     "signIn": "Sign in or switch account",
@@ -4672,7 +4673,7 @@
     "checkFailed": "Your account could not be securely checked. Retry before opening Field Collection.",
     "retry": "Retry",
     "checking": "Checking your authenticated account…",
-    "signInRequired": "Sign in with your own account. Active campaign assignments are checked before capture, upload or review."
+    "signInRequired": "Sign in with your own account. You then see the campaigns you collect for."
   },
   "phase3": {
     "lifecycleCampaign": "Campaign",

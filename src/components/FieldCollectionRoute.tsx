@@ -111,11 +111,11 @@ export function FieldCollectionRoute({ route: requested }: { route: RequestedRou
         : principal === undefined
           ? <p role="status">{t("fieldCollectionAccess.checking")}</p>
           : !principal
-            ? (route.intent ? <GuestLocalPreparation route={route} scopeResolved={resolved !== undefined} /> : <section className="panel" style={{ padding: 24 }}><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.signInRequired")}</p></section>)
+            ? (route.intent ? <GuestLocalPreparation route={route} scopeResolved={resolved !== undefined} /> : <section className="panel" style={{ padding: 24 }}><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.signInRequired")}</p><a className="primary-link-button" href="/login">{t("fieldCollectionAccess.signIn")}</a></section>)
             : slugEntry && resolved === undefined
               ? <p role="status">{t("fieldCollectionAccess.checking")}</p>
               : slugEntry && resolved === null
-                ? <section className="panel" role="alert" style={{ padding: 24 }}><h1>{t("fieldCollectionAccess.title")}</h1><p>Public document upload is not enabled for this campaign.</p><a className="secondary-link-button" href="/field-collection">{t("fieldCollectionAccess.chooseCampaign")}</a></section>
+                ? <section className="panel" role="alert" style={{ padding: 24 }}><h1>{t("fieldCollectionAccess.title")}</h1><p>{t("fieldCollectionAccess.notOpen")}</p><a className="secondary-link-button" href="/field-collection">{t("fieldCollectionAccess.chooseCampaign")}</a></section>
                 : <Suspense fallback={<p role="status">{t("fieldCollectionAccess.checking")}</p>}>
               <Portal key={JSON.stringify([principal, generation, route.initialWorkspaceId ?? null, route.initialCampaignId ?? null])} initialWorkspaceId={route.initialWorkspaceId}
                 initialCampaignId={route.initialCampaignId} initialCampaignSlug={route.campaignSlug} onSignOut={signOut} />

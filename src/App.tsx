@@ -701,6 +701,7 @@ function App() {
   const [publicCampaignPayload, setPublicCampaignPayload] = useState<PublicCampaignPayload | null>(null);
   const [adminCampaignPayload, setAdminCampaignPayload] = useState<PublicCampaignPayload | null>(null);
   const [publicCampaignJourney, setPublicCampaignJourney] = useState<PublicCampaignJourney | null>(null);
+  const [journeyUnreachable, setJourneyUnreachable] = useState(false);
   const [publicCampaignJourneyLoading, setPublicCampaignJourneyLoading] = useState(
     isBackendConfigured && isSupporterPortalRoute
   );
@@ -1538,7 +1539,7 @@ function App() {
         const journey = await loadPublicCampaignJourney(supporterPortalCode);
         if (!isCancelled) setPublicCampaignJourney(journey);
       } catch {
-        if (!isCancelled) setPublicCampaignJourney(null);
+        if (!isCancelled) { setPublicCampaignJourney(null); setJourneyUnreachable(true); }
       } finally {
         if (!isCancelled) setPublicCampaignJourneyLoading(false);
       }
@@ -4946,6 +4947,7 @@ function App() {
       <PublicCampaignJourneyPage journey={publicCampaignJourney} />
     ) : (
       <SupporterGrowthPortalNotFound
+        unreachable={journeyUnreachable}
         onRetry={() => window.location.reload()}
       />
     );

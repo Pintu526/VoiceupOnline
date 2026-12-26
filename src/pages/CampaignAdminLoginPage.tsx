@@ -1,3 +1,4 @@
+import { PlainPage } from "./site/PlainPage";
 import { VoiceUpMark } from "../components/VoiceUpMark";
 import { SupportContactLine } from "../support/SupportContact";
 import "./site/signIn.css";
@@ -98,16 +99,6 @@ export function CampaignAdminLoginPage({
 
 export function CampaignAdminNotFound() {
   const { t } = useTranslation();
-  return (
-    <main className="public-only-shell">
-      <section className="empty-state public-not-found">
-        <span className="eyebrow">{t("campaignAdmin.notFound.eyebrow")}</span>
-        <h1>{t("campaignAdmin.notFound.title")}</h1>
-        <p>{t("campaignAdmin.notFound.description")}</p>
-        <div className="button-row" style={{ marginTop: 16 }}>
-          <a className="primary-button" href="/">{t("common.backToHome") === "common.backToHome" ? here("Go to VoiceUp") : t("common.backToHome")}</a>
-        </div>
-      </section>
-    </main>
-  );
+  return <PlainPage alert><h1>{t("campaignAdmin.notFound.title")}</h1><p>{t("campaignAdmin.notFound.description")}</p>
+    <div className="v-plain-ways"><a className="primary-link-button" href="/login">{here("Sign in")}</a><a className="secondary-link-button" href="/">{here("Go to VoiceUp")}</a></div></PlainPage>;
 }

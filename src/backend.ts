@@ -2292,7 +2292,7 @@ export async function requestCoordinatorMobileOtp(
     challengeId: data.challengeId,
     resendAfterSeconds: data.resendAfterSeconds ?? 30,
     message: data.message ?? "Verification code sent.",
-    developmentOtp: data.otp
+    developmentOtp: import.meta.env.DEV ? data.otp : undefined
   };
 }
 
@@ -2693,7 +2693,9 @@ export async function requestCommunicationOtp({
       otp: returnedOtp,
       screenOtp: data.verificationMethod === "screen_otp" ? returnedOtp : undefined,
       verificationMethod: data.verificationMethod,
-      developmentOtp: data.verificationMethod === "screen_otp" ? undefined : returnedOtp
+      developmentOtp: data.verificationMethod === "screen_otp" || !import.meta.env.DEV ? undefined : returnedOtp,
+      // A phone or e-mail code never leaves this function in a published build, even if a server were to send it back.
+      ...(data.verificationMethod === "screen_otp" || import.meta.env.DEV ? {} : { otp: undefined })
     };
   }
   if (purpose === "public-signing" || channel === "email") {

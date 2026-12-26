@@ -550,7 +550,7 @@ export function CoordinatorNetworkTab({
     try {
       const result = await requestCoordinatorMobileOtp(snapshot.workspaceId, draft.phone);
       setOtpChallengeId(result.challengeId);
-      setOtpMessage(result.developmentOtp
+      setOtpMessage(import.meta.env.DEV && result.developmentOtp
         ? `${result.message} Development code: ${result.developmentOtp}`
         : result.message);
     } catch (otpError) {

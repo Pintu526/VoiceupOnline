@@ -141,3 +141,6 @@
   .er-shell[data-marketplace] .es-results .es-listings > li > a.vu-button { position: static; block-size: 0; min-block-size: 0; overflow: hidden; } .er-shell[data-marketplace] .es-results .es-listings > li > .es-buy { inline-size: 100%; margin-block-start: .35rem; }
   .er-shell[data-marketplace] .ep-page:has(> .ep-block:first-child .es-store) > .ep-block > .ep-columns { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 1rem; } .er-shell[data-marketplace] .ep-page:has(> .ep-block:first-child .es-store) .ep-columns .ep-image { aspect-ratio: 16 / 9; max-block-size: 11rem; }
 }
+.es-now { color: var(--es-brand, #0b6650); margin-block: .4rem .1rem; } .er-shell[data-marketplace] .er-header .er-langs { margin-inline-start: .8rem; } @media (max-width: 700px) { .er-shell[data-marketplace] .er-header .er-langs { margin-inline-start: auto; }
+  /* An article on a phone: its pictures, the price and the button, then the rest. */
+  .ec-two { display: grid; grid-template-columns: minmax(0, 1fr); } .ec-two > div:first-child:has(+ .ec-buy) { display: contents; } .ec-two > div:first-child:has(+ .ec-buy) > * { order: 3; } .ec-two > div:first-child:has(+ .ec-buy) > :first-child { order: 1; } .ec-two > .ec-buy { order: 2; } }

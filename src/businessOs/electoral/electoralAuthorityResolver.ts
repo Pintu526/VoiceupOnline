@@ -54,8 +54,8 @@ const normalizeKey = (value: string | undefined): string =>
     .replace(/\((?:sc|st)\)/g, "")
     .replace(/[^a-z0-9]/g, "");
 
-/** The place lists write a town as "Cuttack Municipal Corporation", "Jatani Municipality", "Konark NAC" or only by its name. */
-const townWords = /\s*(?:municipal corporation|municipality|notified area council|nagar panchayat|town panchayat|local body|n\.?a\.?c\.?)\s*$/i;
+/** The place lists write a town as "Cuttack Municipal Corporation", "Jatani Municipality", "Konark NAC", "Sambalpur (M)", "Cuttack (M.Corp)" or only by its name. */
+const townWords = /\s*(?:municipal corporation|municipality|notified area council|nagar panchayat|town panchayat|local body|\(\s*m\.?(?:\s*corp\.?|\s*c\.?)?\s*\)|\(?\s*n\.?a\.?c\.?\s*\)?)\s*$/i;
 
 export function getElectoralDatasetForState(state: string | undefined): ElectoralDatasetRegistration | null {
   const key = normalizeKey(state);

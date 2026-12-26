@@ -32,7 +32,7 @@ test("every one of the 314 blocks and every town leads to an MLA or to a questio
     assert.equal(Boolean(found.chosen), !found.requiresExplicitSelection, block.blockName);
     if (found.options.length > 1) assert.equal(found.chosen, undefined, block.blockName);
   }
-  for (const town of towns) for (const kind of ["Municipal Corporation", "Municipality", "NAC", "Local Body"])
+  for (const town of towns) for (const kind of ["Municipal Corporation", "Municipality", "NAC", "Local Body", "(M)", "(NAC)", "(MC)", "(M.Corp)"])
   {
     const found = at({ state: "Odisha", district: town.district, block: `${town.town} ${kind}` });
     // Somebody from a town is always asked: the seats that contain it come first, every seat of the district stays open.

@@ -1,6 +1,6 @@
 # Your own marketplace with VoiceUp Engine, from an empty workspace
 
-Everything is done on normal screens at http://localhost:5200. No code, no database access. The names of buttons are as on the screen.
+Everything is done on normal screens at http://localhost:5173. No code, no database access. The names of buttons are as on the screen.
 **Goudhan has not been created and nothing is prepared in its name.** You enter it yourself in step 3.
 
 This whole journey was run in a browser on a local copy with the real database functions, starting with an empty Engine. **It has not
@@ -23,7 +23,7 @@ The page says "Customers cannot start yet" until both are done.
 2. **Fill in the form**. Fixed rules read your text and show what they understood. This is not artificial intelligence. Correct what is wrong.
 3. Choose name, colours and logo; the preview follows.
 4. **Make it all now**. The business and its first marketplace are made and published.
-5. The page shows the address: `http://localhost:5200/engine/{name}`. No domain and no registration is needed.
+5. The page shows the address: `http://localhost:5173/engine/{name}`. No domain and no registration is needed.
 
 ## 4. Sellers
 1. A seller opens the shop, signs in and applies. You approve at `/engine/{name}/admin`.
@@ -44,4 +44,4 @@ you decide. Your figures are under **Money**.
 Auctions, selling customers' leads, automatic statutory tax.
 
 ## Practise without Development
-The journeys are in `tests/manual/engine-*-browser.mjs`. They need the separate local test service, not localhost:5200.
+The journeys are in `tests/manual/engine-*-browser.mjs`. They need the separate local test service, not this address.

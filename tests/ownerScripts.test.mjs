@@ -7,7 +7,7 @@ test("the owner's scripts are plain ASCII, which Windows PowerShell 5.1 reads co
 });
 test("no script changes Git, a database, a deployment or another program", () => {
   for (const f of all) assert.doesNotMatch(read(f), /git [^\n]*\b(reset|clean|checkout|restore|stash|commit|push|add|merge)\b|supabase (db|functions|migration|secrets|link)|vercel |wrangler|taskkill|Stop-Process -Name|Remove-Item[^\n]*-Recurse/i, f);
-  assert.match(read("Stop-VoiceUp.ps1"), /startedTicks/); assert.equal(read("Start-VoiceUp.ps1").includes("Stop-Process"), false);
+  assert.match(read("Stop-VoiceUp.ps1"), /startedTicks/); assert.match(read("Start-VoiceUp.ps1"), /if \(\$StopOldPreviews -and \$one\.OldPreview\) \{ Stop-Process -Id \$one\.Id/); assert.equal(read("Start-VoiceUp.ps1").match(/Stop-Process/g).length, 1);
   assert.doesNotMatch(read("Test-VoiceUpHealth.ps1"), /Set-Content|Out-File|New-Item|Remove-Item|Stop-Process|Start-Process/);
 });
 test("the start refuses Production, and only this computer can reach the application", () => {

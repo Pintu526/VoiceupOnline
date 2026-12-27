@@ -4,7 +4,7 @@ state, no process and no database, and shows the names of settings, never their 
   powershell -ExecutionPolicy Bypass -File scripts\owner\Test-VoiceUpHealth.ps1
 #>
 [CmdletBinding()]
-param([int]$Port = 5200)
+param([int]$Port = 5173)
 $ErrorActionPreference = 'Continue'
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Local = Join-Path $Root '.voiceup-local'
@@ -68,9 +68,14 @@ if (Test-Path -LiteralPath $buildFile) {
   Say "        Last build: $((New-Object System.DateTime ([long]$built.builtTicks), ([System.DateTimeKind]::Utc)).ToLocalTime().ToString('yyyy-MM-dd HH:mm')), with $($built.uncommittedFiles) changed files that were not committed"
 }
 if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
-  foreach ($number in $Port, 5173, 5195) {
-    $listener = Get-NetTCPConnection -LocalPort $number -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($listener) { Say "        Port ${number}: $((Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue).ProcessName), process $($listener.OwningProcess)" } else { Say "        Port ${number}: free" }
+  foreach ($number in 5173, 5200, 5195) {
+    $rows = @(Get-NetTCPConnection -LocalPort $number -State Listen -ErrorAction SilentlyContinue)
+    if ($rows.Count -eq 0) { Say "        Port ${number}: free"; continue }
+    foreach ($id in @($rows | ForEach-Object { $_.OwningProcess } | Sort-Object -Unique)) {
+      $info = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+      Say "        Port ${number}: $($info.Name), process $id, on $(@($rows | Where-Object { $_.OwningProcess -eq $id } | ForEach-Object { $_.LocalAddress }) -join ' and ')"
+      Say "          $($info.CommandLine)"
+    }
   }
 }
 $errors = Join-Path $Local 'server-errors.log'

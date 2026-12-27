@@ -11,7 +11,9 @@ Open `D:\VoiceUp-Integration` in VS Code, then Terminal > New Terminal (Windows 
 
 In VS Code the same things are under Terminal > Run Task: "VoiceUp: start", "start with live editing", "health check", "stop", "check types", "tests".
 
-Then open **http://localhost:5200**. Each script copies its result to the clipboard; paste it when you ask somebody for help.
+Or double-click `scripts\owner\Start VoiceUp.cmd`. It also replaces an earlier VoiceUp preview on the port.
+
+Then open **http://localhost:5173**. Each script copies its result to the clipboard; paste it when you ask somebody for help.
 
 ## What the start does
 1. It checks Node.js, the packages and the settings. It refuses to start when `.env.local` names the Production project.
@@ -21,8 +23,9 @@ Then open **http://localhost:5200**. Each script copies its result to the clipbo
 It writes only to `.voiceup-local\`, which Git ignores: the built site, the process number and the messages of the server.
 It never touches `dist\`, because the copy on port 5195 may use that folder.
 
-If port 5200 is in use by something else, the script names the program and stops. It never ends a program that it did not start.
-**The first time:** the earlier preview (black window "Start integrated preview 5200") may still use the port. Close that window first.
+If port 5173 is in use, the script prints the program, its command and its addresses (IPv4 and IPv6) and stops.
+Add `-StopOldPreviews` to stop an earlier VoiceUp preview on that port first. Only a Node.js process that names a VoiceUp folder or serves
+a version of this repository counts. Everything else, and Antigravity's copy on port 5195, is left alone.
 
 ## What the stop does
 It stops only the process that the start wrote down, after comparing its number and its start time. Nothing else.
@@ -32,14 +35,12 @@ It stops only the process that the start wrote down, after comparing its number 
 - `.env.local` with these names (values of **Development**): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. It is there already.
 
 ## The data
-The pages talk to the hosted **Development** services. What you save at localhost:5200 is saved on Development. GSAA is there too: look
+The pages talk to the hosted **Development** services. What you save at localhost:5173 is saved on Development. GSAA is there too: look
 at it, do not edit it.
 
-## The live location service refuses port 5200
-The list of Odisha is in the program. The smart location search and the other states ask Development, which accepts port 5173 and not
-5200 (measured by Antigravity on 27 December). Either:
-- add `http://localhost:5200` to the Development setting `LOCATION_BROWSER_CATALOG_ALLOWED_ORIGINS`. This is a change to a hosted setting and is your decision; or
-- start with `-AlsoLocationPort`. The same application is then at http://localhost:5173 as well.
+## Why port 5173
+The live location service of Development accepts `http://localhost:5173` and refuses port 5200, so campaigns with official places work here.
+**Fallback:** `-Port 5200` when 5173 cannot be freed. The location search does not work there. No hosted setting has to be changed.
 
 ## Type check, tests, build
 | What | Command |
@@ -49,4 +50,4 @@ The list of Odisha is in the program. The smart location search and the other st
 | Production build into `dist\` | `npm run build`. Not while port 5195 is being used |
 
 ## A customer's own address, for example gaumata.cloud
-You do not need it for daily work. To see how it will look: http://gaumata.cloud.localhost:5200 in Chrome or Edge.
+You do not need it for daily work. To see how it will look: http://gaumata.cloud.localhost:5173 in Chrome or Edge.

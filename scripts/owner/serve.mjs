@@ -1,8 +1,8 @@
 // Serves the built VoiceUp application on this computer, with the same rules as vercel.json. Start-VoiceUp.ps1 starts it.
-//   node scripts/owner/serve.mjs <folder with the built site> [port] [second port]
+//   node scripts/owner/serve.mjs <folder with the built site> [port]
 // Only this computer can reach it. The pages talk to the hosted Development services named in .env.local.
 import { createServer } from "node:http"; import { existsSync, readFileSync, statSync } from "node:fs"; import { extname, join, normalize, resolve, sep } from "node:path";
-const [folder, port = "5200", second = ""] = process.argv.slice(2), site = resolve(folder ?? "");
+const [folder, port = "5173"] = process.argv.slice(2), site = resolve(folder ?? "");
 if (!folder || !existsSync(join(site, "index.html"))) { console.error("No built site in this folder. Run Start-VoiceUp.ps1."); process.exit(1); }
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".avif": "image/avif", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".woff2": "font/woff2", ".wasm": "application/wasm", ".mp3": "audio/mpeg", ".mp4": "video/mp4", ".gz": "application/gzip", ".txt": "text/plain; charset=utf-8", ".pdf": "application/pdf", ".ico": "image/x-icon" };
 // vercel.json without the two rules that only make sense on https.
@@ -27,4 +27,3 @@ const listen = (at, host) => new Promise((ok, no) => { const server = createServ
 async function open(at) { await listen(at, "127.0.0.1"); await listen(at, "::1").catch((e) => { if (e.code === "EADDRINUSE") throw e; }); }
 try { await open(port); } catch (e) { console.error(e.code === "EADDRINUSE" ? `Port ${port} is in use by another program.` : e.message); process.exit(1); }
 console.log(`VoiceUp: http://localhost:${port}`);
-if (second) await open(second).then(() => console.log(`The same application: http://localhost:${second}`), () => console.log(`Port ${second} is in use by another program; it is not needed.`));

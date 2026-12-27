@@ -1,6 +1,6 @@
 # Addresses
 
-Checked on 27 December 2026. Base on this computer: `http://localhost:5200`. The same paths work on Vercel and Cloudflare.
+Checked on 27 December 2026. Base on this computer: `http://localhost:5173`. The same paths work on Vercel and Cloudflare.
 
 | Address | Page | Who |
 |---|---|---|

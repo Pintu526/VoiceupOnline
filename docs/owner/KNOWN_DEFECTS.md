@@ -5,7 +5,7 @@
 ## Stops a journey on Development
 | No. | What happens | Whose step |
 |---|---|---|
-| 1 | At localhost:5200 the live location search is refused. A state campaign needs an official place before it can be published | You: allow `http://localhost:5200` in the Development setting `LOCATION_BROWSER_CATALOG_ALLOWED_ORIGINS`, or start with `-AlsoLocationPort` and use port 5173 |
+| 1 | Only at the fallback address, port 5200: the live location search is refused. At http://localhost:5173 it is accepted | Use port 5173 |
 | 2 | No code by SMS. `MSG91WIDGETID` and `VOICEUP_SMS_OTP_ENABLED` are missing. A coordinator whose mobile number must be confirmed cannot finish | You, with MSG91. E-mail works without it |
 | 3 | The list of campaigns shows GSAA only, on VoiceUp and on gaumata.cloud | Database step `20261227010000`, the function `voiceup-public-campaign`, then your release of each campaign |
 | 4 | The Odisha campaign is paused: its trial ended on 26 November and its end date is 25 December | You, see `ODISHA_CAMPAIGN_READINESS.md`. Do not make a second campaign |
@@ -30,7 +30,7 @@
 ## Never set in Production
 `VOICEUP_SHOW_OTP`, `VITE_VOICEUP_APP_ADMIN_PASSCODE`. The second would be readable in the browser.
 
-## Tests that fail: 6 of @TESTS@
+## Tests that fail: 6 of 2,576
 All six failed already at `8a8c16f`. None is a fault that a customer meets, and none is a regression. No test was changed to hide them.
 
 | Test | Why | Proposal |

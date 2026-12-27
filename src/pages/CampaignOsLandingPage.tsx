@@ -12,6 +12,7 @@ import { campaignCapabilityAssessments } from "../campaignCompletion";
 import { GOUDHAN_CAMPAIGN_SLUG } from "../config/goudhanProduction";
 import { campaignPathHere } from "../utils/links";
 import { useTranslation } from "../i18n";
+import { phrase } from "../i18n/phrases";
 import { civicInkCount } from "./civicInkCopy";
 import { StatusText } from "../design/kit";
 import { SiteFooter, SiteHeader } from "./site/SiteFrame";
@@ -199,7 +200,7 @@ export function CampaignOsLandingPage({ theme, onToggleTheme }: { theme?: "light
   const doors = [
     [w("Public visitor"), w("Read a campaign, sign it and share it."), campaignPathHere(GOUDHAN_CAMPAIGN_SLUG)],
     [w("Supporter"), w("See your signatures, certificates and preferences."), "/account"],
-    [w("Campaign creator"), w("Set up a new campaign with step-by-step help."), "/start"],
+    [w("Campaign creator"), w("Set up a new campaign with step-by-step help."), "/campaignOS/create"],
     [w("Campaign Admin"), w("Manage one campaign that you have been given."), "/applications/campaign/act"],
     [language === "hi" ? "CampaignOS \u092A\u094D\u0930\u0936\u093E\u0938\u0915" : language === "or" ? "CampaignOS \u0B2A\u0B4D\u0B30\u0B36\u0B3E\u0B38\u0B15" : "CampaignOS Admin", w("Campaign catalogue and customer workspaces, for authorised VoiceUp staff."), "/campaignOS/admin"],
     [w("VoiceUp Platform Admin"), w("For the VoiceUp platform owner only."), "/admin"]
@@ -208,7 +209,7 @@ export function CampaignOsLandingPage({ theme, onToggleTheme }: { theme?: "light
   return (
     <div className="st-page co-page" data-product="campaign">
       <SiteHeader product="campaign" name="CampaignOS" home="/campaignOS"
-        links={<><a href="#operating-model">{w("How it works")}</a><a href="#capabilities">{w("What it can do")}</a><a href="#roles">{w("Way in")}</a><a href="/">VoiceUp</a></>}
+        links={<><a href="#operating-model">{w("How it works")}</a><a href="#capabilities">{w("What it can do")}</a><a href="#roles">{w("Way in")}</a><a href="/campaignOS/campaigns">{phrase(language, "All campaigns")}</a><a href="/">VoiceUp</a></>}
         account={<>{onToggleTheme && (
           <button className="civic-theme-toggle co-theme" type="button" onClick={onToggleTheme} aria-label={t("landing.nav.toggleTheme")}>
             {theme === "dark" ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
@@ -218,7 +219,7 @@ export function CampaignOsLandingPage({ theme, onToggleTheme }: { theme?: "light
         <section className="co-hero"><div>
           <h1>{w("Take your cause from one voice to a signed petition.")}</h1>
           <p>{w("Publish a petition, bring in paper signatures from the field, organise coordinators by area and see every day whether you will reach the goal.")}</p>
-          <p className="st-actions"><a className="st-button" href="/start">{w("Start a campaign")}</a><a className="st-more" href={campaignPathHere(GOUDHAN_CAMPAIGN_SLUG)}>{w("See a live campaign")}</a></p>
+          <p className="st-actions"><a className="st-button" href="/campaignOS/create">{w("Start a campaign")}</a><a className="st-more" href={campaignPathHere(GOUDHAN_CAMPAIGN_SLUG)}>{w("See a live campaign")}</a></p>
         </div><SignatureSheet language={language} /></section>
 
         <section className="st-wrap co-parts" id="operating-model">

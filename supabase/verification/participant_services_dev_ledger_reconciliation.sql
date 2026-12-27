@@ -193,7 +193,8 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261225050000', 'ir01_campaign_studio_bounded_conflict', false, false),
   ('20261225060000', 'ir01_postgrest_pt409_conflict', false, false),
   ('20261225070000', 'engine_invitation_role_hardening', false, false),
-  ('20261226001000', 'engine_india_day', false, false)
+  ('20261226001000', 'engine_india_day', false, false),
+  ('20261227010000', 'public_portal_directory', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (
@@ -404,7 +405,8 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261225050000', 'ir01_campaign_studio_bounded_conflict', false, false),
   ('20261225060000', 'ir01_postgrest_pt409_conflict', false, false),
   ('20261225070000', 'engine_invitation_role_hardening', false, false),
-  ('20261226001000', 'engine_india_day', false, false)
+  ('20261226001000', 'engine_india_day', false, false),
+  ('20261227010000', 'public_portal_directory', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (

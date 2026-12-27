@@ -79,7 +79,7 @@ export function getPublicCampaignUrl(slug: string): string {
 }
 
 /** Words that already have a page of their own under /campaignOS/. */
-const reservedUnderCampaignOs = new Set(["admin", "dashboard", "settings", "studio", "login", "start", "campaigns", "reports", "fund", "prove", "grow", "organise", "plan", "act", "field-collection"]);
+const reservedUnderCampaignOs = new Set(["admin", "create", "dashboard", "settings", "studio", "login", "start", "campaigns", "reports", "fund", "prove", "grow", "organise", "plan", "act", "field-collection"]);
 export const isReservedCampaignAddress = (slug: string): boolean => reservedUnderCampaignOs.has(slug.trim().toLowerCase());
 
 /** Where a campaign is found: /campaignOS/{name} on VoiceUp's addresses. A customer's own address keeps its short form /c/{name}. */

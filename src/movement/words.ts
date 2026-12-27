@@ -7,6 +7,7 @@ export const movementWords: Phrases = {
   "Open now": ["अभी खुले", "ଏବେ ଖୋଲା"], "Ended": ["समाप्त", "ସମାପ୍ତ"], "Opens later": ["बाद में खुलेंगे", "ପରେ ଖୋଲିବ"],
   "Find a campaign": ["अभियान खोजें", "ଅଭିଯାନ ଖୋଜନ୍ତୁ"], "Title, place or organisation": ["नाम, जगह या संस्था", "ନାମ, ସ୍ଥାନ କିମ୍ବା ସଂସ୍ଥା"],
   "No campaign matches this. Try fewer words or choose “All”.": ["इससे मेल खाता कोई अभियान नहीं मिला। कम शब्द लिखें या “सभी” चुनें।", "ଏହା ସହିତ ମେଳ ଖାଉଥିବା ଅଭିଯାନ ନାହିଁ। କମ୍ ଶବ୍ଦ ଲେଖନ୍ତୁ କିମ୍ବା “ସମସ୍ତ” ବାଛନ୍ତୁ।"],
+  "The full list cannot be read at the moment.": ["अभी पूरी सूची नहीं खुल पा रही है।", "ଏବେ ପୂରା ତାଲିକା ଖୋଲୁନାହିଁ।"],
   "No campaign is open here at the moment. Please come back later.": ["अभी यहाँ कोई अभियान खुला नहीं है। कृपया बाद में आएँ।", "ଏବେ ଏଠାରେ କୌଣସି ଅଭିଯାନ ଖୋଲା ନାହିଁ। ଦୟାକରି ପରେ ଆସନ୍ତୁ।"],
   "The campaigns are loading": ["अभियान खुल रहे हैं", "ଅଭିଯାନଗୁଡ଼ିକ ଖୋଲୁଛି"],
   "signatures": ["हस्ताक्षर", "ଦସ୍ତଖତ"], "signatures in all campaigns": ["सभी अभियानों में हस्ताक्षर", "ସମସ୍ତ ଅଭିଯାନରେ ଦସ୍ତଖତ"], "campaigns": ["अभियान", "ଅଭିଯାନ"], "Goal": ["लक्ष्य", "ଲକ୍ଷ୍ୟ"],

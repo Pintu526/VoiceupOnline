@@ -9,8 +9,10 @@ import { setPageMetadata } from "../utils/seo";
 import { listPortalCampaigns, loadPublicCampaign } from "../backend";
 import { getPublicCampaignPresentation } from "../config/publicCampaignPresentation";
 import { loadPortal, stateOf, type Portal, type PortalCampaign, type PortalState } from "./directory.ts";
-import { formerCampaign, type PortalPlace } from "./portalHost.ts";
+import { PLATFORM, formerCampaign, type PortalPlace } from "./portalHost.ts";
 
+/** A customer's address has its homepage at "/"; VoiceUp's own list belongs to CampaignOS. */
+const paths = (domain: string) => domain === PLATFORM ? { home: "/campaignOS", list: "/campaignOS/campaigns", name: "CampaignOS" } : { home: "/", list: "/campaigns", name: domain };
 const numberTag = { en: "en-IN", hi: "hi-IN", or: "or-IN" } as const;
 function usePortalWords() {
   const { language, t } = useTranslation();
@@ -23,10 +25,10 @@ function usePortalWords() {
 }
 
 function PortalHeader({ portal, domain, place }: { portal?: Portal; domain: string; place: PortalPlace }) {
-  const { language, say } = usePortalWords(), name = portal?.words[language]?.name || portal?.name || domain;
+  const { language, say } = usePortalWords(), to = paths(domain), name = portal?.words[language]?.name || portal?.name || to.name;
   return <header className="st-header mv-header"><a className="st-skip" href="#main">{siteWord(language, "skip")}</a><div className="st-bar">
-    <a className="st-brand" href="/">{portal?.logo && <img src={portal.logo} alt="" width="38" height="38" />}<span>{name}</span></a>
-    <nav className="mv-links" aria-label={name}><a href="/campaigns" aria-current={place === "campaigns" ? "page" : undefined}>{say("All campaigns")}</a><a href="/account">{say("My account")}</a></nav>
+    <a className="st-brand" href={to.home}>{portal?.logo && <img src={portal.logo} alt="" width="38" height="38" />}<span>{name}</span></a>
+    <nav className="mv-links" aria-label={name}><a href={to.list} aria-current={place === "campaigns" ? "page" : undefined}>{say("All campaigns")}</a><a href="/account">{say("My account")}</a></nav>
     <div className="st-tools"><LanguageSwitcher /></div></div></header>;
 }
 
@@ -66,7 +68,7 @@ function Home({ portal }: { portal: Portal }) {
   const { language, say } = usePortalWords(), [first, ...rest] = portal.campaigns, name = portal.words[language]?.name || portal.name;
   return <><section className="mv-hero"><h1>{name || say("Campaigns you can support")}</h1><p>{portal.words[language]?.intro || portal.intro || say("Read each one and sign the ones you agree with. Every campaign is signed separately.")}</p><Figures portal={portal} /></section>
     {first ? <section className="mv-list"><Entry campaign={first} large />{rest.slice(0, 11).map((c) => <Entry key={c.id} campaign={c} />)}
-      {rest.length > 11 && <p><a className="st-more" href="/campaigns">{say("All campaigns")}</a></p>}</section> : <Nothing />}</>;
+      {rest.length > 11 && <p><a className="st-more" href={paths(portal.domain).list}>{say("All campaigns")}</a></p>}</section> : <Nothing />}</>;
 }
 const Nothing = () => <p className="mv-none" role="status">{usePortalWords().say("No campaign is open here at the moment. Please come back later.")}</p>;
 
@@ -75,7 +77,7 @@ function All({ portal }: { portal: Portal }) {
   const shown = useMemo(() => { const parts = find.toLocaleLowerCase().split(/\s+/).filter(Boolean); return portal.campaigns.filter((c) => (state === "all" || stateOf(c) === state) &&
     parts.every((part) => [c.title, own(c).title, c.place, c.organization].join(" ").toLocaleLowerCase().includes(part))); }, [portal, find, state, own]);
   const states = (["all", "open", "later", "ended"] as const).filter((s) => s === "all" || portal.campaigns.some((c) => stateOf(c) === s));
-  return <><section className="mv-hero"><h1>{say("All campaigns")}</h1></section>
+  return <><section className="mv-hero"><h1>{say("All campaigns")}</h1>{!portal.complete && portal.campaigns.length > 0 && <p role="status">{say("The full list cannot be read at the moment.")}</p>}</section>
     {portal.campaigns.length === 0 ? <Nothing /> : <section className="mv-list">
       {portal.campaigns.length > 3 && <div className="st-find mv-find"><label><span>{say("Find a campaign")}</span><input type="search" value={find} placeholder={say("Title, place or organisation")} onChange={(e) => setFind(e.target.value)} /></label>
         {states.length > 2 && <div role="group" aria-label={say("Campaigns")}>{states.map((s) => <button key={s} type="button" aria-pressed={state === s} onClick={() => setState(s)}>{say({ all: "All", open: "Open now", later: "Opens later", ended: "Ended" }[s])}</button>)}</div>}</div>}
@@ -89,12 +91,12 @@ export function MovementPortal({ domain, place, otherwise }: { domain: string; p
   useEffect(() => { let here = true; void loadPortal(domain, formerCampaign(domain), { list: listPortalCampaigns, one: loadPublicCampaign }).then((p) => { if (here) setPortal(p); }); return () => { here = false; }; }, [domain]);
   useEffect(() => {
     if (!portal) return;
-    const name = portal.words[language]?.name || portal.name || domain, first = portal.campaigns[0];
+    const name = portal.words[language]?.name || portal.name || paths(domain).name, first = portal.campaigns[0];
     setPageMetadata({ title: place === "campaigns" ? `${say("All campaigns")} | ${name}` : name, description: portal.words[language]?.intro || portal.intro || say("Read each one and sign the ones you agree with. Every campaign is signed separately."),
-      image: portal.logo || first?.image, url: `${location.origin}${place === "campaigns" ? "/campaigns" : "/"}` });
+      image: portal.logo || first?.image, url: `${location.origin}${place === "campaigns" ? paths(domain).list : paths(domain).home}` });
   }, [portal, place, language, domain]); // eslint-disable-line react-hooks/exhaustive-deps
   if (portal === null) return <>{otherwise}</>;
   return <div className="st-page mv-page" data-product="campaign"><PortalHeader portal={portal} domain={domain} place={place} />
     <main id="main" tabIndex={-1} aria-busy={portal === undefined}>{portal === undefined ? <p className="mv-none" role="status">{say("The campaigns are loading")}</p> : place === "home" ? <Home portal={portal} /> : <All portal={portal} />}</main>
-    <footer className="mv-footer"><nav aria-label={domain}><a href="/campaigns">{say("All campaigns")}</a><a href="/account">{say("My account")}</a><a href="/privacy">{t("landing.footer.privacy")}</a><a href="/terms">{t("landing.footer.terms")}</a></nav><p>{domain}</p></footer></div>;
+    <footer className="mv-footer"><nav aria-label={paths(domain).name}><a href={paths(domain).list}>{say("All campaigns")}</a><a href="/account">{say("My account")}</a><a href="/privacy">{t("landing.footer.privacy")}</a><a href="/terms">{t("landing.footer.terms")}</a></nav><p>{paths(domain).name}</p></footer></div>;
 }

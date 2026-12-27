@@ -6,6 +6,7 @@ import {
 } from "../_shared/voiceup.ts";
 import { fetchCanonicalPublishedCampaignBySlug } from "../_shared/publicCampaignIndex.ts";
 import { normalizePublicCampaignSlug } from "../_shared/publicCampaignSlug.ts";
+import { normalizePortalHostname } from "../_shared/publicPortal.ts";
 
 const hierarchyKeys = ["country", "state", "district", "block", "panchayat", "village"] as const;
 
@@ -35,6 +36,51 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const body = await parseJson(req);
+    if (body?.action === "list_portal_campaigns") {
+      const hostname = normalizePortalHostname(body?.hostname);
+      if (!hostname) {
+        return jsonResponse({ portal: null, campaigns: [] }, 400);
+      }
+      const admin = createAdminClient();
+      const { data, error } = await admin.rpc("voiceup_list_public_portal_campaigns", {
+        p_hostname: hostname
+      });
+      if (error) throw error;
+      let summary: Record<string, unknown> | undefined;
+      if (body?.includeSummary === true && data?.portal) {
+        const { data: sumData, error: sumErr } = await admin.rpc(
+          "voiceup_read_public_portal_participation_summary",
+          { p_hostname: hostname }
+        );
+        if (!sumErr && sumData && typeof sumData === "object") {
+          summary = sumData as Record<string, unknown>;
+        }
+      }
+      return jsonResponse({
+        portal: data?.portal ?? null,
+        campaigns: Array.isArray(data?.campaigns) ? data.campaigns : [],
+        ...(summary ? { summary } : {})
+      });
+    }
+
+    if (body?.action === "read_portal_campaign") {
+      const hostname = normalizePortalHostname(body?.hostname);
+      const slug = normalizePublicCampaignSlug(String(body?.slug ?? "").trim());
+      if (!hostname || !slug) {
+        return jsonResponse({ portal: null, campaign: null }, 400);
+      }
+      const admin = createAdminClient();
+      const { data, error } = await admin.rpc("voiceup_resolve_public_portal_campaign", {
+        p_hostname: hostname,
+        p_slug: slug
+      });
+      if (error) throw error;
+      if (!data?.campaign) {
+        return jsonResponse({ portal: null, campaign: null }, 404);
+      }
+      return jsonResponse(data);
+    }
+
     if (body?.action === "read_campaign_journey") {
       const admin = createAdminClient();
       const { data, error } = await admin.rpc("voiceup_read_public_campaign_journey", {

@@ -22,6 +22,7 @@ import {
   type OnboardingCompletionResult
 } from "./OnboardingWizard";
 import { MarketingApplicationGateways } from "./MarketingGateways";
+import { isCreateCampaignPath } from "../utils/routing";
 import { voiceUpProducts } from "./voiceUpProducts";
 import { HomePage } from "./site/HomePage";
 import { DirectoryPage } from "./site/DirectoryPage";
@@ -66,7 +67,7 @@ function getApplicationKeyFromPath(pathname: string): MarketingApplicationKey | 
 
 /** Paths that render this page on purpose. Anything else reached it as an unknown address. */
 function isKnownLandingPath(pathname: string) {
-  return /^\/(?:index\.html|start\/?|app(?:\/.*)?)?$/.test(pathname);
+  return /^\/(?:index\.html|app(?:\/.*)?)?$/.test(pathname) || isCreateCampaignPath(pathname);
 }
 
 const landingThemeControlVisible: boolean = false;
@@ -253,7 +254,7 @@ export function MarketingHomePage({
       onOpenActGateway={(applicationKey) => navigateLanding(`/applications/${applicationKey}/act`, "application-act", applicationKey)}
       onOpenTeamGateway={(applicationKey) => navigateLanding(`/applications/${applicationKey}/team`, "application-team", applicationKey)}
       onCampaignAdminLogin={openCampaignAdminLogin}
-      onStartFreeTrial={() => window.location.assign("/start")}
+      onStartFreeTrial={() => window.location.assign("/campaignOS/create")}
       t={t}
       heroImageUrl={heroImage}
     />

@@ -25,8 +25,8 @@ test("header, hero and product sections read the shared product catalogue", () =
   }
 });
 
-test("/start is offered as CampaignOS onboarding only", () => {
-  assert.deepEqual(voiceUpProducts.filter(({ start }) => start?.href === "/start").map(({ key }) => key), ["campaignos"]);
+test("a new campaign is offered as CampaignOS onboarding only", () => {
+  assert.deepEqual(voiceUpProducts.filter(({ start }) => start?.href === "/campaignOS/create").map(({ key }) => key), ["campaignos"]);
 });
 
 test("customers use one sign-in and Platform Admin appears only in the sign-in menu", () => {

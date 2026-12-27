@@ -12,7 +12,7 @@ test('CampaignOS UI has Hindi and Odia presentation translations', () => {
   }
 });
 test('CampaignOS keeps routes and admin separation', () => {
-  for (const path of ['/admin', '/account', '/start', '/applications/campaign/act']) {
+  for (const path of ['/admin', '/account', '/campaignOS/create', '/applications/campaign/act']) {
     assert.ok(source.includes(`"${path}"`), `Missing route ${path}`);
   }
   assert.match(source, /campaignReadinessLabels\[actualStatus\]\[language\]/);

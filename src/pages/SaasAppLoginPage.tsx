@@ -117,7 +117,7 @@ export function SaasAppLoginPage({
           </div>
 
           {isWorkspaceMode && (
-            <a className="primary-link-button" href="/start">
+            <a className="primary-link-button" href="/campaignOS/create">
               {t("workspace.login.verifyMobile")}
             </a>
           )}

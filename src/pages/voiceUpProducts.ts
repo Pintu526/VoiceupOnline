@@ -32,7 +32,7 @@ export const voiceUpProducts: readonly VoiceUpProduct[] = [
     sectionId: "voiceup-campaignos",
     openLabel: { en: "Open CampaignOS", hi: "CampaignOS खोलें", or: "CampaignOS ଖୋଲନ୍ତୁ" },
     summaryKey: "landing.businessOs.hero.lines.organise",
-    start: { href: "/start", labelKey: "landing.actions.startOneDay" },
+    start: { href: "/campaignOS/create", labelKey: "landing.actions.startOneDay" },
     featured: true,
     applicationKey: "campaign"
   },

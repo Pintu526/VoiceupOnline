@@ -9,3 +9,6 @@ npm-debug.log*
 /supabase/.temp/
 /vite-dev.err
 /vite-dev.log
+
+# What Start-VoiceUp.ps1 writes: the built site, the process number and the messages of the server
+/.voiceup-local/

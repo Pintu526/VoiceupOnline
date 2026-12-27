@@ -158,9 +158,11 @@ export function getIsCampaignOsRoute(): boolean {
   return window.location.pathname.replace(/\/$/, "").toLowerCase() === "/campaignos";
 }
 
+/** A new campaign starts at /campaignOS/create. /start is the earlier address and opens the same page. */
+export const isCreateCampaignPath = (pathname: string): boolean => /^\/start\/?$/.test(pathname) || /^\/campaignos\/create\/?$/i.test(pathname);
 export function getIsStartRoute(): boolean {
   if (typeof window === "undefined") return false;
-  return window.location.pathname === "/start" || window.location.pathname === "/start/";
+  return isCreateCampaignPath(window.location.pathname);
 }
 
 export function getIsCampaignOsAdminRoute(): boolean {

@@ -1,7 +1,7 @@
 import type { Campaign } from "../types.ts";
 
 /** Settings that are kept with the campaign itself and not with a revision of its text. They apply at once. */
-const settings = ["secondaryAuthorityIds", "ccAuthorityIds", "portal"] as const;
+const settings = ["secondaryAuthorityIds", "ccAuthorityIds", "publicDirectoryVisible", "featured", "displayOrder"] as const;
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** The stored campaign with the settings that this organiser changed in the form. Nothing else of the form is taken over, and a

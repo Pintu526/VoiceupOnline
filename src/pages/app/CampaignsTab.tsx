@@ -2503,7 +2503,7 @@ export function CampaignsTab({
                 </div>
 
                 <div className="wide">
-                  <PortalSettings campaign={campaignDraft} onChange={(portal) => setCampaignDraft({ ...campaignDraft, portal })} />
+                  <PortalSettings campaign={campaignDraft} onChange={(settings) => setCampaignDraft({ ...campaignDraft, ...settings })} />
                 </div>
 
                 <div className="wide campaign-version-history">

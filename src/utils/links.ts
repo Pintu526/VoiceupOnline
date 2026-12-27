@@ -79,7 +79,8 @@ export function getPublicCampaignUrl(slug: string): string {
 }
 
 /** Words that already have a page of their own under /campaignOS/. */
-export const isReservedCampaignAddress = (slug: string): boolean => slug.trim().toLowerCase() === "admin";
+const reservedUnderCampaignOs = new Set(["admin", "dashboard", "settings", "studio", "login", "start", "campaigns", "reports", "fund", "prove", "grow", "organise", "plan", "act", "field-collection"]);
+export const isReservedCampaignAddress = (slug: string): boolean => reservedUnderCampaignOs.has(slug.trim().toLowerCase());
 
 /** Where a campaign is found: /campaignOS/{name} on VoiceUp's addresses. A customer's own address keeps its short form /c/{name}. */
 export function campaignPath(slug: string, hostname = ""): string {
@@ -93,6 +94,14 @@ export function getPublicCampaignUrlForOrigin(slug: string, context?: PublicOrig
   const normalizedSlug = slug.trim();
   const origin = context ? resolvePublicOrigin(context) : getCanonicalBaseUrl();
   return normalizedSlug ? appendPath(origin, campaignPath(normalizedSlug, new URL(origin).hostname)) : "";
+}
+
+/** {base}/campaignOS/{campaign} and {base}/engine/{application}, whatever the address: the two public forms. */
+export function getCanonicalCampaignOsUrl(slug: string, context?: PublicOriginContext): string {
+  return slug.trim() ? appendPath(context ? resolvePublicOrigin(context) : getCanonicalBaseUrl(), `campaignOS/${encodeURIComponent(slug.trim())}`) : "";
+}
+export function getCanonicalEngineAppUrl(slug: string, context?: PublicOriginContext): string {
+  return slug.trim() ? appendPath(context ? resolvePublicOrigin(context) : getCanonicalBaseUrl(), `engine/${encodeURIComponent(slug.trim())}`) : "";
 }
 
 export function whatsAppLink(phone: string, message: string): string {

@@ -90,11 +90,11 @@ export function PlatformPanel({ locale }: { locale: Locale }) {
   return <section className="es-area" aria-labelledby="es-platform"><h2 id="es-platform" className="ec-sr">{t("platformTitle")}</h2><Message value={action.message} />
     {(isOpen || customers.length > 0) && <Facts label={t("platformTitle")} items={[{ label: adminWord(locale, "customers"), value: formatNumber(customers.length, locale) }, { label: adminWord(locale, "marketplaces"), value: formatNumber(customers.reduce((n, c) => n + c.marketplaces, 0), locale) },
       { label: adminWord(locale, "waiting"), value: formatNumber(waiting, locale) }, { label: adminWord(locale, "blueprints"), value: <>{formatNumber(offered.length, locale)} <small>{t("of")} {formatNumber(industryBlueprints.length, locale)}</small></> }]} />}
-    {isOpen ? <p className="ea-open"><span className="es-tag" data-state="active">{w("open")}</span> {w("openHelp")} <a href="/engine/apps/saas">{w("seeAs")}</a></p>
+    {isOpen ? <p className="ea-open"><span className="es-tag" data-state="active">{w("open")}</span> {w("openHelp")} <a href="/engine/apps/business">{w("seeAs")}</a></p>
       : <section className="ea-setup"><h3>{w("setupTitle")}</h3><p>{w("setupHelp")}</p><ol className="ea-steps">
         <li id={offered.length ? undefined : "blueprints"}><h4>{w("stepTrade")}{offered.length > 0 && <span className="es-tag" data-state="active">{w("setupDone")}</span>}</h4>{!offered.length && <><p>{w("stepTradeHelp")}</p>{trades}</>}</li>
         <li id={plans.length ? undefined : "plan"}><h4>{w("stepPlan")}{plans.length > 0 && <span className="es-tag" data-state="active">{w("setupDone")}</span>}</h4>{!plans.length && <><p>{w("stepPlanHelp")}</p>{planForm}</>}</li>
-        <li><h4>{w("stepSee")}</h4><p>{w("stepSeeHelp")} <a href="/engine/apps/saas">{w("seeAs")}</a></p></li></ol></section>}
+        <li><h4>{w("stepSee")}</h4><p>{w("stepSeeHelp")} <a href="/engine/apps/business">{w("seeAs")}</a></p></li></ol></section>}
     <section className="ea-section" id="customers"><h3>{t("platformCustomers")}</h3>{!customers.length ? <p className="eo-empty">{adminWord(locale, "noCustomers")}</p> : <ul className="es-rows">{customers.map((c) => <li key={c.businessId}><div><strong>{c.name}</strong><small>{t("tabMarketplaces")}: {c.marketplaces}{c.licence ? ` · ${c.licence.plan.name}` : ""}</small></div>
       {c.licence && <StateTag state={c.licence.state} t={t} />}
       {c.licence && <div className="es-actions">{([["pending", "activate"], ["trial", "activate"], ["active", "renew"], ["grace", "renew"], ["expired", "renew"]] as [string, "activate" | "renew"][]).filter(([s]) => s === c.licence!.state).map(([, a]) =>

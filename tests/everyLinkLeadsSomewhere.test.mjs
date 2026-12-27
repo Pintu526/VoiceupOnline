@@ -13,5 +13,5 @@ test("every fixed link to the Engine opens a page", () => {
     if (link.startsWith("/engine/manufacture")) continue; // the manufacturing pages have their own switch in owner/main.tsx
     assert.notEqual(engineRoute(link).view, "missing", `${file} links to ${link}`);
   }
-  for (const known of ["/engine/apps/saas", "/engine/create", "/engine/apps", "/engine/admin"]) assert.ok(seen.has(known), known);
+  for (const known of ["/engine/apps/business", "/engine/create", "/engine/apps", "/engine/admin"]) assert.ok(seen.has(known), known);
 });

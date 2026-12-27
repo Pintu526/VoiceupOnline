@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LanguageSwitcher, useTranslation } from "../i18n";
 import { phrase } from "../i18n/phrases";
 import { siteWord } from "../pages/site/copy";
-import { getPublicCampaignUrl } from "../utils/links";
+import { campaignPathHere, getPublicCampaignUrl } from "../utils/links";
 import { setPageMetadata } from "../utils/seo";
 import { listPortalCampaigns, loadPublicCampaign } from "../backend";
 import { getPublicCampaignPresentation } from "../config/publicCampaignPresentation";
@@ -33,7 +33,7 @@ function Share({ campaign, title }: { campaign: PortalCampaign; title: string })
 }
 
 function Entry({ campaign, large }: { campaign: PortalCampaign; large?: boolean }) {
-  const { say, own, figure } = usePortalWords(), { title, description } = own(campaign), image = campaign.image || getPublicCampaignPresentation(campaign.slug)?.cardAsset || "", state = stateOf(campaign), href = `/c/${campaign.slug}`;
+  const { say, own, figure } = usePortalWords(), { title, description } = own(campaign), image = campaign.image || getPublicCampaignPresentation(campaign.slug)?.cardAsset || "", state = stateOf(campaign), href = campaignPathHere(campaign.slug);
   const share = campaign.goal ? Math.min(100, Math.round(campaign.signatures / campaign.goal * 100)) : 0;
   return <article className={large ? "mv-entry mv-large" : "mv-entry"} data-state={state}>
     <a className="mv-picture" href={href} tabIndex={-1} aria-hidden="true">{image ? <img src={image} alt="" loading={large ? "eager" : "lazy"} style={campaign.imagePosition ? { objectPosition: campaign.imagePosition } : undefined} /> : <span>{title.slice(0, 1)}</span>}</a>

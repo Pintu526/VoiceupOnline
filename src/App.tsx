@@ -217,6 +217,7 @@ import {
   getIsStartRoute,
   getIsSaasAdminRoute,
   getLegalPage,
+  campaignSlugInPath,
   getPublicCampaignSlug,
   getSupporterAccountDashboardId,
   getSupporterPortalCode
@@ -1764,7 +1765,7 @@ function App() {
   }, [activeCampaign, campaignFormMode]);
 
   useEffect(() => {
-    const slugFromPath = window.location.pathname.match(/^\/c\/([^/]+)/)?.[1];
+    const slugFromPath = campaignSlugInPath(window.location.pathname);
     if (!slugFromPath) return;
     const campaignFromPath = campaigns.find((c) =>
       publicCampaignSlugsMatch(c.slug, slugFromPath)

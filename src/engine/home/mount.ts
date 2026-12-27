@@ -24,8 +24,8 @@ export async function mountEngineHome(): Promise<void> {
   if (!page.getElementById("stage") || !scripts.length) throw new Error("Engine home is not the expected page");
   await load("link", `${base}style.css`);
   page.querySelectorAll("script").forEach((script) => script.remove());
-  (window as HomeWindow).ENGINE_CONFIG = { createUrl: "/engine/apps/saas", localeKey: pageLanguageKey, photoBase: `${base}assets/photos/`, audioBase: `${base}assets/audio/`,
-    links: { saas: "/engine/apps/saas", apps: "/engine/apps", voiceup: "/#products" } };
+  (window as HomeWindow).ENGINE_CONFIG = { createUrl: "/engine/apps/business", localeKey: pageLanguageKey, photoBase: `${base}assets/photos/`, audioBase: `${base}assets/audio/`,
+    links: { saas: "/engine/apps/business", apps: "/engine/apps", voiceup: "/#products" } };
   document.body.replaceChildren(...[...page.body.childNodes].map((node) => document.importNode(node, true)));
   // In order: each script uses what the one before it defined.
   for (const script of scripts) await load("script", script);

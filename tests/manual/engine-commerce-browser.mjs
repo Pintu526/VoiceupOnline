@@ -57,7 +57,7 @@ await stage("A description fills the form; its plan figures wait in the first pl
   await decor.getByText("Not available yet").waitFor(); await decor.getByText("Needs an account with another company").waitFor();
   for (const width of [390, 820, 1280]) { await decor.setViewportSize({ width, height: 900 }); await fits(decor, `describe ${width}`); await apart(decor, `describe ${width}`); }
   await shot(decor, "19-describe");
-  await decor.getByLabel(/^Make the first marketplace too/).uncheck(); await decor.press2("button", /^Create/); await decor.waitForURL(/apps\/saas\/[0-9a-f-]{36}/);
+  await decor.getByLabel(/^Make the first marketplace too/).uncheck(); await decor.press2("button", /^Create/); await decor.waitForURL(/apps\/business\/[0-9a-f-]{36}/);
   await tab(decor, "Plans"); assert.deepEqual([await decor.getByLabel("Price", { exact: true }).inputValue(), await decor.getByLabel(/commission/i).first().inputValue()], ["999", "5"]);
 });
 const businessId = new URL(decor.url()).pathname.split("/").pop();

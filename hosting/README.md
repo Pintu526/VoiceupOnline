@@ -5,9 +5,9 @@ It is tested on this computer. It has **not** run at Vercel or Cloudflare. To sw
 
 - Vercel: a file `middleware.js` beside `package.json`:
   `import { sharePreview } from "./hosting/sharePreview.js";`
-  `export const config = { matcher: "/c/:path*" };`
+  `export const config = { matcher: ["/c/:path*", "/campaignOS/:path*"] };`
   `export default (request) => sharePreview(request, { backend: process.env.VITE_SUPABASE_URL, key: process.env.VITE_SUPABASE_ANON_KEY, page: () => fetch(new URL("/index.html", request.url)).then((r) => r.text()) });`
-- Cloudflare Pages: a file `functions/c/[slug].js`:
+- Cloudflare Pages: two files, `functions/c/[slug].js` and `functions/campaignOS/[slug].js`:
   `import { sharePreview } from "../../hosting/sharePreview.js";`
   `export const onRequestGet = async ({ request, env, next }) => (await sharePreview(request, { backend: env.VITE_SUPABASE_URL, key: env.VITE_SUPABASE_ANON_KEY, page: () => env.ASSETS.fetch(new URL("/index.html", request.url)).then((r) => r.text()) })) ?? next();`
 

@@ -1452,9 +1452,6 @@ export function CampaignsTab({
                     onChange={(e) => setCampaignDraft({ ...campaignDraft, qrLabel: e.target.value })}
                   />
                 </Field>
-                <div className="wide">
-                  <PortalSettings campaign={campaignDraft} onChange={(portal) => setCampaignDraft({ ...campaignDraft, portal })} />
-                </div>
               </div>
             )}
 
@@ -2503,6 +2500,10 @@ export function CampaignsTab({
                       <div><dt>{t("campaignAdmin.links.publicUrl")}</dt><dd>{hasDraftSlug ? publicCampaignUrl : say("Not chosen yet")}</dd></div>
                     </dl></div>
                   {hasDraftSlug && <QrCodeGraphic value={publicCampaignUrl} label={t("campaignAdmin.links.publicQr")} />}
+                </div>
+
+                <div className="wide">
+                  <PortalSettings campaign={campaignDraft} onChange={(portal) => setCampaignDraft({ ...campaignDraft, portal })} />
                 </div>
 
                 <div className="wide campaign-version-history">

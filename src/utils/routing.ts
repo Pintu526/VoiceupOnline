@@ -1,3 +1,5 @@
+import { portalDomain } from "../movement/customerAddress.ts";
+import { isReservedCampaignAddress } from "./links.ts";
 import {
   GOUDHAN_CAMPAIGN_SLUG,
   isGaumataPublicHostname
@@ -35,6 +37,15 @@ export function resolveFieldCollectionRoute(pathname: string, search = ""): Fiel
   return { invalid: false, ...(workspaceId ? { initialWorkspaceId: workspaceId, initialCampaignId: campaignId } : {}), ...(intent ? { intent } : {}), ...(slug ? { campaignSlug: slug } : {}) };
 }
 
+/** The public address of a campaign is /campaignOS/{name}. /c/{name} is the earlier form: printed codes, messages and sign-in returns
+ *  use it, so it opens the same page for good, without a redirect. /campaignOS/admin is the administration and never a campaign. */
+export function campaignSlugInPath(pathname: string): string {
+  const earlier = pathname.match(/^\/c\/([^/]+)\/?$/)?.[1];
+  if (earlier) return earlier;
+  const slug = pathname.match(/^\/campaignos\/([^/]+)\/?$/i)?.[1] ?? "";
+  return isReservedCampaignAddress(slug) ? "" : slug;
+}
+
 export interface PublicCampaignRouteLocation {
   pathname: string;
   hostname: string;
@@ -44,9 +55,9 @@ export function resolvePublicCampaignSlug({
   pathname,
   hostname
 }: PublicCampaignRouteLocation): string {
-  const directCampaignSlug = pathname.match(/^\/c\/([^/]+)\/?$/)?.[1] ?? "";
+  const directCampaignSlug = campaignSlugInPath(pathname);
   if (directCampaignSlug) return directCampaignSlug;
-  if ((pathname === "/" || pathname === "") && isGaumataPublicHostname(hostname)) {
+  if ((pathname === "/" || pathname === "") && isGaumataPublicHostname(portalDomain(hostname) || hostname)) {
     return GAUMATA_ROOT_CAMPAIGN_SLUG;
   }
   return "";

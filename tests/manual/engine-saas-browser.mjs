@@ -49,9 +49,9 @@ await stage("Customer reads the home page and starts from it", async () => {
   await decor.locator("#lang").selectOption("hi");
   assert.equal(await decor.evaluate(() => localStorage.getItem("voiceup.engine.owner.locale.v1")), "hi");
   await decor.locator("#lang").selectOption("en");
-  assert.equal(await decor.locator('[data-link="saas"]').getAttribute("href"), "/engine/apps/saas");
+  assert.equal(await decor.locator('[data-link="saas"]').getAttribute("href"), "/engine/apps/business");
   await decor.locator(".hero [data-create]").click();
-  await decor.waitForURL(`${origin}/engine/apps/saas`);
+  await decor.waitForURL(`${origin}/engine/apps/business`);
 });
 await stage("Customer creates Home Decor SaaS", async () => {
   await decor.getByLabel("Business name").fill("Home Decor SaaS");

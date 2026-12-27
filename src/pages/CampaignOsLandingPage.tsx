@@ -10,6 +10,7 @@ import {
 } from "../campaignShowcaseCatalog";
 import { campaignCapabilityAssessments } from "../campaignCompletion";
 import { GOUDHAN_CAMPAIGN_SLUG } from "../config/goudhanProduction";
+import { campaignPathHere } from "../utils/links";
 import { useTranslation } from "../i18n";
 import { civicInkCount } from "./civicInkCopy";
 import { StatusText } from "../design/kit";
@@ -153,7 +154,7 @@ function campaignOsText(language: "en" | "hi" | "or", english: keyof typeof camp
 }
 
 function moduleHref(moduleId: string, tab?: string, action?: string) {
-  if (moduleId === "gsaa-public-campaign") return `/c/${GOUDHAN_CAMPAIGN_SLUG}`;
+  if (moduleId === "gsaa-public-campaign") return campaignPathHere(GOUDHAN_CAMPAIGN_SLUG);
   if (moduleId === "supporter-dashboard") return "/account";
   if (action === "aiCopilot") return "/app?tab=campaigns";
   return tab ? `/app?tab=${tab}` : "";
@@ -196,7 +197,7 @@ export function CampaignOsLandingPage({ theme, onToggleTheme }: { theme?: "light
   const visibleModules = (activeTrack === "all" ? capabilityModules : capabilityModules.filter((module) => module.track === activeTrack)).slice().sort((a, b) => rank(a) - rank(b));
   const rows = all || activeTrack !== "all" ? visibleModules : visibleModules.slice(0, FIRST_ROWS);
   const doors = [
-    [w("Public visitor"), w("Read a campaign, sign it and share it."), `/c/${GOUDHAN_CAMPAIGN_SLUG}`],
+    [w("Public visitor"), w("Read a campaign, sign it and share it."), campaignPathHere(GOUDHAN_CAMPAIGN_SLUG)],
     [w("Supporter"), w("See your signatures, certificates and preferences."), "/account"],
     [w("Campaign creator"), w("Set up a new campaign with step-by-step help."), "/start"],
     [w("Campaign Admin"), w("Manage one campaign that you have been given."), "/applications/campaign/act"],
@@ -217,7 +218,7 @@ export function CampaignOsLandingPage({ theme, onToggleTheme }: { theme?: "light
         <section className="co-hero"><div>
           <h1>{w("Take your cause from one voice to a signed petition.")}</h1>
           <p>{w("Publish a petition, bring in paper signatures from the field, organise coordinators by area and see every day whether you will reach the goal.")}</p>
-          <p className="st-actions"><a className="st-button" href="/start">{w("Start a campaign")}</a><a className="st-more" href={`/c/${GOUDHAN_CAMPAIGN_SLUG}`}>{w("See a live campaign")}</a></p>
+          <p className="st-actions"><a className="st-button" href="/start">{w("Start a campaign")}</a><a className="st-more" href={campaignPathHere(GOUDHAN_CAMPAIGN_SLUG)}>{w("See a live campaign")}</a></p>
         </div><SignatureSheet language={language} /></section>
 
         <section className="st-wrap co-parts" id="operating-model">

@@ -1,3 +1,4 @@
+import { campaignPathHere } from "../utils/links";
 import { useEffect, useState } from "react";
 import { useTranslation } from "../i18n";
 import {
@@ -124,7 +125,7 @@ export function PlatformCampaignCatalogPanel({
                       {entry.campaignStatus.toLowerCase() === "published"
                         && entry.campaignSlug.trim() ? (
                         <a
-                          href={`/c/${encodeURIComponent(entry.campaignSlug)}`}
+                          href={campaignPathHere(entry.campaignSlug)}
                           target="_blank"
                           rel="noopener noreferrer"
                         >

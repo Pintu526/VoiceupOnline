@@ -3,7 +3,7 @@
 // and if anything here fails, everybody does.
 const readers = /whatsapp|facebookexternalhit|facebot|twitterbot|telegrambot|linkedinbot|slackbot|discordbot|pinterest|skypeuripreview|redditbot/i;
 export const isShareReader = (agent) => readers.test(agent ?? "");
-export const sharedSlug = (pathname) => { try { return /^\/c\/([^/]{1,200})\/?$/.exec(decodeURIComponent(pathname))?.[1] ?? ""; } catch { return ""; } };
+export const sharedSlug = (pathname) => { try { return /^\/(?:c|campaignos)\/([^/]{1,200})\/?$/i.exec(decodeURIComponent(pathname))?.[1] ?? ""; } catch { return ""; } };
 
 const safe = (value) => String(value ?? "").replace(/\s+/g, " ").trim().replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const short = (value, most) => { const t = String(value ?? "").replace(/\s+/g, " ").trim(); return [...t].length > most ? `${[...t].slice(0, most - 1).join("")}…` : t; };

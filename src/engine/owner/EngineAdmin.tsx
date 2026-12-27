@@ -103,7 +103,7 @@ export default function EngineAdmin({ t, locale }: { t: OwnerTranslate; locale: 
         {signedIn ? (
           <>
             <p role="alert"><strong>{t("adminNoAccess")}</strong></p><p>{t("adminNoAccessHelp")}</p>
-            <div className="es-actions" style={{ justifyContent: "flex-start" }}><a className="vu-button" data-variant="primary" href="/engine/apps/saas">{translateReady(locale)("mine")}</a>
+            <div className="es-actions" style={{ justifyContent: "flex-start" }}><a className="vu-button" data-variant="primary" href="/engine/apps/business">{translateReady(locale)("mine")}</a>
             <button type="button" className="vu-button" data-variant="outline" onClick={() => { void signOut(); }}>{t("adminSignOut")}</button></div>
             {signOutFailed && <p role="alert">{t("adminSignOutFailed")}</p>}
           </>

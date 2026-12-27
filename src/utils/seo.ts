@@ -1,3 +1,4 @@
+import { getPublicCampaignUrl } from "./links";
 import type { Campaign } from "../types";
 import type { getLegalPage } from "./routing";
 
@@ -25,7 +26,7 @@ export function updateSeoMetadata(
   setMetaProperty("og:title", title);
   setMetaProperty("og:description", description ?? "");
   setMetaProperty("og:type", isPublicCampaignRoute ? "article" : "website");
-  if (isPublicCampaignRoute && campaign) setAddressAndPicture(`${window.location.origin}/c/${campaign.slug}`, campaign.heroImage);
+  if (isPublicCampaignRoute && campaign) setAddressAndPicture(getPublicCampaignUrl(campaign.slug), campaign.heroImage);
 }
 
 /** The title, summary, picture and address that a page gives when it is shared. */

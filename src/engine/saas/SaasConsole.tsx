@@ -86,7 +86,7 @@ function Businesses({ saas, user, locale, t }: { saas: Saas; user: string; local
         })}>{t("accept")}</Button></li>)}</ul></section>}
       <Message value={action.message} /><PartnerHome saas={saas} locale={locale} />
       {data.businesses.length ? <ul className="es-rows">{data.businesses.map((b) => <li key={b.businessId}><Building2 aria-hidden="true" size={22} />
-        <div><strong>{b.name}</strong><small>{b.live ? t("live") : t("paused")}</small></div><a className="vu-button" data-variant="outline" href={`/engine/apps/saas/${b.businessId}`}>{t("open")}<ArrowRight size={16} aria-hidden="true" /></a></li>)}</ul>
+        <div><strong>{b.name}</strong><small>{b.live ? t("live") : t("paused")}</small></div><a className="vu-button" data-variant="outline" href={`/engine/apps/business/${b.businessId}`}>{t("open")}<ArrowRight size={16} aria-hidden="true" /></a></li>)}</ul>
         : start?.ready ? <p className="eo-empty">{t("noBusinesses")}</p> : null}
       {!start?.ready && <div className="er-lead"><a className="vu-button" data-variant="primary" href="#begin" onClick={(e) => { e.preventDefault(); const to = document.getElementById("begin"); to?.scrollIntoView({ block: "start" }); to?.querySelector<HTMLElement>("textarea, input, select")?.focus({ preventScroll: true }); }}>{r("prepareNow")}</a><p>{r("prepareLead")}</p></div>}
       {!start?.ready && <Readiness steps={start?.steps ?? []} locale={locale} check={load} />}
@@ -157,7 +157,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
         sessionStorage.setItem(planDraftKey(made.businessId), JSON.stringify({ ...(read.price ? { price: moneyInput(read.price.value.minor, read.price.value.currency), currency: read.price.value.currency, interval: read.price.value.interval } : {}),
           ...(read.trialDays ? { trialDays: String(read.trialDays.value) } : {}), ...(read.commissionBps ? { commission: String(read.commissionBps.value / 100) } : {}) }));
       } catch { /* storage may be off; the plan form then starts empty */ }
-      forgetWords(); location.assign(`/engine/apps/saas/${made.businessId}`);
+      forgetWords(); location.assign(`/engine/apps/business/${made.businessId}`);
     });
   }
   async function everything() {
@@ -170,7 +170,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
   }
   const at = step ? makeSteps.indexOf(step) : -1, names: Record<MakeStep, MakeKey> = { business: "s_business", plan: "s_plan", market: "s_market", owner: "s_owner", look: "s_look" };
   if (done) return <div className="es-form" role="status"><h3>{m("ready", { x: v.name })}</h3><p>{m("took", { n: formatNumber(done.seconds, locale) })}</p>{done.look === "failed" && <p className="es-message" data-kind="error">{m("pictures")}</p>}
-    <p><code>{publicOrigin()}/engine/{done.slug}</code></p><p className="es-help">{m("share")}</p><div className="es-actions"><a className="vu-button" data-variant="primary" href={`${publicOrigin()}/engine/${done.slug}`} target="_blank" rel="noopener">{m("open")}</a><a className="vu-button" data-variant="outline" href={`/engine/${done.slug}/admin`}>{m("run")}</a><a className="vu-button" data-variant="outline" href={`/engine/apps/saas/${done.businessId}`}>{m("business")}</a></div></div>;
+    <p><code>{publicOrigin()}/engine/{done.slug}</code></p><p className="es-help">{m("share")}</p><div className="es-actions"><a className="vu-button" data-variant="primary" href={`${publicOrigin()}/engine/${done.slug}`} target="_blank" rel="noopener">{m("open")}</a><a className="vu-button" data-variant="outline" href={`/engine/${done.slug}/admin`}>{m("run")}</a><a className="vu-button" data-variant="outline" href={`/engine/apps/business/${done.businessId}`}>{m("business")}</a></div></div>;
   const locked = at >= 0; // Once something exists, only what can still change stays open.
   return <div className="es-make"><div><Describe blueprints={blueprints} states={() => saas.book.children("in")} onProposal={apply} locale={locale} /><form className="es-form" onSubmit={submit}><fieldset className="es-plain" disabled={locked}>
     <label>{t("industry")}<select value={form.blueprint} onChange={(e) => { set("blueprint")(e); setEdited(undefined); }}>{blueprints.map((b) => <option key={b.blueprint} value={b.blueprint}>{b.industry}</option>)}</select></label>
@@ -211,7 +211,7 @@ function Business({ saas, id, locale, t }: { saas: Saas; id: string; locale: Loc
     } catch (error) { setFailed(toEngineError(error).code); }
   }, [saas, id]);
   useEffect(() => { void load(); }, [load]);
-  if (!data) return <main className="eo-guide eo-wide" id="engine-content">{failed ? <Trouble code={failed} locale={locale} again={load}><a className="vu-button" data-variant="outline" href="/engine/apps/saas">{translateReady(locale)("mine")}</a></Trouble> : <p role="status">{t("loading")}</p>}</main>;
+  if (!data) return <main className="eo-guide eo-wide" id="engine-content">{failed ? <Trouble code={failed} locale={locale} again={load}><a className="vu-button" data-variant="outline" href="/engine/apps/business">{translateReady(locale)("mine")}</a></Trouble> : <p role="status">{t("loading")}</p>}</main>;
   const { business, licence } = data;
   const canManage = business.role === "owner" || business.role === "admin", canSell = canManage || business.role === "finance";
   const plans = data.plans.filter((p) => p.status === "active");
@@ -219,7 +219,7 @@ function Business({ saas, id, locale, t }: { saas: Saas; id: string; locale: Loc
   const tabs: [Tab, string][] = [["marketplaces", t("tabMarketplaces")], ["plans", t("tabPlans")], ...(canSell ? [["billing", translateBilling(locale)("tab")], ["performance", t("tabPerformance")], ["partners", translatePartners(locale)("tab")]] as [Tab, string][] : []), ["release", t("tabRelease")], ...(data.team ? [["team", t("tabTeam")]] as [Tab, string][] : []), ["support", translateTeam(locale)("support")], ["history", t("tabHistory")]];
   const selected = data.marketplaces.find((m) => m.installationId === open);
   return <main className="eo-guide eo-wide es-console" id="engine-content" style={{ ["--es-brand" as string]: color(business.branding.color) }}>
-    <a className="eo-back" href="/engine/apps/saas"><ArrowLeft size={17} aria-hidden="true" />{t("back")}</a>
+    <a className="eo-back" href="/engine/apps/business"><ArrowLeft size={17} aria-hidden="true" />{t("back")}</a>
     <div className="eo-page-title"><h1>{business.name}</h1>
       {canManage && <Button variant="primary" disabled={!business.live || !plans.length} onClick={() => setOpen("new")}><Plus size={18} aria-hidden="true" />{t("newMarketplace")}</Button>}</div>
     {!business.live && <p role="alert" className="es-message" data-kind="error">{t("engineInactive")}</p>}

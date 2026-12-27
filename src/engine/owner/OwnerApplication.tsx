@@ -70,7 +70,7 @@ function Header({ locale, setLocale, t, showLanguage }: {
         </a>
         <nav aria-label={t("home")}>
           {/^\/engine\/?$/.test(location.pathname) && <a href="/#products">← VoiceUp</a>}
-          <a href="/engine/apps/saas" aria-current={location.pathname.startsWith("/engine/apps/saas") ? "page" : undefined}>{translateSaas(locale)("saasTitle")}</a>
+          <a href="/engine/apps/business" aria-current={/^\/engine\/apps\/(business|saas)/.test(location.pathname) ? "page" : undefined}>{translateSaas(locale)("saasTitle")}</a>
           <a href="/engine/apps" aria-current={location.pathname === "/engine/apps" ? "page" : undefined}>{t("apps")}</a>
           {showLanguage && <select aria-label={t("language")} value={locale} onChange={(event) => {
             if (isLocale(event.target.value)) setLocale(event.target.value);

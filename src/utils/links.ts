@@ -1,3 +1,5 @@
+import { portalDomain } from "../movement/customerAddress.ts";
+
 export const PRODUCTION_PUBLIC_ORIGIN = "https://voiceup.live";
 
 export interface PublicOriginContext {
@@ -76,10 +78,21 @@ export function getPublicCampaignUrl(slug: string): string {
   return getPublicCampaignUrlForOrigin(slug);
 }
 
+/** Words that already have a page of their own under /campaignOS/. */
+export const isReservedCampaignAddress = (slug: string): boolean => slug.trim().toLowerCase() === "admin";
+
+/** Where a campaign is found: /campaignOS/{name} on VoiceUp's addresses. A customer's own address keeps its short form /c/{name}. */
+export function campaignPath(slug: string, hostname = ""): string {
+  const name = encodeURIComponent(slug.trim());
+  return portalDomain(hostname) || isReservedCampaignAddress(slug) ? `/c/${name}` : `/campaignOS/${name}`;
+}
+/** The same, for a link on the page that is open. */
+export const campaignPathHere = (slug: string): string => campaignPath(slug, typeof window === "undefined" ? "" : window.location.hostname);
+
 export function getPublicCampaignUrlForOrigin(slug: string, context?: PublicOriginContext): string {
   const normalizedSlug = slug.trim();
   const origin = context ? resolvePublicOrigin(context) : getCanonicalBaseUrl();
-  return normalizedSlug ? appendPath(origin, `c/${encodeURIComponent(normalizedSlug)}`) : "";
+  return normalizedSlug ? appendPath(origin, campaignPath(normalizedSlug, new URL(origin).hostname)) : "";
 }
 
 export function whatsAppLink(phone: string, message: string): string {

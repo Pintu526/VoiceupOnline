@@ -28,7 +28,7 @@ export function HomePage({ account, menu, products }: { account: ReactNode; menu
         </article>}
         {engine && <article id={engine.sectionId} data-product="engine">
           <div className="st-door-words"><h2>{engine.name}</h2><h3>{w("engineTitle")}</h3><p>{w("engineText")}</p>
-            <p className="st-actions"><a className="st-button" href="/engine/apps/saas">{w("business")}</a><a className="st-more" href={engine.href(language)}>{w("see", { p: engine.name })}</a></p></div>
+            <p className="st-actions"><a className="st-button" href="/engine/apps/business">{w("business")}</a><a className="st-more" href={engine.href(language)}>{w("see", { p: engine.name })}</a></p></div>
           <div className="st-door-picture" aria-hidden="true"><img className="st-wide" src="/site/builder.webp" alt="" width="1200" height="750" loading="lazy" /><img className="st-phone" src="/site/shop-phone.webp" alt="" width="390" height="780" loading="lazy" /></div>
         </article>}
         <p className="st-note">{w("picture")}</p>

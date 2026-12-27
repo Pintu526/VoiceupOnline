@@ -197,7 +197,7 @@ export default function RuntimeApplication({ route }: { route: RuntimeRoute }) {
         <h1>{t(load.message === "notFound" ? "stopNotFound" : load.message)}</h1>
         <p>{load.message === "notFound" ? t("notFoundHelp") : load.message === "unavailable" ? t("unavailableHelp") : load.fault}</p>
         <div className="es-actions">{(load.message === "failed" || load.message === "unavailable") && <button type="button" onClick={() => setAttempt((n) => n + 1)}>{t("tryAgain")}</button>}
-          {load.message === "unavailable" && <a href="/engine/apps/saas">{t("runIt")}</a>}{load.message !== "unavailable" && <a href="/engine">{t("engineHome")}</a>}</div></div>}
+          {load.message === "unavailable" && <a href="/engine/apps/business">{t("runIt")}</a>}{load.message !== "unavailable" && <a href="/engine">{t("engineHome")}</a>}</div></div>}
     </main>;
   }
   const { projection } = load;

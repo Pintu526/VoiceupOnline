@@ -531,3 +531,227 @@ Baseline `3b94a303ddcfbc35d259f79ffbda2eeea22b5a61`. Reconciliation `476b9a1`. A
 TypeScript, build and 35 targeted tests passed. Integrated run 2,255 passed, 0 failed, 97 skipped (61 PGlite, 27 native PostgreSQL, 8 Development integrations, 1 OCR fixture). These skips leave isolation, grants, concurrency, activation, provider and real OCR evidence incomplete. Both inventories now list 152 migrations. The five additional versions 20261223000000 through 20261223040000 match Development by version and name. Wider ledger differences remain (109 local-only, one ledger-only). No migration or rollback executed. CSV locations remain unverified observations and previews are scoped to account, workspace and campaign.
 
 Hosted evidence for `f1728c23d41c882447172f3ea776eadcdd492dae` (same application tree as `3dd612f`). Vercel Development deployment `dpl_raPBuF5neHbB7TezMCcM845Lythy` and Cloudflare staging `6e26ee32-0123-4c18-87a0-9923e12aa6bb` succeeded and referenced Development Supabase. Chrome verified EN/HI/OR at 320/390/768/1024/1440 without homepage horizontal overflow, menu destinations and Escape, TopicWise slide and direct route, unknown application, Campaign detail, CampaignOS, Engine landing, signed-out login/app, onboarding dialog and separate admin screen. Isolated QA Campaign Admin password login, Command Center, Field Collection server revision, Save control and CSV preview counts passed on both hosts. Cloudflare required a longer login wait after the first attempt missed Command Center. Successful runs recorded no console errors or failed requests. No target save or CSV import. These checks do not certify other roles, OAuth/OTP, signing, logout, tenant isolation, legal content, physical devices or owner acceptance.
+
+## Owner homepage UAT corrections on development/voiceup-master, baseline 4539a3d
+
+Local evidence only. All rows remain open for owner localhost acceptance and repeat verification against the same future commit on Vercel Development and Cloudflare staging.
+
+| Case | Local evidence and acceptance boundary |
+| --- | --- |
+| HP-FIX-01 | Customer login and homepage use VoiceUpMark. Chrome measured a visible 18px megaphone path with white stroke. |
+| HP-FIX-02 | Chrome at 1440 and 768 recorded equal button tops and equal preview tops in each of EN, HI and OR. At 390 the cards stack. All nine document widths matched the viewport and all five showcases remained. |
+| HP-FIX-03 | Engine landing retains its applications link and language selector. VoiceUp returns to /#products. |
+| HP-FIX-04/05 | /admin rendered VoiceUp Business OS without the Production-ready claim. |
+| HP-VERIFY-06 | Development public Auth settings HTTP 200, external.phone false. Onboarding defaults to email only. SMS requires platform and application policy plus provider readiness. Campaign SMS delivery is opt-in under VOICEUP_SMS_OTP_ENABLED. No delivery attempted or private server flags inspected. |
+| HP-VERIFY-07 | Session and admission tests passed. App restricts local fallback to absent Supabase Auth. provision-workspace-member checks the caller and live membership. No bypass reproduced in these checks. No live credential attempts, role mutations or provisioning. |
+| HP-FIX-08 | Trial click retained each language and displayed the localized simple-steps headline. |
+| HP-FIX-09 | Removed the legacy landing fallback. Chrome verified /start and /start/, trial click, X to /#products, Back, Forward and refresh. /index.html rendered the approved page and unknown address retained a status notice. No submission. |
+| HP-VERIFY-10 | Vite development environment resolved ravweavcfrpiykfgtmbf with anon key present. Chrome logged local-mvp / anonymous-local while signed out. App selects workspace mode after authentication. |
+
+All six lifecycle stages switched in EN, HI and OR. Products, lifecycle and applications anchors scrolled below the mobile header. Privacy, terms, refund and data deletion routes rendered their respective headings. Legal content approval, authenticated owner flows and unknown-route HTTP status remain separate open items. Targeted Node regression passed 117/117 with zero skips. TypeScript and Vite build exited 0. Final Chrome log recorded no errors and Engine return placed Products at 140px on mobile. Local evidence in release-packages/homepage-uat-4539a3d (hpfix-browser, hpfix-tests, hpfix-ts and hpfix-build logs).
+
+### LOC hosted acceptance • 0332e695b4e45a1ca16a3a6130a018989f520038
+
+The location-only Git tree 853bcf508317628ef0b56fff29113de846e43e43 passed isolated TypeScript, build and 297 tests with zero skips. Git local and remote divergence 0/0. Pending homepage files are outside this tree.
+
+- Vercel Development deployment dpl_J18L7HewWaXhsyX51KBknds8xnzV was Ready and matched the commit. Cloudflare staging served all 11 checked JavaScript and CSS assets byte-for-byte identical to the isolated build. India and Odisha maps matched after JSON parsing. Cloudflare control-plane deployment ID was not independently read.
+- Both hosts referenced ravweavcfrpiykfgtmbf and allowed geolocation only for self. Chrome reached the QA campaign address step via screen verification. Denial kept six manual inputs and confirmation populated Odisha / Khordha. No signature, SMS or paper approval.
+- Both Engine owner previews passed simulated GPS, timeout, poor accuracy, no coverage, offline recovery, manual choice, rural ambiguity, PIN, map selection, saved and default choices. The sole network error per run was the deliberate offline interval. Widths and languages were 1440 EN, 768 HI, 390 OR.
+- Evidence retained in release-packages/smart-location-0332e69. Keep real-device GPS, authenticated batch persistence and replay, approved electoral mappings and installed Engine runtime integration open. No production deployment requested.
+
+
+### LOC-04 and LOC-05 hosted receipt for caafd7f
+
+Vercel Development and Cloudflare staging passed campaign administrator offline queue, reconnect and reload. Development confirmed one empty batch per run without precise coordinates. Installed event selection passed EN 1440, HI 768 and OR 390. See release-packages/location-replay-caafd7f/acceptance.md for limits and deployment evidence. Electoral mapping remains unresolved.
+
+
+## Scenario 6 follow-up, 24 December 2026 — open
+
+Previous evidence and source references remain in the FC table above and the Scenario 6 owner package. These results amend only the checks described here. Blank coverage is open. Local evidence directory `release-packages/field-collection-scenario6-caafd7f/` refers to the starting revision. Local recovery files are excluded from both hosted builds.
+
+| Requirement | Local observation and correction | Development verification | Vercel Development | Cloudflare staging |
+|---|---|---|---|---|
+| FC01 | Generated pages only. Camera and physical GPS untested | Simulated GPS only | Open | Open |
+| FC02 | Restart lost staging. Persisted content hashes and manifests, resumed 3 remaining sheets after interruption. Two same-name images and a two-page PDF | 4 sheets, 4 private objects and one original PDF object. No OCR in that run | Single PNG only | Single PNG only |
+| FC03 | Chrome importScripts failed and left manual review. Added pinned relaxed SIMD LSTM asset, provenance and asset test. 9/10 rows after correction | See serial reconciliation below. Review still required | 8 rows, serials 1–8, no gap flag | 10 rows, serials 1–2 and 4–10 plus one null, no gap flag |
+| FC04 | External AI round trip untested | No external transfer | Open | Open |
+| FC05 | Printed Hindi and Odia local benchmark. Mixed-language customer sheets open | Synthetic English sheets only in this run | English only | English only |
+| FC06 | Draft restored on restart. Widths 1440, 768 and 390 checked. Full correction sequence open | Verify each serial against original before approval | Open | Open |
+| FC07 / FC07.2 | Local DB regression only | Independent duplicate and identity acceptance open | Open | Open |
+| FC08 | Local DB regression only. Manual submit uses sheetRowIndex 1. Pending conflict update in 20261213020000_fc_operational_closure_and_ai.sql near line 1897 could replace an earlier pending entry. Added local guard against reporting zero writes as success. Multi-entry safety unresolved | No OCR approvals. Require independent, repeated, concurrent and interrupted approval with supporter and audit reconciliation | Open | Open |
+| FC09 | Restored manual draft requires fresh consent | Object presence alone does not verify all access checks | Open | Open |
+| FC10 | No external sends | Live communications excluded | Open | Open |
+| FC11 | Browser harness checks clean destination and absence of activation token per existing route contract | Live activation open | Open | Open |
+| FC12 | Role escalation rejected in harness | Portal context returned 200 for admin, scoped coordinator and reviewer, 403 for regional and supporter. Campaign-wide flag false. Need independent collectors, jurisdiction fixtures and revocation tests | Admin upload | Admin upload |
+| FC13 | Encrypted profile recovery, account isolation, merged edits, logout cleanup, 12-hour expiry configured. Restart and sign-in recovered manual draft and offline batch | One batch after replay, simulated accuracy 22 m, no precise coordinates stored in that check. No write before reauthentication | Local changes excluded | Local changes excluded |
+| FC14 | Targeted regression below. Full accessibility, performance and trilingual parity open | No full certification | Open | Open |
+| FC15–FC20 | Prior grouped requirement lacks individual definitions. Earlier references through FC24 remain unmapped | No new acceptance inferred | Open | Open |
+
+Development SQL on qa-e2e-voiceup-20261222, one sheet and one private object per ten-line fixture, all consensus_ready and zero approved. qa-s6-ocr-fixed.png lacked serial 5 with missing_before_row true. The -v and -c suffixes identify Vercel and Cloudflare respectively as recorded above. Neither hosted result establishes completeness. Block go-live pending source count, blank serial and manual correction reconciliation.
+
+### Release evidence and recovery
+
+Only FC03 shipped in cc2198bf6afcf16136cc22d764df8b42ba4beec0, tested tree d051b9bbcea6cf495f381effe0e081dddcbe96e2. 193/193 tests, TypeScript and clean archived commit build passed with large chunk warnings. Both aliases returned JavaScript SHA-256 861a536cf9ef8e63cb644d57bab39c388f37f7d6b6f60024b741c5f6b39a59b3. Both inspected shells identified ravweavcfrpiykfgtmbf and lacked the Production reference. Vercel voiceup-development alias dpl_6fXXMudgtqNY3hXaGAb3hQDdHi5k matched commit status. Cloudflare asset verified, deployment ID and commit metadata unavailable.
+
+Separate recovery candidate passed 78 targeted tests, TypeScript, build and Chrome harness. Earlier 382-test run had 342 passes, 38 missing PGlite skips, one printed OCR benchmark skip and one cancellation during a clock jump. Separate DB and OCR reruns passed 40/40 and 6/6. See s6-suite, s6-db, s6-ocr, s6-finaltests, s6-harness, s6-ocrrelease and fc-scope logs in the evidence directory. No single green 382-test run claimed.
+
+Before rollback preserve the recovery browser profile and reconcile pending uploads. Restore prior Development deployment dpl_6JTZxi4gxdbH9xEjdS7uxijj53aD or rebuild caafd7fb85546117055a18e12d2314c2067ab80f for Development and staging after verification. Use a reviewed forward revert for Git. No database reversal or record deletion. Prior build lacks the worker, use manual review if rolled back.
+
+
+
+## Scenario 6 integrity candidate, 24 December 2026
+
+HOLD. Base cc2198bf6afcf16136cc22d764df8b42ba4beec0. The migration 20261224010000_fc_source_integrity.sql was executed only inside Development rollback transactions. Neither host received this candidate. The existing cc2198b results above remain the last hosted evidence. No production work.
+
+| ID | Localhost or isolated regression | Development SQL and authenticated API | Vercel Development | Cloudflare staging |
+|---|---|---|---|---|
+| FC01 | Camera and physical GPS remain open | No new device evidence | Open | Open |
+| FC02 | Encrypted staging and scoped queues passed Chrome harness. Full interruption sequence remains open | Added private object and PDF page checks, single synthetic PNG exercised | Open | Open |
+| FC03 | Explicit page comparison, ordered serial warnings and manual additions. No expected count inferred from OCR | Reconfirmed previous 9/10, 8/10 and 10/10 with null serial. Wrong counts, unexplained serial gaps, partial snapshot and stale approval refused in rollback tests | Prior 8/10 only | Prior 10 with null only |
+| FC04 | No external AI transfers or acceptance | Open | Open | Open |
+| FC05 | Printed 20-row Hindi/Odia cell OCR regression passed. Handwriting, mixed quality and representative bulk remain open | No OCR accuracy claim | Open | Open |
+| FC06 | Authenticated Chrome showed ten records and original image at 1440, 768, 390 for English, Hindi and Odia. Missing confirmation failed form validity. Full editor and accessibility acceptance open | Two distinct manual inserts at 11 and 12 over ten OCR rows. Both retries reused receipts. Legacy slot 1 overwrite and OCR replacement of manual rows denied. Edit invalidated source check | Open | Open |
+| FC07 / FC07.2 | Existing identity regressions preserved | Live paper vs digital duplicate acceptance open | Open | Open |
+| FC08 | Concurrent operator browser acceptance open | Invalid consent on second item rolled back both. Corrected atomic approval created two distinct supporters, repeated batch returned two prior approvals, repeated individual approval reused existing result. Two matching audit and ledger entries. All test writes rolled back | Open | Open |
+| FC09 | Original evidence rendered at 1100 natural pixels | Both test supporters retained collector ID, paper consent, no ongoing communications and no fabricated OTP. Wrong phone rejected. Admin acted as both collector and reviewer in this transaction | Open | Open |
+| FC10 | External communications excluded | No live sends | Open | Open |
+| FC11 | Existing Chrome recovery and claim harness passed | New live activation open | Open | Open |
+| FC12 | Local role escalation denied | Two new collectors scoped depth 3, regional coordinator depth 3, campaign-wide coordinator depth 0 with explicit true flag and second reviewer all HTTP 200. Unassigned and revoked returned 403, reassigned depth 2 returned 200. Coordinators had null canApprove. SQL permitted regional and wide appends, denied cross-collector, changed region, revoked and cross-tenant replay | Open | Open |
+| FC13 | Chrome verified protected key, scoped queue, merge, account isolation and logout. The first restart attempt stalled. The replacement terminated isolated Chrome, reauthenticated, restored the manual draft and verified consent was unchecked. | Actual offline browser replay after permission changes remains open. Database denial tested separately | Open | Open |
+| FC14 | TypeScript and clean build passed. 383 tests, 382 passes, 0 failures, 0 skips, 1 dashboard timeout. That unchanged comparison passed separately in 19.4 seconds. | No launch certification | Open | Open |
+| FC15–FC20 | Prior grouped entry retained | No additional scope inferred | Open | Open |
+
+Existing QA role snapshot before rollback tests was campaign coordinator scoped at depth 2 with campaign_wide false, reviewer depth 3, regional and supporter with no FC assignment. Rollback preserved this state. Five independent new synthetic Auth users had no original roles. Removed all five temporary assignments, verified zero remaining per identity and verified Auth soft deletion after foreign-key protection refused hard deletion.
+
+The existing write contract requires the collector to own the sheet. A second independent collector received fc_cross_collector_write_forbidden. Shared-sheet writes require a separately authorized scoped delegation design. Keep approval blocked until that decision, concurrent live tests, interrupted workflows, source completeness and hosted checks are resolved.
+
+Evidence in release-packages/field-collection-scenario6-caafd7f/integrity-cc2198b/. The SQL probe is only for the designated synthetic Development fixture and ends in rollback. No migration ledger change was applied remotely. Both local inventory files include only the new migration delta. Preserve all existing browser profiles during recovery.
+
+Physical device check after promotion: use a dedicated test phone with the synthetic campaign, select each language, grant and deny GPS separately, capture a synthetic page, disconnect, force-close Chrome and sign in again online. Verify exactly one uploaded page, compare each serial, confirm consent again, and have a separate reviewer reconcile totals. Repeat after permission revocation and expect denial.
+
+The final Development query after rollback returned 3 synthetic sheets, 27 records, zero supporters and no manual receipt table. Original synthetic rows remain unapproved. First full run had 381 passes, 1 obsolete slot assertion failure and 1 timeout. The new assertion requires the allocated slot and rejects a hard-coded slot. No timeout or skip policy changed. Reproduce from the isolated candidate with the existing test tooling.
+
+```powershell
+$env:FC_OCR_FIXTURE_DIR="$env:TEMP\s6-print-caafd7f"
+$env:FC_SHARP_DIR=$env:FC_OCR_FIXTURE_DIR
+$env:PGLITE_DIR="$env:TEMP\s6-pglite-caafd7f"
+$env:FC_TESSDATA_DIR=(Resolve-Path "dist/s6-integrity-cc2198b/public/ocr/lang").Path
+$env:NATIVE_PG_DIR='D:\pgtest'
+Set-Location dist/s6-integrity-cc2198b
+node --experimental-strip-types --test --test-concurrency=1 tests/businessOsLanding.test.mjs tests/fc*.test.mjs tests/fieldCollection*.test.mjs tests/coordinator*.test.mjs tests/locationReplayRuntime.test.mjs tests/engineKernel.test.mjs tests/engineRuntimeOwnerJourney.test.mjs tests/publicSigning*.test.mjs tests/smartLocation.test.mjs
+node --experimental-strip-types --test tests/fcDashboardEquivalence.test.mjs
+node tests/manual/fc-browser-journey.mjs
+```
+
+
+## Scenario 6 release evidence, 25 December 2026
+
+Customer launch on HOLD. This entry supersedes the earlier co-collector decision and candidate-only status. No standing launch requirement for shared-sheet editing was located. FC12 ownership denial is accepted. Explicit sheet-level collaboration is deferred. No role expansion was made.
+
+Base cc2198bf6afcf16136cc22d764df8b42ba4beec0. Integrity release aceb092821077e21ba37ae01bdc4cf6da48d9ac3 contains the 13 verified files plus provider release metadata. Follow-up 142723c92a1f3645040ed52881964851767a541e disables both pickers until authorization loads for the correct scope, preserves rejected duplicate responses, and reports partial uploads in English, Hindi and Odia. The initial 13-file manifest remains in the previous evidence directory.
+
+Both release.json manifests and served HTML entry points identified the follow-up commit. Vercel voiceup-development alias dpl_2m21Cs5Eh41y1f35Ku28HngFjj67 matched Git status. Two Vercel and all four Cloudflare entry assets matched the clean local files byte for byte. Both Engine bundles referenced Development ravweavcfrpiykfgtmbf and lacked the Production reference. The provider target label for the voiceup-development project's main alias is production. No VoiceUp Production deployment was requested.
+
+The initial reviewed migration 20261224010000_fc_source_integrity.sql was dry-run, then applied in a guarded Development transaction. Preflight found 12 sheets, 31 records, one approval. The transaction compared original row hashes and checked RLS, public role restrictions and authenticated execution before committing one ledger entry. No unrestricted migration push. No Engine or homepage changes entered either commit.
+
+Live evidence for 142723c additionally includes independent approvals for five synthetic records on each host. Each test deliberately submitted two wrong names, then used the authorized review workflow to correct them. Direct supporter queries compared each name and mobile with the synthetic originals. Both tests passed, including permission changes, offline retry, atomic failure, idempotency and cleanup. The before-final-addition checks showed 1 and 2 records on sheets intended for 2 and 3. Temporary users were soft-deleted after assignment removal. Synthetic fixture prefixes s7- here refer to approval corrections, not Fund. Replays used 33 m and 34 m simulated accuracy with one batch per host after Chrome termination and fresh sign-in. Printed 10-row multilingual sheets yielded 8 and 5 records. Two eight-row pen-stroke sheets yielded nine extracted rows each, in 18.1 seconds per browser run. None of those four fixtures was approved. No consent was assumed.
+
+The following tests use synthetic records only. Concurrent sessions performed authenticated Edge and RPC actions from isolated Chrome pages. These checks do not establish every UI click path. The two-reviewer races, lost-response checks and initial mixed OCR are from aceb092. The follow-up retested the upload path. No previous test is counted twice.
+
+| Requirement | Localhost | Vercel Development | Cloudflare staging |
+|---|---|---|---|
+| FC01 | Accepted prior simulated GPS only | Physical capture untested | Owner device check open |
+| FC02 | Accepted original restart and private storage tests. Delayed authorization gate passed | Accepted four reopened sheets and original PDF | Accepted four reopened sheets and original PDF |
+| FC03 | Prior 9/10 preserved, missing 5 | Failed automatic row match. 8/10 mixed and 9/8 synthetic pen strokes | Failed automatic row match. 5/10 mixed and 9/8 synthetic pen strokes |
+| FC04 | External manual AI import untested | Not exercised | Not exercised |
+| FC05 | Printed Hindi and Odia regression accepted | Mixed recognition incomplete | Mixed recognition incomplete |
+| FC06 | Page comparison and multiple manual records accepted on synthetic cases | English desktop, Hindi tablet, Odia mobile review controls shown. Full mixed OCR correction open | Same three combinations shown. Full mixed OCR correction open |
+| FC07 / FC07.2 | Replays accepted | Replays accepted | Replays accepted |
+| FC08 | Accepted two reviewers, 5/5 concurrent and 2/2 interrupted cases | Accepted 5/5 and 2/2 | Accepted 5/5 and 2/2 |
+| FC09 | Accepted paper consent and attribution for 7 | Accepted for 7 | Accepted for 7 |
+| FC10 | Not applicable to synthetic tests. Live sends excluded by owner | No external sends | No external sends |
+| FC11 | Prior activation regression retained | No new live activation test | No new live activation test |
+| FC12 | Accepted collector ownership, revocation and reassignment denial | Accepted same checks | Accepted same checks |
+| FC13 | Prior shutdown, encrypted drafts and offline queue accepted | Browser offline submission retry accepted. Full batch queue restart verified once with simulated GPS and no precise coordinates stored | Browser offline submission retry accepted. Full batch queue restart verified once with simulated GPS and no precise coordinates stored |
+| FC14 | Serial regression 383/383. Follow-up targeted 61/61 | Accepted delayed authorization and simulated duplicate rejection | Accepted delayed authorization and simulated duplicate rejection |
+| FC15–FC20 | Prior grouped entry retained | No new acceptance claimed | No new acceptance claimed |
+
+Across the three environments each collector pair submitted 2+3 records on separate sheets. Foreign writes failed, reconnect replay reused slot 1, revoked and reassigned users were denied. Independent reviewers attempted approval before reconciliation and were refused. After checks they approved different records, raced one record and obtained one new approval and one already-completed result. Missing consent caused atomic rollback. Retry approved two records and a repeated batch reused both. In a separate admin run per host, network loss before delivery left one record pending. CDP held the other response after server commit, Chrome was killed, and a new authenticated session received already-completed on retry. The pending record then succeeded. SQL verified 21 supporters, 21 audits, 21 approval ledger entries, 9 reconciled sheets and 9 private objects with matching collector and consent metadata. No real identities were reassigned. Each run removed four temporary assignments and verified four synthetic Auth soft deletions. Retain synthetic audit evidence under normal retention rules.
+
+Initial bulk tests reproduced premature file selection and a misleading success message when a second PDF page duplicated an earlier fixture. The verified original remained private. The source check rejected the incomplete PDF with fc_source_page_missing. Source count checks and manual consent must precede approval. Never synthesize missing records. The mixed test used varying contrast, typography and script, and the pen test used drawn digit paths. Genuine human handwriting remains unverified.
+
+Evidence directory release-packages/field-collection-scenario6-caafd7f/closure-142723c/. Serial command matches the preceding 383-test entry. DEF-01 passed in 22.3 seconds without timeout changes. Previous cancellations coincided with slower execution, but no definitive host cause was established. Both initial release archives passed TypeScript and Vite build with chunk-size warnings. Follow-up ran node --experimental-strip-types --test --test-concurrency=1 tests/fcBulkIngestion.test.mjs tests/fcOperationalScopeAuthorization.test.mjs tests/fieldCollection*.test.mjs tests/fc01_14ConsolidatedClosure.test.mjs tests/fcCollectorAttestationWiring.test.mjs.
+
+Recovery: stop new processing if integrity fails. Preserve receipts and browser profiles. Reconcile pending pages and approvals by row ID against the source before retry. A reviewed forward correction should retain the source guard. Do not return to the pre-integrity UI with this schema or delete supporter or audit data. Prior compatible integrity release aceb092 has the documented upload feedback defect.
+
+
+### Approval totals and continuing integrated acceptance
+
+Defect found on both 142723c hosts. Prove reported 4 approved paper records and 5 total. The public page reported 3 paper and 5 total. The authoritative QA dataset already had 32 approved Field Collection records, 3 earlier paper supporters and 1 online supporter. The workspace merge depended on a later workspace save and the source classification was inconsistent.
+
+Release 7cce55d389e2267bca97de51b4d72139b836fae9 adds 20261225010000_fc_approval_projection.sql and updates both generated ledger inventories. Development only. No prior migration edited. The approval trigger checks the ledger and refreshes the owning workspace and public index. Paper records retain pending verification and omit private source paths. Transactional rehearsal, rollback and reviewer retry checks preceded application. Only the synthetic campaign received a historical refresh. Existing Field Collection row hashes were preserved. Historical non-QA data was not refreshed. If totals diverge, pause approvals, compare the ledger and supporter IDs, then rehearse a scoped forward repair before applying it.
+
+After refresh the QA campaign showed 35 paper plus 1 online. A further Cloudflare concurrent run submitted 2 and 3 rows, corrected two deliberate name errors, verified 5 exact supporters, 5 ledger entries, 5 audits, consent, 2 reconciled sheets and 2 private objects. Removed four temporary assignments and confirmed four Auth soft deletions. The automatic result was 37 Field Collection approvals plus 3 earlier paper supporters and 1 online. All 40 paper IDs matched. Both hosted Prove views showed 40 paper and 41 total. Both public pages showed 41 total, 1 verified, 1 online and 40 paper. These are synthetic counts. No paper record was counted as OTP verified.
+
+Both hosted manifests and HTML entries identified 7cce55d. Vercel Development deployment dpl_9H7fYqidh27wMvdNm8oE5MhiQMYf. Cloudflare matched all four clean entry files and Vercel matched two. This establishes provider commit identity, not identical bytes across providers. Development backend reference verified. Final affected regressions 138 passed, 0 skipped, 0 cancelled. Clean TypeScript and build passed with chunk warnings. The 383-test run covers aceb092 and the 61-test run covers the upload correction. No claim of a final all-module 360-degree pass.
+
+Both hosts showed Budget vs Actual and ₹1,250.50, Evidence Registry, weekly cohorts, Executive overview, QA Khordha Field Drive 2026 with 40 and 250, and Reports with Location Governance, Analytics, CSV and PDF controls. No page overflow at 768 or 390 in these checks. These are authenticated display checks. They do not test downloads or repeat prior mutation acceptance.
+
+The final local build also showed 40 paper out of 41, 1 verified and 1 online, the Fund amount, Evidence Registry, Grow cohorts, Command Center overview, Plan fixture and Reports controls with zero page overflow at 768 and 390 across seven screens. Both coordinator names appeared on all three environments after loading. Cloudflare showed 2/2 coverage. Fixed-delay probes had sampled too early.
+
+Local Command Center geography failed on http://127.0.0.1:4356. Development voiceup-location-catalog-v1 returned HTTP 403 to preflight for that origin and http://localhost:4347. Both loopback hostnames on port 5173 returned 204 and the matching origin. No access rule was changed. On http://127.0.0.1:5173 the authenticated Command Center displayed Odisha and no alert on repeated sampling. Full map drill-down was not tested.
+
+Across the nine synthetic approval and interruption receipts, 36 approved records correspond to 36 persisted supporters, 36 audit entries, 36 ledger entries and 15 private source objects. Mixed OCR fixtures are separate. Vercel 10 expected / 8 extracted and Cloudflare 10 / 5. The drawn-digit cases were 8 / 9 on each. Each had zero completed source checks, zero approvals and zero persisted supporters. The extracted draft rows remain. Do not approve these invalid fixtures. Manual-only corrected records were verified separately. End-to-end correction of a full valid mixed handwritten batch remains open, including unnumbered source acceptance where not separately evidenced.
+
+Customer go-live remains on HOLD. Preserve prior C1–C4, public signing, Fund and Prove evidence. C1-DEF-04 remains blocked pending the redacted database error behind Development Auth request 01a29b38-21b0-7e7d-9be7-ea59a7af2a16. Temporary QA provisioning does not establish dependent-account creation. Live messaging and Auth hook delivery were excluded. Outstanding scenarios, including exports, appeal archival, admin operations and full integrated recovery, require applicable evidence before launch. No Production activity.
+
+Physical device checklist on https://voiceup-staging.pages.dev using synthetic QA data only
+
+1. Capture a test sheet with the camera. Deny GPS, confirm manual fallback, then grant GPS and compare actual location and accuracy.
+2. Upload an image and a multi-page PDF. Preview every page, turn OCR off, enter two rows, correct one and compare totals with the source.
+3. Go offline, save a batch, close and reopen the app, reconnect and sign in again. Confirm one replay and no duplicate after retry.
+4. Switch English, Hindi and Odia. Confirm labels, preview, controls and draft retention at each change.
+
+
+## Petition release execution, 25 December 2026
+
+The accepted 7cce55d389e2267bca97de51b4d72139b836fae9 fallback was retained with release file hashes and its migration tree. The release branch was synchronized at da9f7e24946498cee70ca0151af08a61a55c0db3. Verified Vercel Development and Cloudflare staging using provider commit manifests, served HTML and script hashes. Both used Development ravweavcfrpiykfgtmbf. Vercel matched two local entry files and Cloudflare four. No Production operations.
+
+- Creation blocked by campaign_studio_configuration_invalid. A default image zoom of 120 failed while 1.2 passed. The two-run rollback rehearsal preserved the old function hash. Applied only 20261225020000_campaign_studio_zoom_percent to Development. Accepts prior ratios and the 100–220 percentage range, rejects invalid values and types. No stored records rewritten. Ledger verified once. Draft saved through local platform-admin UI and persisted. Unverified city publication was correctly denied. Staging saved the official Odisha / Khordha selection. Vercel previewed and published the revision. All three public pages opened successfully. The authoritative campaign was Published and canonical_verified.
+- Initial guest signing required opting out of permanent enrollment. Now defaults off. Existing authenticated access and communication opt-in remain separate. Removed misleading recovery instructions for screen-code users. Three synthetic first submissions using the existing QA petition persisted. The local initial submission used the fallback and the two hosted submissions used da9f7e2. Each retry on da9f7e2 in fresh local, Vercel and Cloudflare sessions showed duplicate refusal. Three distinct phones, three signatures and three referral codes. Database evidence showed screen_otp with otpVerified false, only campaignSupport in consents. Both hosted receipts included individual referral codes in WhatsApp, Facebook, X and Telegram links. Clipboard success was not established. No external delivery attempted.
+- 111 petition and Studio tests, three package checks and five PGlite verification cases passed. TypeScript and clean Development build passed. The five database tests initially skipped without PGLITE_DIR were rerun with the installed PGlite package. No timeouts extended.
+- Follow-up found recipient authority-location-Khordha had no matching workspace rule despite a routing claim. Also observed HTTP 500 after publication. Cloudflare isolated a no-change save containing only omission of server-owned publicParticipationIdempotency. This field is absent from the editor state and retained by the server merge. Preserve the full baseline for conflict detection.
+
+### Publication, recipient eligibility and administrator persistence
+
+Release b010c9b181d2f077fdd9f159231ed7ce9bf8e5ed prevented generated recipient names being saved as configured authorities, corrected Studio guidance and removed writes caused solely by omission of the server retry ledger. Clean build and TypeScript passed along with 151 targeted tests. Fresh administrator loads on localhost, Vercel Development and Cloudflare staging returned 200 without redundant saves. Tested EN 1440 and 390, HI 768 and 390, OR 390 with zero horizontal overflow in those petition views. Each environment successfully signed qa-petition-access-2512 in direct mode. The two hosted copy actions produced correctly scoped referral URLs and those pages opened. Clipboard writes were intercepted inside Chrome. Database confirmed three direct signatures and distinct referrals, only campaignSupport consent, no OTP ownership and empty recipients. Public index correctly showed pending confirmation. Existing false fallback IDs from the earlier QA fixture were not rewritten.
+
+A genuine edit still failed with workspace_state_error. The hosted Edge source matched the inspected source. A local run of that handler using the authorized QA admin produced database error 42501 campaign_studio_use_revision_editor. Validation refreshed campaign location metadata during unrelated authority changes. A dry comparison isolated the database stamp on one record and the Studio browser-claim/v1 stamp on another. The correction retains the stored stamp only when canonical content is unchanged after validation. Real node, lineage and validator-version changes remain distinguishable. Corrected dry comparison found zero campaign changes. No permission, identity or Studio revision guard was removed.
+
+Incoming commits 0dfd4a7, 0a305f2, a0ffbd3 and 5372607 were preserved. Development workspace function version 52 combined the new subscription guard with the metadata fix, JWT verification enabled. Staging platform admin saved a non-deliverable synthetic Education office through the UI, HTTP 200. The official Khordha reference was canonical. One Education campaign matched, zero matches on the separate Civic campaign. The Cloudflare review showed the office before consent and no delivery claim. After signing, English, Hindi and Odia TXT/PDF downloads ran with the supporter name unchecked. QA PDFs measured 96391, 101896 and 97702 bytes. The base appeal was English. Download checks do not establish translation of owner-supplied content or typography quality.
+
+Final correction 71b368a3317a4436dc9adb5777db1672c810afb0. Git synchronized, Vercel Development and Cloudflare staging manifests matched, Development project confirmed and no Production project reference in the checked Engine entries. Two Vercel and four Cloudflare entry assets matched the clean archive. React TypeScript, independent workspace merge TypeScript, build, 39 targeted merge cases, 118 workspace checks and 173 integrated checks passed. Counts refer to separate runs with overlapping coverage. Vite reported chunk size warnings.
+
+The final authority browser check confirmed all three QA routed signatures in the database. The mobile review step showed the configured Education office before consent. The office was absent on the separate Civic campaign. A fresh Cloudflare repeat displayed “No new signature was added.” Vercel generated English, Hindi and Odia documents and rejected guest vault access. The final local preview rendered the letter and generated English and Hindi files, but completion of its Odia download was not established. One Vercel worker stayed open after reporting all three download sizes and was stopped to let the queued duplicate check proceed. Cloudflare sign-in and link using the existing confirmed synthetic supporter succeeded. The Development ownership query changed from zero to one link for the test petition, zero for Civic. No external communication or live delivery claim.
+
+The no-change admin load correction was verified separately from the authority edit. Publication concurrent with another browser signing produced a save attempt including changed signer and audit arrays in the older build. A final concurrent publication and signing replay has not yet been certified. Retain the fallback and audit evidence. Do not roll back location validation, retry keys or ownership controls. Record historical fixture counts by run because independent testers share the Development dataset.
+
+Evidence is retained locally in release-packages/online-petition-7cce55d. Customer launch remains on HOLD pending outstanding tests. Physical devices, real delivery, C1-DEF-04, complete linked owner document acceptance, all remaining programme scenarios and the final 360-degree pass require separate evidence.
+
+### Linked supporter recipient restoration
+
+6eaec08acb721878b6ac0659d426866119af1d71 fixes the missing letter after account sign-in. Development migration 20261225030000 returns selectedAuthorityId from the owned signature. A rolled-back rehearsal preceded the guarded change. The linked fixture returned the expected recipient. Anonymous execution was denied. The public component checks the matching campaign, supporter and configured recipient. No contact or submission occurs on restoration.
+
+Clean selection verified with 235 passing tests, zero skips or failures, TypeScript and Vite build exit code 0. Six files committed. Branch and remote matched. Both hosted release manifests matched the exact commit, targeting ravweavcfrpiykfgtmbf. Cloudflare matched four checked local entries and Vercel two. Manual fixture /c/qa-petition-access-2512 on https://voiceup-staging.pages.dev and https://voiceup-development.vercel.app. Localhost uses IPv6 port 5173, separate from the protected IPv4 fallback. The expected petition and office were present in Chrome on all three environments and after reload on both hosted sites. Local reload stalled and the retry encountered a CDP startup timeout. An initial Cloudflare timing failure was followed by a successful retry. Explicit synthetic consent persisted. No submission or outbound delivery.
+
+### Private PDF storage
+
+Cloudflare returned a row-level security error on upload. Development had four campaign-member storage policies and no appeal-owner policy. Migration 20261225040000 adds owner insert and registered-file select only for the private bucket. Active consent and account, matching permanent link, authenticated owner, object naming and registered download are checked. Rolled-back rehearsal and real Development application checked anonymous denial, wrong identity, wrong appeal, unregistered read and malformed paths. On Cloudflare with 6eaec08 and these policies, consent history loaded and PDF v1 archived. A signed request returned HTTP 200, 96,391 bytes and PDF magic. No signed URL retained. Signed URL expiry, independent byte hash comparison, withdrawal and full cross-account browser acceptance remain open. The SQL-only follow-up ce8d2464866636d1c081f183664bdfe4d7f08084 changed the migration and two generated ledgers. All 12 consent, packaging and verification cases passed without skips. Remote and both release manifests matched this commit. The checked bundles target Development. Vercel matched two local entries and Cloudflare four. Vercel Chrome on ce8d246 read the existing consent and archived UTF-8 v2. Signed retrieval returned HTTP 200, 191 bytes and the expected office. The UI reports SHA-256 verified but the client computes a hash before upload. Independent downloaded hash verification remains open. No live recipient contacted. Hold launch until concurrent publishing, account creation C1-DEF-04, remaining scenario, device, authorization, document and delivery evidence is resolved.
+
+### Release Closure Addendum — 2026-12-25 (`0bc53f4` → `IR-01` / `IR-04` / `IR-12`)
+
+- **Prior Open Items Reconciled:** `FUND-SERVER-PERSISTENCE` **RESOLVED** (`voiceup_fund_entries` / `voiceup_fund_audit_events` live, `₹250.75` `reconciled r3`, formula-safe delayed-revoke CSV); `APPEAL-PDF-02` Indic shaping & multi-page dynamic footer **RESOLVED** (EN/HI/OR visually verified, `740,368 B` 2-page stress PDF). `F-03`, `F-23`, `F-24`, `F-25`, FC `12s` auth timeout, `?tab=` deep-link, Portal EN/HI/OR inline alert validation, and Coordinator OTP alert clarity **LIVE-VERIFIED** (`0bc53f4`).
+- **`IR-01` (Bounded Conflict Handling):** Applied `20261225050000_ir01_campaign_studio_bounded_conflict.sql` (`pg_try_advisory_xact_lock`, `FOR UPDATE NOWAIT`, `lock_timeout = '3s'`, `statement_timeout = '10s'`, `40001 campaign_studio_stale`) + client stale mapping in `CampaignStudioRevisionEditor.tsx`.
+- **`IR-04` (Historical Appeal Snapshot):** `IndividualAppealConsent.tsx` `readOnly` mode rendered in `PublicCampaignPage.tsx` when live authority is removed/pending, preserving immutable recipient & consent snapshots for authenticated returning supporters.
+- **`IR-12` (Revocation-Checked Evidence Retrieval):** Added `download_authorized_document` streaming endpoint (`voiceup_fc_authorize_document_download_v1` re-checked per request, `Cache-Control: private, no-store, max-age=0`, `X-Content-Type-Options: nosniff`), updated `DocumentArchivePanel.tsx` / `portalClient.ts`, and tightened preview signed URL TTLs to `60s`. Remaining exposure: inline `<img>` thumbnails use `60s` bearer signed URLs.
+- **Open Blockers:** `C1-DEF-04` (`SUPABASE_ACCESS_TOKEN` absent — needs Dashboard Auth Logs for `01a29b38-21b0-7e7d-9be7-ea59a7af2a16`; simulated SQL `SIMULATION_OK_ROLLBACK`), MSG91 (`MSG91WIDGETID` & `VOICEUP_SMS_OTP_ENABLED` missing — owner-handled; zero edits here), `ACT-OCR-CORPUS-HANDWRITTEN` (`NOT MEASURED`), `C1-AUTH-HOOK`, `COMMS-MULTICHANNEL` (`INR 0`), `ODISHA-DRAFT-AUDIT`, physical device (`NOT TESTED`), Engine `F-06`/`F-17`, Homepage `F-16`.

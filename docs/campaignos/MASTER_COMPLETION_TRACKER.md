@@ -225,3 +225,58 @@ Next exact task: provide an available isolated native Auth/full-schema test stac
 
 
 This is an unapplied source-integration proposal. Migration naming and prerequisite hashes are recorded in the separate integration preparation; all earlier runtime results apply to their recorded source snapshots, not to this combined worktree.
+
+
+## Scenario 6 follow-up, 24 December 2026
+
+Scenario 6 remains open. FC03 worker cc2198b verified on both Development hosts. Vercel returned 8 rows, serials 1–8, no gap flag. Cloudflare returned 10 rows, serials 1–2 and 4–10 plus one null, no gap flag. Zero approved. Require manual reconciliation, safe repeated manual entry, independent collectors, revocation, concurrent approvals and hosted recovery before release. See [permanent evidence](PERMANENT_REQUIREMENTS_AND_COMPLETION_REGISTER.md#scenario-6-follow-up-24-december-2026--open).
+
+
+## Scenario 6 integrity candidate, 24 December 2026
+
+HOLD. See [permanent register](PERMANENT_REQUIREMENTS_AND_COMPLETION_REGISTER.md#scenario-6-integrity-candidate-24-december-2026). Local Chrome restart and nine review layout checks passed. Development rollback tests passed for manual allocation, source checks, scope denial and approval retries. Final run 382 passed, 0 failed, 0 skipped, 1 timeout. Dashboard passed separately. No remote schema change or release. Cross-collector writes are denied by design. Shared-sheet delegation, concurrent browser acceptance, bulk accuracy and hosted recovery remain open.
+
+
+## Scenario 6 release evidence, 25 December 2026
+
+Development and staging release 7cce55d389e2267bca97de51b4d72139b836fae9 supersedes the candidate-only decision. See the [permanent register](PERMANENT_REQUIREMENTS_AND_COMPLETION_REGISTER.md#scenario-6-release-evidence-25-december-2026) for the environment matrix and recovery steps. The release protects source records, fixes partial upload reporting and refreshes the workspace and public totals on approval. Same-sheet access denial accepted. Explicit co-collector assignment deferred. Serial suite 383/383, subsequent targeted suites 61/61 and 138/138. Both hosted sites show 41 QA supporters including 40 paper and 1 online. Review and retry checks passed. Automatic OCR mismatches remained unapproved.
+
+The final local build also showed 40 paper out of 41, 1 verified and 1 online, the Fund amount, Evidence Registry, Grow cohorts, Command Center overview, Plan fixture and Reports controls with zero page overflow at 768 and 390 across seven screens. Both coordinator names appeared on all three environments after loading. Cloudflare showed 2/2 coverage. Fixed-delay probes had sampled too early.
+
+Local Command Center geography failed on http://127.0.0.1:4356. Development voiceup-location-catalog-v1 returned HTTP 403 to preflight for that origin and http://localhost:4347. Both loopback hostnames on port 5173 returned 204 and the matching origin. No access rule was changed. On http://127.0.0.1:5173 the authenticated Command Center displayed Odisha and no alert on repeated sampling. Full map drill-down was not tested.
+
+Across the nine synthetic approval and interruption receipts, 36 approved records correspond to 36 persisted supporters, 36 audit entries, 36 ledger entries and 15 private source objects. Mixed OCR fixtures are separate. Vercel 10 expected / 8 extracted and Cloudflare 10 / 5. The drawn-digit cases were 8 / 9 on each. Each had zero completed source checks, zero approvals and zero persisted supporters. The extracted draft rows remain. Do not approve these invalid fixtures. Manual-only corrected records were verified separately. End-to-end correction of a full valid mixed handwritten batch remains open, including unnumbered source acceptance where not separately evidenced.
+
+Customer go-live remains on HOLD. Preserve prior C1–C4, public signing, Fund and Prove evidence. C1-DEF-04 remains blocked pending the redacted database error behind Development Auth request 01a29b38-21b0-7e7d-9be7-ea59a7af2a16. Temporary QA provisioning does not establish dependent-account creation. Live messaging and Auth hook delivery were excluded. Outstanding scenarios, including exports, appeal archival, admin operations and full integrated recovery, require applicable evidence before launch. No Production activity.
+
+
+## Petition release execution, 25 December 2026
+
+See the [permanent register](PERMANENT_REQUIREMENTS_AND_COMPLETION_REGISTER.md#petition-release-execution-25-december-2026) for evidence by release. Verified commit 71b368a3317a4436dc9adb5777db1672c810afb0 on Vercel Development and Cloudflare staging. Development workspace function version 52 retains JWT verification. QA petition qa-petition-access-2512 was created, published and signed. Duplicate rejection, scoped Education routing, guest archive denial and a linked account were verified. No external messages were sent. Customer launch remains on HOLD. Separate synthetic tests from real delivery and retain the prior open items.
+
+### Linked supporter recipient restoration
+
+6eaec08acb721878b6ac0659d426866119af1d71 fixes the missing letter after account sign-in. Development migration 20261225030000 returns selectedAuthorityId from the owned signature. A rolled-back rehearsal preceded the guarded change. The linked fixture returned the expected recipient. Anonymous execution was denied. The public component checks the matching campaign, supporter and configured recipient. No contact or submission occurs on restoration.
+
+Clean selection verified with 235 passing tests, zero skips or failures, TypeScript and Vite build exit code 0. Six files committed. Branch and remote matched. Both hosted release manifests matched the exact commit, targeting ravweavcfrpiykfgtmbf. Cloudflare matched four checked local entries and Vercel two. Manual fixture /c/qa-petition-access-2512 on https://voiceup-staging.pages.dev and https://voiceup-development.vercel.app. Localhost uses IPv6 port 5173, separate from the protected IPv4 fallback. The expected petition and office were present in Chrome on all three environments and after reload on both hosted sites. Local reload stalled and the retry encountered a CDP startup timeout. An initial Cloudflare timing failure was followed by a successful retry. Explicit synthetic consent persisted. No submission or outbound delivery.
+
+### Private PDF storage
+
+Cloudflare returned a row-level security error on upload. Development had four campaign-member storage policies and no appeal-owner policy. Migration 20261225040000 adds owner insert and registered-file select only for the private bucket. Active consent and account, matching permanent link, authenticated owner, object naming and registered download are checked. Rolled-back rehearsal and real Development application checked anonymous denial, wrong identity, wrong appeal, unregistered read and malformed paths. On Cloudflare with 6eaec08 and these policies, consent history loaded and PDF v1 archived. A signed request returned HTTP 200, 96,391 bytes and PDF magic. No signed URL retained. Signed URL expiry, independent byte hash comparison, withdrawal and full cross-account browser acceptance remain open. The SQL-only follow-up ce8d2464866636d1c081f183664bdfe4d7f08084 changed the migration and two generated ledgers. All 12 consent, packaging and verification cases passed without skips. Remote and both release manifests matched this commit. The checked bundles target Development. Vercel matched two local entries and Cloudflare four. Vercel Chrome on ce8d246 read the existing consent and archived UTF-8 v2. Signed retrieval returned HTTP 200, 191 bytes and the expected office. The UI reports SHA-256 verified but the client computes a hash before upload. Independent downloaded hash verification remains open. No live recipient contacted. Hold launch until concurrent publishing, account creation C1-DEF-04, remaining scenario, device, authorization, document and delivery evidence is resolved.
+
+### Release Closure Addendum — 2026-12-25 (`0bc53f4` → `IR-01` / `IR-04` / `IR-12`)
+
+**Reconciliation of Prior Open Items (Now Verified Live on Dev `ravweavcfrpiykfgtmbf`):**
+- `FUND-SERVER-PERSISTENCE`: **RESOLVED** — PostgreSQL integer-paise ledger (`voiceup_fund_entries`, `voiceup_fund_audit_events`) verified live (`48e86ce6-fc4f-44c7-b064-9b110abfd911`, `25075` paise `₹250.75`, `recorded → approved → reconciled (r3)`, 3 immutable audit rows). CSV exports now escape formula prefixes and delay `URL.revokeObjectURL` (`2cb0577`).
+- `APPEAL-PDF-02` (Indic shaping & multi-page dynamic footer): **RESOLVED** — High-DPI canvas rendering with Noto Sans / Devanagari / Oriya verified on disk and visually (`17a2235`, `_3.pdf`–`_5.pdf` `1/1`, `_6.pdf` `740,368 B` `2/2`, zero glyph corruption or truncation).
+- `F-03`, `F-23`, `F-24`, `F-25`, FC auth `12s` timeout, FC `?tab=` deep-link, Portal EN/HI/OR inline validation, Coordinator OTP `role="alert"` error clarity: **FIXED & LIVE-VERIFIED** across `0dfd4a7` → `17a2235` → `b1c9186` → `2cb0577` → `0bc53f4`.
+
+**Independent Codex Findings Addressed:**
+- **`IR-01` (Concurrent stale campaign save/publish HTTP `504`):** Migration `20261225050000_ir01_campaign_studio_bounded_conflict.sql` applied cleanly with ledger entry on Dev `ravweavcfrpiykfgtmbf`. Both `voiceup_campaign_studio_editor_save` and `voiceup_campaign_studio_editor_publish` now use `lock_timeout = '3s'`, `statement_timeout = '10s'`, `pg_try_advisory_xact_lock`, and `FOR UPDATE NOWAIT` (converting contention to deterministic `40001 campaign_studio_stale`). `CampaignStudioRevisionEditor.tsx` maps `campaign_studio_stale`, `campaign_studio_projection_conflict`, `lock_not_available`, `lock timeout`, and `504` to the conflict UI.
+- **`IR-04` (Historical appeal recipient/consent retention):** Added `readOnly` history mode to `IndividualAppealConsent.tsx` and mounted it inside `PublicCampaignPage.tsx`'s pending/removed-authority branch for authenticated returning supporters so saved immutable recipient & consent snapshots remain accessible, withdrawable, and self-reportable even after campaign authority changes or removals.
+- **`IR-12` (Private evidence revocation exposure):** Added revocation-checked streaming action `download_authorized_document` (`voiceup_fc_authorize_document_download_v1` checked on every fetch, `Cache-Control: private, no-store, max-age=0`, `X-Content-Type-Options: nosniff`) in `voiceup-field-collection/index.ts`, wired `DocumentArchivePanel.tsx` / `portalClient.ts` to use it (zero bearer signed URLs for original downloads), and shortened inline preview `createSignedUrl` TTLs from `300s`/`120s` to `60s`. **Remaining documented exposure:** inline `<img>` preview thumbnails still rely on `60s` bearer signed URLs generated during an authorized page load until expiry.
+
+**Remaining Genuine Blockers:**
+- `C1-DEF-04` (**BLOCKED**): `SUPABASE_ACCESS_TOKEN` is absent locally, so Supabase Dashboard Auth Logs (`error_id: 01a29b38-21b0-7e7d-9be7-ea59a7af2a16`) are unreachable via CLI. Simulated GoTrue v2 SQL sequence passes (`SIMULATION_OK_ROLLBACK`); `voiceup-dependent-account` is `ACTIVE` v2.
+- **MSG91 Coordinator Mobile OTP (Owner-owned):** `MSG91AUTHKEY` present on Dev; `MSG91WIDGETID` and `VOICEUP_SMS_OTP_ENABLED` absent (gates `Organise` coordinator add and `Plan` assignment on `qa-petition-access-2512`). Zero MSG91 settings modified here.
+- `ACT-OCR-CORPUS-HANDWRITTEN` (`NOT MEASURED`), `C1-AUTH-HOOK` / `COMMS-MULTICHANNEL` (disabled under `INR 0`), `ODISHA-DRAFT-AUDIT`, physical-device acceptance (`NOT TESTED`), Claude Engine handoffs (`F-06`, `F-17`), and Homepage owner handoffs (`F-16`).

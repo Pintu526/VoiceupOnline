@@ -77,6 +77,8 @@ export interface PublicCampaignPresentation {
   placeholderHeroAsset: string;
   /** The same artwork, small enough for a list of campaigns. */
   cardAsset?: string;
+  /** Where the page takes the campaign's name and summary in every language from. */
+  words?: { title: string; summary: string };
   copy: Record<Language, PublicCampaignPresentationCopy>;
 }
 
@@ -314,6 +316,7 @@ export const publicCampaignPresentationConfig: Record<string, PublicCampaignPres
     heroAsset: GAU_SAMMAN_FINAL_ARTWORK_ASSET,
     placeholderHeroAsset: "/brands/goudhan/gau-samman-hero.svg",
     cardAsset: "/brands/gau-samman/gau-samman-card.webp",
+    words: { title: "goudhanCampaign.title", summary: "goudhanCampaign.summary" },
     copy: gauSammanCopy
   }
 };

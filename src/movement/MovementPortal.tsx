@@ -13,9 +13,13 @@ import { formerCampaign, type PortalPlace } from "./portalHost.ts";
 
 const numberTag = { en: "en-IN", hi: "hi-IN", or: "or-IN" } as const;
 function usePortalWords() {
-  const { language } = useTranslation();
+  const { language, t } = useTranslation();
   return { language, say: (english: string) => phrase(language, english), figure: (n: number) => n.toLocaleString(numberTag[language]),
-    own: (c: PortalCampaign) => ({ title: c.words[language]?.title || c.title, description: c.words[language]?.description || c.description }) };
+    own: (c: PortalCampaign) => {
+      // A campaign with a page design of its own is called and pictured here as it is there.
+      const design = getPublicCampaignPresentation(c.slug), page = design?.words;
+      return { title: c.words[language]?.title || (page ? t(page.title) : c.title), description: c.words[language]?.description || (page ? t(page.summary) : c.description), image: design?.cardAsset || c.image };
+    } };
 }
 
 function PortalHeader({ portal, domain, place }: { portal?: Portal; domain: string; place: PortalPlace }) {
@@ -33,10 +37,10 @@ function Share({ campaign, title }: { campaign: PortalCampaign; title: string })
 }
 
 function Entry({ campaign, large }: { campaign: PortalCampaign; large?: boolean }) {
-  const { say, own, figure } = usePortalWords(), { title, description } = own(campaign), image = campaign.image || getPublicCampaignPresentation(campaign.slug)?.cardAsset || "", state = stateOf(campaign), href = campaignPathHere(campaign.slug);
+  const { say, own, figure } = usePortalWords(), { title, description, image } = own(campaign), state = stateOf(campaign), href = campaignPathHere(campaign.slug);
   const share = campaign.goal ? Math.min(100, Math.round(campaign.signatures / campaign.goal * 100)) : 0;
   return <article className={large ? "mv-entry mv-large" : "mv-entry"} data-state={state}>
-    <a className="mv-picture" href={href} tabIndex={-1} aria-hidden="true">{image ? <img src={image} alt="" loading={large ? "eager" : "lazy"} style={campaign.imagePosition ? { objectPosition: campaign.imagePosition } : undefined} /> : <span>{title.slice(0, 1)}</span>}</a>
+    <a className="mv-picture" href={href} tabIndex={-1} aria-hidden="true">{image ? <img src={image} alt="" loading={large ? "eager" : "lazy"} style={campaign.imagePosition && image === campaign.image ? { objectPosition: campaign.imagePosition } : undefined} /> : <span>{title.slice(0, 1)}</span>}</a>
     <div className="mv-words">
       <h2><a href={href}>{title}</a></h2>
       <p className="mv-from">{[campaign.organization, campaign.place, state === "ended" ? say("Ended") : state === "later" ? say("Opens later") : ""].filter(Boolean).join(", ")}</p>

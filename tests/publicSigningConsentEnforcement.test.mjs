@@ -559,3 +559,28 @@ test("R4. volunteer presentation reuses the existing coordinator interest surfac
   assert.doesNotMatch(volunteerSource, /onSubmitCoordinatorApplication|saveCoordinator|createCoordinator/);
   assert.match(publicSigningCss, /\.movement-volunteer-cta[\s\S]*min-height:\s*52px/);
 });
+
+test("Communication consent cannot be granted by a supplied preference alone", () => {
+  const supplied = {
+    campaignCommunication: { granted: true }
+  };
+  const result = buildCanonicalSubmitSupportConsents(
+    validConsent(), campaignConsentText, supplied, false
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.consents.campaignCommunication, undefined);
+  assert.equal(result.consents.campaignSupport.granted, true);
+  assert.equal(supplied.campaignCommunication.granted, true);
+});
+
+test("Explicit communication consent uses canonical evidence", () => {
+  const result = buildCanonicalSubmitSupportConsents(
+    validConsent(), campaignConsentText, {}, true
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.consents.campaignCommunication.granted, true);
+  assert.equal(
+    result.consents.campaignCommunication.version,
+    createConsentVersion(campaignConsentText)
+  );
+});

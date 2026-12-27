@@ -246,8 +246,14 @@ export function buildCanonicalSubmitSupportConsents(
     suppliedConsents
     && typeof suppliedConsents === "object"
     && !Array.isArray(suppliedConsents)
-      ? suppliedConsents as Record<string, unknown>
+      ? { ...(suppliedConsents as Record<string, unknown>) }
       : {};
+  const preference = clientPreferences.campaignCommunication;
+  if (!(preference && typeof preference === "object"
+      && !Array.isArray(preference)
+      && (preference as Record<string, unknown>).granted === false)) {
+    delete clientPreferences.campaignCommunication;
+  }
   const canonicalCampaignConsent = {
     granted: true,
     version: validation.evidence.version,

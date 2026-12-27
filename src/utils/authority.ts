@@ -233,9 +233,20 @@ export function resolveElectoralAuthoritiesForSigner(
   });
   const options = among(result.likely ?? result.candidates);
   const inDistrict = among(resolver.resolveConstituenciesForLocation({ state: campaign.state, district }).candidates);
+  if (result.mode === "auto_single_block" || result.mode === "ambiguous_split_block") {
+    const single = result.mode === "auto_single_block" && options.length === 1;
+    return {
+      mode: result.mode,
+      requiresExplicitSelection: !single,
+      options,
+      inDistrict: options,
+      recommendedId: single ? options[0].id : "",
+      chosen: single ? options[0] : picked(options)
+    };
+  }
   // The campaign has not added the MLA of this place: the signer chooses from what the campaign offers, if anything fits.
   if (options.length === 0) return inDistrict.length ? { mode: "district_selection_required", requiresExplicitSelection: true, options: inDistrict, inDistrict, recommendedId: "", chosen: picked(inDistrict) } : unknown();
-  const certain = options.length === 1 && result.candidates.length === 1 && (result.mode === "auto_single_block" || result.mode === "explicit");
+  const certain = options.length === 1 && result.candidates.length === 1 && result.mode === "explicit";
   return {
     mode: certain ? (result.mode as "auto_single_block" | "explicit") : result.mode === "district_selection_required" ? "district_selection_required" : "ambiguous_split_block",
     requiresExplicitSelection: !certain,

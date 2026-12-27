@@ -277,3 +277,47 @@ test("hyphenated constituency names are complete and urban municipalities requir
   assert.equal(sambalpurUrban.resolved, null);
   assert.equal(sambalpurUrban.candidates.length, 4);
 });
+
+test("Odisha rejects same-district MLA outside a verified split block", () => {
+  const rules = ODISHA_ASSEMBLY_CONSTITUENCIES.map(
+    c => constituencyToAuthorityRule(c, "Cow Protection")
+  );
+  const campaign = {
+    category: "Cow Protection",
+    state: "Odisha",
+    district: "",
+    block: "",
+    panchayat: "",
+    authorityTargetLevel: "district",
+    authoritySelectionMode: "public_choice"
+  };
+  const place = { district: "Bargarh", block: "Barpali" };
+  assert.equal(getSignerSelectedAuthority(
+    campaign, "electoral-od-ac-001", rules, place
+  ).id, "");
+  for (const id of ["electoral-od-ac-002", "electoral-od-ac-003"]) {
+    assert.equal(getSignerSelectedAuthority(
+      campaign, id, rules, place
+    ).id, id);
+  }
+});
+
+test("Odisha single block replaces stale same-district MLA", () => {
+  const rules = ODISHA_ASSEMBLY_CONSTITUENCIES.map(
+    c => constituencyToAuthorityRule(c, "Cow Protection")
+  );
+  const campaign = {
+    category: "Cow Protection",
+    state: "Odisha",
+    district: "",
+    block: "",
+    panchayat: "",
+    authorityTargetLevel: "district",
+    authoritySelectionMode: "public_choice"
+  };
+  const recipient = getSignerSelectedAuthority(
+    campaign, "electoral-od-ac-003", rules,
+    { district: "Bargarh", block: "Paikmal" }
+  );
+  assert.equal(recipient.id, "electoral-od-ac-001");
+});

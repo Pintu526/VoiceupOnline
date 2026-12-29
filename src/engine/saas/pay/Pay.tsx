@@ -9,7 +9,7 @@ import { translatePay, type PayKey } from "./copy";
 
 type PracticeResult = "captured" | "failed" | "returned";
 function usePay(c: Commerce) { return useMemo(() => ({ api: createPayClient(c.saas.supabase), t: translatePay(c.locale) }), [c]); }
-export function PayPanel({ orderId, side, version, onChanged, c }: { orderId: string; side: "buyer" | "seller"; version: number; onChanged: () => void; c: Commerce }) {
+export function PayPanel({ cancelled, orderId, side, version, onChanged, c }: { cancelled: boolean; orderId: string; side: "buyer" | "seller"; version: number; onChanged: () => void; c: Commerce }) {
   const { api, t } = usePay(c), action = useRun(c.t), key = useRef(crypto.randomUUID());
   const options = useLoad(() => api.options(orderId), [api, orderId, version]);
   const o = options.data, owed = o?.refunds.filter((r) => r.status === "requested" || r.status === "pending").length ?? 0, practise = async (result: PracticeResult) => { const { error } = await c.saas.supabase.functions.invoke("voiceup-engine-payments", { body: { orderId, result } }); if (error) throw new Error("pretend"); };
@@ -19,10 +19,10 @@ export function PayPanel({ orderId, side, version, onChanged, c }: { orderId: st
   const m = (x: number) => formatMoney(x, o.currency, c.locale), again = async () => { await options.reload(); onChanged(); };
   const pretend = (result: PracticeResult) => void action.run(async () => { await practise(result); key.current = crypto.randomUUID(); await again(); });
   const open = o.latest && (o.latest.status === "created" || o.latest.status === "pending");
-  return <section><h3>{t("pay")}</h3>{o.dueMinor > 0 ? <p>{t("due", { m: m(o.dueMinor) })}</p> : <p>{t("settled")}</p>}{o.chosen && <p>{t(side === "buyer" ? "codChosen" : "codSeller")}</p>}
+  return <section><h3>{t("pay")}</h3>{!cancelled && (o.dueMinor > 0 ? <p>{t("due", { m: m(o.dueMinor) })}</p> : <p>{t("settled")}</p>)}{!cancelled && o.chosen && <p>{t(side === "buyer" ? "codChosen" : "codSeller")}</p>}
     {o.latest && (o.latest.status !== "succeeded" || o.dueMinor === 0) && <p role="status"><span className="es-tag" data-state={o.latest.status === "succeeded" ? "active" : "pending"}>{t(`s_${o.latest.status}`)}</span>{open && o.latest.problem && ` ${t("tryAgain")}`}</p>}
     {o.refunds.map((r, i) => <p key={i}>{t(r.status === "succeeded" ? "backDone" : r.status === "failed" ? "backFailed" : "back", { m: m(r.amountMinor) })}</p>)}
-    {side === "buyer" && o.dueMinor > 0 && <>{o.online && <p className="es-help">{t("test")}</p>}<div className="es-actions">
+    {!cancelled && side === "buyer" && o.dueMinor > 0 && <>{o.online && <p className="es-help">{t("test")}</p>}<div className="es-actions">
       {o.online && !open && <Button variant="primary" busy={action.busy} onClick={() => void action.run(async () => { await api.start(orderId, key.current); await options.reload(); })}>{t("online", { m: m(o.dueMinor) })}</Button>}
       {o.cashOnDelivery && !o.chosen && !open && <Button variant="outline" busy={action.busy} onClick={() => void action.run(async () => { await api.cod(orderId); await options.reload(); })}>{t("cod")}</Button>}</div>
       {o.online && open && (o.online.provider === "simulated" ? <div className="es-panel"><h4>{t("pretend")}</h4><p>{m(o.latest!.amountMinor)}</p><div className="es-actions"><Button variant="primary" busy={action.busy} onClick={() => pretend("captured")}>{t("succeed")}</Button><Button variant="outline" busy={action.busy} onClick={() => pretend("failed")}>{t("fail")}</Button></div></div> : <p>{t("notConnected")} <Button variant="outline" onClick={() => void again()}>{t("check")}</Button></p>)}</>}

@@ -27,5 +27,6 @@ test("legacy campaign administration routes and platform routing remain unchange
   const routing = read("src/utils/routing.ts");
   assert.match(routing, /\/\^\\\/admin\\\/\(\[\^\/\]\+\)\\\/\?\$\//);
   assert.match(routing, /export function getIsSaasAdminRoute\(\)/);
-  assert.match(read("vercel.json"), /"source": "\/engine\/:path\*"/);
+  assert.match(read("vercel.json"), /"source": "\/engine\/"/);
+  assert.match(read("vercel.json"), /"source": "\/engine\/\(\.\*\)"/);
 });

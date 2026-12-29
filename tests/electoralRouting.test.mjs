@@ -21,8 +21,8 @@ test("a signature keeps the MLA that the signer was shown, never the first of th
 test("a choice that belongs to another district is not kept", () => {
   assert.equal(getSignerSelectedAuthority(campaign, id(1), rules, { district: "Nuapada", block: "Komna" }).id, id(71));
   assert.equal(getSignerSelectedAuthority(campaign, id(1), rules, { district: "Khordha" }).id, "");
-  // Within the district the signer knows better than the map.
-  assert.equal(getSignerSelectedAuthority(campaign, id(72), rules, { district: "Nuapada", block: "Komna" }).id, id(72));
+  // Verified single-constituency block (Komna -> OD-AC-071) overrides stale same-district selection (OD-AC-072).
+  assert.equal(getSignerSelectedAuthority(campaign, id(72), rules, { district: "Nuapada", block: "Komna" }).id, id(71));
 });
 
 test("every one of the 314 blocks and every town leads to an MLA or to a question", () => {
@@ -95,6 +95,6 @@ test("constituency names are complete and the reserved seats add up to the delim
 
 test("a personal letter names the MLA, the constituency and the Assembly once each", () => {
   const letter = buildIndividualAppealLetter({ recipient: rules[70], campaignTitle: "T", appeal: "A" }).split("\n");
-  assert.deepEqual(letter.slice(0, 3), ["Shri Jay Dholakia — MLA, Nuapada", "Odisha Legislative Assembly", ""]);
+  assert.deepEqual(letter.slice(0, 3), ["Shri Jay Dholakia — MLA, Nuapada", "Odisha Legislative Assembly", rules[70].address]);
   assert.deepEqual(buildIndividualAppealLetter({ recipient: { name: "Collector", position: "District Collector", department: "Administration" }, campaignTitle: "T", appeal: "A" }).split("\n").slice(0, 3), ["Collector", "District Collector", "Administration"]);
 });

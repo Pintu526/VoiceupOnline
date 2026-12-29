@@ -214,7 +214,9 @@ test("landing lists the six approved applications with portfolio statuses", () =
     assert.equal(english.landing.saas.apps[key].description, description);
     assert.match(applicationsSource, new RegExp(`key: \\"${key}\\"`));
   }
-  assert.match(landing, /application\.key !== "voiceup"/);
+  assert.match(landing, /application\.key === "voiceup"/);
+  const directory = fs.readFileSync("src/pages/site/DirectoryPage.tsx", "utf8");
+  assert.match(directory, /!\["voiceup",\s*"campaign"\]\.includes\(app\.key\)/);
   assert.match(applicationsSource, /status: "LIVE"/);
   assert.match(applicationsSource, /status: "IN PROGRESS"/);
   assert.match(applicationsSource, /status: "COMING SOON"/);

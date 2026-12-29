@@ -101,7 +101,7 @@ test("GSAA-02: portal no longer auto-ingests; submission is explicit; no free-te
 test("edge download action is authorized by SQL and never exposes a path without a signed URL", () => {
   const fn = read("supabase/functions/voiceup-field-collection/index.ts");
   assert.match(fn, /voiceup_fc_authorize_document_download_v1/);
-  assert.match(fn, /createSignedUrl\(String\(allowed\.path\), 120/);
+  assert.match(fn, /createSignedUrl\(String\(allowed\.path\), 60/);
   assert.doesNotMatch(read("supabase/migrations/20261217020000_fc_public_uploader_hardening.sql"), /grant execute[^;]*(voiceup_fc_join|voiceup_fc_list_documents|authorize_document)[^;]*to anon/i);
 });
 

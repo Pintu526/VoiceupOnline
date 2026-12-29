@@ -81,15 +81,28 @@ test("individual letters require an exact locally available recipient and a veri
   assert.equal(getIndividualAppealRecipient([], signer, "campaign"), null);
   assert.equal(getIndividualAppealRecipient([{ ...authority, name: "New Authority" }], signer, "campaign"), null);
   assert.deepEqual(getIndividualAppealRecipient([authority], signer, "campaign"), {
-    name: authority.name, department: authority.department, position: authority.position
+    name: authority.name, department: authority.department, position: authority.position, email: authority.email
   });
+  const privateAuthority = {
+    ...authority,
+    phone: "9999999999",
+    intelligence: { details: { notes: { value: "PRIVATE_RESEARCH_NOTE", evidence } }, officeholderHistory: [] }
+  };
+  const safe = getIndividualAppealRecipient([privateAuthority], signer, "campaign");
+  assert.equal("phone" in safe, false);
+  assert.equal("intelligence" in safe, false);
 });
 
-test("the reviewed download contains only the office, reviewed wording and the explicitly included name", () => {
+test("the reviewed download contains only the office, authorised contact details, reviewed wording and the explicitly included name", () => {
   const input = { recipient: authority, campaignTitle: "Safer roads", appeal: "Please repair the footpath." };
   const anonymous = buildIndividualAppealLetter(input);
-  assert.equal(anonymous, "District office\nDistrict officer\nPublic Works\n\nSafer roads\n\nPlease repair the footpath.\n");
-  assert.ok(!anonymous.includes(authority.email));
+  assert.equal(anonymous, "District office\nDistrict officer\nPublic Works\nrouting@example.org\n\nSafer roads\n\nPlease repair the footpath.\n");
+  const withPrivate = buildIndividualAppealLetter({
+    ...input,
+    recipient: { ...authority, phone: "9999999999", intelligence: { details: { notes: { value: "PRIVATE_RESEARCH_NOTE" } } } }
+  });
+  assert.ok(!withPrivate.includes("9999999999"));
+  assert.ok(!withPrivate.includes("PRIVATE_RESEARCH_NOTE"));
   assert.ok(buildIndividualAppealLetter({ ...input, includedName: "Supporter name" }).endsWith("\n\nSupporter name\n"));
 });
 

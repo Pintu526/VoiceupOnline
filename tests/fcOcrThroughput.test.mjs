@@ -60,6 +60,10 @@ test("portal: registration loop stays sequential, OCR goes through the pool and 
   const src = readFileSync(new URL("../src/fieldCollection/FieldCollectionPortal.tsx", import.meta.url), "utf8");
   assert.match(src, /const ocrPool = createBoundedTaskPool\(resolveOcrConcurrency/);
   assert.match(src, /await ocrPool\.run\(async \(\) => \{[\s\S]{0,200}runConsensusOcrOnSheet\(ocrBlob/);
-  assert.match(src, /await ocrPool\.drain\(\);[\s\S]{0,100}setStatusMessage\(/);
+  const normalized = src.replace(/\r\n/g, "\n");
+  const drainAt = normalized.indexOf("await ocrPool.drain();");
+  const summaryAt = normalized.indexOf("setStatusMessage(\n        uploaded === 0");
+  assert.ok(drainAt > 0 && summaryAt > drainAt, "OCR pool must drain before the upload summary");
+  assert.match(normalized.slice(drainAt, summaryAt), /if \(failures\)[\s\S]*loadAuthorizedPortal\(\)/, "partial failure refresh must run before returning");
   assert.match(src, /for \(const sheet of queued\) \{/);
 });

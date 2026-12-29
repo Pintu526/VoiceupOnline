@@ -292,14 +292,55 @@ await stage("A second customer creates a natural products business and licenses 
   await decor.press2("tab", "Marketplaces");
   await decor.getByText("Decor Maharashtra", { exact: true }).first().waitFor();
   assert.equal(await decor.getByText("QA Pasture Odisha", { exact: true }).count(), 0);
+  const shelter = await be("meera", "/engine/qa-pasture-odisha/seller");
+  await shelter.getByLabel("Your public name").fill("QA Meadow Shelter");
+  await shelter.press2("button", "Apply");
+  await shelter.getByText("waiting for the marketplace owner").waitFor();
+  await operator.reload();
+  await operator.press2("button", "Approve: QA Meadow Shelter");
+  await operator.getByText("Saved.").waitFor();
+  await shelter.reload();
+  await shelter.getByLabel("Title").fill("QA Cultured Ghee");
+  await shelter.getByLabel("Category").selectOption({ label: "Ghee and dairy" });
+  await shelter.getByLabel("Price (INR)").fill("590");
+  await shelter.getByLabel("Stock").fill("8");
+  await shelter.getByLabel("Area within India").first().selectOption({ label: "Odisha" });
+  await shelter.press2("button", "Send for approval");
+  await shelter.getByText("Waiting for approval").waitFor();
+  await operator.reload();
+  await operator.press2("button", "Approve: QA Cultured Ghee");
+  await operator.getByText("Saved.").waitFor();
+  await shelter.context().close();
   for (const [lang, label, width] of [["en", "Cow manure", 1440], ["hi", "गोबर की खाद", 820], ["or", "ଗୋବର ଖତ", 390]]) {
     await operator.setViewportSize({ width, height: 900 });
     await operator.goto(`${origin}/engine/qa-pasture-odisha?lang=${lang}`);
     await operator.locator(".ek-kinds").getByRole("button", { name: label, exact: true }).waitFor();
+    await operator.getByText("QA Cultured Ghee", { exact: true }).first().waitFor();
+    assert.equal(await operator.getByText("Teak sofa", { exact: true }).count(), 0);
     await fits(operator, `natural products ${lang} ${width}`);
   }
   await operator.context().close();
   await owner.context().close();
+});
+await stage("A new workspace keeps its owner's preparation and clears it after creation", async () => {
+  const page=await be("buyer","/engine/apps/business");
+  await page.getByText("You need no campaign for it.").waitFor();
+  const make=page.getByRole("button",{name:"Make a workspace"});
+  await make.click();
+  await page.getByText("Use 2 to 80 letters for the name.").waitFor();
+  const title=page.getByLabel("Business name",{exact:true});
+  await title.fill("QA Grazing Network");
+  await page.getByLabel("Name of your workspace").fill("QA Meadow");
+  await make.click();
+  await make.waitFor({state:"detached"});
+  assert.equal(await title.inputValue(),"QA Grazing Network");
+  await page.reload();
+  assert.equal(await title.inputValue(),"QA Grazing Network");
+  await page.getByLabel(/^Make the first marketplace too/).uncheck();
+  await page.press2("button","Create");
+  await page.getByRole("heading",{name:"QA Grazing Network"}).waitFor();
+  assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith("voiceup-engine-business-draft:")).length),0);
+  await page.context().close();
 });
 const business = decor.url();
 for (const lang of ["en", "hi", "or"]) for (const width of [390, 820, 1440]) {

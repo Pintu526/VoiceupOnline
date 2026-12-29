@@ -32,7 +32,10 @@ await stage("Remarks on a page, and a warning when two people are there", async 
 });
 await stage("The owner changes the order of the buyers' account and hides a section", async () => {
   await go(asha, "admin", "Pages"); await asha.locator("summary", { hasText: "Order of the sections" }).click(); await asha.do("button", "Up: Addresses"); await asha.getByText("Saved.").first().waitFor(); assert.equal(await asha.getByLabel("Show: Orders").isDisabled(), true); await asha.getByLabel("Show: Buying teams").uncheck(); await asha.getByRole("button", { name: "Back to the usual order" }).waitFor(); await layout(asha, "sections"); await shot(asha, "helper-sections");
-  await asha.locator("details", { hasText: "Order of the sections" }).last().locator("select").selectOption("seller"); await asha.do("button", "Down: Customers"); await asha.getByText("Saved.").first().waitFor(); await go(ravi, "seller"); const tabs = await ravi.getByRole("tab").allInnerTexts(); assert.ok(tabs.indexOf("Customers") > tabs.indexOf("Members") || tabs.indexOf("Customers") > 5, tabs.join());
+  await asha.locator("details", { hasText: "Order of the sections" }).last().locator("select").selectOption("seller"); await asha.do("button", "Down: Customers"); await asha.getByText("Saved.").first().waitFor(); await go(ravi, "seller");
+  // Navigation can finish before the seller configuration and tabs arrive.
+  await ravi.getByRole("tab", { name: "Customers", exact: true }).waitFor();
+  const tabs = await ravi.getByRole("tab").allInnerTexts(); assert.ok(tabs.indexOf("Customers") > tabs.indexOf("Members") || tabs.indexOf("Customers") > 5, tabs.join());
   await buyer.reload(); await buyer.getByRole("heading", { name: "Orders", exact: true }).waitFor(); assert.equal(await buyer.getByText("Buying teams", { exact: true }).count(), 0);
 });
 await b.finish();

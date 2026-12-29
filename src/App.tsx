@@ -2167,9 +2167,39 @@ function App() {
       await Promise.allSettled([...autosavesInFlightRef.current]);
       if (getCurrentWorkspaceId() !== context.workspaceId) throw new Error("campaign_studio_stale");
       if (previous) {
-        const loaded = await loadCampaignStudioEditor(draft.id);
+        let loaded = await loadCampaignStudioEditor(draft.id);
         if (loaded.workspaceId !== context.workspaceId || !sameStudioConfiguration(loaded.state.current, studioConfigurationFromCampaign(previous))) {
           throw new Error("campaign_studio_stale");
+        }
+        // CAM-06-FLUSH: ensure newly added local authorities (e.g. electoral-* added <700ms ago)
+        // are saved in w->'authorities' before editor_save validates them, without mutating live campaigns.
+        const referencedAuthorityIds = [
+          draft.selectedAuthorityId,
+          ...(draft.secondaryAuthorityIds ?? []),
+          ...(draft.ccAuthorityIds ?? [])
+        ].filter((id): id is string => Boolean(id));
+        const serverAuthorityIds = new Set((loaded.state.context?.authorities ?? []).map(item => item.id));
+        const localAuthorityIds = new Set(authorities.map(item => item.id));
+        if (referencedAuthorityIds.some(id => !serverAuthorityIds.has(id) && localAuthorityIds.has(id))) {
+          const flushPromise = saveRemoteState(context, createRemoteState({
+            campaigns,
+            activeCampaignId,
+            signers,
+            authorities,
+            organization,
+            scanItems,
+            locationOverrides, locationOverrideReferences, locationDeletions, auditLogs, integrations, commercialPackages
+          }));
+          autosavesInFlightRef.current.add(flushPromise);
+          try {
+            await flushPromise;
+          } finally {
+            autosavesInFlightRef.current.delete(flushPromise);
+          }
+          loaded = await loadCampaignStudioEditor(draft.id);
+          if (loaded.workspaceId !== context.workspaceId || !sameStudioConfiguration(loaded.state.current, studioConfigurationFromCampaign(previous))) {
+            throw new Error("campaign_studio_stale");
+          }
         }
         await saveCampaignStudioEditor(context.workspaceId, draft.id, loaded.state, studioConfigurationFromCampaign(draft));
         // Published state stays unchanged while its revision is being prepared.
@@ -2191,8 +2221,17 @@ function App() {
       setPlatformCatalogRefreshRevision(current => current + 1);
       setBackendMessage(cp2Translation.t("cp2Functional.savedDraft"));
       if (!previous) await assignCampaignCreator(draft);
-    } catch {
-      setBackendMessage(cp2Translation.t("cp2Functional.saveFailed"));
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (/campaign_studio_stale/i.test(code)) {
+        setBackendMessage(cp2Translation.t("cp2Studio.stale"));
+      } else if (/campaign_studio_authority_invalid|campaign_studio_configuration_invalid/i.test(code)) {
+        setBackendMessage(cp2Translation.t("cp2Studio.invalid"));
+      } else if (/forbidden|locked|campaign_studio_publish_unavailable/i.test(code)) {
+        setBackendMessage(cp2Translation.t("cp2Studio.denied"));
+      } else {
+        setBackendMessage(cp2Translation.t("cp2Functional.saveFailed"));
+      }
     } finally { campaignSaveInFlightRef.current = false; }
   }
 

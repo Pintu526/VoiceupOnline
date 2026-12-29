@@ -326,6 +326,18 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
               <dl>
                 {previewFields.map(field => <div key={field}><dt>{tr(field)}</dt><dd style={{ whiteSpace: "pre-wrap" }}>{preview.configuration[field]}</dd></div>)}
                 <div><dt>{tr("verification")}</dt><dd>{tr(studioVerificationMode(preview.configuration))}</dd></div>
+                {preview.configuration.secondaryAuthorityIds?.length ? (
+                  <div>
+                    <dt>{tr("secondaryRecipients")}</dt>
+                    <dd>{preview.configuration.secondaryAuthorityIds.map(id => state.context?.authorities.find(authority => authority.id === id)?.name ?? id).join(", ")}</dd>
+                  </div>
+                ) : null}
+                {preview.configuration.ccAuthorityIds?.length ? (
+                  <div>
+                    <dt>{tr("ccRecipients")}</dt>
+                    <dd>{preview.configuration.ccAuthorityIds.map(id => state.context?.authorities.find(authority => authority.id === id)?.name ?? id).join(", ")}</dd>
+                  </div>
+                ) : null}
               </dl>
               {canPublish && <button type="button" className="button primary" disabled={busy}
                 onClick={() => void perform("publish", preview)}>{tr("publish")}</button>}

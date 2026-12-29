@@ -62,12 +62,24 @@ test("CODEX-CAM-01: P0-2 SQL v5 migration keys include secondaryAuthorityIds and
   assert.doesNotMatch(sql, /publicDirectoryVisible|displayOrder/);
 });
 
-test("CODEX-CAM-01: App.tsx never bypasses revision save for secondary/CC updates after saveCampaignStudioEditor", () => {
+test("CODEX-CAM-01: App.tsx never bypasses revision save for secondary/CC updates and flushes pending local authorities before editor_save (CAM-06-FLUSH)", () => {
   const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
   const idx = app.indexOf("async function persistCampaignDraft(");
   assert.ok(idx >= 0);
-  const block = app.slice(idx, idx + 2600);
+  const block = app.slice(idx, idx + 5000);
   assert.match(block, /saveCampaignStudioEditor\(/);
   assert.match(block, /withOrganiserSettings\(/);
   assert.doesNotMatch(block, /secondaryAuthorityIds\s*:|ccAuthorityIds\s*:/);
+  assert.match(block, /referencedAuthorityIds\.some\(id => !serverAuthorityIds\.has\(id\) && localAuthorityIds\.has\(id\)\)/);
+  assert.match(block, /cp2Studio\.stale/);
+  assert.match(block, /cp2Studio\.invalid/);
+  assert.match(block, /cp2Studio\.denied/);
+});
+
+test("CODEX-CAM-01: CampaignStudioRevisionEditor preview displays configured secondary and CC recipients before publish", () => {
+  const editor = readFileSync(new URL("../src/pages/app/CampaignStudioRevisionEditor.tsx", import.meta.url), "utf8");
+  assert.match(editor, /preview\.configuration\.secondaryAuthorityIds\?\.length/);
+  assert.match(editor, /tr\("secondaryRecipients"\)/);
+  assert.match(editor, /preview\.configuration\.ccAuthorityIds\?\.length/);
+  assert.match(editor, /tr\("ccRecipients"\)/);
 });

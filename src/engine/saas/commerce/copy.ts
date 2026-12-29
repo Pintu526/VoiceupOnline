@@ -8,6 +8,7 @@ const copy = {
   checkDelivery: ["Choose a supported delivery area or collection option.", "उपलब्ध डिलीवरी क्षेत्र या पिकअप विकल्प चुनें।", "ଉପଲବ୍ଧ ଡେଲିଭରି ଅଞ୍ଚଳ ବା ସଂଗ୍ରହ ବିକଳ୍ପ ବାଛନ୍ତୁ।"],
   checkCoupon: ["Correct or remove the coupon before ordering.", "ऑर्डर देने से पहले कूपन ठीक करें या हटाएँ।", "ଅର୍ଡର ପୂର୍ବରୁ କୁପନ ସଂଶୋଧନ କରନ୍ତୁ ବା ହଟାନ୍ତୁ।"],
   refreshBasket: ["Refresh your basket to check availability.", "उपलब्धता जाँचने के लिए टोकरी रीफ़्रेश करें।", "ଉପଲବ୍ଧତା ଯାଞ୍ଚ ପାଇଁ ବାସ୍କେଟ୍ ରିଫ୍ରେଶ କରନ୍ତୁ।"],
+  manualRefund: ["Record only money already returned outside the platform, up to {m}.", "सिर्फ़ प्लेटफ़ॉर्म के बाहर पहले ही लौटाई गई राशि दर्ज करें, अधिकतम {m}।", "କେବଳ ପ୍ଲାଟଫର୍ମ ବାହାରେ ଫେରାଇଥିବା ରାଶି ରେକର୍ଡ କରନ୍ତୁ, ସର୍ବାଧିକ {m}।"],
   cancelReview: ["Order cancelled. Check the recorded payments with the seller before assuming a refund.", "ऑर्डर रद्द है। रिफ़ंड की पुष्टि के लिए विक्रेता से भुगतान का रिकॉर्ड जाँचें।", "ଅର୍ଡର ବାତିଲ ହୋଇଛି। ଫେରସ୍ତ ନିଶ୍ଚିତ କରିବାକୁ ବିକ୍ରେତାଙ୍କ ସହ ଦେୟ ରେକର୍ଡ ଯାଞ୍ଚ କରନ୍ତୁ।"],
   remainingRefund: ["Refund still to record", "दर्ज करना शेष रिफ़ंड", "ରେକର୍ଡ କରିବାକୁ ବାକି ଫେରସ୍ତ ରାଶି"],
   view: ["View", "देखें", "ଦେଖନ୍ତୁ"], backToShop: ["Back to the marketplace", "मार्केटप्लेस पर वापस", "ମାର୍କେଟପ୍ଲେସ୍‌କୁ ଫେରନ୍ତୁ"], basket: ["Basket", "टोकरी", "ଟୋକେଇ"], from: ["from", "से शुरू", "ରୁ ଆରମ୍ଭ"],

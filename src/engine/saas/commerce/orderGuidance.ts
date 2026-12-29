@@ -12,6 +12,12 @@ export function checkoutBlock(basket: Pick<Basket, "ready" | "lines" | "shares" 
 
 // Net receipts are recorded transfers less recorded refunds. Cancellation alone
 // does not prove that a refund has been agreed or transferred.
+export function manualRefundLimit(payments: { method: string; kind: string; amountMinor: number }[], net: number) {
+  const recorded = payments.reduce((sum, p) => p.method === "online" ? sum :
+    sum + (p.kind === "received" ? p.amountMinor : -p.amountMinor), 0);
+  return Math.max(0, Math.min(recorded, net));
+}
+
 export function orderBalance(cancelled: boolean, total: number, agreed: number, netReceived: number) {
   const outstanding = total - agreed - netReceived;
   return {

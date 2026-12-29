@@ -8,7 +8,7 @@ import { OrderWays } from "../ways/Ways";
 import { Parcels } from "../shipping/Shipping";
 import { PayPanel } from "../pay/Pay";
 import { useState, type FormEvent } from "react";
-import { orderBalance } from "./orderGuidance";
+import { manualRefundLimit, orderBalance } from "./orderGuidance";
 import { Star } from "lucide-react";
 import { Button } from "../../../businessOs/design/Primitives";
 import type { SaasKey } from "../copy";
@@ -59,7 +59,7 @@ function Order({ o, reload, c }: { o: OrderDetail; reload: () => Promise<void>; 
     {(!cancelled || o.payments.length > 0 || o.receivedMinor > 0 || o.refundAgreedMinor > 0) && <section><h3>{t("money")}</h3>
       {reviewCancellation && <p role="status">{t("cancelReview")}</p>}<dl className="ec-sum"><div><dt>{t("received")}</dt><dd>{money(o.receivedMinor)}</dd></div>{o.refundAgreedMinor > 0 && <div><dt>{t("agreedRefund")}</dt><dd>{money(o.refundAgreedMinor)}</dd></div>}{refundOutstanding > 0 && <div><dt>{t("remainingRefund")}</dt><dd>{money(refundOutstanding)}</dd></div>}{due > 0 && <div><dt>{t("stillDue")}</dt><dd>{money(due)}</dd></div>}</dl>
       {o.payments.length > 0 && <ul className="es-rows">{o.payments.map((p, i) => <li key={i}><div><strong>{t(p.kind)} {money(p.amountMinor)}</strong><small>{t(methods.find(([k]) => k === p.method)?.[1] ?? "mOther")}{p.reference && ` · ${p.reference}`} · {formatMoment(p.at, locale)}</small></div>{p.kind === "received" && <Receipt seller={o.seller} title={`${o.title} × ${formatNumber(o.quantity, locale)}`} amount={money(p.amountMinor)} method={t(methods.find(([k]) => k === p.method)?.[1] ?? "mOther")} reference={p.reference} at={p.at} c={c} />}</li>)}</ul>}
-      {!cancelled && o.my === "seller" && <PaymentForm o={o} due={due} act={act} busy={action.busy} c={c} />}
+      {o.my === "seller" && (!cancelled || manualRefundLimit(o.payments, o.receivedMinor) > 0) && <PaymentForm key={JSON.stringify([o.orderId, cancelled, o.payments.length])} o={o} due={due} act={act} busy={action.busy} c={c} />}
       {!cancelled && o.my === "seller" && !o.invoices.length && o.status !== "placed" && <Button variant="outline" busy={action.busy} onClick={() => void act(() => api.invoice(o.orderId))}>{t("makeInvoice")}</Button>}
       {o.invoices.map((i) => <Invoice key={i.invoiceId} i={i} c={c} />)}</section>}
     {o.method === "delivery" && o.status !== "cancelled" && <OrderTime key={`t${o.revision}`} orderId={o.orderId} c={c} />}
@@ -72,11 +72,13 @@ type Part = { o: OrderDetail; act: (work: () => Promise<unknown>, done?: Commerc
 
 function PaymentForm({ o, due, act, busy, c }: Part & { due: number }) {
   const { t, api } = c;
-  const [form, setForm] = useState({ kind: "received" as "received" | "refunded", amount: due > 0 ? moneyInput(due, o.currency) : "", method: "upi", reference: "" });
+  const cancelled = o.status === "cancelled";
+  const [form, setForm] = useState({ kind: (cancelled ? "refunded" : "received") as "received" | "refunded", amount: due > 0 ? moneyInput(due, o.currency) : "", method: "upi", reference: "" });
   const keyFor = useRequestKey();
-  const amount = parseMoney(form.amount, o.currency);
-  return <details><summary>{t("recordPayment")}</summary><form className="es-form" onSubmit={(e) => { e.preventDefault(); if (amount) void act(() => api.payment(o.orderId, form.kind, amount, form.method, form.reference, keyFor([o.orderId, form, o.payments.length]))); }}><p className="es-help">{t("recordHelp")}</p>
-    <div className="es-pair"><label>{t("money")}<select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as typeof form.kind })}><option value="received">{t("received")}</option><option value="refunded">{t("refunded")}</option></select></label>
+  const entered = parseMoney(form.amount, o.currency);
+  const amount = cancelled && (form.kind !== "refunded" || (entered ?? 0) > manualRefundLimit(o.payments, o.receivedMinor)) ? undefined : entered;
+  return <details><summary>{t("recordPayment")}</summary><form className="es-form" onSubmit={(e) => { e.preventDefault(); if (amount) void act(() => api.payment(o.orderId, form.kind, amount, form.method, form.reference, keyFor([o.orderId, form, o.payments.length]))); }}><p className="es-help">{t("recordHelp")}</p>{cancelled && <p className="es-help">{t("manualRefund", { m: formatMoney(manualRefundLimit(o.payments, o.receivedMinor), o.currency, c.locale) })}</p>}
+    <div className="es-pair"><label>{t("money")}<select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as typeof form.kind })}>{!cancelled && <option value="received">{t("received")}</option>}<option value="refunded">{t("refunded")}</option></select></label>
       <label>{t("amount")} ({o.currency})<input required inputMode="decimal" aria-invalid={form.amount !== "" && !amount} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
       <label>{t("how")}<select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>{methods.filter(([k]) => k !== "online").map(([k, label]) => <option key={k} value={k}>{t(label)}</option>)}</select></label><label>{t("reference")}<input maxLength={120} value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} /></label></div>
     <Button type="submit" variant="outline" busy={busy} disabled={!amount}>{t("record")}</Button></form></details>;

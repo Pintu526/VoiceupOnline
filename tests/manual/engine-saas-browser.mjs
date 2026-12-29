@@ -72,7 +72,8 @@ await stage("Customer publishes a marketplace plan", async () => {
   await decor.getByRole("heading", { name: "Regional" }).waitFor();
   await shot(decor, "02-plans");
 });
-async function license(name, owner, places, categories = []) {
+async function license(name, owner, places, categories = [], customer = decor) {
+  const decor = customer;
   await decor.press2("tab", "Marketplaces");
   await decor.press2("button", "License a new marketplace");
   const d = decor.getByRole("dialog");
@@ -226,6 +227,43 @@ await stage("Customer invites a colleague and withdraws the invitation", async (
   await shot(decor, "10-team");
   await decor.press2("button", "Withdraw invitation: helper@example.test");
   await decor.getByText("helper@example.test").waitFor({ state: "detached" });
+});
+await stage("A second customer creates a natural products business and licenses a separate Odisha shop", async () => {
+  const platform = await be("voiceup", "/engine/admin");
+  const industry = "Panchagavya and natural products";
+  const row = platform.locator("li").filter({ has: platform.getByText(industry, { exact: true }) });
+  await row.getByRole("button", { name: "Offer to customers" }).click();
+  await row.getByText("On offer").waitFor();
+  await platform.context().close();
+  const owner = await be("rival", "/engine/apps/business");
+  await owner.getByLabel("Business name").fill("QA Pasture Collective");
+  await owner.locator("select").filter({ has: owner.locator('option[value="natural-products"]') }).selectOption("natural-products");
+  await owner.getByRole("button", { name: "Remove: Ghee and dairy" }).waitFor();
+  await owner.getByLabel(/^Make the first marketplace too/).uncheck();
+  await owner.press2("button", "Create");
+  await owner.getByRole("heading", { name: "QA Pasture Collective" }).waitFor();
+  await owner.press2("button", "Create a plan");
+  await owner.getByLabel("Plan name").fill("Shelter network");
+  await owner.getByLabel("Price", { exact: true }).fill("0");
+  await owner.press2("button", "Publish plan");
+  await owner.getByRole("heading", { name: "Shelter network" }).waitFor();
+  await license("QA Pasture Odisha", "nila", ["Odisha"], [], owner);
+  await owner.reload();
+  await owner.getByRole("heading", { name: "QA Pasture Collective" }).waitFor();
+  await owner.press2("tab", "Marketplaces");
+  await owner.getByText("QA Pasture Odisha", { exact: true }).first().waitFor();
+  assert.equal(await owner.getByText("Decor Maharashtra", { exact: true }).count(), 0);
+  const operator = await be("nila", "/engine/apps/saas");
+  await operator.press2("button", "Accept");
+  await operator.waitForURL(/\/engine\/qa-pasture-odisha\/admin/);
+  await operator.getByRole("heading", { name: /Your licence/ }).waitFor();
+  await operator.getByText("Odisha, India").waitFor();
+  await decor.reload();
+  await decor.press2("tab", "Marketplaces");
+  await decor.getByText("Decor Maharashtra", { exact: true }).first().waitFor();
+  assert.equal(await decor.getByText("QA Pasture Odisha", { exact: true }).count(), 0);
+  await operator.context().close();
+  await owner.context().close();
 });
 const business = decor.url();
 for (const lang of ["en", "hi", "or"]) for (const width of [390, 820, 1440]) {

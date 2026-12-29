@@ -77,10 +77,12 @@ test("the verified catalogue preserves all 47 capabilities and seven existing tr
   ]);
   assert.equal(campaignCapabilityAssessments.length, 47);
   assert.deepEqual(campaignCapabilityAssessments.map((assessment) => assessment.id), expectedIds);
+  // Normalize CRLF -> LF so the catalogue integrity check is deterministic across platforms (.gitattributes LF).
+  const normalizedCatalogue = fs.readFileSync("src/campaignShowcaseCatalog.ts", "utf8").replace(/\r\n/g, "\n");
   const catalogueDigest = createHash("sha256")
-    .update(fs.readFileSync("src/campaignShowcaseCatalog.ts"))
+    .update(normalizedCatalogue)
     .digest("hex");
-  assert.equal(catalogueDigest, "0bc9efd294435ed3e57e5c94256d935c81f78fc5a099e4855959aa379ded0faf");
+  assert.equal(catalogueDigest, "25d89d6663b1bef4103067abe12d1a1c5f444ae692ac31f58fe456e7de2e3eb3");
 });
 
 test("original statuses remain unchanged and verified status history records the actual result", () => {

@@ -40,6 +40,25 @@ await stage("VoiceUp offers the Home decor blueprint and an Engine plan", async 
   await p.getByText("14 free days").first().waitFor();
   await shot(p, "01-voiceup-admin");
 });
+await stage("One browser keeps each customer's unfinished business private", async () => {
+  const same = await be("decor", "/engine/apps/business");
+  const name = same.getByLabel("Business name", { exact: true });
+  await name.fill("First owner draft");
+  await same.reload();
+  assert.equal(await name.inputValue(), "First owner draft");
+  const change = async who => {
+    await same.goto(`${origin}/local/as/${who}?to=%2Fengine%2Fapps%2Fbusiness`);
+    await same.waitForURL(`${origin}/engine/apps/business`);
+  };
+  await change("rival");
+  assert.equal(await name.inputValue(), "", "a different owner must not inherit a draft");
+  await name.fill("Second owner draft");
+  await change("decor");
+  assert.equal(await name.inputValue(), "First owner draft");
+  await change("rival");
+  assert.equal(await name.inputValue(), "Second owner draft");
+  await same.context().close();
+});
 const decor = await be("decor", "/engine");
 await stage("Customer reads the home page and starts from it", async () => {
   await decor.getByRole("heading", { level: 1, name: /Your SaaS\. Their marketplaces/ }).waitFor();
@@ -239,6 +258,15 @@ await stage("A second customer creates a natural products business and licenses 
   await owner.getByLabel("Business name").fill("QA Pasture Collective");
   await owner.locator("select").filter({ has: owner.locator('option[value="natural-products"]') }).selectOption("natural-products");
   await owner.getByRole("button", { name: "Remove: Ghee and dairy" }).waitFor();
+  await owner.getByText("Optional translations for the new category").click();
+  await owner.getByLabel("New category", { exact: true }).fill("Dairy");
+  await owner.getByLabel("Category name in Hindi").fill("गोबर की खाद");
+  await owner.getByLabel("Category name in Odia").fill("ଗୋବର ଖତ");
+  await owner.getByRole("button", { name: "Add", exact: true }).click();
+  await owner.getByText(/This category address is in use/).waitFor();
+  await owner.getByLabel("New category", { exact: true }).fill("Cow manure");
+  await owner.getByRole("button", { name: "Add", exact: true }).click();
+  await owner.getByRole("button", { name: "Remove: Cow manure" }).waitFor();
   await owner.getByLabel(/^Make the first marketplace too/).uncheck();
   await owner.press2("button", "Create");
   await owner.getByRole("heading", { name: "QA Pasture Collective" }).waitFor();
@@ -247,7 +275,7 @@ await stage("A second customer creates a natural products business and licenses 
   await owner.getByLabel("Price", { exact: true }).fill("0");
   await owner.press2("button", "Publish plan");
   await owner.getByRole("heading", { name: "Shelter network" }).waitFor();
-  await license("QA Pasture Odisha", "nila", ["Odisha"], [], owner);
+  await license("QA Pasture Odisha", "nila", ["Odisha"], ["Cow manure", "Ghee and dairy"], owner);
   await owner.reload();
   await owner.getByRole("heading", { name: "QA Pasture Collective" }).waitFor();
   await owner.press2("tab", "Marketplaces");
@@ -257,11 +285,19 @@ await stage("A second customer creates a natural products business and licenses 
   await operator.press2("button", "Accept");
   await operator.waitForURL(/\/engine\/qa-pasture-odisha\/admin/);
   await operator.getByRole("heading", { name: /Your licence/ }).waitFor();
-  await operator.getByText("Odisha, India").waitFor();
+  const scopes = operator.getByText("Odisha, India", { exact: true });
+  await scopes.nth(1).waitFor();
+  assert.equal(await scopes.count(), 2, "both category rights are scoped to Odisha");
   await decor.reload();
   await decor.press2("tab", "Marketplaces");
   await decor.getByText("Decor Maharashtra", { exact: true }).first().waitFor();
   assert.equal(await decor.getByText("QA Pasture Odisha", { exact: true }).count(), 0);
+  for (const [lang, label, width] of [["en", "Cow manure", 1440], ["hi", "गोबर की खाद", 820], ["or", "ଗୋବର ଖତ", 390]]) {
+    await operator.setViewportSize({ width, height: 900 });
+    await operator.goto(`${origin}/engine/qa-pasture-odisha?lang=${lang}`);
+    await operator.locator(".ek-kinds").getByRole("button", { name: label, exact: true }).waitFor();
+    await fits(operator, `natural products ${lang} ${width}`);
+  }
   await operator.context().close();
   await owner.context().close();
 });

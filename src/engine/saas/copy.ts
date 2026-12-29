@@ -3,6 +3,10 @@ import type { Locale } from "../ui/copy.ts";
 
 const copy = {
   // SaaS businesses
+  categoryTranslations: ["Optional translations for the new category", "नई श्रेणी के वैकल्पिक अनुवाद", "ନୂଆ ଶ୍ରେଣୀ ପାଇଁ ଇଚ୍ଛାଧୀନ ଅନୁବାଦ"],
+  categoryHindi: ["Category name in Hindi", "हिन्दी में श्रेणी का नाम", "ହିନ୍ଦୀରେ ଶ୍ରେଣୀ ନାମ"],
+  categoryOdia: ["Category name in Odia", "ओड़िया में श्रेणी का नाम", "ଓଡ଼ିଆରେ ଶ୍ରେଣୀ ନାମ"],
+  duplicateCategory: ["This category address is in use. Choose a different name.", "इस श्रेणी का पता पहले से उपयोग में है। दूसरा नाम चुनें।", "ଏହି ଶ୍ରେଣୀର ଠିକଣା ବ୍ୟବହାରରେ ଅଛି। ଅନ୍ୟ ନାମ ବାଛନ୍ତୁ।"],
   saasTitle: ["My SaaS businesses", "मेरे SaaS कारोबार", "ମୋ SaaS ବ୍ୟବସାୟ"],
   saasIntro: ["Own the platform. License marketplaces on it to other business owners, each with their own brand, area and categories.", "प्लेटफ़ॉर्म आपका। उस पर दूसरे कारोबारियों को मार्केटप्लेस का लाइसेंस दें, हर एक की अपनी पहचान, क्षेत्र और श्रेणियाँ।", "ପ୍ଲାଟଫର୍ମ ଆପଣଙ୍କର। ଅନ୍ୟ ବ୍ୟବସାୟୀଙ୍କୁ ଏଥିରେ ମାର୍କେଟପ୍ଲେସ୍ ଲାଇସେନ୍ସ ଦିଅନ୍ତୁ; ପ୍ରତ୍ୟେକର ନିଜ ପରିଚୟ, ଅଞ୍ଚଳ ଓ ଶ୍ରେଣୀ।"],
   signInFirst: ["Sign in to manage SaaS businesses.", "SaaS कारोबार संभालने के लिए साइन इन करें।", "SaaS ବ୍ୟବସାୟ ପରିଚାଳନା ପାଇଁ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।"],

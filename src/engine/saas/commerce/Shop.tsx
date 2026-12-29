@@ -3,6 +3,7 @@ import { today } from "../today";
 import { signInHref } from "../../platform/signIn";
 import { ContactFields } from "../shipping/ContactFields";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { checkoutBlock } from "./orderGuidance";
 import { ArrowLeft, BadgeCheck, Bookmark, Trash2 } from "lucide-react";
 import { Button } from "../../../businessOs/design/Primitives";
 import type { Path } from "../client";
@@ -129,7 +130,7 @@ export function BasketView({ place, onPlace, onBack, base, onChanged, c }: { pla
   const change = (listingId: string, variantId: string | null, quantity: number) => void action.run(async () => { await api.setBasket(listingId, variantId, quantity); await basket.reload(); onChanged(); });
   if (done) return <section className="es-panel"><h2>{t("thanks")}</h2><p>{t("thanksText")}</p><p>{t("payDirect")}</p><div className="es-actions"><a className="vu-button" data-variant="primary" href={`${base}/account`}>{t("myOrders")}</a><Button variant="outline" onClick={onBack}>{t("backToShop")}</Button></div></section>;
   return <section className="ec-basket"><Button onClick={onBack}><ArrowLeft size={17} aria-hidden="true" />{t("backToShop")}</Button><h2>{t("basket")}</h2>
-    <Loaded value={basket} c={c}>{(b: Basket) => { const money = (n: number) => formatMoney(n, b.currency ?? "INR", locale);
+    <Loaded value={basket} c={c}>{(b: Basket) => { const block = checkoutBlock(b, place.length > 0); const money = (n: number) => formatMoney(n, b.currency ?? "INR", locale);
       if (!b.lines.length) return <p className="er-notice">{t("emptyBasket")}</p>;
       const needsAddress = b.shares.some((s) => s.method === "delivery" || s.method === "arrange");
       return <form className="ec-two" onSubmit={(e: FormEvent) => { e.preventDefault(); void action.run(async () => { cameWith((await api.checkout(inst, { ...choice, contact }, b.totalMinor, keyFor([choice, contact, b.totalMinor, b.lines.map((l) => [l.listingId, l.variantId, l.quantity])]))).orders); setDone(true); onChanged(); }, undefined, () => void basket.reload()); }}>
@@ -143,7 +144,7 @@ export function BasketView({ place, onPlace, onBack, base, onChanged, c }: { pla
         <aside className="es-panel ec-buy"><div className="es-form"><div className="ec-inline"><label>{t("coupon")}<input value={coupon} maxLength={24} autoCapitalize="characters" onChange={(e) => setCoupon(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setApplied(coupon.trim()); } }} /></label><Button variant="outline" onClick={() => setApplied(coupon.trim())}>{t("apply")}</Button></div>
           {b.couponProblem && <p role="alert" className="ec-problem">{t(couponProblems[b.couponProblem] ?? "xGeneric")}</p>}
           <dl className="ec-sum"><div><dt>{t("goods")}</dt><dd>{money(b.goodsMinor)}</dd></div>{b.discountMinor > 0 && <div><dt>{t("discount")}</dt><dd>−{money(b.discountMinor)}</dd></div>}{b.deliveryMinor > 0 && <div><dt>{t("delivery")}</dt><dd>{money(b.deliveryMinor)}</dd></div>}<div><dt>{t("total")}</dt><dd>{money(b.totalMinor)}</dd></div></dl>
-          <p className="es-help">{t("payDirect")}</p><Message value={action.message} /><Button type="submit" variant="primary" busy={action.busy} disabled={!b.ready}>{t("placeFor", { m: money(b.totalMinor) })}</Button></div></aside></form>; }}</Loaded></section>;
+          <p className="es-help">{t("payDirect")}</p><Message value={action.message} />{block && <p role="status" className="ec-problem">{t(block)}</p>}<Button type="submit" variant="primary" busy={action.busy} disabled={!b.ready}>{t("placeFor", { m: money(b.totalMinor) })}</Button></div></aside></form>; }}</Loaded></section>;
 }
 
 export function SavedItems({ base, c }: { base: string; c: Commerce }) {

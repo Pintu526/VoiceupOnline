@@ -52,7 +52,7 @@ export default function SaasConsole({ businessId, locale }: { businessId?: strin
   else if (user === undefined) body = <p role="status">{t("loading")}</p>;
   else if (user === null) body = businessId ? <p>{t("signInFirst")} <a href={signInHref()}>{t("signIn")}</a></p>
     : <Readiness steps={readiness({ signedIn: false, workspaces: 0, administers: 0, blueprints: 0, plans: 0, platformOwner: false }).steps} locale={locale} check={async () => setUser((await saas.userId()) ?? null)} />;
-  else return businessId ? <Business saas={saas} id={businessId} locale={locale} t={t} /> : <Businesses saas={saas} user={user} locale={locale} t={t} />;
+  else return businessId ? <Business saas={saas} id={businessId} locale={locale} t={t} /> : <Businesses key={user} saas={saas} user={user} locale={locale} t={t} />;
   return <main className="eo-guide eo-wide" id="engine-content"><h1>{t("saasTitle")}</h1><p className="eo-lede">{t("saasIntro")}</p>{body}</main>;
 }
 
@@ -93,7 +93,7 @@ function Businesses({ saas, user, locale, t }: { saas: Saas; user: string; local
       {!start?.ready && <div className="er-lead"><a className="vu-button" data-variant="primary" href="#begin" onClick={(e) => { e.preventDefault(); const to = document.getElementById("begin"); to?.scrollIntoView({ block: "start" }); to?.querySelector<HTMLElement>("textarea, input, select")?.focus({ preventScroll: true }); }}>{r("prepareNow")}</a><p>{r("prepareLead")}</p></div>}
       {!start?.ready && <Readiness steps={start?.steps ?? []} locale={locale} check={load} makeWorkspace={async (name) => { await saas.client.startWorkspace(name); await load(); }} />}
       <section className="es-panel es-begin" id="begin"><h2>{start?.ready ? t("startBusiness") : r("prepare")}</h2>{!start?.ready && <p>{r("prepareHelp")}</p>}
-        {<CreateBusiness key={String(start?.ready)} waiting={!start?.ready} saas={saas} blueprints={data.blueprints.length ? data.blueprints : prepared} plans={data.plans} workspaces={data.workspaces} onMade={load} locale={locale} t={t} />}</section>
+        {<CreateBusiness user={user} key={String(start?.ready)} waiting={!start?.ready} saas={saas} blueprints={data.blueprints.length ? data.blueprints : prepared} plans={data.plans} workspaces={data.workspaces} onMade={load} locale={locale} t={t} />}</section>
     </>}
   </main>;
 }
@@ -111,24 +111,45 @@ function planDraft(businessId: string): Partial<PlanForm> {
 /** What VoiceUp prepares for each trade, to design with before it is on offer. The business itself is only ever made from the offered ones. */
 const prepared: Blueprint[] = industryBlueprints.map((b) => ({ blueprint: b.key, name: b.draft.name, industry: b.industry, categories: b.categories, version: 0 }));
 /** What was written for a business that is not made yet, on this device only. */
-const draftKey = "voiceup-engine-business-draft";
+// A legacy unscoped draft has no verifiable owner. Never load or erase it on sign-in.
+const businessDraftKey = (user: string, workspace: string) =>
+  "voiceup-engine-business-draft:" + JSON.stringify([user, workspace]);
 interface BusinessWords { form: { blueprint: string; name: string; color: string }; market: Record<string, string | undefined>; edited?: Category[]; also: boolean }
-const keptWords = (): Partial<BusinessWords> => { try { const v = JSON.parse(localStorage.getItem(draftKey) ?? "{}") as Partial<BusinessWords>; return v && typeof v === "object" && typeof v.form?.name === "string" && typeof v.form.blueprint === "string" && /^#[0-9a-f]{6}$/i.test(v.form.color) ? { ...v, edited: Array.isArray(v.edited) && v.edited.length ? v.edited : undefined, market: v.market && typeof v.market === "object" ? v.market : {} } : {}; } catch { return {}; } };
-const forgetWords = () => { try { localStorage.removeItem(draftKey); } catch { /* nothing kept */ } };
-function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t, waiting }: { waiting?: boolean; saas: Saas; blueprints: Blueprint[]; plans: Plan[]; workspaces: string[]; onMade: () => Promise<void>; locale: Locale; t: SaasTranslate }) {
-  const [kept] = useState(keptWords), r = useMemo(() => translateReady(locale), [locale]);
-  const [form, setForm] = useState({ name: kept.form?.name ?? "", color: kept.form?.color ?? "#14382c", blueprint: blueprints.find((b) => b.blueprint === kept.form?.blueprint)?.blueprint ?? blueprints[0].blueprint, planId: plans[0]?.planId ?? "", workspaceId: workspaces[0] ?? "" }), m = useMemo(() => translateMake(locale), [locale]);
+const keptWords = (draftKey: string): Partial<BusinessWords> => { try { const v = JSON.parse(localStorage.getItem(draftKey) ?? "{}") as Partial<BusinessWords>; return v && typeof v === "object" && typeof v.form?.name === "string" && typeof v.form.blueprint === "string" && /^#[0-9a-f]{6}$/i.test(v.form.color) ? { ...v, edited: Array.isArray(v.edited) && v.edited.length ? v.edited : undefined, market: v.market && typeof v.market === "object" ? v.market : {} } : {}; } catch { return {}; } };
+const forgetWords = (draftKey: string) => { try { localStorage.removeItem(draftKey); } catch { /* nothing kept */ } };
+type CreatorProps = { user: string; waiting?: boolean; saas: Saas; blueprints: Blueprint[]; plans: Plan[]; workspaces: string[]; onMade: () => Promise<void>; locale: Locale; t: SaasTranslate };
+function CreateBusiness(props: CreatorProps) {
+  const [selected, select] = useState("");
+  const workspace = props.workspaces.includes(selected) ? selected : props.workspaces[0] ?? "";
+  const draftKey = businessDraftKey(props.user, workspace);
+  return <BusinessForm {...props} key={draftKey} draftKey={draftKey} workspace={workspace} select={select} />;
+}
+function BusinessForm({ user, saas, blueprints, plans, workspaces, onMade, locale, t, waiting, draftKey, workspace, select }: CreatorProps & {
+  draftKey: string; workspace: string; select: (workspace: string) => void
+}) {
+  const [kept] = useState(() => {
+    const own = keptWords(draftKey);
+    // Preserve preparation by this user before their first workspace was provisioned.
+    if (!own.form && workspace && workspaces.length === 1) {
+      const pending = businessDraftKey(user, "");
+      return { ...keptWords(pending), pending };
+    }
+    return { ...own, pending: undefined };
+  }), r = useMemo(() => translateReady(locale), [locale]);
+  const [form, setForm] = useState({ name: kept.form?.name ?? "", color: kept.form?.color ?? "#14382c", blueprint: blueprints.find((b) => b.blueprint === kept.form?.blueprint)?.blueprint ?? blueprints[0].blueprint, planId: plans[0]?.planId ?? "", workspaceId: workspace }), m = useMemo(() => translateMake(locale), [locale]);
   const action = useAction(t);
   const keyFor = useRequestKey();
   const set = (field: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [field]: e.target.value });
   const chosen = blueprints.find((b) => b.blueprint === form.blueprint) ?? blueprints[0];
   const [edited, setEdited] = useState<Category[] | undefined>(kept.edited);
   const [extra, setExtra] = useState("");
+  const [categoryLabels, setCategoryLabels] = useState({ hi: "", or: "" });
+  const [duplicate, setDuplicate] = useState(false);
   const [read, setRead] = useState<Proposal>();
   // The first marketplace, made in the same go: what is not typed follows from the description.
   const [also, setAlso] = useState(kept.also ?? true), [market, setMarket] = useState<{ name?: string; slug?: string; area?: string; price?: string; commission?: string; trial?: string; design?: string }>(kept.market ?? {}), [states, setStates] = useState<Territory[]>([]), [designs, setDesigns] = useState<readonly ReadyDesign[]>([]);
   const made0 = form.name || edited || Object.keys(market).length;
-  useEffect(() => { if (made0) try { localStorage.setItem(draftKey, JSON.stringify({ form: { blueprint: form.blueprint, name: form.name, color: form.color }, market, edited, also })); } catch { /* not kept */ } }, [made0, form, market, edited, also]);
+  useEffect(() => { if (made0) try { localStorage.setItem(draftKey, JSON.stringify({ form: { blueprint: form.blueprint, name: form.name, color: form.color }, market, edited, also })); if (kept.pending) forgetWords(kept.pending); } catch { /* not kept */ } }, [made0, form, market, edited, also, draftKey, kept.pending]);
   const [step, setStep] = useState<MakeStep>(), [done, setDone] = useState<Made & { seconds: number }>(), made = useRef<Made>({}), run = useRef(""), started = useRef(0);
   useEffect(() => { if (!also) return; void saas.book.children("in").then(setStates).catch(() => undefined); void import("./look/designs").then((x) => setDesigns(x.readyDesigns)).catch(() => undefined); }, [also, saas]);
   const fitting = designs.filter((d) => d.industries.includes(form.blueprint)), place = states.find((x) => read?.places.some((p) => p.value === x.id))?.id ?? "";
@@ -142,9 +163,15 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
   const categories = edited ?? chosen.categories;
   function addCategory() {
     const name = extra.trim();
-    // One word in every language field until the owner translates it; the id only has to be unique here.
+    if (!name) return;
     const id = toSlug(name, `c-${planKey(name).slice(5)}`);
-    if (name && !categories.some((c) => pathKey(c.path) === id)) setEdited([...categories, { path: [id], labels: { en: name } }]);
+    if (categories.some((c) => pathKey(c.path) === id)) { setDuplicate(true); return; }
+    const labels: Category["labels"] = { en: name };
+    if (categoryLabels.hi.trim()) labels.hi = categoryLabels.hi.trim();
+    if (categoryLabels.or.trim()) labels.or = categoryLabels.or.trim();
+    setEdited([...categories, { path: [id], labels }]);
+    setCategoryLabels({ hi: "", or: "" });
+    setDuplicate(false);
     setExtra("");
   }
   async function submit(event: FormEvent) {
@@ -159,7 +186,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
         sessionStorage.setItem(planDraftKey(made.businessId), JSON.stringify({ ...(read.price ? { price: moneyInput(read.price.value.minor, read.price.value.currency), currency: read.price.value.currency, interval: read.price.value.interval } : {}),
           ...(read.trialDays ? { trialDays: String(read.trialDays.value) } : {}), ...(read.commissionBps ? { commission: String(read.commissionBps.value / 100) } : {}) }));
       } catch { /* storage may be off; the plan form then starts empty */ }
-      forgetWords(); location.assign(`/engine/apps/business/${made.businessId}`);
+      forgetWords(draftKey); location.assign(`/engine/apps/business/${made.businessId}`);
     });
   }
   async function everything() {
@@ -168,7 +195,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
     if (!run.current) { run.current = crypto.randomUUID(); started.current = performance.now(); }
     const ok = await action.run(async () => { await makeAll(saas, { blueprint: form.blueprint, name, businessSlug: `${toSlug(name, "saas")}-${run.current.slice(0, 6)}`, workspaceId: form.workspaceId, enginePlanId: form.planId, color: form.color, ...(edited ? { categories: edited } : {}), plan: plan.input, market: { name: v.name.trim(), slug: v.slug, rights: [{ territory: v.area ? ["in", v.area] : ["in"], category: [] }] }, ...(v.design ? { design: v.design } : {}) }, made.current, run.current, setStep); },
       undefined, (code) => { if (/slug|address/.test(code)) action.say({ kind: "error", text: m("xAddress") }); else if (code === "engine_licence_inactive") action.say({ kind: "error", text: m("xWaits") }); });
-    if (ok) { forgetWords(); setDone({ ...made.current, seconds: Math.max(1, Math.round((performance.now() - started.current) / 1000)) }); void onMade(); }
+    if (ok) { forgetWords(draftKey); setDone({ ...made.current, seconds: Math.max(1, Math.round((performance.now() - started.current) / 1000)) }); void onMade(); }
   }
   const at = step ? makeSteps.indexOf(step) : -1, names: Record<MakeStep, MakeKey> = { business: "s_business", plan: "s_plan", market: "s_market", owner: "s_owner", look: "s_look" };
   if (done) return <div className="es-form" role="status"><h3>{m("ready", { x: v.name })}</h3><p>{m("took", { n: formatNumber(done.seconds, locale) })}</p>{done.look === "failed" && <p className="es-message" data-kind="error">{m("pictures")}</p>}
@@ -182,8 +209,16 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
       {p.name} · {planPrice(p, locale)}{p.trialDays > 0 ? ` · ${formatNumber(p.trialDays, locale)} ${t("trialOf")}` : ""}</option>)}</select></label>
     <fieldset className="es-categories"><legend>{t("categories")}</legend>{edited && read?.own.length ? <p className="es-help">{m("own")}</p> : null}<ul className="es-chips">{categories.map((c) => { const name = categoryName(categories, c.path, locale, "");
       return <li key={pathKey(c.path)}>{name}{categories.length > 1 && <button type="button" aria-label={`${t("removePlace")}: ${name}`} onClick={() => { const rest = categories.filter((x) => !pathKey(x.path).startsWith(`${pathKey(c.path)}/`) && x !== c); if (rest.length) setEdited(rest); }}><X size={14} aria-hidden="true" /></button>}</li>; })}</ul>
-      <div className="es-pair"><label>{t("newCategory")}<input maxLength={80} value={extra} onChange={(e) => setExtra(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCategory(); } }} /></label><Button variant="outline" disabled={!extra.trim()} onClick={addCategory}>{t("add")}</Button></div></fieldset>
-    {workspaces.length > 1 && <label>{t("workspace")}<select value={form.workspaceId} onChange={set("workspaceId")}>{workspaces.map((w) => <option key={w}>{w}</option>)}</select></label>}
+      <div className="es-pair"><label>{t("newCategory")}<input maxLength={80} value={extra} onChange={(e) => { setExtra(e.target.value); setDuplicate(false); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCategory(); } }} /></label><Button variant="outline" disabled={!extra.trim()} onClick={addCategory}>{t("add")}</Button></div>
+      {duplicate && <p role="alert">{t("duplicateCategory")}</p>}
+      <details><summary>{t("categoryTranslations")}</summary>
+        <div className="es-pair">{(["hi", "or"] as const).map(lang =>
+          <label key={lang}>{t(lang === "hi" ? "categoryHindi" : "categoryOdia")}
+            <input lang={lang} maxLength={80} value={categoryLabels[lang]} onChange={e => setCategoryLabels({ ...categoryLabels, [lang]: e.target.value })}
+              onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); addCategory(); } }} />
+          </label>)}</div>
+      </details></fieldset>
+    {workspaces.length > 1 && <label>{t("workspace")}<select value={form.workspaceId} onChange={e => select(e.target.value)}>{workspaces.map((w) => <option key={w}>{w}</option>)}</select></label>}
     <label className="es-check"><input type="checkbox" checked={also} onChange={(e) => setAlso(e.target.checked)} />{m("also")}</label><p className="es-help">{m("alsoHelp")}</p></fieldset>
     {also && <fieldset className="es-categories" disabled={action.busy}><legend>{m("s_market")}</legend><div className="es-pair"><label>{m("name")}<input required maxLength={120} value={v.name} onChange={(e) => setMarket({ ...market, name: e.target.value })} /></label><label>{m("address")}<span className="eo-address">/engine/<input required maxLength={64} value={v.slug} aria-invalid={v.slug !== "" && !isValidSlug(v.slug)} onChange={(e) => setMarket({ ...market, slug: e.target.value.trim().toLowerCase() })} /></span></label>
       <label>{m("area")}<select value={v.area} onChange={(e) => setMarket({ ...market, area: e.target.value })}><option value="">{m("india")}</option>{states.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>{m("look")}<select value={v.design} onChange={(e) => setMarket({ ...market, design: e.target.value })}>{fitting.map((d) => <option key={d.key} value={d.key}>{say(d.name, locale)}</option>)}<option value="">{m("later")}</option></select></label>

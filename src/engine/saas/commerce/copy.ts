@@ -2,6 +2,15 @@
 import type { Locale } from "../../ui/copy.ts";
 
 const copy = {
+  chooseAreaFirst: ["Choose a delivery area to place your order.", "ऑर्डर देने के लिए डिलीवरी का क्षेत्र चुनें।", "ଅର୍ଡର କରିବାକୁ ଡେଲିଭରି ଅଞ୍ଚଳ ବାଛନ୍ତୁ।"],
+  emptyCheckout: ["Add an item before ordering.", "पहले कोई वस्तु जोड़ें।", "ପ୍ରଥମେ ଏକ ସାମଗ୍ରୀ ଯୋଡ଼ନ୍ତୁ।"],
+  checkBasketItems: ["Resolve the marked items in your basket before ordering.", "ऑर्डर देने से पहले चिह्नित वस्तुओं की समस्या ठीक करें।", "ଅର୍ଡର ପୂର୍ବରୁ ଚିହ୍ନିତ ସାମଗ୍ରୀର ସମସ୍ୟା ସମାଧାନ କରନ୍ତୁ।"],
+  checkDelivery: ["Choose a supported delivery area or collection option.", "उपलब्ध डिलीवरी क्षेत्र या पिकअप विकल्प चुनें।", "ଉପଲବ୍ଧ ଡେଲିଭରି ଅଞ୍ଚଳ ବା ସଂଗ୍ରହ ବିକଳ୍ପ ବାଛନ୍ତୁ।"],
+  checkCoupon: ["Correct or remove the coupon before ordering.", "ऑर्डर देने से पहले कूपन ठीक करें या हटाएँ।", "ଅର୍ଡର ପୂର୍ବରୁ କୁପନ ସଂଶୋଧନ କରନ୍ତୁ ବା ହଟାନ୍ତୁ।"],
+  refreshBasket: ["Refresh your basket to check availability.", "उपलब्धता जाँचने के लिए टोकरी रीफ़्रेश करें।", "ଉପଲବ୍ଧତା ଯାଞ୍ଚ ପାଇଁ ବାସ୍କେଟ୍ ରିଫ୍ରେଶ କରନ୍ତୁ।"],
+  manualRefund: ["Record only money already returned outside the platform, up to {m}.", "सिर्फ़ प्लेटफ़ॉर्म के बाहर पहले ही लौटाई गई राशि दर्ज करें, अधिकतम {m}।", "କେବଳ ପ୍ଲାଟଫର୍ମ ବାହାରେ ଫେରାଇଥିବା ରାଶି ରେକର୍ଡ କରନ୍ତୁ, ସର୍ବାଧିକ {m}।"],
+  cancelReview: ["Order cancelled. Check the recorded payments with the seller before assuming a refund.", "ऑर्डर रद्द है। रिफ़ंड की पुष्टि के लिए विक्रेता से भुगतान का रिकॉर्ड जाँचें।", "ଅର୍ଡର ବାତିଲ ହୋଇଛି। ଫେରସ୍ତ ନିଶ୍ଚିତ କରିବାକୁ ବିକ୍ରେତାଙ୍କ ସହ ଦେୟ ରେକର୍ଡ ଯାଞ୍ଚ କରନ୍ତୁ।"],
+  remainingRefund: ["Refund still to record", "दर्ज करना शेष रिफ़ंड", "ରେକର୍ଡ କରିବାକୁ ବାକି ଫେରସ୍ତ ରାଶି"],
   view: ["View", "देखें", "ଦେଖନ୍ତୁ"], backToShop: ["Back to the marketplace", "मार्केटप्लेस पर वापस", "ମାର୍କେଟପ୍ଲେସ୍‌କୁ ଫେରନ୍ତୁ"], basket: ["Basket", "टोकरी", "ଟୋକେଇ"], from: ["from", "से शुरू", "ରୁ ଆରମ୍ଭ"],
   option: ["Option", "विकल्प", "ବିକଳ୍ପ"], chooseOption: ["Choose an option", "विकल्प चुनें", "ବିକଳ୍ପ ବାଛନ୍ତୁ"], addToBasket: ["Add to basket", "टोकरी में डालें", "ଟୋକେଇରେ ରଖନ୍ତୁ"], added: ["Added to your basket.", "टोकरी में डाल दिया।", "ଟୋକେଇରେ ରଖାଗଲା।"],
   save: ["Save for later", "बाद के लिए सहेजें", "ପରେ ପାଇଁ ରଖନ୍ତୁ"], unsave: ["Remove from saved", "सहेजे से हटाएँ", "ସଞ୍ଚିତରୁ ହଟାନ୍ତୁ"], savedItems: ["Saved items", "सहेजी गई चीज़ें", "ସଞ୍ଚିତ ଜିନିଷ"],

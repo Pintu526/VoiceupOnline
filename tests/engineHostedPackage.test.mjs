@@ -23,6 +23,11 @@ test("only Development and only the public key go into the pages", () => {
   assert.deepEqual(inspectBuild(dir, url).problems, []); writeFileSync(join(dir, "assets", "b.js"), `"${service}" "seseeabxmnsrhghthemd"`); assert.equal(inspectBuild(dir, url).problems.length, 2);
 });
 test("signing in comes back to an Engine page and to nothing else", () => {
+  for (const path of ["/engine", "/engine/manufacture", "/engine/utkal-loom/seller"]) {
+    assert.equal(engineReturn(signInHref(path + "/").slice(6)), path);
+    assert.equal(engineReturn("?return=" + encodeURIComponent(path + "/")), path);
+    assert.equal(signInHref(path + "//"), "/login");
+  }
   assert.equal(engineReturn(signInHref("/engine/utkal-loom/seller").split("/login")[1]), "/engine/utkal-loom/seller"); assert.equal(engineReturn("?return=/engine"), "/engine");
   for (const x of ["", "?return=", "?return=//evil.example/engine", "?return=https://evil.example/engine", "?return=/engine/../account", "?return=/engine//evil.example", "?return=/engine%5Cevil", "?return=/engine/x?y=1", "?return=/engine/x%23y", "?return=javascript:alert(1)", "?return=/enginex", "?return=/account"]) assert.equal(engineReturn(x), null, x);
 });

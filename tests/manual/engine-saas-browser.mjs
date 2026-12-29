@@ -40,6 +40,25 @@ await stage("VoiceUp offers the Home decor blueprint and an Engine plan", async 
   await p.getByText("14 free days").first().waitFor();
   await shot(p, "01-voiceup-admin");
 });
+await stage("One browser keeps each customer's unfinished business private", async () => {
+  const same = await be("decor", "/engine/apps/business");
+  const name = same.getByLabel("Business name", { exact: true });
+  await name.fill("First owner draft");
+  await same.reload();
+  assert.equal(await name.inputValue(), "First owner draft");
+  const change = async who => {
+    await same.goto(`${origin}/local/as/${who}?to=%2Fengine%2Fapps%2Fbusiness`);
+    await same.waitForURL(`${origin}/engine/apps/business`);
+  };
+  await change("rival");
+  assert.equal(await name.inputValue(), "", "a different owner must not inherit a draft");
+  await name.fill("Second owner draft");
+  await change("decor");
+  assert.equal(await name.inputValue(), "First owner draft");
+  await change("rival");
+  assert.equal(await name.inputValue(), "Second owner draft");
+  await same.context().close();
+});
 const decor = await be("decor", "/engine");
 await stage("Customer reads the home page and starts from it", async () => {
   await decor.getByRole("heading", { level: 1, name: /Your SaaS\. Their marketplaces/ }).waitFor();
@@ -72,7 +91,8 @@ await stage("Customer publishes a marketplace plan", async () => {
   await decor.getByRole("heading", { name: "Regional" }).waitFor();
   await shot(decor, "02-plans");
 });
-async function license(name, owner, places, categories = []) {
+async function license(name, owner, places, categories = [], customer = decor) {
+  const decor = customer;
   await decor.press2("tab", "Marketplaces");
   await decor.press2("button", "License a new marketplace");
   const d = decor.getByRole("dialog");
@@ -226,6 +246,101 @@ await stage("Customer invites a colleague and withdraws the invitation", async (
   await shot(decor, "10-team");
   await decor.press2("button", "Withdraw invitation: helper@example.test");
   await decor.getByText("helper@example.test").waitFor({ state: "detached" });
+});
+await stage("A second customer creates a natural products business and licenses a separate Odisha shop", async () => {
+  const platform = await be("voiceup", "/engine/admin");
+  const industry = "Panchagavya and natural products";
+  const row = platform.locator("li").filter({ has: platform.getByText(industry, { exact: true }) });
+  await row.getByRole("button", { name: "Offer to customers" }).click();
+  await row.getByText("On offer").waitFor();
+  await platform.context().close();
+  const owner = await be("rival", "/engine/apps/business");
+  await owner.getByLabel("Business name").fill("QA Pasture Collective");
+  await owner.locator("select").filter({ has: owner.locator('option[value="natural-products"]') }).selectOption("natural-products");
+  await owner.getByRole("button", { name: "Remove: Ghee and dairy" }).waitFor();
+  await owner.getByText("Optional translations for the new category").click();
+  await owner.getByLabel("New category", { exact: true }).fill("Dairy");
+  await owner.getByLabel("Category name in Hindi").fill("गोबर की खाद");
+  await owner.getByLabel("Category name in Odia").fill("ଗୋବର ଖତ");
+  await owner.getByRole("button", { name: "Add", exact: true }).click();
+  await owner.getByText(/This category address is in use/).waitFor();
+  await owner.getByLabel("New category", { exact: true }).fill("Cow manure");
+  await owner.getByRole("button", { name: "Add", exact: true }).click();
+  await owner.getByRole("button", { name: "Remove: Cow manure" }).waitFor();
+  await owner.getByLabel(/^Make the first marketplace too/).uncheck();
+  await owner.press2("button", "Create");
+  await owner.getByRole("heading", { name: "QA Pasture Collective" }).waitFor();
+  await owner.press2("button", "Create a plan");
+  await owner.getByLabel("Plan name").fill("Shelter network");
+  await owner.getByLabel("Price", { exact: true }).fill("0");
+  await owner.press2("button", "Publish plan");
+  await owner.getByRole("heading", { name: "Shelter network" }).waitFor();
+  await license("QA Pasture Odisha", "nila", ["Odisha"], ["Cow manure", "Ghee and dairy"], owner);
+  await owner.reload();
+  await owner.getByRole("heading", { name: "QA Pasture Collective" }).waitFor();
+  await owner.press2("tab", "Marketplaces");
+  await owner.getByText("QA Pasture Odisha", { exact: true }).first().waitFor();
+  assert.equal(await owner.getByText("Decor Maharashtra", { exact: true }).count(), 0);
+  const operator = await be("nila", "/engine/apps/saas");
+  await operator.press2("button", "Accept");
+  await operator.waitForURL(/\/engine\/qa-pasture-odisha\/admin/);
+  await operator.getByRole("heading", { name: /Your licence/ }).waitFor();
+  const scopes = operator.getByText("Odisha, India", { exact: true });
+  await scopes.nth(1).waitFor();
+  assert.equal(await scopes.count(), 2, "both category rights are scoped to Odisha");
+  await decor.reload();
+  await decor.press2("tab", "Marketplaces");
+  await decor.getByText("Decor Maharashtra", { exact: true }).first().waitFor();
+  assert.equal(await decor.getByText("QA Pasture Odisha", { exact: true }).count(), 0);
+  const shelter = await be("meera", "/engine/qa-pasture-odisha/seller");
+  await shelter.getByLabel("Your public name").fill("QA Meadow Shelter");
+  await shelter.press2("button", "Apply");
+  await shelter.getByText("waiting for the marketplace owner").waitFor();
+  await operator.reload();
+  await operator.press2("button", "Approve: QA Meadow Shelter");
+  await operator.getByText("Saved.").waitFor();
+  await shelter.reload();
+  await shelter.getByLabel("Title").fill("QA Cultured Ghee");
+  await shelter.getByLabel("Category").selectOption({ label: "Ghee and dairy" });
+  await shelter.getByLabel("Price (INR)").fill("590");
+  await shelter.getByLabel("Stock").fill("8");
+  await shelter.getByLabel("Area within India").first().selectOption({ label: "Odisha" });
+  await shelter.press2("button", "Send for approval");
+  await shelter.getByText("Waiting for approval").waitFor();
+  await operator.reload();
+  await operator.press2("button", "Approve: QA Cultured Ghee");
+  await operator.getByText("Saved.").waitFor();
+  await shelter.context().close();
+  for (const [lang, label, width] of [["en", "Cow manure", 1440], ["hi", "गोबर की खाद", 820], ["or", "ଗୋବର ଖତ", 390]]) {
+    await operator.setViewportSize({ width, height: 900 });
+    await operator.goto(`${origin}/engine/qa-pasture-odisha?lang=${lang}`);
+    await operator.locator(".ek-kinds").getByRole("button", { name: label, exact: true }).waitFor();
+    await operator.getByText("QA Cultured Ghee", { exact: true }).first().waitFor();
+    assert.equal(await operator.getByText("Teak sofa", { exact: true }).count(), 0);
+    await fits(operator, `natural products ${lang} ${width}`);
+  }
+  await operator.context().close();
+  await owner.context().close();
+});
+await stage("A new workspace keeps its owner's preparation and clears it after creation", async () => {
+  const page=await be("buyer","/engine/apps/business");
+  await page.getByText("You need no campaign for it.").waitFor();
+  const make=page.getByRole("button",{name:"Make a workspace"});
+  await make.click();
+  await page.getByText("Use 2 to 80 letters for the name.").waitFor();
+  const title=page.getByLabel("Business name",{exact:true});
+  await title.fill("QA Grazing Network");
+  await page.getByLabel("Name of your workspace").fill("QA Meadow");
+  await make.click();
+  await make.waitFor({state:"detached"});
+  assert.equal(await title.inputValue(),"QA Grazing Network");
+  await page.reload();
+  assert.equal(await title.inputValue(),"QA Grazing Network");
+  await page.getByLabel(/^Make the first marketplace too/).uncheck();
+  await page.press2("button","Create");
+  await page.getByRole("heading",{name:"QA Grazing Network"}).waitFor();
+  assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith("voiceup-engine-business-draft:")).length),0);
+  await page.context().close();
 });
 const business = decor.url();
 for (const lang of ["en", "hi", "or"]) for (const width of [390, 820, 1440]) {

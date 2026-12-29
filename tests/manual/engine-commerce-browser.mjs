@@ -175,7 +175,12 @@ await stage("The owner decides with a refund; the buyer completes and reviews; t
 await stage("Provider opens a calendar; the buyer books two times; the provider moves one", async () => {
   await nila.reload();
   await nila.getByRole("textbox", { name: "Title" }).fill("Curtain fitting"); await nila.getByLabel("Category").selectOption({ label: "Furnishings" }); await nila.getByLabel("Price (INR)").fill("600");
-  await nila.getByLabel("Area within India").or(nila.getByLabel("Within India")).first().selectOption({ label: "Odisha" }); await nila.press2("button", "Send for approval"); await nila.getByText("Waiting for approval").waitFor();
+  await nila.getByLabel("Area within India").or(nila.getByLabel("Within India")).first().selectOption({ label: "Odisha" });
+  assert.equal(await nila.getByRole("textbox", { name: "Title" }).inputValue(), "Curtain fitting");
+  assert.equal(await nila.getByLabel("Category").inputValue(), "furnishings");
+  assert.equal(await nila.getByLabel("Price (INR)").inputValue(), "600");
+  assert.ok(await nila.getByRole("button", { name: "Send for approval" }).isEnabled());
+  await nila.press2("button", "Send for approval"); await nila.getByText("Waiting for approval").waitFor();
   await approve("Curtain fitting");
   await nila.reload(); await tab(nila, "Calendar"); await nila.getByLabel("Time zone").fill("Asia/Kolkata");
   for (const day of ["Sat", "Sun"]) await nila.getByLabel(day, { exact: true }).check();

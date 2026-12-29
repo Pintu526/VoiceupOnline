@@ -216,7 +216,8 @@ test("Engine hosting rules precede the unchanged VoiceUp catch-all", () => {
   const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
   assert.deepEqual(config.rewrites, [
     { source: "/engine", destination: "/engine-shell.html" },
-    { source: "/engine/:path*", destination: "/engine-shell.html" },
+    { source: "/engine/", destination: "/engine-shell.html" },
+    { source: "/engine/(.*)", destination: "/engine-shell.html" },
     { source: "/(.*)", destination: "/index.html" }
   ]);
   const shell = readFileSync(new URL("../engine-shell.html", import.meta.url), "utf8");

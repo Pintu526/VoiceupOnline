@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Copy, Download, FileText, Printer } from "lucide-react";
 import type { AuthorityRule, Campaign, IntegrationSettings, Organization, ScanReviewItem, Signer } from "../../types";
 import type { getCampaignMetrics } from "../../lib";
+import { buildConstituencyDossierRows, constituencyDossierToCsv } from "../../utils/constituencyDossierCsv";
 import { exportCsv } from "../../lib";
 import {
   buildCoverLetterText,
@@ -93,6 +94,22 @@ function Reports({
     try { await navigator.clipboard.writeText(text); setMessage(t("reports.exports.coverCopied")); } catch { setMessage(t("reports.exports.clipboardBlocked")); }
   }
 
+  function downloadConstituencyDossierCsv() {
+    const byId = new Map<string, Signer[]>();
+    for (const entry of perMla.values()) byId.set(entry.authority.id, entry.signers);
+    const rows = buildConstituencyDossierRows(authorities, byId, unplaced);
+    const blob = new Blob([constituencyDossierToCsv(rows)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${activeCampaign.slug || "campaign"}-constituency-summary.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMessage(say("Constituency summary CSV downloaded."));
+  }
+
   return (
     <section className="v-run" aria-labelledby="reports-title">
       <header className="v-run-head">
@@ -125,6 +142,9 @@ function Reports({
         </ul>
         {toMlas && <section className="v-mla-files" aria-labelledby="mla-files"><h2 id="mla-files">{say("One file for each MLA")}</h2>
           <p>{say("Each file is addressed to one MLA and holds only the signatures given to that MLA. A signature that was given to another office stays with it.")}</p>
+          <div className="v-run-bar" data-start="">
+            <button type="button" className="secondary-button" onClick={downloadConstituencyDossierCsv}><Download size={16} aria-hidden="true" /> {say("Download constituency summary (CSV)")}</button>
+          </div>
           {perMla.size === 0 ? <Empty title={say("No signature has an MLA yet")}>{say("An online signature keeps its MLA. A paper signature gets one from its block or town.")}</Empty> : <>
             <div className="v-run-bar" data-start=""><label className="v-find"><span>{say("Find by MLA, constituency or district")}</span><input type="search" value={mlas.query} onChange={(event) => mlas.setQuery(event.target.value)} /></label></div>
             <table className="v-run-table"><thead><tr><th>{say("MLA or office")}</th><th>{say("District")}</th><th className="num">{say("Signatures")}</th><th>{say("File")}</th></tr></thead><tbody>{mlas.shown.map(({ authority, signers: own }) => <tr key={authority.id}>

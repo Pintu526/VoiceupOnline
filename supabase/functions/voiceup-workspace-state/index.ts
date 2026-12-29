@@ -13,6 +13,7 @@ import {
   mergeWorkspaceStateForSave,
   workspaceStatesEqual
 } from "../_shared/workspaceStateMerge.ts";
+import { preserveSubscriptionTerms } from "../_shared/subscriptionAuthority.ts";
 import {
   prepareWorkspaceLocationReferences,
   WorkspaceLocationReferenceError
@@ -84,9 +85,10 @@ async function resolveScopedCampaignIds(
   return allowed;
 }
 
-function validateStateChange(previousState: any, nextState: any) {
+function validateStateChange(previousState: any, nextState: any, platformAdmin: boolean) {
   const organization = nextState?.organization;
-  const subscriptionReason = subscriptionBlockReason(organization);
+  // A platform administrator is the one who suspends, cancels and reactivates; a stopped plan must not lock that out.
+  const subscriptionReason = platformAdmin ? "" : subscriptionBlockReason(organization);
   if (subscriptionReason) {
     throw jsonResponse({ error: subscriptionReason, code: "subscription_inactive" }, 403);
   }
@@ -185,14 +187,17 @@ async function saveVersionedWorkspace(
     requestedState: merged.state,
     foreignOwnership
   });
-  validateStateChange(snapshot.state, merged.state);
+  // Only a platform administrator changes plan, state, limits and credits. The database verifies the administrator again.
+  const platformAdmin = authorization.route === "platform_admin";
+  const nextState = platformAdmin ? merged.state : preserveSubscriptionTerms(snapshot.state, merged.state);
+  validateStateChange(snapshot.state, nextState, platformAdmin);
 
   try {
     return await commitWorkspaceStateAtomic(admin, {
       workspaceId,
       expectedUpdatedAt,
       baseState,
-      nextState: merged.state,
+      nextState,
       actorUserId,
       authorization,
       changeSource: "workspace_save"

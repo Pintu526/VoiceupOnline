@@ -2,7 +2,7 @@ import type { Campaign, CampaignCategory, CampaignLocalizedContentMap, SignerReq
 import { canonicalContainsNode } from "../businessOs/location/persistence/LocationReferenceGovernance.ts";
 import type { PersistedCanonicalLocationReference, PersistedLocationVerificationState } from "../businessOs/location/persistence/PersistedLocationReference.ts";
 
-export const extendedStudioConfigurationKeys = ["objectives", "authorityTargetLevel", "authoritySelectionMode", "selectedAuthorityId",
+export const extendedStudioConfigurationKeys = ["objectives", "authorityTargetLevel", "authoritySelectionMode", "selectedAuthorityId", "secondaryAuthorityIds", "ccAuthorityIds",
   "geographyMode", "campaignScope", "country", "state", "district", "block", "panchayat", "location", "postalCode",
   "locationReference", "signerLocationRestrictionLevel", "heroImage", "heroImagePosition", "heroImageZoom", "campaignVideoUrl",
   "donationEnabled", "donationUpiId", "donationQrImage", "donationPaymentDetails", "donationAllowOneTime", "donationAllowRecurring"] as const;

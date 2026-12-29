@@ -1,1 +1,31 @@
 *.sql text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.svg text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sh text eol=lf
+public/** text eol=lf
+public/**/*.png binary
+public/**/*.jpg binary
+public/**/*.jpeg binary
+public/**/*.webp binary
+public/**/*.gif binary
+public/**/*.ico binary
+public/**/*.woff binary
+public/**/*.woff2 binary
+public/**/*.ttf binary
+public/**/*.wasm binary
+public/**/*.gz binary
+public/**/*.pdf binary
+public/**/*.mp3 binary
+public/**/*.mp4 binary
+public/**/*.avif binary

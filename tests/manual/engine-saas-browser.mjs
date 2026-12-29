@@ -37,7 +37,7 @@ await stage("VoiceUp offers the Home decor blueprint and an Engine plan", async 
   await p.getByLabel("Price (INR)").fill("24,999");
   await p.getByLabel("Marketplaces allowed").fill("25");
   await p.press2("button", "Publish plan");
-  await p.getByText("14 free days").waitFor();
+  await p.getByText("14 free days").first().waitFor();
   await shot(p, "01-voiceup-admin");
 });
 const decor = await be("decor", "/engine");
@@ -182,14 +182,40 @@ await stage("Marketplace owner sells a plan to a seller; the seller sees it", as
   await asha.reload();
   await asha.getByLabel("Plan name").fill("Starter seller");
   await asha.getByLabel("Price", { exact: true }).fill("499");
+  await asha.getByLabel("Your commission on orders (%)").fill("6");
   await asha.press2("button", "Publish plan");
-  await asha.press2("button", "Give a plan: Ravi Woodworks");
-  await asha.locator(".es-give").getByRole("button", { name: "Give a plan" }).click();
-  await asha.getByRole("button", { name: "Renew for one period: Ravi Woodworks" }).waitFor();
+  // Before anything is published the owner reads the terms, who is affected, with which goods, and what changes.
+  const check = asha.getByRole("dialog", { name: "Before you publish this plan" });
+  for (const text of ["Starter seller: ₹499 a month, and 6% of the goods in each completed order.", "Example: for goods of ₹1,000, the seller owes you ₹60.", "Publishing charges nobody and hides nothing.", "Ravi Woodworks", "Sells without a plan and owes you no percentage.", "Teak sofa"]) await check.getByText(text).first().waitFor();
+  await shot(asha, "09-before-publishing");
+  await check.getByRole("button", { name: "Go back" }).click(); await check.waitFor({ state: "detached" });
+  if (await asha.getByRole("button", { name: "Stop selling: Starter seller" }).count()) throw new Error("going back must publish nothing");
+  await asha.press2("button", "Publish plan"); await check.getByRole("button", { name: "Publish this plan" }).click();
+  await asha.getByRole("button", { name: "Stop selling: Starter seller" }).waitFor();
+  await buyer.reload(); await buyer.getByRole("heading", { name: "Teak sofa" }).waitFor(); // the shop has not lost its goods
+  await ravi.goto(`${origin}/engine/decor-odisha/seller`); await ravi.getByText("You sell without a plan and owe the marketplace no percentage.").waitFor(); await shot(ravi, "09-seller-before-agreement");
+  await asha.press2("button", "Offer a plan: Ravi Woodworks");
+  await asha.getByText("Once Ravi Woodworks accepts, Ravi Woodworks owes you ₹499 a month, and 6% of the goods in each completed order").waitFor(); await asha.getByLabel("Conditions of your own, if any").fill("Deliver within seven days.");
+  await asha.getByText("Chosen below: where and what this seller sells today.").waitFor(); await shot(asha, "09-give-plan");
+  await asha.locator(".es-give").getByRole("button", { name: "Send the offer" }).click(); await asha.getByText("Offer sent. It counts only after Ravi Woodworks accepts it.").waitFor(); await asha.getByText(/^Offered: Starter seller\. Waiting for an answer until/).waitFor(); await shot(asha, "09-offer-sent");
+  // The seller reads fee, percentage, length and conditions next to what applies now. Declining keeps everything.
+  const offer = ravi.locator(".es-offer"); await ravi.goto(`${origin}/engine/decor-odisha/seller`); for (const text of ["offers you the plan Starter seller", "Nothing changes until you accept.", "You sell without a plan: no fee and no percentage.", "₹499 a month", "6% of the goods in each completed order", "One month from your acceptance", "At most 50 goods on sale", "Deliver within seven days."]) await offer.getByText(text).first().waitFor();
+  if (await offer.getByRole("button", { name: "Accept these terms" }).isEnabled()) throw new Error("the terms have to be read first"); await shot(ravi, "09-seller-offer"); await ravi.setViewportSize({ width: 390, height: 844 }); await shot(ravi, "09-seller-offer-phone"); if (await ravi.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("the offer is wider than a phone"); await ravi.setViewportSize({ width: 1280, height: 900 });
+  await offer.getByRole("button", { name: "Decline" }).click(); await offer.getByLabel("Reason, if you want to give one").fill("Please talk to me first"); await offer.getByRole("button", { name: "Decline" }).click(); await ravi.getByText("You declined. Everything stays as it was.").waitFor(); await ravi.getByText("You sell without a plan and owe the marketplace no percentage.").waitFor();
+  await asha.reload(); await asha.getByText("Declined your offer Starter seller. Everything stays as it was.").waitFor(); await asha.getByText("Reason: Please talk to me first").first().waitFor(); await asha.press2("button", "Offer again: Ravi Woodworks"); await asha.locator(".es-give").getByRole("button", { name: "Send the offer" }).click(); await asha.getByText("Offer sent. It counts only after Ravi Woodworks accepts it.").waitFor();
+  const accept = async () => { await ravi.reload(); await offer.getByLabel("I have read these terms and agree to them.").check(); await offer.getByRole("button", { name: "Accept these terms" }).click(); await ravi.getByText("You accepted. The new terms count from now on.").waitFor(); }; await accept();
+  await asha.reload(); await asha.getByRole("button", { name: "Renew for one period: Ravi Woodworks" }).waitFor(); await asha.getByText(/^Accepted by the seller on .*, version 1$/).waitFor();
   await shot(asha, "09-seller-plans");
   await ravi.goto(`${origin}/engine/decor-odisha/seller`);
   await ravi.getByRole("heading", { name: /Your plan/ }).waitFor();
-  await ravi.getByText("Starter seller").waitFor();
+  await ravi.getByText("Starter seller", { exact: true }).first().waitFor();
+  await ravi.getByText("You owe the marketplace ₹499 a month, and 6% of the goods in each completed order.").waitFor(); await shot(ravi, "09-seller-agreement");
+  // The agreement ends: the goods are hidden, and the seller reads why.
+  await asha.press2("button", "End licence: Ravi Woodworks"); await asha.getByText("Cannot sell: no plan. Offer a plan to open.").waitFor();
+  await ravi.reload(); await ravi.getByText("This marketplace sells plans to its sellers, and you do not have one.").waitFor(); await shot(ravi, "09-seller-hidden");
+  await buyer.reload(); await buyer.getByText("Teak sofa").waitFor({ state: "detached" });
+  await asha.press2("button", "Offer a plan: Ravi Woodworks"); await asha.locator(".es-give").getByRole("button", { name: "Send the offer" }).click(); await asha.getByText("Offer sent. It counts only after Ravi Woodworks accepts it.").waitFor(); await buyer.reload(); if (await buyer.getByText("Teak sofa").count()) throw new Error("an offer alone must open nothing"); await accept();
+  await buyer.reload(); await buyer.getByRole("heading", { name: "Teak sofa" }).waitFor();
 });
 await stage("Customer invites a colleague and withdraws the invitation", async () => {
   await decor.reload();

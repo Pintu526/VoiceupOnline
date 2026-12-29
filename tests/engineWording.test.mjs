@@ -25,6 +25,9 @@ import { billingCopy } from "../src/engine/saas/billing/copy.ts";
 import { shippingCopy } from "../src/engine/saas/shipping/copy.ts";
 import { pageCopy } from "../src/engine/saas/pages/copy.ts";
 import { waysCopy } from "../src/engine/saas/ways/copy.ts";
+import { lengthCopy } from "../src/engine/saas/length.ts";
+import { offerCopy } from "../src/engine/saas/offers/copy.ts";
+import { termsCopy } from "../src/engine/saas/terms.ts";
 import { formCopy } from "../src/engine/saas/forms/copy.ts";
-test("wording", () => { for (const [name, copy] of Object.entries({ ruleCopy, leadCopy, makeCopy, partnerCopy, teamCopy, helperCopy, customerCopy, insightCopy, lookCopy, serviceCopy, trustCopy, supplyCopy, growthCopy, placesCopy, mediaCopy, helpCopy, billingCopy, shippingCopy, pageCopy, waysCopy, catalogueCopy, buyingCopy, stockCopy, policyCopy, formCopy })) for (const [k, row] of Object.entries(copy)) {
+test("wording", () => { for (const [name, copy] of Object.entries({ lengthCopy, offerCopy, termsCopy, ruleCopy, leadCopy, makeCopy, partnerCopy, teamCopy, helperCopy, customerCopy, insightCopy, lookCopy, serviceCopy, trustCopy, supplyCopy, growthCopy, placesCopy, mediaCopy, helpCopy, billingCopy, shippingCopy, pageCopy, waysCopy, catalogueCopy, buyingCopy, stockCopy, policyCopy, formCopy })) for (const [k, row] of Object.entries(copy)) {
   assert.equal(row.length, 3, `${name}.${k}`); assert.match(row[1], /[\u0900-\u097f]/, `${name}.${k} Hindi`); assert.match(row[2], /[\u0b00-\u0b7f]/, `${name}.${k} Odia`); assert.equal(new Set(row.map((x) => (x.match(/\{\w+\}/g) ?? []).sort().join())).size, 1, `${name}.${k} places`); assert.ok(row.every((x) => x.trim() === x && !/\p{Pd}{1}(?<=—)/u.test(x)), `${name}.${k}`); } });

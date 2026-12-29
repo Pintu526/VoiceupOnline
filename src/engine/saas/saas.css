@@ -114,7 +114,7 @@ label.es-check { display: flex; align-items: center; gap: .6rem; font-weight: 50
 /* Many tools: a side list on a wide screen, one swiping row on a phone */
 @media (min-width: 1000px) {
   .es-tabbed[data-many] { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 2.5rem; align-items: start; } .es-tabbed[data-many] > [role="tabpanel"] { min-inline-size: 0; } .es-tabbed[data-many] > [role="tabpanel"] > :first-child { margin-block-start: 0; }
-  .es-tabbed[data-many] > .es-tabs { position: sticky; inset-block-start: 5rem; flex-direction: column; gap: 0; border: 0; margin: 0; overflow: visible; max-block-size: calc(100dvh - 6rem); overflow-y: auto; }
+  .es-tabbed[data-many] > .es-tabs { position: sticky; inset-block-start: 5rem; flex-flow: column nowrap; gap: 0; border: 0; margin: 0; overflow: visible; max-block-size: calc(100dvh - 6rem); overflow-y: auto; }
   .es-tabbed[data-many] > .es-tabs button { text-align: start; border: 0; border-inline-start: 3px solid var(--v-line); padding: .25rem .8rem; min-block-size: 2.45rem; font-weight: 550; white-space: normal; } .es-tabbed[data-many] > .es-tabs button:hover { background: var(--v-mist); } .es-tabbed[data-many] > .es-tabs button[aria-selected="true"] { border-color: var(--es-brand, var(--v-brand)); background: color-mix(in srgb, var(--es-brand, var(--v-brand)) 9%, #fff); color: var(--es-brand, var(--v-brand)); font-weight: 650; }
 }
 /* Making a business: the form on the left, the shop on the right */
@@ -133,3 +133,9 @@ label.es-check { display: flex; align-items: center; gap: .6rem; font-weight: 50
   .es-tabbed[data-many]:has(.ep-desk) > .es-tabs button { border: 0; border-block-end: 3px solid transparent; padding: .3rem 0; background: none; white-space: nowrap; }
   .es-tabbed[data-many]:has(.ep-desk) > .es-tabs button[aria-selected="true"] { border-color: var(--es-brand, var(--v-brand)); background: none; }
 }
+.es-before { display: grid; gap: .8rem; max-inline-size: 38rem; } .es-before p { margin: 0; } .es-rows li small + small { display: block; }
+.es-who-pays { border: 1px solid var(--v-line); border-radius: var(--v-r2); padding: .9rem 1.2rem; margin-block: 1.2rem; } .es-who-pays > summary { cursor: pointer; font-weight: 640; min-block-size: 2.75rem; display: flex; align-items: center; } .es-who-pays p { margin: .25rem 0; max-inline-size: 46rem; } .es-who-pays ol { margin: 0; padding-inline-start: 1.3rem; display: grid; gap: .8rem; } .es-who-pays h4 { margin: 1rem 0 0; font-size: 1rem; }
+/* An offer to a seller: each term has its name beside it, and below it on a phone. */
+.es-offer { display: grid; gap: .8rem; border-inline-start: 4px solid var(--v-brand); } .es-offer p { margin: 0; }
+.es-terms { display: grid; gap: .7rem; margin: 0; max-inline-size: 46rem; } .es-terms > div { display: grid; grid-template-columns: minmax(8rem, 13rem) 1fr; gap: .25rem 1rem; padding-block-start: .7rem; border-block-start: 1px solid var(--v-line); } .es-terms dt { font-weight: 600; } .es-terms dd { margin: 0; display: grid; gap: .25rem; } .es-terms p { margin: 0; }
+@media (max-width: 36rem) { .es-terms > div { grid-template-columns: 1fr; } }

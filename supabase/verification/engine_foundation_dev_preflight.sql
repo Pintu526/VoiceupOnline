@@ -280,4 +280,28 @@ select exists (select 1 from supabase_migrations.schema_migrations where version
 \else
 \echo FORWARD_PENDING 20261226001000
 \endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261228131500') as fwd_20261228131500 \gset
+\if :fwd_20261228131500
+\echo FORWARD_APPLIED 20261228131500
+\else
+\echo FORWARD_PENDING 20261228131500
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261228132500') as fwd_20261228132500 \gset
+\if :fwd_20261228132500
+\echo FORWARD_APPLIED 20261228132500
+\else
+\echo FORWARD_PENDING 20261228132500
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261228142500') as fwd_20261228142500 \gset
+\if :fwd_20261228142500
+\echo FORWARD_APPLIED 20261228142500
+\else
+\echo FORWARD_PENDING 20261228142500
+\endif
+select exists (select 1 from supabase_migrations.schema_migrations where version = '20261228143500') as fwd_20261228143500 \gset
+\if :fwd_20261228143500
+\echo FORWARD_APPLIED 20261228143500
+\else
+\echo FORWARD_PENDING 20261228143500
+\endif
 rollback;

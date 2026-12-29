@@ -76,9 +76,12 @@ const approve = async (title) => { await asha.reload(); await asha.press2("butto
 
 await stage("The owner sells a seller plan with commission", async () => {
   await asha.reload();
-  await asha.getByLabel("Plan name").fill("Seller"); await asha.getByLabel("Price", { exact: true }).fill("0"); await asha.getByLabel("Your commission on orders (%)").fill("7.5");
-  await asha.press2("button", "Publish plan");
-  for (const name of ["Ravi Woodworks", "Nila Fitting"]) { await asha.press2("button", `Give a plan: ${name}`); await asha.locator(".es-give").getByRole("button", { name: "Give a plan" }).click(); await asha.getByRole("button", { name: `Renew for one period: ${name}` }).waitFor(); }
+  await asha.getByLabel("Plan name").fill("Seller"); await asha.getByLabel("How long it runs").selectOption("forever"); assert.equal(await asha.getByLabel("Price", { exact: true }).count(), 0, "a free plan without an end has no price to fill in"); await asha.getByLabel("Your commission on orders (%)").fill("7.5");
+  await asha.press2("button", "Publish plan"); await asha.getByText("Seller: Free, no end date, and 7.5% of the goods in each completed order.").waitFor(); await asha.press2("button", "Publish this plan"); await asha.getByText(/^Free, no end date · /).waitFor();
+  for (const [name, seller] of [["Ravi Woodworks", ravi], ["Nila Fitting", nila]]) {
+    await asha.press2("button", `Offer a plan: ${name}`); await asha.locator(".es-give").getByRole("button", { name: "Send the offer" }).click(); await asha.getByText(`Offer sent. It counts only after ${name} accepts it.`).waitFor();
+    await seller.reload(); await seller.getByText("No end date. It does not have to be renewed.").waitFor(); await seller.getByLabel("I have read these terms and agree to them.").check(); await seller.press2("button", "Accept these terms"); await seller.getByText("You accepted. The new terms count from now on.").waitFor();
+  }
 });
 await stage("Seller adds listings from a file, then options, a quantity price and returns", async () => {
   await ravi.reload();

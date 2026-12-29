@@ -1,5 +1,7 @@
 // VoiceUp's side of the hierarchy, inside Engine administration: offer industry blueprints, publish Engine plans and
 // confirm customers' licences. Uses the same release path as any application.
+import { LengthField } from "./LengthField";
+import { planPrice, type Length } from "./length";
 import { Trouble } from "./ready/Ready";
 import { toEngineError } from "../platform/commands";
 import { BillingDesk } from "./billing/Billing";
@@ -8,11 +10,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "../../businessOs/design/Primitives";
 import { createEnginePlatformClient } from "../platform/client";
 import type { Locale } from "../ui/copy";
-import type { Licence } from "./client";
+import type { Licence, Plan } from "./client";
 import { blueprintConfiguration, industryBlueprints, type IndustryBlueprint } from "./blueprints";
 import { translateSaas, type SaasKey } from "./copy";
 import { translateMake } from "./make/copy";
-import { formatMoney, formatNumber, parseMoney, planKey } from "./model";
+import { formatNumber, parseMoney, planKey } from "./model";
 import { Facts } from "../../design/kit";
 import { adminWord, type AdminWord } from "../owner/adminWords";
 import { ConfirmAction } from "../owner/ConfirmAction";
@@ -31,10 +33,10 @@ export function PlatformPanel({ locale }: { locale: Locale }) {
   const t = useMemo(() => translateSaas(locale), [locale]);
   const saas = useSaas();
   const [offered, setOffered] = useState<string[]>();
-  const [plans, setPlans] = useState<{ planId: string; name: string; priceMinor: number; currency: string; trialDays: number }[]>([]);
+  const [plans, setPlans] = useState<{ planId: string; name: string; priceMinor: number; currency: string; interval: Plan["interval"]; permanent?: boolean; validDays?: number | null; trialDays: number }[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [denied, setDenied] = useState(false), [failed, setFailed] = useState<string>();
-  const [plan, setPlan] = useState({ name: "", price: "", marketplaces: "", trial: "14" });
+  const [plan, setPlan] = useState({ name: "", price: "", marketplaces: "", trial: "14", interval: "month" as Length, days: "90" });
   const [doing, setDoing] = useState(""), [stopping, setStopping] = useState<{ kind: "trade" | "plan"; key: string; name: string; last: boolean; button: HTMLElement }>();
   const action = useAction(t), w = (key: AdminWord, x: Record<string, string> = {}) => Object.entries(x).reduce((text, [k, v]) => text.split(`{${k}}`).join(v), adminWord(locale, key) as string);
   const load = useCallback(async () => {
@@ -74,14 +76,14 @@ export function PlatformPanel({ locale }: { locale: Locale }) {
     <ul className="es-rows">{industryBlueprints.map((b) => <li key={b.key}><div><strong>{b.industry}</strong><small>{b.categories.filter((c) => c.path.length === 1).map((c) => c.labels[locale]).join(" · ")}</small></div>
       {offered.includes(b.key) ? <div className="es-actions"><span className="es-tag" data-state="active">{t("platformOffered")}</span><Button variant="outline" disabled={action.busy} aria-label={`${w("stopTrade")}: ${b.industry}`} onClick={(e) => setStopping({ kind: "trade", key: b.key, name: b.industry, last: offered.length === 1, button: e.currentTarget })}>{w("stopTrade")}</Button></div>
         : <Button variant="outline" busy={action.busy} aria-label={`${t("platformOffer")}: ${b.industry}`} onClick={() => void action.run(() => offer(b), "done")}>{t("platformOffer")}</Button>}</li>)}</ul></>;
-  const price = parseMoney(plan.price, "INR");
+  const price = plan.interval === "forever" ? 0 : parseMoney(plan.price, "INR"), shown = { priceMinor: price ?? 0, currency: "INR", ...(plan.interval === "month" || plan.interval === "year" ? { interval: plan.interval } : { interval: "once" as const, ...(plan.interval === "forever" ? { permanent: true } : { validDays: Number(plan.days) }) }) };
   const planForm = <form className="es-form" onSubmit={(e) => { e.preventDefault();
-      if (price === undefined || !/^\d{1,3}$/.test(plan.trial) || !/^[1-9]\d{0,5}$/.test(plan.marketplaces)) { action.say({ kind: "error", text: t("eCheck") }); return; }
-      void action.run(() => rpc("voiceup_engine_commercial_create_plan", { p_issuer_type: "platform", p_issuer_id: null, p_input: { key: planKey(plan.name), name: plan.name.trim(), priceMinor: price, currency: "INR", interval: "month",
-        trialDays: Number(plan.trial), graceDays: 7, limits: { marketplaces: Number(plan.marketplaces) }, features, selfServe: true } }), "done");
-    }}><div className="es-pair">{([["name", "planName"], ["price", "price"], ["marketplaces", "platformMarketplaces"], ["trial", "trialDays"]] as const).map(([field, label]) => <label key={field}>{t(label)}{field === "price" ? " (INR)" : ""}
+      if (price === undefined || !/^\d{1,3}$/.test(plan.trial) || !/^[1-9]\d{0,5}$/.test(plan.marketplaces) || (plan.interval === "days" && !(Number(plan.days) >= 1 && Number(plan.days) <= 1095))) { action.say({ kind: "error", text: t("eCheck") }); return; }
+      void action.run(() => rpc("voiceup_engine_commercial_create_plan", { p_issuer_type: "platform", p_issuer_id: null, p_input: { key: planKey(plan.name), name: plan.name.trim(), ...shown,
+        trialDays: plan.interval === "forever" ? 0 : Number(plan.trial), graceDays: 7, limits: { marketplaces: Number(plan.marketplaces) }, features, selfServe: true } }), "done");
+    }}><LengthField value={plan.interval} days={plan.days} locale={locale} onChange={(next) => setPlan({ ...plan, ...next })} /><div className="es-pair">{([["name", "planName"], ["price", "price"], ["marketplaces", "platformMarketplaces"], ["trial", "trialDays"]] as const).filter(([field]) => plan.interval !== "forever" || (field !== "price" && field !== "trial")).map(([field, label]) => <label key={field}>{t(label)}{field === "price" ? " (INR)" : ""}
       <input required maxLength={80} value={plan[field]} inputMode={field === "name" ? undefined : "decimal"} onChange={(e) => setPlan({ ...plan, [field]: e.target.value })} /></label>)}</div>
-      {plan.name.trim() && price !== undefined && /^[1-9]\d{0,5}$/.test(plan.marketplaces) && <p className="es-help">{w("reads")} <strong>{plan.name.trim()} · {formatMoney(price, "INR", locale)} {t("perMonth")} · {Number(plan.trial) > 0 ? `${formatNumber(Number(plan.trial), locale)} ${t("trialOf")}` : w("noTrial")} · {w("upTo", { n: formatNumber(Number(plan.marketplaces), locale) })}</strong></p>}
+      {plan.name.trim() && price !== undefined && /^[1-9]\d{0,5}$/.test(plan.marketplaces) && <p className="es-help">{w("reads")} <strong>{plan.name.trim()} · {planPrice(shown, locale)} · {plan.interval !== "forever" && Number(plan.trial) > 0 ? `${formatNumber(Number(plan.trial), locale)} ${t("trialOf")}` : w("noTrial")} · {w("upTo", { n: formatNumber(Number(plan.marketplaces), locale) })}</strong></p>}
       <Button type="submit" variant={plans.length ? "outline" : "primary"} busy={action.busy}>{t("publishPlan")}</Button></form>;
   async function stop() {
     if (!stopping) return; const { kind, key } = stopping, b = industryBlueprints.find((x) => x.key === key);
@@ -103,7 +105,7 @@ export function PlatformPanel({ locale }: { locale: Locale }) {
           await load();
         }, "done")}>{t(a as SaasKey)}</Button>)}</div>}</li>)}</ul>}</section>
     {offered.length > 0 && <section className="ea-section" id="blueprints"><h3>{t("platformBlueprints")}</h3>{trades}</section>}
-    {plans.length > 0 && <section className="ea-section" id="plan"><h3>{t("enginePlan")}</h3><ul className="es-rows">{plans.map((p) => <li key={p.planId}><div><strong>{p.name}</strong><small>{formatMoney(p.priceMinor, p.currency, locale)} {t("perMonth")} · {p.trialDays} {t("trialOf")}</small></div>
+    {plans.length > 0 && <section className="ea-section" id="plan"><h3>{t("enginePlan")}</h3><ul className="es-rows">{plans.map((p) => <li key={p.planId}><div><strong>{p.name}</strong><small>{planPrice(p, locale)}{p.trialDays > 0 && ` · ${formatNumber(p.trialDays, locale)} ${t("trialOf")}`}</small></div>
       <Button variant="outline" disabled={action.busy} aria-label={`${w("stopPlan")}: ${p.name}`} onClick={(e) => setStopping({ kind: "plan", key: p.planId, name: p.name, last: plans.length === 1, button: e.currentTarget })}>{w("stopPlan")}</Button></li>)}</ul>{planForm}</section>}
     <section className="ea-section" id="billing"><h3>{translateBilling(locale)("tab")}</h3>{saas && <BillingDesk saas={saas} issuer="platform" id={null} plans={[]} locale={locale} />}</section>
     <section className="ea-section" id="support">{saas && <><PlatformSupport saas={saas} locale={locale} /><SwitchTool saas={saas} businesses={customers} locale={locale} /><PartnerDesk saas={saas} businessId={null} locale={locale} /></>}{saas && <PlatformHealth saas={saas} locale={locale} />}</section>

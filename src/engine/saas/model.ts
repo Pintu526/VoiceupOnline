@@ -12,6 +12,7 @@ export function formatMoney(minor: number, currency: string, locale: Locale): st
 }
 export const formatNumber = (value: number, locale: Locale) => new Intl.NumberFormat(languageTag[locale]).format(value);
 export const formatDate = (value: string, locale: Locale) => new Intl.DateTimeFormat(languageTag[locale], { day: "numeric", month: "long", year: "numeric" }).format(new Date(value));
+export const formatMoment = (value: string, locale: Locale) => new Intl.DateTimeFormat(languageTag[locale], { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
 /** "4,999.50" -> 499950. Undefined for anything that is not an exact amount in the currency's smallest unit. */
 export function parseMoney(text: string, currency: string): number | undefined {
@@ -64,10 +65,10 @@ export function splitRights(rights: readonly Right[]): { territories: Path[]; ca
 }
 
 export interface PlanForm {
-  name: string; price: string; currency: string; interval: "month" | "year"; trialDays: string; graceDays: string; commission: string;
+  name: string; price: string; currency: string; interval: "month" | "year" | "days" | "forever"; days: string; trialDays: string; graceDays: string; commission: string;
   sellers: string; providers: string; listings: string; reverse: boolean; participantPlans: boolean; exclusive: boolean;
 }
-export const blankPlan: PlanForm = { name: "", price: "", currency: "INR", interval: "month", trialDays: "0", graceDays: "7", commission: "0", sellers: "25", providers: "25", listings: "500", reverse: true, participantPlans: true, exclusive: false };
+export const blankPlan: PlanForm = { name: "", price: "", currency: "INR", interval: "month", days: "90", trialDays: "0", graceDays: "7", commission: "0", sellers: "25", providers: "25", listings: "500", reverse: true, participantPlans: true, exclusive: false };
 const whole = (text: string, max: number) => /^\d{1,9}$/.test(text.trim()) && Number(text) <= max ? Number(text) : undefined;
 
 /** The same name publishes a new revision of the plan; names in other scripts still get a key of their own. */
@@ -76,9 +77,10 @@ export const planKey = (name: string) => toSlug(name, `plan-${[...name.trim()].r
 /** A blank limit means unlimited. Returns the first field that needs correcting, or the plan the server expects. */
 export function planInput(form: PlanForm): { ok: true; input: PlanInput } | { ok: false; field: keyof PlanForm } {
   if (!form.name.trim() || form.name.trim().length > 80) return { ok: false, field: "name" };
-  const priceMinor = parseMoney(form.price, form.currency);
+  const forever = form.interval === "forever", priceMinor = forever ? 0 : parseMoney(form.price, form.currency);
   if (priceMinor === undefined) return { ok: false, field: "price" };
-  const trialDays = whole(form.trialDays, 365), graceDays = whole(form.graceDays, 90);
+  const trialDays = forever ? 0 : whole(form.trialDays, 365), graceDays = whole(form.graceDays, 90), days = form.interval === "days" ? whole(form.days, 1095) : 1;
+  if (!days) return { ok: false, field: "days" };
   if (trialDays === undefined) return { ok: false, field: "trialDays" };
   if (graceDays === undefined) return { ok: false, field: "graceDays" };
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(form.commission) || Number(form.commission) > 100) return { ok: false, field: "commission" };
@@ -89,7 +91,8 @@ export function planInput(form: PlanForm): { ok: true; input: PlanInput } | { ok
     if (value === undefined) return { ok: false, field };
     limits[field] = value;
   }
-  return { ok: true, input: { key: planKey(form.name), name: form.name.trim(), priceMinor, currency: form.currency, interval: form.interval, trialDays, graceDays,
+  return { ok: true, input: { key: planKey(form.name), name: form.name.trim(), priceMinor, currency: form.currency, trialDays, graceDays,
+    ...(form.interval === "month" || form.interval === "year" ? { interval: form.interval } : { interval: "once" as const, ...(forever ? { permanent: true } : { validDays: days }) }),
     commissionBps: Math.round(Number(form.commission) * 100), limits, features: ["listings", ...(form.reverse ? ["reverse-marketplace"] : []), ...(form.participantPlans ? ["participant-plans"] : [])],
     exclusiveAllowed: form.exclusive } };
 }

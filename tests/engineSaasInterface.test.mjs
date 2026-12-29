@@ -39,6 +39,9 @@ test("rights combine places with categories and come apart again", () => {
 });
 
 test("plans: blank is unlimited, wrong fields are named, and names in any script keep separate keys", () => {
+  // Free without an end is a choice of its own; a price of 0 alone stays a monthly plan.
+  const made = (form) => { const p = planInput({ ...blankPlan, name: "A plan", price: "0", ...form }); return p.ok ? [p.input.interval, p.input.permanent, p.input.validDays, p.input.trialDays, p.input.priceMinor] : p.field; };
+  assert.deepEqual([made({}), made({ interval: "forever", price: "", trialDays: "14" }), made({ interval: "days", days: "45" }), made({ interval: "days", days: "0" }), made({ interval: "days", days: "1096" })], [["month", undefined, undefined, 0, 0], ["once", true, undefined, 0, 0], ["once", undefined, 45, 0, 0], "days", "days"]);
   const good = planInput({ ...blankPlan, name: "Regional", price: "4,999", sellers: "", commission: "2.5" });
   assert.equal(good.ok, true);
   assert.deepEqual([good.input.key, good.input.priceMinor, good.input.limits.sellers, good.input.limits.listings, good.input.commissionBps], ["regional", 499900, null, 500, 250]);
@@ -112,8 +115,13 @@ test("home page: one local source, complete languages, honest claims and the sha
   for (const app of Object.values(window.SAAS.apps)) assert.equal(app.ed.length, 3);
   // What is not built is never shown as built.
   const claims = window.UI.caps.flatMap(([, rows]) => rows).map(([text, status]) => [text[0], status]);
-  for (const [pattern, status] of [[/AI assistant/, 2], [/payments online/, 1], [/Tax invoices/, 2], [/Courier/, 1], [/Returns, refunds/, 2], [/web domain/, 2], [/WhatsApp/, 1], [/Referrals/, 2], [/reviews/, 2], [/District and village/, 2]]) {
+  for (const [pattern, status] of [[/AI assistant/, 2], [/payments online/, 1], [/payouts/, 2], [/Courier/, 1], [/web domain/, 2], [/WhatsApp/, 1], [/District and village/, 2]]) {
     assert.equal(claims.find(([text]) => pattern.test(text))?.[1], status, String(pattern));
+  }
+  // What is shown as built and was once shown as planned: each has a database test that uses it.
+  for (const [pattern, file, proof] of [[/Numbered invoices/, "AfterSalesFinance", "invoices are numbered without gaps"], [/Returns, refunds/, "AfterSalesFinance", "a return within its period"], [/booking calendars/, "CheckoutBookings", "one place is booked once"], [/reviews/, "AfterSalesFinance", "reviews: only after completion"],
+    [/coupons/, "CheckoutBookings", "coupons: scope, minimum"], [/Referrals/, "Growth", "an invitation rewards both once"], [/rewards/, "Growth", "points become a coupon"], [/business reports/, "InsightLook", "any figure by any choice"], [/District rights in Odisha/, "CommercialHierarchy", "in-state-odisha-district-362"]]) {
+    assert.equal(claims.find(([text]) => pattern.test(text))?.[1], 0, String(pattern)); assert.ok(read(`tests/engine${file}.test.mjs`).includes(proof), `${pattern} needs its proof in ${file}`);
   }
   assert.doesNotMatch(files, /guaranteed (income|revenue)|Cedar|#1 in|world's (first|best)/i);
   for (const app of window.DEMO.apps) for (const e of [1, 2, 3]) {

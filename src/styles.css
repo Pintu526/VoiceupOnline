@@ -1,4 +1,11 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../src");
+@source "../index.html";
+@source "../engine-shell.html";
+@source "../supporter-email-confirmed.html";
+@source "../supporter-reset-password.html";
+@source not "../src/**/*.bak";
+@source not "../src/**/*.bak-*";
+@source not "../src/**/*.backup-*";
 
 :root {
   color: var(--v-text);

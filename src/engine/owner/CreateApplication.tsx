@@ -1,3 +1,4 @@
+import { WayToSell } from "./WayToSell";
 import { purposes, type Purpose } from "../../businessOs/location/smart/model";
 import { copy as locationCopy } from "../../businessOs/location/smart/copy";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -199,6 +200,7 @@ export function CreateApplication({ initial, preferredModel, locale, t, save, ac
       {stage === 1 && <p className="eo-lede">{t(choice === "suggested" ? "suggestion" : "choose")}</p>}
       {stage === 2 && <p className="eo-lede">{t("detailsHelp")}</p>}
       {stage === 3 && <p className="eo-preview-notice">{t("liveBoundary")}</p>}
+      {!initial && (stage === 0 || stage === 3) && <WayToSell t={t} />}
 
       <form ref={formElement} onSubmit={submit} noValidate className="eo-form">
         {stage === 0 && <Field label={t("ideaStep")} help={t("ideaPreview")} error={error === "invalidIdea" ? t(error) : undefined}>

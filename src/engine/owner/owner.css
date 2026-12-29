@@ -217,3 +217,5 @@ body:has(> #root > .engine-owner) { margin: 0; }
   .engine-owner .eo-steps { grid-template-columns: none; display: flex; } .engine-owner .eo-steps li { flex: 1 0 2.75rem; } .engine-owner .eo-steps li[aria-current="step"] { flex-grow: 4; white-space: nowrap; }
 }
 .eo-support { max-inline-size: 72rem; margin: 0 auto; padding: 0 1.25rem; } .eo-support address { font-style: normal; display: flex; flex-wrap: wrap; gap: .3rem 1.3rem; align-items: baseline; margin-block: 2rem 2.5rem; padding-block-start: 1rem; border-block-start: 1px solid #d9dfe8; } .eo-support strong { flex: 1 0 100%; } .eo-support a { display: inline-block; padding: .5rem 0; overflow-wrap: anywhere; }
+.engine-owner .eo-way { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; border: 1px solid var(--eo-line); border-radius: 12px; padding: 1.1rem 1.3rem; margin-block: 1.4rem; }
+.engine-owner .eo-way > div { flex: 1 1 22rem; } .engine-owner .eo-way h2 { margin: 0 0 .3rem; font-size: 1.15rem; } .engine-owner .eo-way p { margin: 0; max-inline-size: 46rem; }

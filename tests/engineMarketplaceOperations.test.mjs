@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { nativeSkip } from "./support/nativePg.mjs";
 import { HOME_DECOR_CATEGORIES, homeDecorDraft, rejects, startSaas } from "./support/engineSaas.mjs";
+import { answerOffer } from "./support/engineOffers.mjs";
 
 const OD = ["in", "in-state-odisha"], KH = ["in", "in-state-odisha", "in-state-odisha-district-362"], MH = ["in", "in-state-maharashtra"];
 const features = ["listings", "reverse-marketplace", "participant-plans"];
@@ -99,6 +100,7 @@ test("trading under licensed rights", { skip: nativeSkip, timeout: 170000 }, asy
       assert.deepEqual(await list(eva), []);
       const plan = await a.owner.rpc("voiceup_engine_commercial_create_plan", { p_issuer_type: "marketplace", p_issuer_id: a.installationId, p_input: { key: "small", name: "Small", priceMinor: 0, currency: "INR", interval: "month", limits: { listings: 1 } } });
       await a.owner.rpc("voiceup_engine_commercial_subscribe_participant", { p_installation_id: a.installationId, p_membership_id: first.membershipId, p_plan_id: plan.planId, p_rights: [{ territory: OD, category: ["furniture"] }], p_start: "active" });
+      assert.equal((await list(dev))[0].licence, null, "an offer is not an agreement"); await answerOffer(dev, a.installationId);
       const mine = (await list(dev))[0];
       assert.deepEqual([mine.licence.plan.name, mine.licence.state, mine.rights.length], ["Small", "active", 1]);
       const add = (title) => dev.rpc("voiceup_engine_market_save_listing", { p_installation_id: a.installationId, p_listing_id: null, p_input: { kind: "service", title, category: ["furniture"], territory: OD, priceMinor: 100, currency: "INR" }, p_expected_revision: null });

@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Button } from "../../../businessOs/design/Primitives";
 import type { Locale } from "../../ui/copy";
-import { faultSentence, type Fault } from "../../platform/fault";
+import { toEngineError } from "../../platform/commands";
+import { faultSentence, plainFault, type Fault } from "../../platform/fault";
 import { signInHref } from "../../platform/signIn";
 import { translateReady, type ReadyKey } from "./copy";
 import { canRetry, type Step } from "./readiness";
@@ -18,12 +19,24 @@ export function Trouble({ code, locale, again, children }: { code: string; local
 }
 
 const who: Record<Step["who"], ReadyKey> = { you: "byYou", administrator: "byAdministrator", voiceup: "byVoiceup" };
+const refused: Record<string, ReadyKey> = { invalid_workspace_name: "wrongName", contact_not_confirmed: "notConfirmed", actor_account_required: "noAccount", workspace_access_removed: "removed" };
+/** A workspace of one's own, made here and now. */
+function OwnWorkspace({ make, locale, label }: { make: (name: string) => Promise<unknown>; locale: Locale; label: ReadyKey }) {
+  const r = useMemo(() => translateReady(locale), [locale]), [name, setName] = useState(""), [busy, setBusy] = useState(false), [wrong, setWrong] = useState<string>();
+  async function submit(event: FormEvent) {
+    event.preventDefault(); if (name.trim().length < 2) { setWrong(r("wrongName")); return; }
+    setBusy(true); setWrong(undefined);
+    try { await make(name.trim()); } catch (error) { const { code } = toEngineError(plainFault(error, navigator.onLine)); setWrong(refused[code] ? r(refused[code]) : faultSentence(code, locale) ?? r("unknown")); } finally { setBusy(false); }
+  }
+  return <form className="er-own es-form" onSubmit={submit} noValidate><label>{r("workspaceName")}<input value={name} maxLength={80} autoComplete="organization" placeholder={r("workspaceExample")} aria-invalid={wrong ? true : undefined} onChange={(e) => setName(e.target.value)} /></label>
+    <Button type="submit" variant="primary" busy={busy}>{r(label)}</Button>{wrong && <p role="alert">{wrong}</p>}</form>;
+}
 /** The steps before a business can start, each with who does it and the way to it. */
-export function Readiness({ steps, locale, check }: { steps: Step[]; locale: Locale; check: () => Promise<unknown> }) {
+export function Readiness({ steps, locale, check, makeWorkspace }: { steps: Step[]; locale: Locale; check: () => Promise<unknown>; makeWorkspace?: (name: string) => Promise<unknown> }) {
   const r = useMemo(() => translateReady(locale), [locale]), [copied, setCopied] = useState(false), [busy, setBusy] = useState(false);
   const way = (s: Step): ReactNode => s.why === "signedOut" ? <a className="vu-button" data-variant="primary" href={signInHref()}>{r("signIn")}</a>
-    : s.why === "noWorkspace" ? <a className="vu-button" data-variant="primary" href="/start">{r("makeWorkspace")}</a>
-    : s.why === "notAdministrator" ? <><Button variant="primary" onClick={() => void navigator.clipboard?.writeText(r("ask")).then(() => setCopied(true), () => undefined)}>{r("copyAsk")}</Button><a className="vu-button" data-variant="outline" href="/start">{r("ownWorkspace")}</a></>
+    : s.why === "noWorkspace" ? makeWorkspace && <OwnWorkspace make={makeWorkspace} locale={locale} label="makeWorkspace" />
+    : s.why === "notAdministrator" ? <><Button variant="primary" onClick={() => void navigator.clipboard?.writeText(r("ask")).then(() => setCopied(true), () => undefined)}>{r("copyAsk")}</Button>{makeWorkspace && <OwnWorkspace make={makeWorkspace} locale={locale} label="ownWorkspace" />}</>
     : s.why === "ownerNoTrade" ? <a className="vu-button" data-variant="primary" href="/engine/admin#blueprints">{r("offer")}</a>
     : s.why === "ownerNoPlan" ? <a className="vu-button" data-variant="primary" href="/engine/admin#plan">{r("publish")}</a> : null;
   return <section className="er-ready" aria-labelledby="er-ready"><div className="er-ready-head"><h2 id="er-ready">{r("title")}</h2>

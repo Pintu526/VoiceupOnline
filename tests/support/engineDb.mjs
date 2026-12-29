@@ -16,12 +16,16 @@ export const ENGINE_FORWARD_MIGRATIONS = ["20261221090000_engine_runtime_contrac
   "20261221130000_engine_review_corrections", "20261222010000_engine_activation_acknowledgement",
   "20261222030000_engine_part_b_corrections", "20261222110000_engine_part_c_corrections",
   "20261222130000_engine_final_corrections", "20261224090000_engine_commercial_hierarchy", "20261224093000_engine_marketplace_operations",
-  "20261224150000_engine_checkout_bookings", "20261224151000_engine_after_sales_finance", "20261224160000_engine_automation", "20261224161000_engine_data_ownership", "20261224162000_engine_payments", "20261224163000_engine_forms", "20261224164000_engine_buying_teams", "20261224165000_engine_stock", "20261224166000_engine_policies", "20261224167000_engine_connections", "20261224168000_engine_products_search", "20261224169000_engine_ways_of_selling", "20261224170000_engine_pages_and_collections", "20261224171000_engine_parcels", "20261224172000_engine_licence_billing", "20261224173000_engine_marketplace_import", "20261224174000_engine_help_desk", "20261224175000_engine_listing_media", "20261224176000_engine_places_and_people", "20261224177000_engine_growth", "20261224178000_engine_dropshipping", "20261224179000_engine_sellers_and_trust", "20261224180000_engine_services_and_exchanges", "20261224181000_engine_insight_and_look", "20261224182000_engine_customers_and_advice", "20261224183000_engine_helper_and_messages", "20261224184000_engine_team_counter_and_support", "20261224185000_engine_partners_and_rollout", "20261224186000_engine_rules_and_reminders", "20261224187000_engine_leads_times_and_cases", "20261225070000_engine_invitation_role_hardening", "20261226001000_engine_india_day"];
+  "20261224150000_engine_checkout_bookings", "20261224151000_engine_after_sales_finance", "20261224160000_engine_automation", "20261224161000_engine_data_ownership", "20261224162000_engine_payments", "20261224163000_engine_forms", "20261224164000_engine_buying_teams", "20261224165000_engine_stock", "20261224166000_engine_policies", "20261224167000_engine_connections", "20261224168000_engine_products_search", "20261224169000_engine_ways_of_selling", "20261224170000_engine_pages_and_collections", "20261224171000_engine_parcels", "20261224172000_engine_licence_billing", "20261224173000_engine_marketplace_import", "20261224174000_engine_help_desk", "20261224175000_engine_listing_media", "20261224176000_engine_places_and_people", "20261224177000_engine_growth", "20261224178000_engine_dropshipping", "20261224179000_engine_sellers_and_trust", "20261224180000_engine_services_and_exchanges", "20261224181000_engine_insight_and_look", "20261224182000_engine_customers_and_advice", "20261224183000_engine_helper_and_messages", "20261224184000_engine_team_counter_and_support", "20261224185000_engine_partners_and_rollout", "20261224186000_engine_rules_and_reminders", "20261224187000_engine_leads_times_and_cases", "20261225070000_engine_invitation_role_hardening", "20261226001000_engine_india_day",
+  "20261228131500_engine_seller_terms",
+  "20261228132500_engine_own_workspace",
+  "20261228142500_engine_seller_consent",
+  "20261228143500_engine_plan_length"];
 export const ENGINE_ROLLBACK = join(repo, "supabase", "rollbacks", "20261219010000_engine_platform_foundation.rollback.sql");
 
 function extractFunction(file, signature, terminator) {
   const sql = migration(file);
-  const start = sql.indexOf(`create function public.${signature}`);
+  const start = Math.max(sql.indexOf(`create function public.${signature}`), sql.indexOf(`create or replace function public.${signature}`));
   if (start < 0) throw new Error(`${signature} not found in ${file}`);
   return sql.slice(start, sql.indexOf(terminator, start) + terminator.length);
 }
@@ -36,6 +40,7 @@ function extractTable(file, table) {
 /** What the Engine migrations expect to find: stand-ins for Supabase, and the real Business OS objects they reference. */
 export function prerequisiteSql(real = true) {
   return [readFileSync(join(here, "engine-db-bootstrap.sql"), "utf8"), "CREATE SCHEMA supabase_migrations; CREATE TABLE supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text);",
+    extractFunction("20261207030000_package_a_mobile_account_access", "voiceup_has_confirmed_login_identifier(p_user_id uuid)", "$function$;"),
     ...(real ? [extractTable("20261210101500_business_os_application_admin_assignments", "voiceup_application_admin_assignments"), extractTable("20261212020000_adm04_adm07_governance_extensions", "voiceup_engine_applications"),
       // The Engine reuses these Business OS admission functions; load their real definitions.
       extractFunction("20260720005000_platform_admin_prerequisite", "voiceup_is_platform_admin()", "$function$;"), extractFunction("20261212010000_adm04_configuration_governance", "voiceup_governance_is_application_admin(p_application text)", "\n$$;")] : [])].join("\n");

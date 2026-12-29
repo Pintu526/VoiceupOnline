@@ -1,13 +1,15 @@
 import { here, tell } from "../i18n/phrases";
 import { useState } from "react";
 import { useTranslation } from "../i18n/useTranslation";
-import { buildIndividualAppealLetter } from "../businessOs/individualAppeal.ts";
+import { buildIndividualAppealLetter, type AppealRecipient } from "../businessOs/individualAppeal.ts";
 import type { AuthorityRule } from "../types.ts";
 import { IndividualAppealConsent } from "./IndividualAppealConsent";
 import { individualLetterConsentVersion, type IndividualAppealScope } from "../businessOs/individualAppealConsent.ts";
 
-export function IndividualAppealLetter({ recipient, campaignTitle, appeal, supporterName, ownership }: {
-  recipient: Pick<AuthorityRule, "name" | "department" | "position">;
+export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitle, appeal, supporterName, ownership }: {
+  recipient: AppealRecipient;
+  alsoTo?: readonly AppealRecipient[];
+  copyTo?: readonly AppealRecipient[];
   campaignTitle: string;
   appeal: string;
   supporterName: string;
@@ -31,7 +33,14 @@ export function IndividualAppealLetter({ recipient, campaignTitle, appeal, suppo
     accessibilityNote: string;
     createdAt: string;
   }>>([]);
-  const letter = buildIndividualAppealLetter({ recipient, campaignTitle, appeal: text, includedName: includeName ? supporterName : undefined });
+  const alsoToLabel = language === "hi" ? "अन्य प्राप्तकर्ता:" : language === "or" ? "ଅନ୍ୟ ପ୍ରାପକ:" : "Also addressed to:";
+  const copyToLabel = language === "hi" ? "प्रतिलिपि (CC):" : language === "or" ? "ପ୍ରତିଲିପି (CC):" : "Copy to (CC):";
+  const notSentNotice = language === "hi"
+    ? "नोट: यह पत्र आपके डाउनलोड के लिए तैयार किया गया है — यह स्वतः भेजा नहीं गया है।"
+    : language === "or"
+      ? "ନୋଟ୍: ଏହି ପତ୍ର ଆପଣଙ୍କ ଡାଉନଲୋଡ୍ ପାଇଁ ପ୍ରସ୍ତୁତ — ଏହା ସ୍ୱୟଂଚାଳିତ ଭାବେ ପଠାଯାଇ ନାହିଁ।"
+      : "Note: Prepared for your download only — VoiceUp has not sent this letter automatically.";
+  const letter = buildIndividualAppealLetter({ recipient, alsoTo, copyTo, alsoToLabel, copyToLabel, notSentNotice, campaignTitle, appeal: text, includedName: includeName ? supporterName : undefined });
 
   async function archiveCopy(kind: "pdf" | "txt") {
     if (!ownership || !text.trim() || archiveBusy) return;
@@ -52,6 +61,10 @@ export function IndividualAppealLetter({ recipient, campaignTitle, appeal, suppo
         const { renderIndividualAppealPdfBlob } = await import("../businessOs/individualAppealPdf.ts");
         blob = await renderIndividualAppealPdfBlob({
           recipient,
+          alsoTo,
+          copyTo,
+          alsoToLabel,
+          copyToLabel,
           campaignTitle,
           appeal: text,
           includedName: includeName ? supporterName : undefined,
@@ -118,6 +131,10 @@ export function IndividualAppealLetter({ recipient, campaignTitle, appeal, suppo
       const { downloadIndividualAppealPdf } = await import("../businessOs/individualAppealPdf.ts");
       await downloadIndividualAppealPdf({
         recipient,
+        alsoTo,
+        copyTo,
+        alsoToLabel,
+        copyToLabel,
         campaignTitle,
         appeal: text,
         includedName: includeName ? supporterName : undefined,

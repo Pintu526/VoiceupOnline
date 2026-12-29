@@ -277,7 +277,9 @@ test("Engine platform FW1-FW3 on native PostgreSQL", { skip: nativeSkip, timeout
       // 39 tables of 20261224160000 to 20261224167000: automation, exports, payments, forms, buying teams, stock, policies, connections.
       // 43 tables of 20261224168000 to 20261224174000: products and search, ways of selling, collections and pages, parcels, licence bills, import, help desk.
       // 104 tables of 20261224175000 to 20261224187000: pictures and papers, places and helpers, growth, dropshipping, trust, services, insight, customers, help and messages, helpers of sellers and the counter, partners and release by place, rules and reminders, leads, times and cases.
-      assert.equal(tables.length, 244);
+      // 1 table of 20261228131500: sellers who trade on the terms from before the first plan.
+      // 1 table of 20261228142500: offers to sellers and what the sellers answered.
+      assert.equal(tables.length, 246);
       assert.ok(tables.some((r) => r.table_name === "owner_draft"));
       let cases = 0;
       for (const client of [anon, conn[owner.email], conn[platform.email]]) {
@@ -384,6 +386,8 @@ test("Engine platform FW1-FW3 on native PostgreSQL", { skip: nativeSkip, timeout
         "voiceup_engine_market_site/2": async () => { const r = await asB("voiceup_engine_market_site", { p_installation_id: instA, p_slug: "home" }); assert.deepEqual([r.menu, r.page], [[], null]); },
         "voiceup_engine_market_import/4": async () => { const r = await asB("voiceup_engine_market_import", { p_installation_id: instA, p_document: '{"schema":"engine.listings/v1","listings":[{"title":"Taken"}]}', p_trial: false, p_idempotency_key: "probe-key-1" }); assert.equal(r.applied, false); },
         "voiceup_engine_market_cart/2": async () => { const cart = await asB("voiceup_engine_market_cart", { p_installation_id: instA, p_input: "{}" }); assert.deepEqual([cart.lines, cart.totalMinor, cart.ready], [[], 0, false]); },
+        "voiceup_engine_seller_offer/3": () => rejects(asB("voiceup_engine_seller_offer", { p_installation_id: instA, p_membership_id: "00000000-0000-4000-8000-000000000999", p_input: "{}" }), 404, "marketplace_not_found"),
+        "voiceup_engine_seller_offers/1": async () => assert.deepEqual(await asB("voiceup_engine_seller_offers", { p_installation_id: instA }), []),
         "voiceup_engine_market_participants/1": async () => assert.deepEqual(await asB("voiceup_engine_market_participants", { p_installation_id: instA }), []),
         "voiceup_engine_market_applications/1": async () => assert.deepEqual(await asB("voiceup_engine_market_applications", { p_installation_id: instA }), []),
         "voiceup_engine_market_listings/1": async () => assert.deepEqual(await asB("voiceup_engine_market_listings", { p_installation_id: instA }), []),

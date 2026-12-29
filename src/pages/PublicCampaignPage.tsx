@@ -11,7 +11,7 @@ import { IndividualAppealLetter } from "../components/IndividualAppealLetter";
 import { IndividualAppealConsent } from "../components/IndividualAppealConsent";
 import { individualLetterConsentVersion } from "../businessOs/individualAppealConsent.ts";
 import { CitizenReminderPreferencesPanel } from "../components/CitizenReminderPreferencesPanel";
-import { getIndividualAppealRecipient } from "../businessOs/individualAppeal.ts";
+import { getIndividualAppealAdditionalRecipients, getIndividualAppealRecipient } from "../businessOs/individualAppeal.ts";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ensurePaperClaimRewards, scrubPaperActivationTokenFromBrowserUrl } from "../paperActivationClaim.ts";
 import { GsaaFieldCollectionActions } from "../components/GsaaFieldCollectionActions";
@@ -1438,6 +1438,8 @@ export function PublicCampaignPage({
   const individualAppealRecipient = isBackendConfigured && appealSigner
     ? getIndividualAppealRecipient(publicAuthorityOptions, appealSigner, campaign.id)
     : null;
+  const individualAppealAlsoTo = getIndividualAppealAdditionalRecipients(authorities, campaign.secondaryAuthorityIds, appealSigner?.selectedAuthorityId);
+  const individualAppealCopyTo = getIndividualAppealAdditionalRecipients(authorities, campaign.ccAuthorityIds, appealSigner?.selectedAuthorityId);
   const reminderWorkspaceId = organization?.id || "";
   const reminderPreferences = reminderWorkspaceId ? (
     <details className="public-consent-group">
@@ -1449,6 +1451,8 @@ export function PublicCampaignPage({
     <IndividualAppealLetter
       key={JSON.stringify([campaign.id, appealSigner.id, appealSigner.selectedAuthorityId, individualAppealRecipient])}
       recipient={individualAppealRecipient}
+      alsoTo={individualAppealAlsoTo}
+      copyTo={individualAppealCopyTo}
       campaignTitle={displayCampaign.title}
       appeal={displayCampaign.appealContent || displayCampaign.description}
       supporterName={appealSigner.name}

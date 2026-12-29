@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { nativeSkip } from "./support/nativePg.mjs";
 import { rejects } from "./support/engineSaas.mjs";
 import { COMMERCE_MIGRATIONS, CONTACT, KH, OD, rollbackSql, startCommerce } from "./support/engineCommerce.mjs";
+import { answerOffer } from "./support/engineOffers.mjs";
 
 test("after the sale: conversation, money and trust", { skip: nativeSkip, timeout: 170000 }, async (t) => {
   const s = await startCommerce();
@@ -26,6 +27,7 @@ test("after the sale: conversation, money and trust", { skip: nativeSkip, timeou
     // The marketplace takes 7.5% from Asha's sales through her plan; the SaaS business takes 2% through the marketplace plan.
     const plan = await a.owner.rpc("voiceup_engine_commercial_create_plan", { p_issuer_type: "marketplace", p_issuer_id: a.installationId, p_input: { key: "seller", name: "Seller", priceMinor: 0, currency: "INR", interval: "month", commissionBps: 750, limits: { listings: null } } });
     for (const m of Object.values(members)) await a.owner.rpc("voiceup_engine_commercial_subscribe_participant", { ...a.inst, p_membership_id: m, p_plan_id: plan.planId, p_rights: [{ territory: OD, category: [] }], p_start: "active" });
+    for (const seller of [asha, bina, s.nurse]) await answerOffer(seller, a.installationId);
     const chair = await offer(asha, { priceMinor: 33333 }, { returnDays: 7, taxBps: 1800 });
     const lamp = await offer(bina, { title: "Brass lamp", category: ["lighting"], priceMinor: 9999 });
     let id;
@@ -40,9 +42,9 @@ test("after the sale: conversation, money and trust", { skip: nativeSkip, timeou
       for (const who of [a.owner, bina, other, b.owner, decor]) await rejects(detail(who, id), 404, "order_not_found");
       await rejects(M(buyer, "send_message", { p_order_id: id, p_body: "  " }), 400, "invalid_message");
       const inbox = await M(asha, "notices", { ...a.inst, p_read_up_to: null });
-      assert.deepEqual(inbox.notices.map((x) => x.kind), ["message_received", "order_placed"]);
+      assert.deepEqual(inbox.notices.map((x) => x.kind), ["message_received", "order_placed", "offer_new"]);
       assert.equal((await M(asha, "notices", { ...a.inst, p_read_up_to: inbox.notices[0].id })).unread, 0);
-      assert.equal((await M(bina, "notices", { ...a.inst, p_read_up_to: null })).notices.length, 0);
+      assert.deepEqual((await M(bina, "notices", { ...a.inst, p_read_up_to: null })).notices.map((x) => x.kind), ["offer_new"]);
     });
 
     await t.test("payments received outside are recorded by the seller only, once, and never beyond what is due", async () => {

@@ -1,9 +1,13 @@
-import { recipientLines } from "./individualAppeal.ts";
+import { recipientLines, type AppealRecipient } from "./individualAppeal.ts";
 import { indiaDay } from "../utils/indiaDay.ts";
 import type { AuthorityRule } from "../types.ts";
 
 export interface IndividualAppealPdfInput {
-  recipient: Pick<AuthorityRule, "name" | "department" | "position">;
+  recipient: AppealRecipient;
+  alsoTo?: readonly AppealRecipient[];
+  copyTo?: readonly AppealRecipient[];
+  alsoToLabel?: string;
+  copyToLabel?: string;
   campaignTitle: string;
   appeal: string;
   includedName?: string;
@@ -212,7 +216,9 @@ export async function renderIndividualAppealPdfBlob(input: IndividualAppealPdfIn
     input.appeal,
     input.includedName ?? "",
     input.disclaimer,
-    ...headingLines
+    ...headingLines,
+    ...(input.alsoTo ?? []).flatMap(recipientLines),
+    ...(input.copyTo ?? []).flatMap(recipientLines)
   ].join(" ");
   const fontStack = resolveFontStack(language, combinedSample);
 
@@ -233,6 +239,26 @@ export async function renderIndividualAppealPdfBlob(input: IndividualAppealPdfIn
   if (headingLines.length > 0) {
     queue.push({ text: "", font: recipientFont, color: "#0f172a", lineHeight: 10 * SCALE });
   }
+
+  const appendRecipientList = (label: string, items: readonly AppealRecipient[] | undefined) => {
+    if (!items || items.length === 0) return;
+    const labelFont = `700 ${9.5 * SCALE}px ${fontStack}`;
+    const entryFont = `400 ${9.5 * SCALE}px ${fontStack}`;
+    mctx.font = labelFont;
+    for (const wrapped of wrapParagraph(mctx, label, MAX_TEXT_W)) {
+      queue.push({ text: wrapped, font: labelFont, color: "#0f172a", lineHeight: 14 * SCALE });
+    }
+    mctx.font = entryFont;
+    for (const entry of items) {
+      const textLine = `- ${recipientLines(entry).join(" | ")}`;
+      for (const wrapped of wrapParagraph(mctx, textLine, MAX_TEXT_W)) {
+        queue.push({ text: wrapped, font: entryFont, color: "#334155", lineHeight: 13.5 * SCALE });
+      }
+    }
+    queue.push({ text: "", font: entryFont, color: "#334155", lineHeight: 8 * SCALE });
+  };
+  appendRecipientList(input.alsoToLabel ?? "Also addressed to:", input.alsoTo);
+  appendRecipientList(input.copyToLabel ?? "Copy to (CC):", input.copyTo);
 
   // Subject
   const subjectFont = `700 ${12 * SCALE}px ${fontStack}`;

@@ -14,8 +14,15 @@ import {
   isDirectParticipationPolicy,
   isPublicParticipationAction,
   profileFromSigner,
-  validateProfileFields
+  validateProfileFields,
+  validateSignerAuthoritySelection
 } from "./logic.ts";
+import {
+  getElectoralDatasetForState,
+  resolveConstituenciesForLocation,
+  resolveElectoralDistrictName,
+  extractCanonicalPlaceFromLocationReference
+} from "../_shared/electoralAuthority.ts";
 import { canonicalPublicSigningPhone } from "./phone.ts";
 import { fetchCanonicalPublishedCampaignBySlug } from "../_shared/publicCampaignIndex.ts";
 import { normalizePublicCampaignSlug } from "../_shared/publicCampaignSlug.ts";
@@ -57,6 +64,11 @@ function publicError(code: string) {
     campaign_limit_reached: { status: 402, message: "This campaign has reached its supporter limit." },
     monthly_limit_reached: { status: 402, message: "This campaign owner has reached the monthly supporter limit." },
     invalid_consent: { status: 400, message: "Consent evidence is incomplete." },
+    invalid_authority_recipient: { status: 400, message: "The selected authority recipient is not valid for your constituency." },
+    authority_selection_required: { status: 400, message: "Select your Assembly constituency before submitting." },
+    authority_configuration_incomplete: { status: 422, message: "This campaign has not configured the verified MLA for your constituency. Contact the campaign administrator." },
+    location_required_for_authority: { status: 422, message: "Enter a recognized district and block so your appeal can be addressed to the right MLA." },
+    location_authority_mismatch: { status: 422, message: "Your verified location does not match the district or block entered. Reselect your location and retry." },
     invalid_geography: { status: 400, message: "Structured geography is incomplete or invalid." },
     invalid_location_reference: { status: 422, message: "The location could not be verified. Reselect it or keep it unverified." },
     invalid_request_payload: { status: 400, message: "Check the application details and retry." },
@@ -227,6 +239,62 @@ async function invokeMutation(
     const code = hasBase64Image(body) ? "base64_not_allowed" : "unsupported_profile_field";
     const mapped = publicError(code);
     return { response: jsonResponse({ error: mapped.message, code }, mapped.status) };
+  }
+  if (action === "submit_support") {
+    const campaignObj = (resolved.row.campaign ?? {}) as Record<string, unknown>;
+    const authList = Array.isArray(resolved.row.authorities) ? resolved.row.authorities : [];
+    const hasElectoral = authList.some(
+      (item: any) => item && typeof item.constituencyCode === "string" && item.constituencyCode.trim().length > 0
+    );
+    const canonicalPlace = extractCanonicalPlaceFromLocationReference(profile.locationReference);
+    const signerState = String(campaignObj.state ?? profile.state ?? "").trim();
+    const rawSignerDistrict = String(profile.district ?? "").trim();
+    const rawSignerBlock = String(profile.block ?? "").trim();
+    const signerDistrict = String(rawSignerDistrict || canonicalPlace.district || campaignObj.district || "").trim();
+    const signerBlock = String(
+      rawSignerBlock || canonicalPlace.block || (!rawSignerDistrict || rawSignerDistrict === campaignObj.district ? campaignObj.block ?? "" : "")
+    ).trim();
+    const dataset = hasElectoral ? getElectoralDatasetForState(signerState) : null;
+    const crosswalk = hasElectoral
+      ? (() => {
+          const res = resolveConstituenciesForLocation({
+            state: signerState,
+            district: signerDistrict,
+            block: signerBlock
+          });
+          const distRes = signerDistrict
+            ? resolveConstituenciesForLocation({
+                state: signerState,
+                district: signerDistrict
+              })
+            : null;
+          return {
+            mode: res.mode,
+            requiresExplicitSelection: res.requiresExplicitSelection,
+            candidates: res.candidates,
+            likely: res.likely,
+            inDistrictCodes: distRes ? distRes.candidates.map((c) => c.acCode) : res.candidates.map((c) => c.acCode)
+          };
+        })()
+      : null;
+    const authorityCheck = validateSignerAuthoritySelection({
+      campaign: campaignObj,
+      authorities: authList,
+      selectedAuthorityId: profile.selectedAuthorityId,
+      locationReference: profile.locationReference,
+      signerDistrict,
+      signerBlock,
+      canonicalizeDistrict: dataset
+        ? (raw: string) => resolveElectoralDistrictName(dataset, raw)
+        : undefined,
+      crosswalk
+    });
+    if (!authorityCheck.ok) {
+      const mapped = publicError(authorityCheck.code);
+      return { response: jsonResponse({ error: mapped.message, code: authorityCheck.code }, mapped.status) };
+    }
+    profile.selectedAuthorityId = authorityCheck.selectedAuthorityId;
+    profile.selectedAuthorityName = authorityCheck.selectedAuthorityName;
   }
 
   const phone = canonicalPublicSigningPhone(String(overrides.phone ?? body.phone ?? signer.phone ?? ""));

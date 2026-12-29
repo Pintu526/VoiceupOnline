@@ -12,6 +12,7 @@ import { availableModels, isModel, makeExperience, type BusinessDraft } from "./
 import { createDraftGate, deleteDraft, draftStorageKey, DraftConflict, readDrafts, type SavedDraft } from "./draftStore";
 import { modelHelp, modelIcon, modelLabel } from "./modelCopy";
 import { engineRoute } from "./routes";
+import { WayToSell } from "./WayToSell";
 import { LiveApplications } from "./LiveApplications";
 import { deleteAccountDraft, mergeDrafts, saveAccountDraft } from "./accountDrafts";
 import { useOwnerAccount, type OwnerAccount } from "./useOwnerAccount";
@@ -179,6 +180,7 @@ function Applications({ drafts, account, setDrafts, saved, locale, t }: {
           })}
         </ul>
       )}
+      <WayToSell t={t} />
       <LiveApplications drafts={drafts} locale={locale} t={t} />
       {pendingDelete && <ConfirmAction title={t("remove")} message={`${pendingDelete.name} · ${t(pendingDelete.origin === "account" ? "confirmDeleteAccount" : "confirmDelete")}`}
         confirmLabel={t("remove")} t={t} cancelTarget={launch.current} fallback={heading.current}

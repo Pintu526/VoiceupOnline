@@ -18,6 +18,9 @@ import { BusinessSupport } from "./team/Support";
 import { translateTeam } from "./team/copy";
 import { BillingDesk, MyAgreements } from "./billing/Billing";
 import { translateBilling } from "./billing/copy";
+import { WhoPays } from "./money/WhoPays";
+import { LengthField } from "./LengthField";
+import { planPrice, renews } from "./length";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Building2, Plus, Store, X } from "lucide-react";
 import { Button, Modal } from "../../businessOs/design/Primitives";
@@ -37,7 +40,6 @@ import type { Proposal } from "./describe/interpret";
 import "./saas.css";
 import "./commerce/commerce.css";
 
-const interval: Record<Plan["interval"], SaasKey> = { month: "perMonth", year: "perYear", once: "once" };
 const color = (value?: string) => value && /^#[0-9a-f]{6}$/i.test(value) ? value : "#14382c";
 
 export default function SaasConsole({ businessId, locale }: { businessId?: string; locale: Locale }) {
@@ -89,7 +91,7 @@ function Businesses({ saas, user, locale, t }: { saas: Saas; user: string; local
         <div><strong>{b.name}</strong><small>{b.live ? t("live") : t("paused")}</small></div><a className="vu-button" data-variant="outline" href={`/engine/apps/business/${b.businessId}`}>{t("open")}<ArrowRight size={16} aria-hidden="true" /></a></li>)}</ul>
         : start?.ready ? <p className="eo-empty">{t("noBusinesses")}</p> : null}
       {!start?.ready && <div className="er-lead"><a className="vu-button" data-variant="primary" href="#begin" onClick={(e) => { e.preventDefault(); const to = document.getElementById("begin"); to?.scrollIntoView({ block: "start" }); to?.querySelector<HTMLElement>("textarea, input, select")?.focus({ preventScroll: true }); }}>{r("prepareNow")}</a><p>{r("prepareLead")}</p></div>}
-      {!start?.ready && <Readiness steps={start?.steps ?? []} locale={locale} check={load} />}
+      {!start?.ready && <Readiness steps={start?.steps ?? []} locale={locale} check={load} makeWorkspace={async (name) => { await saas.client.startWorkspace(name); await load(); }} />}
       <section className="es-panel es-begin" id="begin"><h2>{start?.ready ? t("startBusiness") : r("prepare")}</h2>{!start?.ready && <p>{r("prepareHelp")}</p>}
         {<CreateBusiness key={String(start?.ready)} waiting={!start?.ready} saas={saas} blueprints={data.blueprints.length ? data.blueprints : prepared} plans={data.plans} workspaces={data.workspaces} onMade={load} locale={locale} t={t} />}</section>
     </>}
@@ -165,7 +167,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
     if (!plan.ok) { action.say({ kind: "error", text: m("xCheck") }); return; } if (!isValidSlug(v.slug)) { action.say({ kind: "error", text: m("xAddress") }); return; }
     if (!run.current) { run.current = crypto.randomUUID(); started.current = performance.now(); }
     const ok = await action.run(async () => { await makeAll(saas, { blueprint: form.blueprint, name, businessSlug: `${toSlug(name, "saas")}-${run.current.slice(0, 6)}`, workspaceId: form.workspaceId, enginePlanId: form.planId, color: form.color, ...(edited ? { categories: edited } : {}), plan: plan.input, market: { name: v.name.trim(), slug: v.slug, rights: [{ territory: v.area ? ["in", v.area] : ["in"], category: [] }] }, ...(v.design ? { design: v.design } : {}) }, made.current, run.current, setStep); },
-      undefined, (code) => { if (/slug|address/.test(code)) action.say({ kind: "error", text: m("xAddress") }); });
+      undefined, (code) => { if (/slug|address/.test(code)) action.say({ kind: "error", text: m("xAddress") }); else if (code === "engine_licence_inactive") action.say({ kind: "error", text: m("xWaits") }); });
     if (ok) { forgetWords(); setDone({ ...made.current, seconds: Math.max(1, Math.round((performance.now() - started.current) / 1000)) }); void onMade(); }
   }
   const at = step ? makeSteps.indexOf(step) : -1, names: Record<MakeStep, MakeKey> = { business: "s_business", plan: "s_plan", market: "s_market", owner: "s_owner", look: "s_look" };
@@ -177,7 +179,7 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
     <label>{t("businessName")}<input required maxLength={120} value={form.name} onChange={set("name")} /></label>
     <label>{t("brandColor")}<input type="color" value={form.color} onChange={set("color")} /></label>
     <label>{t("enginePlan")}<select value={form.planId} disabled={!plans.length} onChange={set("planId")}>{!plans.length && <option value="">{r("planOpen")}</option>}{plans.map((p) => <option key={p.planId} value={p.planId}>
-      {p.name} · {formatMoney(p.priceMinor, p.currency, locale)} {t(interval[p.interval])}{p.trialDays > 0 ? ` · ${formatNumber(p.trialDays, locale)} ${t("trialOf")}` : ""}</option>)}</select></label>
+      {p.name} · {planPrice(p, locale)}{p.trialDays > 0 ? ` · ${formatNumber(p.trialDays, locale)} ${t("trialOf")}` : ""}</option>)}</select></label>
     <fieldset className="es-categories"><legend>{t("categories")}</legend>{edited && read?.own.length ? <p className="es-help">{m("own")}</p> : null}<ul className="es-chips">{categories.map((c) => { const name = categoryName(categories, c.path, locale, "");
       return <li key={pathKey(c.path)}>{name}{categories.length > 1 && <button type="button" aria-label={`${t("removePlace")}: ${name}`} onClick={() => { const rest = categories.filter((x) => !pathKey(x.path).startsWith(`${pathKey(c.path)}/`) && x !== c); if (rest.length) setEdited(rest); }}><X size={14} aria-hidden="true" /></button>}</li>; })}</ul>
       <div className="es-pair"><label>{t("newCategory")}<input maxLength={80} value={extra} onChange={(e) => setExtra(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCategory(); } }} /></label><Button variant="outline" disabled={!extra.trim()} onClick={addCategory}>{t("add")}</Button></div></fieldset>
@@ -186,6 +188,8 @@ function CreateBusiness({ saas, blueprints, plans, workspaces, onMade, locale, t
     {also && <fieldset className="es-categories" disabled={action.busy}><legend>{m("s_market")}</legend><div className="es-pair"><label>{m("name")}<input required maxLength={120} value={v.name} onChange={(e) => setMarket({ ...market, name: e.target.value })} /></label><label>{m("address")}<span className="eo-address">/engine/<input required maxLength={64} value={v.slug} aria-invalid={v.slug !== "" && !isValidSlug(v.slug)} onChange={(e) => setMarket({ ...market, slug: e.target.value.trim().toLowerCase() })} /></span></label>
       <label>{m("area")}<select value={v.area} onChange={(e) => setMarket({ ...market, area: e.target.value })}><option value="">{m("india")}</option>{states.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>{m("look")}<select value={v.design} onChange={(e) => setMarket({ ...market, design: e.target.value })}>{fitting.map((d) => <option key={d.key} value={d.key}>{say(d.name, locale)}</option>)}<option value="">{m("later")}</option></select></label>
       <label>{m("price")}<input inputMode="decimal" value={v.price} onChange={(e) => setMarket({ ...market, price: e.target.value })} /></label><label>{m("commission")}<input inputMode="decimal" value={v.commission} onChange={(e) => setMarket({ ...market, commission: e.target.value })} /></label><label>{m("trial")}<input inputMode="numeric" value={v.trial} onChange={(e) => setMarket({ ...market, trial: e.target.value })} /></label></div></fieldset>}
+    <WhoPays me="business" own={also} engine={plans.find((p) => p.planId === form.planId) ?? plans[0]} seller={also ? null : undefined} locale={locale}
+      licence={also && parseMoney(v.price, "INR") !== undefined && Number(v.commission) >= 0 ? { priceMinor: parseMoney(v.price, "INR")!, currency: "INR", interval: read?.price?.value.interval ?? "month", commissionBps: Math.round(Number(v.commission) * 100), trialDays: Number(v.trial) || 0 } : undefined} />
     {at >= 0 && <ol className="es-steps" role="status">{makeSteps.map((x, n) => <li key={x} data-now={n === at || undefined}>{m(names[x])} · {m(n < at ? "s_done" : n === at ? "s_now" : "s_wait")}</li>)}</ol>}
     <Message value={action.message} />{waiting && <p className="es-help" id="es-not-yet">{r("notYet")}</p>}<Button type="submit" variant="primary" disabled={waiting} aria-describedby={waiting ? "es-not-yet" : undefined} busy={action.busy}>{also ? m(at >= 0 && !action.busy ? "goOn" : "make") : t(action.busy ? "creating" : "create")}</Button>
   </form></div>
@@ -242,6 +246,7 @@ function Business({ saas, id, locale, t }: { saas: Saas; id: string; locale: Loc
         {plans.length > 0 && !data.marketplaces.length && <p className="eo-empty">{t("noMarketplaces")}</p>}
         <ul className="es-markets">{data.marketplaces.map((m) => <MarketplaceCard key={m.installationId} m={m} data={data} saas={saas} locale={locale} t={t} onOpen={canSell ? () => setOpen(m.installationId) : undefined} />)}</ul>
       </>}
+      {tab === "plans" && <WhoPays me="business" engine={licence ? { ...licence.plan, priceMinor: licence.agreedPriceMinor, trialDays: 0 } : undefined} locale={locale} />}
       {tab === "plans" && <Plans saas={saas} data={data} canSell={canSell && business.live} reload={load} locale={locale} t={t} />}
       {tab === "billing" && canSell && <><MyAgreements saas={saas} businessId={id} only="saas_business" onChanged={() => void load()} locale={locale} /><BillingDesk saas={saas} issuer="saas_business" id={id} plans={data.plans} locale={locale} /></>}
       {tab === "performance" && canSell && <><OutlookPanel saas={saas} businessId={id} locale={locale} /><CostPanel saas={saas} businessId={id} locale={locale} /><Performance saas={saas} businessId={id} canSettle={canSell} locale={locale} />{business.role === "owner" && <CloneTool saas={saas} businessId={id} locale={locale} />}</>}
@@ -265,7 +270,7 @@ function MarketplaceCard({ m, data, saas, locale, t, onOpen }: { m: MarketplaceR
   return <li className="es-market" style={{ ["--es-brand" as string]: color(m.branding.color) }}>
     <header><Store aria-hidden="true" size={20} /><div><h3>{m.name}</h3><small>/engine/{m.slug}</small></div><StateTag state={m.licence.state} t={t} /></header>
     <RightsList rights={m.rights} categories={data.categories} book={saas.book} locale={locale} t={t} />
-    <p className="es-help">{m.licence.plan.name} · {formatMoney(m.licence.agreedPriceMinor, m.licence.plan.currency, locale)} {t(interval[m.licence.plan.interval])}
+    <p className="es-help">{m.licence.plan.name} · {planPrice({ ...m.licence.plan, priceMinor: m.licence.agreedPriceMinor }, locale)}
       {m.licence.periodEnd && ` · ${t("until").replace("{date}", formatDate(m.licence.periodEnd, locale))}`}</p>
     <dl className="es-usage">{([["sellers", "sellers"], ["providers", "providers"], ["listings", "listings"]] as const).map(([key, label]) => <div key={key}><dt>{t(label)}</dt><dd>{formatNumber(m.usage[key], locale)} <small>{t("of")} {cap(key)}</small></dd></div>)}</dl>
     <footer><span>{m.ownerInvitation ? `${m.ownerInvitation.email} · ${t(m.ownerInvitation.status === "accepted" ? "ownerJoined" : "ownerWaiting")}` : ""}</span>
@@ -329,11 +334,11 @@ function ManageMarketplace({ saas, data, m, plans, canManage, reload, locale, t 
   return <div className="es-form">
     <Message value={action.message} />
     <section><h3>{t("licenceActions")} <StateTag state={state} t={t} /></h3>
-      <p>{licence.plan.name} · {formatMoney(licence.agreedPriceMinor, licence.plan.currency, locale)} {t(interval[licence.plan.interval])}{licence.periodEnd && ` · ${t("until").replace("{date}", formatDate(licence.periodEnd, locale))}`}</p>
+      <p>{licence.plan.name} · {planPrice({ ...licence.plan, priceMinor: licence.agreedPriceMinor }, locale)}{licence.periodEnd && ` · ${t("until").replace("{date}", formatDate(licence.periodEnd, locale))}`}</p>
       {(state === "pending" || state === "trial" || ["active", "grace", "expired"].includes(state)) && <label>{t("paymentRef")}<input maxLength={120} value={reference} onChange={(e) => setReference(e.target.value)} /></label>}
       <div className="es-actions">
         {(state === "pending" || state === "trial" || (state === "expired" && licence.plan.trialDays > 0 && licence.periodEnd)) && state !== "expired" && <Button variant="primary" busy={action.busy} onClick={() => act(() => saas.client.change(licence, "activate", reference ? { reference } : {}))}>{t("activate")}</Button>}
-        {["active", "grace", "expired"].includes(state) && licence.plan.interval !== "once" && <Button variant="primary" busy={action.busy} onClick={() => act(async () => {
+        {["active", "grace", "expired"].includes(state) && renews(licence.plan) && <Button variant="primary" busy={action.busy} onClick={() => act(async () => {
           // An expired trial is activated; an expired paid period is renewed. The server knows which it was.
           try { await saas.client.change(licence, "renew", reference ? { reference } : {}); }
           catch (error) { if (state === "expired" && toEngineError(error).code === "licence_not_renewable") await saas.client.change(licence, "activate", reference ? { reference } : {}); else throw error; }
@@ -374,16 +379,16 @@ function Plans({ saas, data, canSell, reload, locale, t }: { saas: Saas; data: C
     if (await action.run(async () => { await saas.client.createPlan({ type: "saas_business", id: data.business.businessId }, plan.input); await reload(); }, "done")) { setForm(blankPlan); try { sessionStorage.removeItem(planDraftKey(data.business.businessId)); } catch { /* nothing was stored */ } }
   }
   return <div className="es-plans"><ul className="es-markets">{data.plans.map((p) => <li key={p.planId} className="es-market" data-retired={p.status === "retired" || undefined}>
-    <header><div><h3>{p.name}</h3><small>{formatMoney(p.priceMinor, p.currency, locale)} {t(interval[p.interval])}</small></div>{p.status === "retired" && <span className="es-tag">{t("retired")}</span>}</header>
+    <header><div><h3>{p.name}</h3><small>{planPrice(p, locale)}</small></div>{p.status === "retired" && <span className="es-tag">{t("retired")}</span>}</header>
     <dl className="es-usage">{(["sellers", "providers", "listings"] as const).map((k) => <div key={k}><dt>{t(k)}</dt><dd>{p.limits[k] === null ? t("unlimited") : formatNumber(p.limits[k] ?? 0, locale)}</dd></div>)}</dl>
     <ul className="es-right-list">{p.features.includes("reverse-marketplace") && <li>{t("featureReverse")}</li>}{p.features.includes("participant-plans") && <li>{t("featureParticipants")}</li>}{p.exclusiveAllowed && <li>{t("featureExclusive")}</li>}</ul>{canSell && <PlanUse key={round} saas={saas} plan={p} locale={locale} />}
     {canSell && p.status === "active" && <Button variant="outline" busy={action.busy} aria-label={`${t("stopSelling")}: ${p.name}`} onClick={() => void action.run(async () => { await saas.client.retirePlan(p.planId); await reload(); }, "done")}>{t("stopSelling")}</Button>}</li>)}</ul>
     {canSell && <UsageTool saas={saas} plans={data.plans} locale={locale} onSaved={async () => setRound((n) => n + 1)} />}{canSell && <form className="es-form es-panel" onSubmit={submit}><h2>{t("newPlan")}</h2>
       {text("name", "planName")}
-      <div className="es-pair">{text("price", "price")}<label>{t("currency")}<select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>{["INR", "USD", "EUR", "GBP", "AED", "SGD"].map((c) => <option key={c}>{c}</option>)}</select></label>
-        <label>{t("billed")}<select value={form.interval} onChange={(e) => setForm({ ...form, interval: e.target.value as PlanForm["interval"] })}><option value="month">{t("monthly")}</option><option value="year">{t("yearly")}</option></select></label></div>
+      <LengthField value={form.interval} days={form.days} wrong={wrong === "days"} locale={locale} onChange={(next) => setForm({ ...form, ...next })} />
+      <div className="es-pair">{form.interval !== "forever" && text("price", "price")}<label>{t("currency")}<select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>{["INR", "USD", "EUR", "GBP", "AED", "SGD"].map((c) => <option key={c}>{c}</option>)}</select></label></div>
       <div className="es-pair">{text("sellers", "sellers")}{text("providers", "providers")}{text("listings", "listings")}</div><p className="es-help">{t("blankUnlimited")}</p>
-      <div className="es-pair">{text("trialDays", "trialDays")}{text("graceDays", "graceDays")}{text("commission", "commission")}</div>
+      <div className="es-pair">{form.interval !== "forever" && <>{text("trialDays", "trialDays")}{text("graceDays", "graceDays")}</>}{text("commission", "commission")}</div>
       {check("reverse", "featureReverse")}{check("participantPlans", "featureParticipants")}{check("exclusive", "featureExclusive")}
       <p className="es-help">{t("samePlanName")}</p><Message value={action.message} /><Button type="submit" variant="primary" busy={action.busy}>{t("publishPlan")}</Button></form>}
   </div>;

@@ -1,5 +1,5 @@
 -- GENERATED. READ-ONLY. DEVELOPMENT ONLY. Exact reconciliation of local migration files against the target ledger.
--- Local files: 199. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
+-- Local files: 200. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
 WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20260716', 'campaign_admin_secure_storage_auth_pilot', false, false),
   ('20260717', 'storage_policy_consolidation', false, false),
@@ -195,6 +195,7 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261225070000', 'engine_invitation_role_hardening', false, false),
   ('20261226001000', 'engine_india_day', false, false),
   ('20261227010000', 'public_portal_directory', false, false),
+  ('20261228010000', 'cp2_secondary_cc_authorities', false, false),
   ('20261228131500', 'engine_seller_terms', false, false),
   ('20261228132500', 'engine_own_workspace', false, false),
   ('20261228141500', 'workspace_subscription_authority', false, false),
@@ -412,6 +413,7 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261225070000', 'engine_invitation_role_hardening', false, false),
   ('20261226001000', 'engine_india_day', false, false),
   ('20261227010000', 'public_portal_directory', false, false),
+  ('20261228010000', 'cp2_secondary_cc_authorities', false, false),
   ('20261228131500', 'engine_seller_terms', false, false),
   ('20261228132500', 'engine_own_workspace', false, false),
   ('20261228141500', 'workspace_subscription_authority', false, false),

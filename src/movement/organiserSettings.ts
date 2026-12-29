@@ -1,7 +1,9 @@
 import type { Campaign } from "../types.ts";
 
-/** Settings that are kept with the campaign itself and not with a revision of its text. They apply at once. */
-const settings = ["secondaryAuthorityIds", "ccAuthorityIds", "publicDirectoryVisible", "featured", "displayOrder"] as const;
+/** Settings that are kept with the campaign itself and not with a revision of its configuration. They apply at once.
+ *  secondaryAuthorityIds and ccAuthorityIds belong to Campaign Studio revisions (voiceup_cp2_extended_configuration_keys)
+ *  and must never be written directly to the live campaign behind cp2_base_checksum. */
+const settings = ["publicDirectoryVisible", "featured", "displayOrder"] as const;
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /** The stored campaign with the settings that this organiser changed in the form. Nothing else of the form is taken over, and a

@@ -2181,7 +2181,8 @@ function App() {
       const refreshed = await reloadRemoteState(context);
       const refreshedState = refreshed?.state;
       if (!refreshed || !refreshedState || refreshed.context.workspaceId !== context.workspaceId) throw new Error("campaign_studio_stale");
-      // The revision holds the text of a campaign. Who gets a copy and how it stands on the homepage are kept with the campaign itself.
+      // Campaign Studio revisions govern configuration (including secondaryAuthorityIds and ccAuthorityIds).
+      // Only homepage placement settings stay directly on the live campaign so cp2_base_checksum remains valid.
       setCampaigns(refreshedState.campaigns.map(campaign => campaign.id === draft.id ? withOrganiserSettings(campaign, previous, draft) : campaign));
       setWorkspaceEditingContext(refreshed.context);
       setActiveCampaignId(draft.id);

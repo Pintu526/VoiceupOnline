@@ -80,11 +80,12 @@ test("while the server does not know the list, the campaign known for the addres
   assert.deepEqual(ids(await loadPortal("gaumata.cloud", "", { list: empty, one })), []);
 });
 
-test("only what this organiser changed is written, and nothing else of the form", () => {
+test("only homepage placement settings this organiser changed are written, and never revision-governed fields or recipients", () => {
   const opened = { id: "1", title: "T", status: "Published" }, stored = { ...opened, title: "Stored", ccAuthorityIds: ["by-somebody-else"] };
   const next = withOrganiserSettings(stored, opened, { ...opened, title: "Form", publicDirectoryVisible: true, displayOrder: 3, secondaryAuthorityIds: ["s"] });
-  assert.deepEqual(next, { ...stored, publicDirectoryVisible: true, displayOrder: 3, secondaryAuthorityIds: ["s"] });
-  assert.equal(withOrganiserSettings(stored, opened, { ...opened, title: "Form" }), stored);
+  assert.deepEqual(next, { ...stored, publicDirectoryVisible: true, displayOrder: 3 });
+  assert.equal("secondaryAuthorityIds" in next, false);
+  assert.equal(withOrganiserSettings(stored, opened, { ...opened, title: "Form", secondaryAuthorityIds: ["s"], ccAuthorityIds: ["c"] }), stored);
   assert.deepEqual(withOrganiserSettings({ ...opened, displayOrder: 2 }, { ...opened, displayOrder: 2 }, opened), opened);
 });
 

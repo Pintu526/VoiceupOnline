@@ -3,8 +3,9 @@
 // Run: PGLITE_DIR=<folder with @electric-sql/pglite> node --experimental-strip-types tests/manual/engine-own-workspace-chain.mjs
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { loadPglite } from "../support/pncDbFixture.mjs";
-const lib=await loadPglite(),root=new URL("../../supabase/",import.meta.url).pathname,dir=root+"migrations/";
+const lib=await loadPglite(),root=fileURLToPath(new URL("../../supabase/",import.meta.url)),dir=root+"migrations/";
 const db=new lib.PGlite({extensions:{pgcrypto:lib.pgcrypto}});
 await db.exec(`create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls; create role supabase_admin nologin; create role supabase_auth_admin nologin; create role authenticator nologin; create role supabase_storage_admin nologin;
 create schema auth; create schema storage; create schema extensions; create schema vault; create extension if not exists pgcrypto with schema extensions;

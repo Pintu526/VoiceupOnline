@@ -192,3 +192,77 @@
   }
   .civic-ink-onboarding form[data-campaign-brief] .primary-button { width: 100%; min-height: 50px; }
 }
+
+.civic-ink-onboarding .brief-notice .brief-clear {
+  min-height: 44px;
+  min-width: 44px;
+  background: transparent;
+  border: 0;
+  padding: .25rem .5rem;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.brief-notice .brief-clear:focus-visible { outline: 2px solid currentColor; }
+
+/* Keep the verification warning and retry available on short desktop screens. */
+@media (min-width: 760px) and (min-height: 581px) {
+  .onboarding-shell.civic-ink-onboarding:has([data-campaign-brief]) {
+    block-size: min(44rem, calc(100dvh - 36px));
+  }
+  .civic-ink-onboarding form[data-campaign-brief] {
+    max-inline-size: 100%;
+    padding-block-end: 0;
+  }
+  .civic-ink-onboarding .brief-fields > .onboarding-stop {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .125rem .625rem;
+    padding: .25rem .625rem;
+    line-height: 1.3;
+  }
+  .civic-ink-onboarding .brief-fields > .onboarding-stop p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .civic-ink-onboarding .brief-fields > .onboarding-stop button {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    min-height: 44px;
+    width: auto;
+  }
+  .civic-ink-onboarding .brief-fields > .field:has(#onboarding-campaign-name),
+  .civic-ink-onboarding .brief-fields > .field:has(textarea) {
+    grid-column: auto;
+    align-self: start;
+  }
+  .civic-ink-onboarding .brief-notice:has(.brief-clear) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .civic-ink-onboarding .brief-notice .brief-clear {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
+@media (min-width: 760px) and (min-height: 581px) and (max-height: 660px) {
+  .onboarding-backdrop:has([data-campaign-brief]) { padding-block: 4px; }
+  .onboarding-shell.civic-ink-onboarding:has([data-campaign-brief]) {
+    block-size: calc(100dvh - 8px);
+    max-height: calc(100dvh - 8px);
+    max-block-size: calc(100dvh - 8px);
+  }
+  .civic-ink-onboarding .onboarding-content:has([data-campaign-brief]) { padding-block: .25rem 0; }
+  .civic-ink-onboarding .brief-fields {
+    padding-block: .25rem;
+    row-gap: .375rem;
+  }
+  .civic-ink-onboarding .brief-fields > [role="status"] { margin-block: 0; }
+  .civic-ink-onboarding .brief-fields .brief-trial > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 .75rem;
+  }
+}

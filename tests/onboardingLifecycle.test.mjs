@@ -21,14 +21,22 @@ const completion={userId:person.id,workspaceId:'fixture-w',tenantId:'fixture-t',
   organization:{id:'fixture-org'},campaign:{id:'fixture-c',title:'Fixture campaign',description:'Fixture description',slug:'fixture-c'},shareUrl:'',shortUrl:'',qrValue:''};
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 async function settle(){for(let i=0;i<12;i++)await Promise.resolve();}
-function wizard({auth:authOverrides={},backend:backendOverrides={},onComplete=async()=>structuredClone(completion),storageDenied=false,policy={...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['email'],operationalChannels:['email'],verificationRequired:true}}={}){
+function wizard({initialUser=person,storedOwner='user:owner-1',confirmClear=true,auth:authOverrides={},backend:backendOverrides={},onComplete=async()=>structuredClone(completion),storageDenied=false,policy={...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['email'],operationalChannels:['email'],verificationRequired:true}}={}){
   const cells=[],effects=[],listeners=new Set(),timers=new Map(),calls=[];
   let cursor=0,open=true,timerId=0;
   const storage=new Map([['voiceup-onboarding-draft-v1',JSON.stringify(draft)]]);
-  const browser={localStorage:{getItem:k=>storage.get(k)??null,setItem(k,v){if(storageDenied)throw Error('storage denied');storage.set(k,v);},removeItem(k){if(storageDenied)throw Error('storage denied');storage.delete(k);}},
+  const key='voiceup-onboarding-tab-draft-v2';
+  const tab=new Map([[key,JSON.stringify({owner:storedOwner,draft})]]);
+  const authObservers=new Set();
+  const browser={confirm:()=>confirmClear,
+    sessionStorage:{getItem:k=>tab.get(k)??null,setItem(k,v){if(storageDenied)throw Error('storage denied');tab.set(k,v);},removeItem(k){if(storageDenied)throw Error('storage denied');tab.delete(k);}},
+    localStorage:{getItem:k=>storage.get(k)??null,setItem(k,v){if(storageDenied)throw Error('storage denied');storage.set(k,v);},removeItem(k){if(storageDenied)throw Error('storage denied');storage.delete(k);}},
     location:{pathname:'/start',search:'',origin:'http://localhost:5173'},screen:{width:390,height:844},
     addEventListener(){},removeEventListener(){},setInterval(fn){timers.set(++timerId,fn);return timerId;},clearInterval(id){timers.delete(id);}};
-  const auth={getCurrentSupporterIdentity:async()=>person,verifySupporterEmailOtp:async()=>{calls.push('verify');return person;},
+  const auth={getSupporterAuthClient:()=>({auth:{onAuthStateChange(fn){
+    authObservers.add(fn);fn('INITIAL_SESSION',initialUser?{user:initialUser}:null);
+    return {data:{subscription:{unsubscribe:()=>authObservers.delete(fn)}}};
+  }}}),getCurrentSupporterIdentity:async()=>person,verifySupporterEmailOtp:async()=>{calls.push('verify');return person;},
     requestSupporterEmailOtp:async()=>{calls.push('send');},ensureSupporterOtpSession:async()=>{},...authOverrides};
   const backend={getOnboardingOtpPolicy:async()=>policy,issueOnboardingEmailProof:async()=>{calls.push('proof');return'proof';},
     requestCommunicationOtp:async()=>({challengeId:'challenge',resendAfterSeconds:30}),verifyCommunicationOtp:async()=>({verificationMethod:'phone_otp',phoneOwnershipVerified:true,verificationToken:'phone-proof'}),
@@ -65,7 +73,9 @@ function wizard({auth:authOverrides={},backend:backendOverrides={},onComplete=as
   function render(){let tree;for(let i=0;i<6;i++){cursor=0;tree=context.exports.OnboardingWizard({open,onClose:close,onComplete:complete});if(!effects.length)return tree;for(const fn of effects.splice(0))fn();}throw Error('Unstable effects');}
   function nodes(){const result=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;result.push(n);visit(n.props?.children);}visit(render());return result;}
   function action(name){const n=nodes().find(n=>n.props?.onClick?.name===name);assert.ok(n,`Missing ${name}`);return n;}
-  const api={calls,storage,nodes,render,action,
+  const api={calls,storage,tab,key,authEvent(user,event=user?'SIGNED_IN':'SIGNED_OUT'){
+      for(const fn of [...authObservers])fn(event,user?{user}:null);render();
+    },nodes,render,action,
     async ready(){render();await settle();render();},
     async brief(){const form=nodes().find(n=>n.type==='form');await form.props.onSubmit({preventDefault(){}});render();},
     async send(){await action('sendOtp').props.onClick();render();},
@@ -175,7 +185,48 @@ test('Brief reports whether storage accepted or rejected the draft',async()=>{
     const status=w.nodes().find(n=>n.props?.role==='status' && n.type==='span');
     assert.ok(status);
     const text=JSON.stringify(status.props.children);
-    assert.ok(text.includes(storageDenied?'Draft could not be saved on this device':'Draft saved on this device'));
-    assert.ok(!text.includes(storageDenied?'Draft saved on this device':'Draft could not be saved on this device'));
+    assert.ok(text.includes(storageDenied?'Could not save draft':'Draft saved in this tab'));
+    assert.ok(!text.includes(storageDenied?'Draft saved in this tab':'Could not save draft'));
   }
+});
+
+const nameField=w=>w.nodes().find(n=>n.props.id==='onboarding-campaign-name').props.value;
+test('other accounts and guests cannot restore a prior owner or legacy browser draft',async()=>{
+  for(const initialUser of [{id:'other'},null]){
+    const w=wizard({initialUser});await w.ready();
+    assert.equal(nameField(w),'');
+    assert.equal(w.nodes().find(n=>n.props.type==='email').props.value,'');
+    assert.equal(w.storage.get('voiceup-onboarding-draft-v1'),JSON.stringify(draft));
+  }
+});
+test('draft survives token refresh but not account changes or sign out',async()=>{
+  for(const next of [null,{id:'other'}]){
+    const w=wizard();await w.ready();w.authEvent(person,'TOKEN_REFRESHED');
+    assert.equal(nameField(w),draft.campaignName);
+    w.authEvent(next);assert.equal(nameField(w),'');assert.equal(w.tab.has(w.key),false);
+  }
+});
+test('guest draft reload and clear cancellation, confirmation and reopen',async()=>{
+  for(const confirmClear of [true,false]){
+    const w=wizard({confirmClear,initialUser:null,storedOwner:'guest'});await w.ready();
+    assert.equal(nameField(w),draft.campaignName);
+    w.action('clearBrief').props.onClick();w.render();
+    assert.equal(w.tab.has(w.key),!confirmClear);
+    w.setOpen(false);w.setOpen(true);await w.ready();
+    assert.equal(nameField(w),confirmClear?'':draft.campaignName);
+  }
+});
+test('failed clear warns and clears visible fields',async()=>{
+  const w=wizard({storageDenied:true});await w.ready();w.action('clearBrief').props.onClick();
+  assert.equal(nameField(w),'');assert.ok(w.nodes().some(n=>n.props.role==='status'&&JSON.stringify(n.props.children).includes('Could not clear saved draft')));
+});
+test('matching OTP sign-in preserves active verification and clears the tab on success',async()=>{
+  const w=wizard({initialUser:null,storedOwner:'guest',auth:{verifySupporterEmailOtp:async()=>{w.authEvent(person);return person;}}});
+  await w.ready();await w.brief();await w.send();w.code();await w.verify();
+  assert.equal(w.success(),true);assert.equal(w.tab.has(w.key),false);
+});
+test('unrelated sign-in during verification cancels provision and removes draft',async()=>{
+  const w=wizard({initialUser:null,storedOwner:'guest',auth:{verifySupporterEmailOtp:async()=>{w.authEvent({id:'other',email:'other@example.test'});return person;}}});
+  await w.ready();await w.brief();await w.send();w.code();await w.verify();
+  assert.equal(w.calls.includes('complete'),false);assert.equal(nameField(w),'');assert.equal(w.tab.has(w.key),false);
 });

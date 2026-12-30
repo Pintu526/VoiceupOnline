@@ -42,6 +42,7 @@ import {
 } from "../backend";
 import {
   ensureSupporterOtpSession,
+  getSupporterAuthClient,
   getCurrentSupporterIdentity,
   requestSupporterEmailOtp,
   verifySupporterEmailOtp
@@ -57,7 +58,7 @@ import {
   type OnboardingOtpPolicy
 } from "../onboardingOtpPolicy";
 
-const DRAFT_KEY = "voiceup-onboarding-draft-v1";
+const DRAFT_KEY = "voiceup-onboarding-tab-draft-v2";
 const SESSION_KEY = "voiceup-onboarding-session-v1";
 const EVENTS_KEY = "voiceup-onboarding-events-v1";
 const OTP_RATE_KEY = "voiceup-onboarding-otp-rate-v1";
@@ -179,16 +180,27 @@ function getDefaultDraft(): OnboardingDraft {
   };
 }
 
-function loadDraft(): OnboardingDraft {
-  if (typeof window === "undefined") return getDefaultDraft();
+function loadDraft(owner: string): OnboardingDraft {
+  const fresh = getDefaultDraft();
   try {
-    const stored = window.localStorage.getItem(DRAFT_KEY);
-    if (!stored) return getDefaultDraft();
-    const kept = JSON.parse(stored) as Partial<OnboardingDraft>, fresh = getDefaultDraft();
-    return { ...fresh, ...kept, country: kept.countryChosen && kept.country ? kept.country : fresh.country };
-  } catch {
-    return getDefaultDraft();
-  }
+    const raw = window.sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return fresh;
+    const record = JSON.parse(raw);
+    if (record?.owner !== owner || !record.draft) return fresh;
+    const kept = record.draft;
+    for (const key of ["campaignName", "campaignGoal", "businessName", "mobileNumber", "email", "language"] as const) {
+      if (typeof kept[key] === "string") fresh[key] = kept[key];
+    }
+    if (kept.countryChosen === true && typeof kept.country === "string" && kept.country) {
+      fresh.country = kept.country;
+      fresh.countryChosen = true;
+    }
+  } catch { /* Continue with a blank form when storage is unavailable. */ }
+  return fresh;
+}
+
+function hasBriefContent(d: OnboardingDraft) {
+  return Boolean(d.campaignName || d.campaignGoal || d.businessName || d.mobileNumber || d.email || d.countryChosen);
 }
 
 function captureTracking(): OnboardingTracking {
@@ -370,10 +382,14 @@ const campaignBriefCopy = {
     terms: "1-day trial for new accounts · Monthly limits apply during the trial",
     limits: "100 signatures · 10 scans · Messaging excluded",
     next: "Continue to verification",
-    saved: "Draft saved on this device",
-    failed: "Draft could not be saved on this device",
+    saved: "Draft saved in this tab",
+    failed: "Could not save draft",
+    privacy: "Contact details verify your account. Clear your draft on shared devices.",
+    clear: "Clear draft",
+    confirmClear: "Clear this tab’s campaign draft and contact details?",
+    cleared: "Draft cleared",
+    clearFailed: "Could not clear saved draft",
     setup: "Continue setup",
-    privacy: "Verify your account with your contact details. Drafts may stay on this device.",
     stepLabel: "Step",
     invalid: "Check the highlighted fields.",
     organisation: "Name or organisation",
@@ -386,10 +402,14 @@ const campaignBriefCopy = {
     terms: "नए खातों के लिए एक दिन का परीक्षण · मासिक सीमाएँ लागू हैं",
     limits: "100 हस्ताक्षर · 10 स्कैन · संदेश शामिल नहीं हैं",
     next: "सत्यापन के लिए आगे बढ़ें",
-    saved: "मसौदा इस डिवाइस पर सहेजा गया",
-    failed: "मसौदा इस डिवाइस पर सहेजा नहीं जा सका",
+    saved: "मसौदा इस टैब में सहेजा गया",
+    failed: "मसौदा सहेजा नहीं जा सका",
+    privacy: "संपर्क विवरण खाते की पुष्टि के लिए हैं। साझा डिवाइस पर मसौदा मिटाएँ।",
+    clear: "मसौदा मिटाएँ",
+    confirmClear: "इस टैब से अभियान का मसौदा और संपर्क विवरण मिटाएँ?",
+    cleared: "मसौदा मिटा दिया गया",
+    clearFailed: "सहेजा गया मसौदा मिटाया नहीं जा सका",
     setup: "आगे बढ़ें",
-    privacy: "संपर्क विवरण खाते के सत्यापन के लिए हैं। मसौदा इस डिवाइस पर रह सकता है।",
     stepLabel: "चरण",
     invalid: "चिह्नित जानकारी जाँचें।",
     organisation: "नाम या संस्था",
@@ -402,10 +422,14 @@ const campaignBriefCopy = {
     terms: "ନୂଆ ଖାତା ପାଇଁ ଗୋଟିଏ ଦିନର ପରୀକ୍ଷଣ · ମାସିକ ସୀମା ଲାଗୁ ହୁଏ",
     limits: "100ଟି ସ୍ୱାକ୍ଷର · 10ଟି ସ୍କାନ୍ · ବାର୍ତ୍ତା ସୁବିଧା ନାହିଁ",
     next: "ଯାଞ୍ଚ ପାଇଁ ଆଗକୁ ଯାଆନ୍ତୁ",
-    saved: "ଚିଠା ଏହି ଡିଭାଇସରେ ସଞ୍ଚୟ ହୋଇଛି",
-    failed: "ଏହି ଡିଭାଇସରେ ଚିଠା ସଞ୍ଚୟ ହୋଇପାରିଲା ନାହିଁ",
+    saved: "ଚିଠା ଏହି ଟ୍ୟାବ୍‌ରେ ସଞ୍ଚୟ ହୋଇଛି",
+    failed: "ଚିଠା ସଞ୍ଚୟ ହୋଇପାରିଲା ନାହିଁ",
+    privacy: "ଖାତା ଯାଞ୍ଚ ପାଇଁ ଯୋଗାଯୋଗ ତଥ୍ୟ ଦିଅନ୍ତୁ। ଅନ୍ୟମାନେ ବ୍ୟବହାର କରୁଥିବା ଡିଭାଇସରେ ଚିଠା ଲିଭାନ୍ତୁ।",
+    clear: "ଚିଠା ଲିଭାନ୍ତୁ",
+    confirmClear: "ଏହି ଟ୍ୟାବ୍‌ରୁ ଅଭିଯାନର ଚିଠା ଓ ଯୋଗାଯୋଗ ତଥ୍ୟ ଲିଭାଇବେ କି?",
+    cleared: "ଚିଠା ଲିଭିଗଲା",
+    clearFailed: "ଚିଠା ଲିଭାଇବା ସମ୍ଭବ ହେଲା ନାହିଁ",
     setup: "ଆଗକୁ ବଢ଼ନ୍ତୁ",
-    privacy: "ଖାତା ଯାଞ୍ଚ ପାଇଁ ଯୋଗାଯୋଗ ବିବରଣୀ ଆବଶ୍ୟକ। ଚିଠା ଏହି ଡିଭାଇସରେ ରହିପାରେ।",
     stepLabel: "ପଦକ୍ଷେପ",
     invalid: "ଚିହ୍ନିତ ତଥ୍ୟ ଯାଞ୍ଚ କରନ୍ତୁ।",
     organisation: "ନାମ ବା ସଂସ୍ଥା",
@@ -420,7 +444,11 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const { language, setLanguage } = useTranslation();
   const [briefSaved, setBriefSaved] = useState<boolean | null>(null);
   const briefCopy = campaignBriefCopy[language === "hi" || language === "or" ? language : "en"];
-  const [draft, setDraft] = useState<OnboardingDraft>(() => loadDraft());
+  const [draft, setDraft] = useState<OnboardingDraft>(getDefaultDraft);
+  const [draftOwner, setDraftOwner] = useState<string | null>(null);
+  const ownerRef = useRef<string | null>(null);
+  const expectedLogin = useRef<{ email?: string; anonymous?: boolean } | null>(null);
+  const [clearStatus, setClearStatus] = useState<"cleared" | "clearFailed" | null>(null);
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [otpChallengeId, setOtpChallengeId] = useState("");
@@ -462,7 +490,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     otpPolicy.operationalChannels.includes(channel)
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     operationsRef.current.invalidate();
     provisionStartedRef.current = false;
     setIsSendingOtp(false);
@@ -479,10 +507,44 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     setCreationLog([]);
     setErrors({});
     userSelectedOtpChannelRef.current = false;
+    expectedLogin.current = null;
+    ownerRef.current = null;
+    setDraftOwner(null);
+    setDraft(getDefaultDraft());
+    setBriefSaved(null);
+    setClearStatus(null);
+    setGoOnWhenReady(false);
     if (!open) return;
-    setDraft(loadDraft());
     trackEvent("onboarding_opened", { path: tracking.landingPath });
-    return () => { operationsRef.current.invalidate(); };
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    try {
+      const { subscription } = getSupporterAuthClient().auth.onAuthStateChange((event, session) => {
+        if (!active) return;
+        const user = session?.user;
+        const next = user?.id ? "user:" + user.id : session ? null : "guest";
+        const previous = ownerRef.current;
+        if (next === previous && event !== "SIGNED_OUT") return;
+        ownerRef.current = next;
+        setDraftOwner(next);
+        if (previous === null && event !== "SIGNED_OUT" && next) {
+          const restored = loadDraft(next);
+          setDraft(current => hasBriefContent(current) ? current : restored);
+          return;
+        }
+        try { window.sessionStorage.removeItem(DRAFT_KEY); } catch { /* No storage access. */ }
+        const expected = expectedLogin.current;
+        if (event === "SIGNED_IN" && user?.id && expected &&
+            ((expected.email && expected.email === user.email?.trim().toLowerCase()) ||
+             (expected.anonymous && "is_anonymous" in user && user.is_anonymous === true))) {
+          expectedLogin.current = null;
+          return;
+        }
+        resetBrief();
+      }).data;
+      unsubscribe = () => subscription.unsubscribe();
+    } catch { /* Keep edits in memory if Auth cannot identify the session. */ }
+    return () => { active = false; unsubscribe?.(); operationsRef.current.invalidate(); };
   }, [open]);
 
   useEffect(() => {
@@ -517,10 +579,10 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
   // Continue was pressed before VoiceUp answered: go on as soon as it does. A second failure is shown, never retried silently.
   useEffect(() => {
-    if (!goOnWhenReady || (!otpPolicyReady && !otpMessage)) return;
+    if (!open || !goOnWhenReady || (!otpPolicyReady && !otpMessage)) return;
     setGoOnWhenReady(false);
     if (otpPolicyReady) briefRef.current?.requestSubmit();
-  }, [goOnWhenReady, otpPolicyReady, otpMessage]);
+  }, [open, goOnWhenReady, otpPolicyReady, otpMessage]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -540,26 +602,58 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   }, [open, step]);
 
   useEffect(() => {
-    if (!open || step >= 5) return;
+    if (!open || step !== 0 || !draftOwner || ownerRef.current !== draftOwner) return;
+    if (!hasBriefContent(draft)) {
+      setBriefSaved(null);
+      try { window.sessionStorage.removeItem(DRAFT_KEY); } catch { /* Clear action reports failures. */ }
+      return;
+    }
     try {
-      window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ owner: draftOwner, draft }));
       setBriefSaved(true);
     } catch {
       setBriefSaved(false);
     }
-  }, [draft, open, step]);
+  }, [draft, draftOwner, open, step]);
+
+  function resetBrief() {
+    operationsRef.current.invalidate();
+    provisionStartedRef.current = false;
+    expectedLogin.current = null;
+    setIsSendingOtp(false);
+    setIsVerifyingOtp(false);
+    setIsProvisioning(false);
+    setGoOnWhenReady(false);
+    setResult(null);
+    setCreationLog([]);
+    setDraft({ ...getDefaultDraft(), language: language === "hi" ? "Hindi" : language === "or" ? "Odia" : "English" });
+    setStep(0);
+    setErrors({});
+    setBriefSaved(null);
+    setClearStatus(null);
+    setOtpMessage("");
+    setOtpChallengeId("");
+    setEmailOtpRequested(false);
+    setOtpInput("");
+    setOtpAttempts(0);
+    setResendSeconds(0);
+  }
+
+  function clearBrief() {
+    if (!window.confirm(briefCopy.confirmClear)) return;
+    resetBrief();
+    try {
+      window.sessionStorage.removeItem(DRAFT_KEY);
+      setClearStatus("cleared");
+    } catch { setClearStatus("clearFailed"); }
+    briefRef.current?.querySelector<HTMLElement>("#onboarding-campaign-name")?.focus();
+  }
 
   useEffect(() => {
     if (!open || !result) return;
     return subscribeWorkspaceEditingContextInvalidation((reason) => {
       if (reason !== "authentication_changed" && reason !== "workspace_selection_changed") return;
-      operationsRef.current.invalidate();
-      provisionStartedRef.current = false;
-      setResult(null);
-      setStep(0);
-      setEmailOtpRequested(false);
-      setOtpChallengeId("");
-      setOtpInput("");
+      resetBrief();
     });
   }, [open, result]);
 
@@ -595,6 +689,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     operationsRef.current.invalidate();
     setIsVerifyingOtp(false);
     setIsSendingOtp(false);
+    setClearStatus(null);
     setDraft((current) => ({ ...current, ...values }));
     if (values.email !== undefined) {
       setEmailOtpRequested(false);
@@ -667,7 +762,10 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     if (normalizePhone(draft.mobileNumber).replace(/\D/g, "").length < 7) {
       throw new Error("A valid mobile number is required for this verification channel. Go back and enter your number.");
     }
-    await ensureSupporterOtpSession();
+    const expected = { anonymous: true };
+    expectedLogin.current = expected;
+    try { await ensureSupporterOtpSession(); }
+    finally { if (expectedLogin.current === expected) expectedLogin.current = null; }
     if (!operationsRef.current.isCurrent(operation)) return;
     const result = await requestCommunicationOtp({
       identifier: draft.mobileNumber,
@@ -766,7 +864,11 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     setIsVerifyingOtp(true);
     try {
       if (selectedOtpChannel === "email") {
-        const identity = await verifySupporterEmailOtp(draft.email, otpInput);
+        const expected = { email: draft.email.trim().toLowerCase() };
+        expectedLogin.current = expected;
+        const identity = await verifySupporterEmailOtp(draft.email, otpInput).finally(() => {
+          if (expectedLogin.current === expected) expectedLogin.current = null;
+        });
         if (!operationsRef.current.isCurrent(operation)) return;
         if (identity.email !== draft.email.trim().toLowerCase()) {
           throw new Error("Verified email does not match creator email.");
@@ -866,7 +968,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
       });
       setCreationLog([normalizedCompletion.restored ? "phase3.lifecycleRestored" : "phase3.lifecycleCreated"]);
       setStep(5);
-      try { window.localStorage.removeItem(DRAFT_KEY); } catch { /* Optional draft cache. */ }
+      try { window.sessionStorage.removeItem(DRAFT_KEY); } catch { /* Optional draft cache. */ }
     } catch (error) {
       if (!operationsRef.current.isCurrent(operation)) return;
       provisionStartedRef.current = false;
@@ -1150,9 +1252,12 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     <small id="brief-privacy">{briefCopy.privacy}</small>
                     <span role="status">
                     {Object.keys(errors).length > 0 && <b>{briefCopy.invalid} </b>}
+                    {clearStatus && briefCopy[clearStatus]}
                     {briefSaved === true && <><CheckCircle2 size={16} /> {briefCopy.saved}</>}
                     {briefSaved === false && <><AlertCircle size={16} /> {briefCopy.failed}</>}
                   </span>
+                  {(hasBriefContent(draft) || clearStatus === "clearFailed") &&
+                    <button className="brief-clear" type="button" onClick={clearBrief}>{briefCopy.clear}</button>}
                   </div>
                   <button aria-describedby="brief-privacy" className="primary-button" type="submit" disabled={isVerifyingOtp || isProvisioning || goOnWhenReady || (otpPolicyReady && otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
                     {otpPolicyReady && otpPolicy.verificationRequired ? briefCopy.next : briefCopy.setup}

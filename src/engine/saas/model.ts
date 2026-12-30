@@ -57,10 +57,13 @@ export function combineRights(territories: readonly Path[], categories: readonly
 }
 /** The places and categories behind a set of rights, when it is such a combination; otherwise undefined. */
 export function splitRights(rights: readonly Right[]): { territories: Path[]; categories: Path[]; exclusive: boolean } | undefined {
-  const unique = (paths: Path[]) => [...new Map(paths.map((p) => [pathKey(p), p])).values()];
+  const unique = (paths: Path[]) => [...new Map(paths.map((p) => [JSON.stringify(p), p])).values()];
   const territories = unique(rights.map((r) => r.territory)), categories = unique(rights.map((r) => r.category));
   const exclusive = rights.some((r) => r.exclusive);
   if (territories.length * categories.length !== rights.length || rights.some((r) => Boolean(r.exclusive) !== exclusive)) return;
+  // A duplicate can mask an absent pair even when the total matches the grid.
+  const pairs = new Set(rights.map((r) => JSON.stringify([r.territory, r.category])));
+  if (pairs.size !== rights.length) return;
   return { territories, categories, exclusive };
 }
 

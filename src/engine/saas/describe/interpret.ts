@@ -114,8 +114,8 @@ function nameIn(original: string): Found<string> | undefined {
 }
 
 function commissionIn(original: string, text: string): Found<number> | undefined {
-  const word = "(?:commission|cut|कमीशन|କମିସନ|କମିଶନ)", number = "(\\d{1,3}(?:\\.\\d{1,2})?)\\s*(?:%|percent|per cent|प्रतिशत|ପ୍ରତିଶତ)";
-  const m = new RegExp(`${number}[^.!?।\\n]{0,30}?${word}|${word}[^.!?।\\n\\d]{0,30}?${number}`, "u").exec(text);
+  const word = "(?:commission|cut|कमीशन|କମିସନ|କମିଶନ)", number = "(?<![\\d.+−-])(?<!\\d,)(\\d{1,3}(?:\\.\\d{1,2})?)\\s*(?:%|percent|per cent|प्रतिशत|ପ୍ରତିଶତ)";
+  const m = new RegExp(`${number}[^.!?।%\\n\\d]{0,30}?${word}|${word}[^.!?।\\n\\d]{0,30}?${number}`, "u").exec(text);
   const value = Number(m?.[1] ?? m?.[2]);
   return m && value <= 100 ? { value: Math.round(value * 100), because: original.slice(m.index, m.index + m[0].length) } : undefined;
 }
@@ -128,7 +128,7 @@ function priceIn(original: string, text: string): Found<PriceFact> | undefined {
   return currency && minor !== undefined ? { value: { minor: minor as number, currency, interval: /^(?:year|साल|वर्ष|ବର୍ଷ)/u.test(m[5]) ? "year" : "month" }, because: original.slice(m.index, m.index + m[0].length) } : undefined;
 }
 function trialIn(original: string, text: string): Found<number> | undefined {
-  const m = /(\d{1,3})[\s-]*(?:days?|दिन|ଦିନ)[\s-]*(?:free|trial|मुफ़्त|मुफ्त|फ्री|ମାଗଣା)/u.exec(text);
+  const m = /(?<![\d.+−-])(?<!\d,)(\d{1,3})[\s-]*(?:days?|दिन|ଦିନ)[\s-]*(?:free|trial|मुफ़्त|मुफ्त|फ्री|ମାଗଣା)/u.exec(text);
   return m && Number(m[1]) <= 365 ? { value: Number(m[1]), because: original.slice(m.index, m.index + m[0].length) } : undefined;
 }
 

@@ -277,8 +277,7 @@ async function ensureOnboardingMembership(
   };
 
   const first = await admin
-    .from("voiceup_workspace_members")
-    .upsert(row, options);
+    .from("voiceup_workspace_members").upsert(row, options);
 
   if (!first.error) return;
 
@@ -295,8 +294,7 @@ async function ensureOnboardingMembership(
     : "";
 
   const legacy = await admin
-    .from("voiceup_workspace_members")
-    .upsert({ ...row, email: verifiedEmail }, options);
+    .from("voiceup_workspace_members").upsert({ ...row, email: verifiedEmail }, options);
 
   if (legacy.error) throw legacy.error;
 }

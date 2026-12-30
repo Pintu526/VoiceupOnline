@@ -43,10 +43,11 @@ function wizard({auth:authOverrides={},backend:backendOverrides={},onComplete=as
   react.useLayoutEffect=react.useEffect;
   const context=vm.createContext({exports:{},Error,HTMLElement:class {},window:browser,document:{referrer:''},navigator:{language:'en-IN',maxTouchPoints:0,userAgent:'fixture'},URLSearchParams,
     require(name){
+      if(name==='./campaignBrief.css')return {};
       if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
       if(name==='framer-motion')return{AnimatePresence:'animate',motion:new Proxy({},{get:(_,k)=>`motion.${k}`})};
       if(name==='lucide-react')return new Proxy({},{get:(_,k)=>k});
-      if(name.includes('useTranslation'))return{useTranslation:()=>({t:k=>k})};
+      if(name.includes('useTranslation'))return{useTranslation:()=>({t:k=>k,language:'en'})};
       if(name==='./civicInkCopy')return civicCopy;
       if(name==='./civicInkUtils')return civicUtils;if(name.endsWith('/countries'))return countries;
       if(name.includes('onboardingOperationScope'))return{createOnboardingOperationScope};
@@ -166,4 +167,15 @@ test('changing the draft invalidates an optional-verification operation before p
   await w.ready();const first=w.nodes().find(n=>n.type==='form').props.onSubmit({preventDefault(){}});
   w.nodes().find(n=>n.type==='input'&&n.props.type==='email').props.onChange({target:{value:'different@example.test'}});
   pending.resolve(person);await first;assert.equal(w.calls.includes('complete'),false);assert.equal(w.success(),false);
+});
+
+test('Brief reports whether storage accepted or rejected the draft',async()=>{
+  for(const storageDenied of [false,true]){
+    const w=wizard({storageDenied});await w.ready();
+    const status=w.nodes().find(n=>n.props?.role==='status' && n.type==='span');
+    assert.ok(status);
+    const text=JSON.stringify(status.props.children);
+    assert.ok(text.includes(storageDenied?'Draft could not be saved on this device':'Draft saved on this device'));
+    assert.ok(!text.includes(storageDenied?'Draft saved on this device':'Draft could not be saved on this device'));
+  }
 });

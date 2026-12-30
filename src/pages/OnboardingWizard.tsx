@@ -1,3 +1,4 @@
+import "./campaignBrief.css";
 import { here, tell } from "../i18n/phrases";
 import { countryChoices, deviceCountry } from "../onboarding/countries";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -363,9 +364,62 @@ function ProvisioningSkeleton() {
   );
 }
 
+const campaignBriefCopy = {
+  en: {
+    heading: "Create your campaign",
+    terms: "1-day trial for new accounts · Monthly limits apply during the trial",
+    limits: "100 signatures · 10 scans · Messaging excluded",
+    next: "Continue to verification",
+    saved: "Draft saved on this device",
+    failed: "Draft could not be saved on this device",
+    setup: "Continue setup",
+    privacy: "Verify your account with your contact details. Drafts may stay on this device.",
+    stepLabel: "Step",
+    invalid: "Check the highlighted fields.",
+    organisation: "Name or organisation",
+    countryHint: "Suggested from your time zone. Change if needed.",
+    name: "Safe school crossings",
+    goal: "Collect 75 signatures to request a zebra crossing outside the school."
+  },
+  hi: {
+    heading: "अपना अभियान बनाएँ",
+    terms: "नए खातों के लिए एक दिन का परीक्षण · मासिक सीमाएँ लागू हैं",
+    limits: "100 हस्ताक्षर · 10 स्कैन · संदेश शामिल नहीं हैं",
+    next: "सत्यापन के लिए आगे बढ़ें",
+    saved: "मसौदा इस डिवाइस पर सहेजा गया",
+    failed: "मसौदा इस डिवाइस पर सहेजा नहीं जा सका",
+    setup: "आगे बढ़ें",
+    privacy: "संपर्क विवरण खाते के सत्यापन के लिए हैं। मसौदा इस डिवाइस पर रह सकता है।",
+    stepLabel: "चरण",
+    invalid: "चिह्नित जानकारी जाँचें।",
+    organisation: "नाम या संस्था",
+    countryHint: "समय क्षेत्र के आधार पर चुना गया। ज़रूरत हो तो बदलें।",
+    name: "सुरक्षित स्कूल मार्ग",
+    goal: "स्कूल के सामने ज़ेब्रा क्रॉसिंग की माँग के लिए 75 हस्ताक्षर जुटाएँ।"
+  },
+  or: {
+    heading: "ଆପଣଙ୍କ ଅଭିଯାନ ଆରମ୍ଭ କରନ୍ତୁ",
+    terms: "ନୂଆ ଖାତା ପାଇଁ ଗୋଟିଏ ଦିନର ପରୀକ୍ଷଣ · ମାସିକ ସୀମା ଲାଗୁ ହୁଏ",
+    limits: "100ଟି ସ୍ୱାକ୍ଷର · 10ଟି ସ୍କାନ୍ · ବାର୍ତ୍ତା ସୁବିଧା ନାହିଁ",
+    next: "ଯାଞ୍ଚ ପାଇଁ ଆଗକୁ ଯାଆନ୍ତୁ",
+    saved: "ଚିଠା ଏହି ଡିଭାଇସରେ ସଞ୍ଚୟ ହୋଇଛି",
+    failed: "ଏହି ଡିଭାଇସରେ ଚିଠା ସଞ୍ଚୟ ହୋଇପାରିଲା ନାହିଁ",
+    setup: "ଆଗକୁ ବଢ଼ନ୍ତୁ",
+    privacy: "ଖାତା ଯାଞ୍ଚ ପାଇଁ ଯୋଗାଯୋଗ ବିବରଣୀ ଆବଶ୍ୟକ। ଚିଠା ଏହି ଡିଭାଇସରେ ରହିପାରେ।",
+    stepLabel: "ପଦକ୍ଷେପ",
+    invalid: "ଚିହ୍ନିତ ତଥ୍ୟ ଯାଞ୍ଚ କରନ୍ତୁ।",
+    organisation: "ନାମ ବା ସଂସ୍ଥା",
+    countryHint: "ସମୟ ମଣ୍ଡଳ ଅନୁସାରେ ବଛାଯାଇଛି। ଆବଶ୍ୟକ ହେଲେ ବଦଳାନ୍ତୁ।",
+    name: "ସୁରକ୍ଷିତ ସ୍କୁଲ ରାସ୍ତା",
+    goal: "ସ୍କୁଲ ସାମ୍ନାରେ ଜେବ୍ରା କ୍ରସିଂ ଦାବିରେ 75ଟି ସ୍ୱାକ୍ଷର ସଂଗ୍ରହ କରନ୍ତୁ।"
+  }
+};
+
 export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizardProps) {
   const { t } = useTranslation();
   const { language, setLanguage } = useTranslation();
+  const [briefSaved, setBriefSaved] = useState<boolean | null>(null);
+  const briefCopy = campaignBriefCopy[language === "hi" || language === "or" ? language : "en"];
   const [draft, setDraft] = useState<OnboardingDraft>(() => loadDraft());
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -396,6 +450,13 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const userSelectedOtpChannelRef = useRef(false);
   const shellRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  function focusBriefError() {
+    window.requestAnimationFrame(() => {
+      const field = briefRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView({ block: "center", inline: "nearest" });
+    });
+  }
   const otpInputPolicy = getOnboardingOtpInputPolicy(selectedOtpChannel);
   const availableOtpChannels = otpPolicy.enabledChannels.filter((channel) =>
     otpPolicy.operationalChannels.includes(channel)
@@ -480,7 +541,12 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
   useEffect(() => {
     if (!open || step >= 5) return;
-    try { window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* Optional draft cache. */ }
+    try {
+      window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      setBriefSaved(true);
+    } catch {
+      setBriefSaved(false);
+    }
   }, [draft, open, step]);
 
   useEffect(() => {
@@ -550,12 +616,14 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     if (!otpPolicyReady) {
       const missing = validateDraft(draft, selectedOtpChannel);
       setErrors(missing);
+      if (Object.keys(missing).length) focusBriefError();
       if (Object.keys(missing).length === 0) { setOtpMessage(""); setGoOnWhenReady(true); setPolicyTry((current) => current + 1); }
       return;
     }
     const nextErrors = validateDraft(draft, selectedOtpChannel);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
+      focusBriefError();
       trackEvent("onboarding_validation_failed", { step: "brief" });
       return;
     }
@@ -885,8 +953,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
               <ArrowLeft size={18} />
             </button>
             <div>
-              <span className="eyebrow">{t("phase3.eyebrow")}</span>
-              <h2 id="onboarding-title">{t("phase3.headline")}</h2>
+              {step !== 0 && <span className="eyebrow">{t("phase3.eyebrow")}</span>}
+              <h2 id="onboarding-title">{step === 0 ? briefCopy.heading : t("phase3.headline")}</h2>
             </div>
             <button
               className="secondary-button icon-button"
@@ -933,6 +1001,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                 aria-current={index === step ? "step" : undefined}
               >
                 <strong>{index + 1}</strong>
+                {index === 0 && step === 0 && <b className="brief-progress">{briefCopy.stepLabel} 1 / {progressSteps.length} · </b>}
                 {index === 3 ? t("phase3.lifecycleCampaign") : t(`phase3.step${index}`)}
               </span>
             ))}
@@ -940,7 +1009,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
           <div className="onboarding-content" ref={contentRef} tabIndex={-1}>
             {step === 0 && (
-              <form className="onboarding-form" ref={briefRef} onSubmit={submitBasics} noValidate>
+              <form className="onboarding-form" data-campaign-brief="true" ref={briefRef} onSubmit={submitBasics} noValidate>
+                <div className="brief-fields">
                 {!otpPolicyReady && (
                   otpMessage ? <div className="error-message onboarding-stop" role="alert">
                     <p>{onboardingMessage(language, "Signing up cannot start yet.")} {onboardingMessage(language, otpMessage)}</p>
@@ -979,11 +1049,11 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     </select>
                   </label>
                 )}
-                <div className="onboarding-intro-card">
+                <div className="brief-trial">
                   <Sparkles size={24} />
                   <div>
-                    <strong>{t("phase3.introTitle")}</strong>
-                    <p>{t("phase3.introBody")}</p>
+                    <strong>{briefCopy.terms}</strong>
+                    <div>{briefCopy.limits}</div>
                   </div>
                 </div>
 
@@ -993,7 +1063,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     id="onboarding-campaign-name"
                     value={draft.campaignName}
                     onChange={(event) => updateDraft({ campaignName: event.target.value })}
-                    placeholder={t("phase3.campaignPlaceholder")}
+                    placeholder={briefCopy.name}
                     aria-invalid={Boolean(errors.campaignName)} aria-describedby={errors.campaignName ? "onboarding-error-campaignName" : undefined}
                   />
                   {errors.campaignName && <small id="onboarding-error-campaignName" className="field-error" role="alert">{civicInkText(language, "campaignNameError")}</small>}
@@ -1004,8 +1074,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   <textarea
                     value={draft.campaignGoal}
                     onChange={(event) => updateDraft({ campaignGoal: event.target.value })}
-                    placeholder={t("phase3.goalPlaceholder")}
-                    rows={3}
+                    placeholder={briefCopy.goal}
+                    rows={2}
                     aria-invalid={Boolean(errors.campaignGoal)} aria-describedby={errors.campaignGoal ? "onboarding-error-campaignGoal" : undefined}
                   />
                   {errors.campaignGoal && <small id="onboarding-error-campaignGoal" className="field-error" role="alert">{civicInkText(language, "campaignGoalError")}</small>}
@@ -1017,7 +1087,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     <input
                       value={draft.businessName}
                       onChange={(event) => updateDraft({ businessName: event.target.value })}
-                      placeholder={t("phase3.orgPlaceholder")}
+                      placeholder={briefCopy.organisation}
                       aria-invalid={Boolean(errors.businessName)} aria-describedby={errors.businessName ? "onboarding-error-businessName" : undefined}
                     />
                     {errors.businessName && <small id="onboarding-error-businessName" className="field-error" role="alert">{civicInkText(language, "businessNameError")}</small>}
@@ -1025,9 +1095,10 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   <label className="field">
                     <span className="label">{civicInkText(language, selectedOtpChannel === "email" ? "mobileOptional" : "mobileRequired")}</span>
                     <input
+                      autoComplete="tel" type="tel"
                       value={draft.mobileNumber}
                       onChange={(event) => updateDraft({ mobileNumber: event.target.value })}
-                      placeholder={civicInkText(language, "mobilePlaceholder")}
+                      placeholder={draft.country === "India" || draft.country === "IN" ? "+91 98XXX XXXXX" : civicInkText(language, "mobilePlaceholder")}
                       inputMode="tel"
                       aria-invalid={Boolean(errors.mobileNumber)} aria-describedby={errors.mobileNumber ? "onboarding-error-mobileNumber" : undefined}
                     />
@@ -1039,6 +1110,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   <label className="field">
                     <span className="label">{civicInkText(language, "emailRequired")}</span>
                     <input
+                      autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false}
                       value={draft.email}
                       onChange={(event) => updateDraft({ email: event.target.value })}
                       placeholder="you@example.com"
@@ -1053,6 +1125,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                 <label className="field">
                   <span className="label">{t("phase3.country")}</span>
                   <select
+                    autoComplete="country-name"
                     value={draft.country}
                     aria-invalid={Boolean(errors.country)}
                     onChange={(event) => updateDraft({ country: event.target.value, countryChosen: true })}
@@ -1064,17 +1137,25 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     <option value="Other">{onboardingMessage(language, "Another place")}</option>
                   </select>
                   <small>
-                    {errors.country ? onboardingMessage(language, "Choose a country.") : draft.countryChosen || !tracking.detectedCountry ? "" : onboardingMessage(language, "Taken from the clock of this device. Change it if it is wrong.")}
+                    {errors.country ? onboardingMessage(language, "Choose a country.") : draft.countryChosen || !tracking.detectedCountry ? "" : briefCopy.countryHint}
                   </small>
                 </label>
 
                 {!otpPolicy.verificationRequired && otpMessageStatus === "error" && otpMessage && (
                   <p className="error-message" role="alert">{onboardingMessage(language, otpMessage)}</p>
                 )}
+                </div>
                 <div className="onboarding-actions">
-                  <span><ShieldCheck size={16} /> {t("phase3.autoSave")}</span>
-                  <button className="primary-button" type="submit" disabled={isVerifyingOtp || isProvisioning || goOnWhenReady || (otpPolicyReady && otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
-                    {t("phase3.continueOtp")}
+                  <div className="brief-notice">
+                    <small id="brief-privacy">{briefCopy.privacy}</small>
+                    <span role="status">
+                    {Object.keys(errors).length > 0 && <b>{briefCopy.invalid} </b>}
+                    {briefSaved === true && <><CheckCircle2 size={16} /> {briefCopy.saved}</>}
+                    {briefSaved === false && <><AlertCircle size={16} /> {briefCopy.failed}</>}
+                  </span>
+                  </div>
+                  <button aria-describedby="brief-privacy" className="primary-button" type="submit" disabled={isVerifyingOtp || isProvisioning || goOnWhenReady || (otpPolicyReady && otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
+                    {otpPolicyReady && otpPolicy.verificationRequired ? briefCopy.next : briefCopy.setup}
                   </button>
                 </div>
               </form>

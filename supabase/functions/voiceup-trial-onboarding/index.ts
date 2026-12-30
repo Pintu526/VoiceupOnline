@@ -44,9 +44,18 @@ function addDaysIso(days: number) {
 }
 
 function inferGoal(goalText: string) {
-  const numberMatch = String(goalText || "").replace(/,/g, "").match(/\d{2,}/);
+  const numberMatch = String(goalText || "").replace(/,/g, "").match(/(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|crores?|thousand|million)\b|\d{2,}/i);
   if (!numberMatch) return 100;
-  const parsed = Number(numberMatch[0]);
+  const unitMultipliers: Record<string, number> = {
+    lakh: 100000, lakhs: 100000,
+    lac: 100000, lacs: 100000,
+    crore: 10000000, crores: 10000000,
+    thousand: 1000, million: 1000000
+  };
+  const parsed = numberMatch[2]
+    ? Math.round(Number(numberMatch[1]) *
+        unitMultipliers[numberMatch[2].toLowerCase()])
+    : Number(numberMatch[0]);
   if (!Number.isFinite(parsed)) return 100;
   return Math.min(Math.max(parsed, 25), 1000000);
 }
@@ -246,6 +255,52 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
   };
 }
 
+async function ensureOnboardingMembership(
+  admin: ReturnType<typeof createAdminClient>,
+  workspaceId: string,
+  caller: {
+    id: string;
+    email?: string | null;
+    email_confirmed_at?: string | null
+  }
+) {
+  const row = {
+    workspace_id: workspaceId,
+    user_id: caller.id,
+    role: "workspace_admin",
+    active: true
+  };
+
+  const options = {
+    onConflict: "workspace_id,user_id",
+    ignoreDuplicates: true
+  };
+
+  const first = await admin
+    .from("voiceup_workspace_members")
+    .upsert(row, options);
+
+  if (!first.error) return;
+
+  if (
+    first.error.code !== "23502" ||
+    !/null value in column "email" of relation "voiceup_workspace_members"/i
+      .test(first.error.message || "")
+  ) {
+    throw first.error;
+  }
+
+  const verifiedEmail = caller.email_confirmed_at
+    ? String(caller.email || "").trim().toLowerCase()
+    : "";
+
+  const legacy = await admin
+    .from("voiceup_workspace_members")
+    .upsert({ ...row, email: verifiedEmail }, options);
+
+  if (legacy.error) throw legacy.error;
+}
+
 async function issueCustomerSession(
   admin: ReturnType<typeof createAdminClient>,
   workspaceId: string,
@@ -426,13 +481,7 @@ Deno.serve(async (req) => {
           .maybeSingle();
         if (creationError) throw creationError;
         if (creation) {
-          const { error: restoreBindError } = await admin.from("voiceup_workspace_members").upsert({
-            workspace_id: restorationWorkspaceId,
-            user_id: caller.id,
-            role: "workspace_admin",
-            active: true
-          }, { onConflict: "workspace_id,user_id", ignoreDuplicates: true });
-          if (restoreBindError) throw restoreBindError;
+          await ensureOnboardingMembership(admin, restorationWorkspaceId, caller);
           const refreshed = await readMembership();
           if (refreshed.error) throw refreshed.error;
           currentMembership = refreshed.data;
@@ -499,13 +548,7 @@ Deno.serve(async (req) => {
       actorUserId: caller.id,
       changeSource: "trial_onboarding"
     });
-    const { error: bindError } = await admin.from("voiceup_workspace_members").upsert({
-      workspace_id: workspaceId,
-      user_id: caller.id,
-      role: "workspace_admin",
-      active: true
-    }, { onConflict: "workspace_id,user_id", ignoreDuplicates: true });
-    if (bindError) throw bindError;
+    await ensureOnboardingMembership(admin, workspaceId, caller);
     const { data: createdMembership, error: createdMembershipError } = await admin
       .from("voiceup_workspace_members")
       .select("role,active")

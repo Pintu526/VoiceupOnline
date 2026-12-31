@@ -91,7 +91,47 @@ try {
     expected.sort()
   );
 
-  assert.equal(applied, 197);
+  const { readdirSync } = await import("node:fs");
+
+  const migrations = readdirSync(
+    new URL("../../supabase/migrations/", import.meta.url)
+  ).filter(file => file.endsWith(".sql"));
+
+  assert.ok(migrations.length >= 201, "Migration inventory reduced");
+
+  const versions = migrations.map(file => file.split("_")[0]);
+
+  assert.equal(
+    new Set(versions).size,
+    versions.length,
+    "Duplicate migration versions detected"
+  );
+
+  const recorded = await c.all(`
+    SELECT version FROM supabase_migrations.schema_migrations
+  `);
+
+  const required = migrations
+    .filter(file => !expected.includes(file))
+    .map(file => file.split("_")[0])
+    .sort();
+
+  assert.deepEqual(
+    recorded.map(row => row.version).sort(),
+    required,
+    "Migration ledger mismatch"
+  );
+
+  assert.ok(
+    required.includes("20261230220000"),
+    "Campaign creation assets migration missing"
+  );
+
+  assert.equal(applied, migrations.length - expected.length);
+
+  console.log("TOTAL MIGRATIONS:", migrations.length);
+  console.log("MIGRATION LEDGER: PASS");
+  console.log("CAMPAIGN ASSETS MIGRATION: PASS");
 
   console.log("P01 GUARD: PASS");
   console.log("MIGRATION EXCEPTION CHECK: PASS");

@@ -1,3 +1,4 @@
+import * as offices from '../src/campaignStudio/trialAuthorities.ts';
 import * as countries from '../src/onboarding/countries.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -38,7 +39,7 @@ function wizard({initialUser=person,storedOwner='user:owner-1',confirmClear=true
     return {data:{subscription:{unsubscribe:()=>authObservers.delete(fn)}}};
   }}}),getCurrentSupporterIdentity:async()=>person,verifySupporterEmailOtp:async()=>{calls.push('verify');return person;},
     requestSupporterEmailOtp:async()=>{calls.push('send');},ensureSupporterOtpSession:async()=>{},...authOverrides};
-  const backend={getOnboardingOtpPolicy:async()=>policy,issueOnboardingEmailProof:async()=>{calls.push('proof');return'proof';},
+  const backend={reviewTrialCampaign:async()=>({revision:completion,principal:person.id,expires:Date.now()+60000,signature:'test-review'}),getOnboardingOtpPolicy:async()=>policy,issueOnboardingEmailProof:async()=>{calls.push('proof');return'proof';},
     requestCommunicationOtp:async()=>({challengeId:'challenge',resendAfterSeconds:30}),verifyCommunicationOtp:async()=>({verificationMethod:'phone_otp',phoneOwnershipVerified:true,verificationToken:'phone-proof'}),
     subscribeWorkspaceEditingContextInvalidation(fn){listeners.add(fn);return()=>listeners.delete(fn);},...backendOverrides};
   const jsx=(type,props)=>({type,props:props??{}});
@@ -51,6 +52,13 @@ function wizard({initialUser=person,storedOwner='user:owner-1',confirmClear=true
   react.useLayoutEffect=react.useEffect;
   const context=vm.createContext({exports:{},Error,HTMLElement:class {},window:browser,document:{referrer:''},navigator:{language:'en-IN',maxTouchPoints:0,userAgent:'fixture'},URLSearchParams,
     require(name){
+      if(name.endsWith('/IndiaAdministrativeHierarchy'))return {INDIA_STATE_AND_UNION_TERRITORY_NAMES:['Odisha']};
+      if(name.endsWith('/trialAuthorities'))return offices;
+      if(name.endsWith('/CampaignMedia'))return {CampaignMedia:'media',CampaignDownloads:'downloads'};
+      if(name.endsWith('/mediaClient'))return {};
+      if(name.endsWith('/PreviewModes'))return {PreviewModes:'modes'};
+      if(name.endsWith('/TrialTemplatePicker'))return {TrialTemplatePicker:'templates'};
+      if(name.endsWith('/campaignStudioPublicPreview'))return {renderCampaignStudioPublicPreview:async()=>'<main>Preview</main>'};
       if(name==='./campaignBrief.css')return {};
       if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
       if(name==='framer-motion')return{AnimatePresence:'animate',motion:new Proxy({},{get:(_,k)=>`motion.${k}`})};
@@ -65,6 +73,17 @@ function wizard({initialUser=person,storedOwner='user:owner-1',confirmClear=true
       if(name.includes('utils/referrals'))return{downloadQrPosterSvg(){}};if(name.includes('utils/qr'))return{downloadQrPng(){}};
       if(name.includes('QrCodeGraphic'))return{QrCodeGraphic:'qr'};
       if (name.endsWith('/i18n/phrases')) return { here: x => x, tell: x => x, phrase: (_, x) => x };
+      // VOICEUP_AI_PRESENTATION_BOUNDARY
+      if(name==="../components/CampaignAIUpload")return {
+        CampaignAIContext:{Provider:"campaign-ai-context"},
+        CampaignAIUpload:"campaign-ai-upload"
+      };
+      // VOICEUP_GOAL_WORDS_BOUNDARY
+      if(name==="../components/GoalNumberWords")return {
+        __esModule:true,
+        default:"goal-number-words",
+        GoalNumberWords:"goal-number-words"
+      };
       throw Error(`Unexpected dependency ${name}`);
     }});
   vm.runInContext(code,context);
@@ -73,14 +92,19 @@ function wizard({initialUser=person,storedOwner='user:owner-1',confirmClear=true
   function render(){let tree;for(let i=0;i<6;i++){cursor=0;tree=context.exports.OnboardingWizard({open,onClose:close,onComplete:complete});if(!effects.length)return tree;for(const fn of effects.splice(0))fn();}throw Error('Unstable effects');}
   function nodes(){const result=[];function visit(n){if(Array.isArray(n))return n.forEach(visit);if(!n||typeof n!=='object')return;result.push(n);visit(n.props?.children);}visit(render());return result;}
   function action(name){const n=nodes().find(n=>n.props?.onClick?.name===name);assert.ok(n,`Missing ${name}`);return n;}
+  // Existing lifecycle journeys include the creator's explicit approval after verification.
+  async function approveIfReady(){
+    const approve=nodes().find(n=>n.props?.onClick?.name==='confirmPublication');
+    if(approve)await approve.props.onClick();
+  }
   const api={calls,storage,tab,key,authEvent(user,event=user?'SIGNED_IN':'SIGNED_OUT'){
       for(const fn of [...authObservers])fn(event,user?{user}:null);render();
     },nodes,render,action,
     async ready(){render();await settle();render();},
-    async brief(){const form=nodes().find(n=>n.type==='form');await form.props.onSubmit({preventDefault(){}});render();},
+    async brief(){const form=nodes().find(n=>n.type==='form');await form.props.onSubmit({preventDefault(){}});render();await approveIfReady();},
     async send(){await action('sendOtp').props.onClick();render();},
     code(value='12345678'){nodes().find(n=>n.type==='input'&&n.props.autoComplete==='one-time-code').props.onChange({target:{value}});render();},
-    verify(){return action('verifyOtp').props.onClick();},
+    async verify(approve=true){await action('verifyOtp').props.onClick();if(approve)await approveIfReady();},
     setOpen(value){open=value;render();},
     invalidate(reason){for(const listener of [...listeners])listener(reason);render();},
     ticks(n){for(let i=0;i<n;i++){for(const fn of [...timers.values()])fn();render();}},
@@ -229,4 +253,18 @@ test('unrelated sign-in during verification cancels provision and removes draft'
   const w=wizard({initialUser:null,storedOwner:'guest',auth:{verifySupporterEmailOtp:async()=>{w.authEvent({id:'other',email:'other@example.test'});return person;}}});
   await w.ready();await w.brief();await w.send();w.code();await w.verify();
   assert.equal(w.calls.includes('complete'),false);assert.equal(nameField(w),'');assert.equal(w.tab.has(w.key),false);
+});
+
+test('verification alone cannot publish, editing discards approval and double confirmation commits once',async()=>{
+  const w=wizard();await w.ready();await w.brief();await w.send();w.code();await w.verify(false);
+  assert.equal(w.calls.includes('complete'),false);
+  assert.equal(w.nodes().find(n=>n.type==='iframe').props.sandbox,'');
+  w.action('goBack').props.onClick();
+  assert.equal(w.nodes().some(n=>n.props.onClick?.name==='confirmPublication'),false);
+  assert.equal(w.calls.includes('complete'),false);
+  const v=wizard();await v.ready();await v.brief();await v.send();v.code();await v.verify(false);
+  const publish=v.action('confirmPublication').props.onClick;
+  await Promise.all([publish(),publish()]);
+  assert.equal(v.calls.filter(x=>x==='complete').length,1);
+  assert.equal(v.success(),true);
 });

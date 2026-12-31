@@ -1,0 +1,147 @@
+import { CampaignAIUpload } from "../components/CampaignAIUpload";
+import { useEffect, useRef, useState } from "react";
+import { describeFile, MAX_BYTES, validManifest, type LocalFile, type MediaScope } from "./media";
+import { readMedia, uploadMedia, type UploadScope } from "./mediaClient";
+import type { Language } from "../i18n/provider";
+
+const copy={
+  en:["Banner and documents","Select images","Zoom","Horizontal position","Vertical position","Describe this banner","Use crop","Cancel","Add documents","Remove","Download","Choose a JPEG, PNG or WebP up to 8 MB. Documents must be PDF or DOCX, up to 2 MB each, maximum four.","File unavailable or invalid. Check the file and try again.","Files become public with the campaign. Only use material you have permission to publish.","Preparing files…","Documents","Reposition"],
+  hi:["बैनर और दस्तावेज़","चित्र चुनें","ज़ूम","क्षैतिज स्थिति","लंबवत स्थिति","बैनर का विवरण","कटे चित्र का उपयोग करें","रद्द करें","दस्तावेज़ जोड़ें","हटाएँ","डाउनलोड करें","JPEG, PNG या WebP 8 MB तक। अधिकतम चार PDF या DOCX, प्रत्येक 2 MB तक।","फ़ाइल उपलब्ध नहीं या अमान्य है। जाँच कर फिर कोशिश करें।","अभियान के साथ फ़ाइलें सार्वजनिक होंगी। केवल अधिकृत सामग्री का उपयोग करें।","फ़ाइलें तैयार हो रही हैं…","दस्तावेज़","स्थिति बदलें"],
+  or:["ବ୍ୟାନର ଓ ଦଲିଲ","ଛବି ବାଛନ୍ତୁ","ଜୁମ୍","ଅନୁଭୂମିକ ସ୍ଥିତି","ଭୂଲମ୍ବ ସ୍ଥିତି","ବ୍ୟାନର ବିବରଣୀ","କଟା ଛବି ରଖନ୍ତୁ","ବାତିଲ","ଦଲିଲ ଯୋଡ଼ନ୍ତୁ","ହଟାନ୍ତୁ","ଡାଉନଲୋଡ୍","JPEG, PNG କିମ୍ବା WebP 8 MB ପର୍ଯ୍ୟନ୍ତ। ସର୍ବାଧିକ ଚାରିଟି PDF କିମ୍ବା DOCX, ପ୍ରତିଟି 2 MB ପର୍ଯ୍ୟନ୍ତ।","ଫାଇଲ ଉପଲବ୍ଧ ନାହିଁ କିମ୍ବା ଅବୈଧ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।","ଅଭିଯାନ ସହ ଫାଇଲ ସାର୍ବଜନୀନ ହେବ। କେବଳ ଅନୁମୋଦିତ ବିଷୟ ବ୍ୟବହାର କରନ୍ତୁ।","ଫାଇଲ ପ୍ରସ୍ତୁତ ହେଉଛି…","ଦଲିଲ","ସ୍ଥିତି ବଦଳାନ୍ତୁ"]
+};
+
+export function CampaignDownloads({files,scope,language}: {files?: LocalFile[] | null; scope?: MediaScope; language: Language}) {
+  const [error,fail]=useState(false);
+  const [loading,load]=useState(false);
+  const docs=files?.filter(f=>f.mime!=="image/jpeg") ?? [];
+  if (!docs.length) return null;
+  const t=copy[language];
+  return <section style={{overflowWrap:"anywhere",paddingBlock:8}}>
+    <strong>{t[15]}</strong>
+    {docs.map(f=><div key={f.id}><button type="button" className="secondary-button" disabled={loading}
+      style={{maxWidth:"100%",whiteSpace:"normal",textAlign:"start"}} onClick={async()=>{
+        fail(false);load(true);
+        try {
+          const file=await readMedia(scope,f);
+          const url=URL.createObjectURL(new Blob([file],{type:"application/octet-stream"}));
+          const link=document.createElement("a");link.href=url;link.download=file.name;link.click();
+          setTimeout(()=>URL.revokeObjectURL(url),30000);
+        } catch {fail(true);} finally {load(false);}
+      }}>{t[10]} · {f.name}</button></div>)}
+    {error && <p role="alert">{t[12]}</p>}
+  </section>;
+}
+
+export function CampaignMedia({files=[],language,scope,change,pending}:{
+  files?:LocalFile[]; language:Language; scope?:Exclude<UploadScope,{trial:true}>;
+  change:(files:LocalFile[])=>void; pending:(busy:boolean)=>void;
+}) {
+  const t=copy[language];
+  const [images,select]=useState<File[]>([]);
+  const [image,choose]=useState<File>();
+  const [bitmap,draw]=useState<ImageBitmap>();
+  const [zoom,scale]=useState(100),[x,moveX]=useState(50),[y,moveY]=useState(50);
+  const [alt,describe]=useState("");
+  const [error,fail]=useState(false),[busy,working]=useState(false);
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const banner=files.find(f=>f.mime==="image/jpeg");
+  const [url,show]=useState("");
+  const alive=useRef(false);
+  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;pending(false);};},[]);
+  useEffect(()=>{
+    let current=true, value="";
+    show("");
+    if(banner) void readMedia(scope,banner).then(f=>{if(current){value=URL.createObjectURL(f);show(value);}},()=>{if(current)fail(true);});
+    return ()=>{current=false;if(value)URL.revokeObjectURL(value);};
+  },[banner?.id,scope?.workspaceId,scope?.campaignId]);
+  useEffect(()=>{
+    if(!image)return;
+    let valid=true, loaded: ImageBitmap|undefined;
+    draw(undefined);
+    void createImageBitmap(image).then(b=>{
+      if(!valid){b.close();return;}
+      if(b.width*b.height>40000000){b.close();fail(true);return;}
+      loaded=b;draw(b);
+    },()=>{if(valid)fail(true);});
+    return ()=>{valid=false;loaded?.close();};
+  },[image]);
+  useEffect(()=>{
+    const ctx=canvas.current?.getContext("2d");
+    if(!bitmap||!ctx)return;
+    const ratio=Math.max(1600/bitmap.width,900/bitmap.height)*zoom/100;
+    const w=bitmap.width*ratio,h=bitmap.height*ratio;
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,1600,900);
+    ctx.drawImage(bitmap,(1600-w)*x/100,(900-h)*y/100,w,h);
+  },[bitmap,zoom,x,y]);
+  function edit(f?:File) {
+    choose(f);scale(100);moveX(50);moveY(50);describe(f?.name==="banner.jpg"?banner?.alt??"":"");
+    pending(!!f);fail(false);
+  }
+  async function apply(next:()=>Promise<LocalFile[]>) {
+    if (busy)return;
+    pending(true);working(true);fail(false);
+    try {
+      const list=await next();
+      if(!validManifest(list.map(({file:_file,...meta})=>meta)))throw Error();
+      const saved=scope ? await uploadMedia(scope,list) : list;
+      if(alive.current){change(saved);edit();}
+    } catch { if(alive.current){fail(true);pending(!!image);} }
+    finally {if(alive.current)working(false);}
+  }
+  return <details style={{gridColumn:"1 / -1",minWidth:0,overflowWrap:"anywhere"}} open={!!image || undefined}>
+    <summary>{t[0]}</summary>
+    <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0,display:"grid",gap:10}}>
+      <small>{t[11]} {t[13]}</small>
+      {banner && !image && <div>{url&&<img style={{width:"100%",maxWidth:560}} src={url} alt={banner.alt}/>}
+        <button type="button" onClick={async()=>{try{edit(await readMedia(scope,banner));}catch{fail(true);}}}>{t[16]}</button>
+        <button type="button" onClick={()=>void apply(async()=>files.filter(f=>f!==banner))}>{t[9]}</button></div>}
+      <CampaignAIUpload kind="image"><label className="field">{t[1]}<input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={e=>{
+        const items=Array.from(e.target.files??[]);e.target.value="";
+        if(!items.length)return;
+        if(items.length>6||items.some(f=>!/^image\/(png|jpeg|webp)$/.test(f.type)||!f.size||f.size>8*1024*1024)){fail(true);return;}
+        select(items);edit(items[0]);
+      }}/></label></CampaignAIUpload>
+      {images.length>0 && <div>{images.map((f,i)=><button type="button" key={i} aria-pressed={image===f} onClick={()=>edit(f)}>{f.name}</button>)}</div>}
+      {image && <>
+        <canvas ref={canvas} width={1600} height={900} style={{width:"100%",maxWidth:640,aspectRatio:"16/9"}}/>
+        {[zoom,x,y].map((v,i)=><label key={i}>{t[2+i]}<input type="range" min={i?0:100} max={i?100:300}
+          value={v} onChange={e=>[scale,moveX,moveY][i](Number(e.target.value))}/></label>)}
+        <label className="field">{t[5]}<input maxLength={240} value={alt} onChange={e=>describe(e.target.value)}/></label>
+        <button type="button" className="primary-button" disabled={!bitmap || !alt.trim()} onClick={()=>void apply(async()=>{
+          const blob=await new Promise<Blob>((resolve,reject)=>canvas.current!.toBlob(b=>b?resolve(b):reject(),"image/jpeg",0.9));
+          const file=new File([blob],"banner.jpg",{type:"image/jpeg"});
+          return [{...await describeFile(file,alt),file},...files.filter(f=>f!==banner)];
+        })}>{t[6]}</button>
+        <button type="button" onClick={()=>edit()}>{t[7]}</button>
+      </>}
+      {!image && <>
+        <CampaignAIUpload kind="document"><label className="field">{t[8]}<input type="file" multiple accept=".pdf,.docx" onChange={e=>{
+          const selected=Array.from(e.target.files??[]);e.target.value="";
+          if(!selected.length)return;
+          void apply(async()=>{
+            if(selected.length>4 || selected.some(f=>f.size>MAX_BYTES))throw Error();
+            return [...files,...await Promise.all(selected.map(async file=>({...await describeFile(file),file})))];
+          });
+        }}/></label></CampaignAIUpload>
+        {files.filter(f=>f!==banner).map(f=><button type="button" key={f.id} onClick={()=>void apply(async()=>files.filter(v=>v!==f))}>{t[9]} · {f.name}</button>)}
+        <CampaignDownloads language={language} scope={scope} files={files}/>
+      </>}
+    </fieldset>
+    {busy && <p role="status">{t[14]}</p>}
+    {error && <p role="alert">{t[12]}</p>}
+  </details>;
+}
+
+export function PublishedBanner({files,slug}:{files:LocalFile[];slug:string}) {
+  const banner=files.find(f=>f.mime==="image/jpeg");
+  const [src,setSrc]=useState("");
+  useEffect(()=>{
+    let active=true,url="";
+    setSrc("");
+    if(banner) void readMedia({slug},banner).then(file=>{
+      if(active){url=URL.createObjectURL(file);setSrc(url);}
+    }).catch(()=>{ /* Keep the public story available if storage is offline. */ });
+    return ()=>{active=false;if(url)URL.revokeObjectURL(url);};
+  },[slug,banner]);
+  return src && banner ? <img style={{width:"100%",height:"auto"}} alt={banner.alt} src={src}/> : null;
+}

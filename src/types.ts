@@ -501,6 +501,7 @@ export interface Campaign {
    */
   adminProvisioningStatus?: "unprovisioned" | "provisioned" | "provisioning_failed";
   qrLabel: string;
+  campaignMedia?: import("./campaignStudio/media").CampaignFile[];
   heroImage: string;
   heroImagePosition: string;
   heroImageZoom: number;

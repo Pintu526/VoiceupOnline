@@ -1,3 +1,7 @@
+import {validManifest} from "../../../src/campaignStudio/media.ts";
+import {assetBucket,assetFolder,assetKey,trialAssetScope} from "../_shared/campaignAssetScope.ts";
+import { trialOfficeRule } from "../../../src/campaignStudio/trialAuthorities.ts";
+import { validTrialTargets, reviewSignature } from "../_shared/trialReview.ts";
 import {
   corsHeaders,
   commitWorkspaceStateAtomic,
@@ -90,10 +94,10 @@ function buildPublicUrl(origin: string, slug: string) {
 }
 
 function buildState(payload: any, workspaceId: string, existingSlugs: string[], verifiedUserId: string, publicOrigin: string) {
-  const campaignId = createId("cmp");
+  const campaignId = payload.campaignMedia?.length ? "cmp-trial-"+workspaceId.slice("workspace-onboarding-".length) : createId("cmp");
   const userId = verifiedUserId;
   const tenantId = createId("tenant");
-  const title = titleCase(payload.campaignName);
+  const title = String(payload.campaignName).trim();
   const baseSlug = slugify(payload.campaignName || payload.campaignGoal);
   const slugSet = new Set(existingSlugs);
   let slug = baseSlug;
@@ -102,7 +106,8 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     slug = `${baseSlug}-${suffix}`;
     suffix += 1;
   }
-  const goal = inferGoal(payload.campaignGoal);
+  const goal = payload.supporterGoal;
+  const activeParticipantGoal = payload.activeParticipantGoal;
   const trialEndsAt = addDaysIso(1);
   const country = String(payload.country || "India");
   const ownerEmail = String(payload.email || "").trim();
@@ -134,18 +139,19 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     signatureWalletBalanceInr: 0,
     signaturePinPrefix: "VUP"
   };
+  const office = trialOfficeRule(country, payload.trialState, payload.officeId);
   const campaign = {
     id: campaignId,
     title,
     slug,
     category: inferCategory(`${payload.campaignName} ${payload.campaignGoal}`),
-    description: `${organization.name} is launching a public campaign in ${country} to ${String(payload.campaignGoal || "").trim()} Add your voice and help build visible support.`,
+    description: String(payload.campaignGoal).trim(),
     appealContent: `I support "${title}" and request the relevant authority, community leaders, and stakeholders to take timely action. ${String(payload.campaignGoal || "").trim()}`,
-    authorityTargetLevel: "country",
+    authorityTargetLevel: payload.trialState ? "state" : "country",
     authoritySelectionMode: "admin_enforced",
-    selectedAuthorityId: "",
+    selectedAuthorityId: office?.id ?? "",
     geographyMode: "global",
-    campaignScope: country === "Other" ? "global" : "national",
+    campaignScope: payload.trialState ? "state_province" : country === "Other" ? "global" : "national",
     country,
     donationEnabled: false,
     donationLockedBySaas: false,
@@ -155,15 +161,16 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     donationPaymentDetails: "",
     donationAllowOneTime: true,
     donationAllowRecurring: false,
-    state: "",
+    state: payload.trialState,
     district: "",
     block: "",
     panchayat: "",
-    location: country,
+    location: [payload.trialState, country].filter(Boolean).join(", "),
     postalCode: "",
     startDate: new Date().toISOString().slice(0, 10),
     endDate: addDaysIso(30),
     goal,
+    activeParticipantGoal,
     status: "Published",
     consentText: "I consent to this organization storing my details and using them only for this campaign.",
     requiredFields: ["name", "phone"],
@@ -180,6 +187,7 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     adminPasscode: createSecureToken("camp").slice(0, 18),
     qrLabel: "VOICEUP-GLOBAL-TRIAL",
     heroImage: "",
+    ...(payload.campaignMedia?.length ? {campaignMedia:payload.campaignMedia} : {}),
     heroImagePosition: "center center",
     heroImageZoom: 120,
     campaignVideoUrl: "",
@@ -209,7 +217,7 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
       action: "campaign.published",
       actor: ownerEmail || String(payload.mobileNumber || ""),
       campaignId,
-      description: "Published campaign from 60-second onboarding",
+      description: "Published approved trial campaign",
       createdAt: new Date().toISOString(),
       metadata: { shareUrl: campaign.shareUrl, trialEndsAt }
     }
@@ -230,7 +238,7 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     state: {
       campaigns: [campaign],
       signers: [],
-      authorities: [],
+      authorities: office ? [office] : [],
       organization,
       scanItems: [],
       locationOverrides: {},
@@ -322,7 +330,8 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const body = await parseJson(req);
-    const payload = body?.payload ?? {};
+    const reviewing = body?.action === "review";
+    const payload = (reviewing ? body.reviewDraft : body?.payload) ?? {};
     const caller = await getUser(req);
     if (!caller?.id) {
       return jsonResponse({ error: "A valid onboarding session is required.", code: "onboarding_session_required" }, 401);
@@ -355,6 +364,36 @@ Deno.serve(async (req) => {
         error: "A verified account identity is required.",
         code: "onboarding_identity_required"
       }, 401);
+    }
+
+    if (!validTrialTargets(payload) || ![payload.businessName,payload.campaignName,payload.campaignGoal].every(x => typeof x === "string" && x.trim() && x.length <= 10000)) {
+      return jsonResponse({error:"Check your campaign details and targets."},400);
+    }
+    if (payload.campaignMedia !== undefined) {
+      if (!validManifest(payload.campaignMedia)) return jsonResponse({error:"Invalid attachments"},400);
+      const scope=await trialAssetScope(caller.id);
+      if (scope.workspaceId!==bootstrapWorkspaceId) return jsonResponse({error:"Invalid scope"},403);
+      const folder=await assetFolder(scope.workspaceId,scope.campaignId);
+      const {data,error}=await admin.storage.from(assetBucket).list(folder,{limit:100});
+      const available=new Set(data?.map(entry=>folder+"/"+entry.name));
+      for (const file of payload.campaignMedia) {
+        if(error || !available.has(await assetKey(folder,file))) return jsonResponse({error:"Missing attachment"},409);
+      }
+    }
+    const candidate = buildState(payload, bootstrapWorkspaceId, [], caller.id, resolvePublicOrigin());
+    const { adminUrl: _admin, adminPasscode: _pass, adminEmail: _email, id: _id, slug: _slug, shareUrl: _url, ...content } = candidate.result.campaign;
+    if (payload.officeId && !content.selectedAuthorityId) return jsonResponse({error:"Office outside campaign scope."},400);
+    const revision = { authorities: candidate.state.authorities, campaign: content, organization: { name: candidate.result.organization.name } };
+    const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    if (reviewing) {
+      const expires = Date.now() + 10 * 60_000;
+      const signature = await reviewSignature(secret,caller.id,payload,revision,expires);
+      return jsonResponse({ revision, expires, signature, principal: caller.id });
+    }
+    const approval = payload.approval;
+    if (approval?.confirmed !== true || typeof approval.signature !== "string" ||
+      await reviewSignature(secret,caller.id,payload,revision,approval.expires,approval.signature) !== true) {
+      return jsonResponse({error:"Review the current campaign before publishing.",code:"review_required"},409);
     }
 
     let proofHash = "";
@@ -537,6 +576,8 @@ Deno.serve(async (req) => {
       caller.id,
       resolvePublicOrigin()
     );
+    // Keep dates identical to the authenticated review even across midnight.
+    Object.assign(built.result.campaign, content);
     await commitWorkspaceStateAtomic(admin, {
       workspaceId,
       expectedUpdatedAt: null,

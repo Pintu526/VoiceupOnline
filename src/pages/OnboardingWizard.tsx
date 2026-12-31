@@ -1,3 +1,11 @@
+import { CampaignAIContext } from "../components/CampaignAIUpload";
+import { GoalNumberWords } from "../components/GoalNumberWords";
+import {CampaignMedia,CampaignDownloads} from "../campaignStudio/CampaignMedia";
+import {uploadMedia,previewBanner} from "../campaignStudio/mediaClient";
+import { INDIA_STATE_AND_UNION_TERRITORY_NAMES } from "../businessOs/geography/IndiaAdministrativeHierarchy";
+import { trialOffices } from "../campaignStudio/trialAuthorities";
+import { PreviewModes } from "../campaignStudio/PreviewModes";
+import { TrialTemplatePicker } from "../campaignStudio/TrialTemplatePicker";
 import "./campaignBrief.css";
 import { here, tell } from "../i18n/phrases";
 import { countryChoices, deviceCountry } from "../onboarding/countries";
@@ -34,6 +42,7 @@ import { getCampaignAdminUrl, getCampaignPublicUrl } from "../utils/campaign";
 import { normalizeOnboardingCompletionUrls } from "../onboardingF03";
 import { createOnboardingOperationScope } from "../onboardingOperationScope";
 import {
+  reviewTrialCampaign,
   getOnboardingOtpPolicy,
   issueOnboardingEmailProof,
   requestCommunicationOtp,
@@ -77,6 +86,11 @@ export interface OnboardingDraft {
   country: string;
   /** The person chose the country. Without this it follows the device, also in a draft kept from an earlier visit. */
   countryChosen?: boolean;
+  supporterGoal?: number;
+  activeParticipantGoal?: number;
+  trialState?: string;
+  officeId?: string;
+  templateHint?: string;
 }
 
 export interface OnboardingAnalyticsEvent {
@@ -116,6 +130,8 @@ export interface OnboardingSession {
 }
 
 export interface OnboardingCompletionPayload extends OnboardingDraft {
+  campaignMedia?: import("../campaignStudio/media").CampaignFile[];
+  approval?: { confirmed: true; signature: string; expires: number };
   otpVerifiedAt: string;
   otpVerificationToken: string;
   otpChannel: OnboardingOtpChannel;
@@ -195,12 +211,17 @@ function loadDraft(owner: string): OnboardingDraft {
       fresh.country = kept.country;
       fresh.countryChosen = true;
     }
+    if (Number.isSafeInteger(kept.supporterGoal)) fresh.supporterGoal = kept.supporterGoal;
+    if (Number.isSafeInteger(kept.activeParticipantGoal)) fresh.activeParticipantGoal = kept.activeParticipantGoal;
+    if (["India","IN"].includes(fresh.country) && INDIA_STATE_AND_UNION_TERRITORY_NAMES.some(name => name === kept.trialState)) fresh.trialState = kept.trialState;
+    if (typeof kept.templateHint === "string") fresh.templateHint = kept.templateHint;
+    if (kept.officeId && trialOffices(fresh.country, fresh.trialState || "").some(o => o.id === kept.officeId)) fresh.officeId = kept.officeId;
   } catch { /* Continue with a blank form when storage is unavailable. */ }
   return fresh;
 }
 
 function hasBriefContent(d: OnboardingDraft) {
-  return Boolean(d.campaignName || d.campaignGoal || d.businessName || d.mobileNumber || d.email || d.countryChosen);
+  return Boolean(d.campaignName || d.campaignGoal || d.businessName || d.mobileNumber || d.email || d.countryChosen || d.officeId || d.trialState || d.supporterGoal !== undefined || d.activeParticipantGoal !== undefined);
 }
 
 function captureTracking(): OnboardingTracking {
@@ -441,10 +462,34 @@ const campaignBriefCopy = {
 
 export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizardProps) {
   const { t } = useTranslation();
-  const { language, setLanguage } = useTranslation();
+  const locale = useTranslation();
+  const { language, setLanguage } = locale;
+  const [draft, setDraft] = useState<OnboardingDraft>(getDefaultDraft);
+  const { supporterGoal = 100, activeParticipantGoal = 0, trialState = "" } = draft;
+  const [review, setReview] = useState<{
+    payload: OnboardingCompletionPayload; principal: string; expires: number; signature: string; html: string;
+  } | null>(null);
+  const [media,setMedia]=useState<import("../campaignStudio/media").LocalFile[]>([]);
+  const [mediaBusy,setMediaBusy]=useState(false);
+  const [view, setView] = useState(0);
+  const labels = {
+    en: ["Campaign targets and scope", "Supporter goal", "Active participant goal", "State (optional)", "National", "Review campaign", "Desktop", "Mobile", "Social preview", "Edit", "Approve and publish", "Trial signature limit", "Enter whole numbers. Supporters 25–1,000,000. Active participants 0–1,000,000."],
+    hi: ["लक्ष्य और क्षेत्र", "समर्थक लक्ष्य", "सक्रिय प्रतिभागी लक्ष्य", "राज्य (वैकल्पिक)", "राष्ट्रीय", "अभियान की समीक्षा", "डेस्कटॉप", "मोबाइल", "सोशल पूर्वावलोकन", "संपादित करें", "स्वीकृत करें और प्रकाशित करें", "परीक्षण हस्ताक्षर सीमा", "पूर्ण संख्या लिखें। समर्थक 25–10,00,000। सक्रिय प्रतिभागी 0–10,00,000।"],
+    or: ["ଲକ୍ଷ୍ୟ ଓ ଅଞ୍ଚଳ", "ସମର୍ଥକ ଲକ୍ଷ୍ୟ", "ସକ୍ରିୟ ଅଂଶଗ୍ରହଣକାରୀଙ୍କ ଲକ୍ଷ୍ୟ", "ରାଜ୍ୟ (ଇଚ୍ଛାଧୀନ)", "ଜାତୀୟ", "ଅଭିଯାନ ସମୀକ୍ଷା", "ଡେସ୍କଟପ୍", "ମୋବାଇଲ୍", "ସାମାଜିକ ପୂର୍ବାବଲୋକନ", "ସମ୍ପାଦନ କରନ୍ତୁ", "ଅନୁମୋଦନ ଓ ପ୍ରକାଶ କରନ୍ତୁ", "ପରୀକ୍ଷା ଦସ୍ତଖତ ସୀମା", "ପୂର୍ଣ୍ଣ ସଂଖ୍ୟା ଲେଖନ୍ତୁ। ସମର୍ଥକ 25–10,00,000। ସକ୍ରିୟ ଅଂଶଗ୍ରହଣକାରୀ 0–10,00,000।"]
+  }[language];
+  const offices = trialOffices(draft.country, trialState, draft.templateHint);
+  const officeLabel = { en: "Petition office (optional, no message sent)", hi: "याचिका का कार्यालय (वैकल्पिक, संदेश नहीं भेजा जाएगा)", or: "ଆବେଦନ କାର୍ଯ୍ୟାଳୟ (ଇଚ୍ଛାଧୀନ, ସନ୍ଦେଶ ପଠାଯିବ ନାହିଁ)" }[language];
+  const validGoals = Number.isInteger(supporterGoal) && supporterGoal >= 25 && supporterGoal <= 1000000 &&
+    Number.isInteger(activeParticipantGoal) && activeParticipantGoal >= 0 && activeParticipantGoal <= 1000000;
+  function clearReview() {
+    setMedia([]); setMediaBusy(false);
+    setReview(null);
+    setView(0);
+
+  }
   const [briefSaved, setBriefSaved] = useState<boolean | null>(null);
   const briefCopy = campaignBriefCopy[language === "hi" || language === "or" ? language : "en"];
-  const [draft, setDraft] = useState<OnboardingDraft>(getDefaultDraft);
+
   const [draftOwner, setDraftOwner] = useState<string | null>(null);
   const ownerRef = useRef<string | null>(null);
   const expectedLogin = useRef<{ email?: string; anonymous?: boolean } | null>(null);
@@ -510,6 +555,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     expectedLogin.current = null;
     ownerRef.current = null;
     setDraftOwner(null);
+    clearReview();
     setDraft(getDefaultDraft());
     setBriefSaved(null);
     setClearStatus(null);
@@ -617,6 +663,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   }, [draft, draftOwner, open, step]);
 
   function resetBrief() {
+    clearReview();
     operationsRef.current.invalidate();
     provisionStartedRef.current = false;
     expectedLogin.current = null;
@@ -686,6 +733,9 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   }
 
   function updateDraft(values: Partial<OnboardingDraft>) {
+    setReview(null);
+    if (values.country !== undefined && values.country !== draft.country) values = { ...values, trialState: "", officeId: "" };
+    if (values.trialState !== undefined) values = { ...values, officeId: "" };
     operationsRef.current.invalidate();
     setIsVerifyingOtp(false);
     setIsSendingOtp(false);
@@ -707,7 +757,9 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   }
 
   async function submitBasics(event: FormEvent) {
+    if(mediaBusy){event.preventDefault();return;}
     event.preventDefault();
+    if (!validGoals) { briefRef.current?.querySelectorAll("details")[1]?.setAttribute("open", ""); return; }
     if (!otpPolicyReady) {
       const missing = validateDraft(draft, selectedOtpChannel);
       setErrors(missing);
@@ -880,7 +932,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         setOtpAttempts(0);
         setResendSeconds(0);
         setOtpMessageStatus("success");
-        setOtpMessage("Email verified. Creating your workspace...");
+        setOtpMessage(labels[5]);
         trackEvent("otp_verified", { channel: "email" });
         await beginProvisioning(verificationToken, "email", operation, identity.id);
         return;
@@ -902,7 +954,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         throw new Error(`The ${selectedOtpChannel === "sms" ? "SMS" : "WhatsApp"} provider did not verify ownership.`);
       }
       setOtpMessageStatus("success");
-      setOtpMessage(`${selectedOtpChannel === "sms" ? "Mobile" : "WhatsApp number"} verified. Creating your workspace...`);
+      setOtpMessage(labels[5]);
       trackEvent("otp_verified", { channel: selectedOtpChannel });
       await beginProvisioning(verification.verificationToken, selectedOtpChannel, operation);
     } catch (error) {
@@ -917,7 +969,38 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
   async function beginProvisioning(verificationToken: string, otpChannel: OnboardingOtpChannel, operation: object, expectedPrincipalId?: string) {
     if (provisionStartedRef.current || !operationsRef.current.isCurrent(operation)) return;
+    const campaignMedia = media.length ? await uploadMedia({trial:true},media) : undefined;
+    const heroImage = media.length ? await previewBanner(undefined,media) : "";
+    if (!operationsRef.current.isCurrent(operation)) return;
+    const payload: OnboardingCompletionPayload = {
+      ...(campaignMedia ? {campaignMedia} : {}),
+      ...draft, supporterGoal, activeParticipantGoal, trialState,
+      otpVerifiedAt: verificationToken ? new Date().toISOString() : "",
+      otpVerificationToken: verificationToken, otpChannel, tracking, analyticsEvents: analyticsRef.current
+    };
+    const { otpVerificationToken: _token, tracking: _tracking, analyticsEvents: _events, ...brief } = payload;
+    const candidate = await reviewTrialCampaign(brief);
+    if (!operationsRef.current.isCurrent(operation)) return;
+    if (expectedPrincipalId && expectedPrincipalId !== candidate.principal) throw new Error(t("phase3.lifecycleIdentityChanged"));
+    const { renderCampaignStudioPublicPreview } = await import("./app/campaignStudioPublicPreview");
+    const html = await renderCampaignStudioPublicPreview({
+      campaign: { ...candidate.revision.campaign, heroImage, id: "private-preview", slug: "private-preview" },
+      organization: candidate.revision.organization, authorities: candidate.revision.authorities,
+      metrics: { total: 0, verified: 0, pending: 0, duplicates: 0, online: 0, scanned: 0, progress: 0 }
+    }, locale);
+    if (!operationsRef.current.isCurrent(operation)) return;
+    setReview({ payload, html, principal: candidate.principal, signature: candidate.signature, expires: candidate.expires });
+    setView(0);
+    setStep(3);
+  }
+
+  async function confirmPublication() {
+    if (!review || provisionStartedRef.current) return;
+    const operation = operationsRef.current.begin();
+    if (!operation) return;
+    const expectedPrincipalId = review.principal;
     provisionStartedRef.current = true;
+    setReview(null);
     setIsProvisioning(true);
     setStep(2);
     // Restoration is resolved by verified Auth identity on the server.
@@ -931,12 +1014,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
       }
       setCreationLog(["phase3.lifecyclePending"]);
       const completion = await onComplete({
-        ...draft,
-        otpVerifiedAt: verificationToken ? new Date().toISOString() : "",
-        otpVerificationToken: verificationToken,
-        otpChannel,
-        tracking,
-        analyticsEvents: analyticsRef.current,
+        ...review.payload,
+        approval: { confirmed: true, signature: review.signature, expires: review.expires },
         returningSession
       });
       if (!operationsRef.current.isCurrent(operation)) return;
@@ -979,7 +1058,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         message: error instanceof Error ? error.message : "unknown"
       });
     } finally {
-      if (operationsRef.current.isCurrent(operation)) setIsProvisioning(false);
+      if (operationsRef.current.finish(operation)) setIsProvisioning(false);
     }
   }
 
@@ -1014,6 +1093,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
   function goBack() {
     if (step <= 0 || isProvisioning || isVerifyingOtp || isSendingOtp) return;
+    if (review) { setReview(null); setStep(0); return; }
     setStep((current) => Math.max(0, current - 1));
   }
 
@@ -1024,7 +1104,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const encodedShareUrl = encodeURIComponent(canonicalShareUrl);
   const encodedShareText = encodeURIComponent(shareText);
 
-  return (
+  return <CampaignAIContext.Provider value={{title:String(draft.campaignName??""),goal:String(draft.campaignGoal??""),category:String(draft.templateHint??""),jurisdiction:[draft.country,trialState].filter(Boolean).join(", ")}}>{(
     <AnimatePresence>
       <motion.div
         className="onboarding-backdrop"
@@ -1113,6 +1193,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
             {step === 0 && (
               <form className="onboarding-form" data-campaign-brief="true" ref={briefRef} onSubmit={submitBasics} noValidate>
                 <div className="brief-fields">
+                <TrialTemplatePicker language={language} hasText={!!(draft.campaignName || draft.campaignGoal)} apply={updateDraft} />
                 {!otpPolicyReady && (
                   otpMessage ? <div className="error-message onboarding-stop" role="alert">
                     <p>{onboardingMessage(language, "Signing up cannot start yet.")} {onboardingMessage(language, otpMessage)}</p>
@@ -1151,6 +1232,25 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     </select>
                   </label>
                 )}
+                <details style={{ gridColumn: "1 / -1" }}>
+                  <summary>{labels[0]}</summary>
+                  <label className="field">{labels[1]}<input type="number" min={25} max={1000000} value={supporterGoal || ""} onChange={e => { updateDraft({ supporterGoal: Number(e.target.value) }); }} />
+<GoalNumberWords value={supporterGoal || ""} /></label>
+                  <label className="field">{labels[2]}<input type="number" min={0} max={1000000} value={activeParticipantGoal || ""} placeholder="0" onChange={e => { updateDraft({ activeParticipantGoal: Number(e.target.value) }); }} />
+<GoalNumberWords value={activeParticipantGoal || ""} /></label>
+                  {["India","IN"].includes(draft.country) && <label className="field">{labels[3]}<select value={trialState} onChange={e => { updateDraft({ trialState: e.target.value }); }}>
+                    <option value="">{labels[4]}</option>
+                    {INDIA_STATE_AND_UNION_TERRITORY_NAMES.map(name => <option key={name}>{name}</option>)}
+                  </select></label>}
+                  {!!offices.length && <label className="field">{officeLabel}
+                    <select value={draft.officeId || ""} onChange={e => updateDraft({ officeId: e.target.value })}>
+                      <option value="">—</option>
+                      {offices.map(o => <option key={o.id} value={o.id}>{o.suggested ? "★ " : ""}{o.designation} · {o.department}</option>)}
+                    </select>
+                  </label>}
+                </details>
+                {!validGoals && <p role="alert">{labels[12]}</p>}
+                <CampaignMedia files={media} language={language} pending={setMediaBusy} change={files=>{updateDraft({}); setMedia(files);}} />
                 <div className="brief-trial">
                   <Sparkles size={24} />
                   <div>
@@ -1259,7 +1359,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   {(hasBriefContent(draft) || clearStatus === "clearFailed") &&
                     <button className="brief-clear" type="button" onClick={clearBrief}>{briefCopy.clear}</button>}
                   </div>
-                  <button aria-describedby="brief-privacy" className="primary-button" type="submit" disabled={isVerifyingOtp || isProvisioning || goOnWhenReady || (otpPolicyReady && otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
+                  <button aria-describedby="brief-privacy" className="primary-button" type="submit" disabled={mediaBusy || isVerifyingOtp || isProvisioning || goOnWhenReady || (otpPolicyReady && otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
                     {otpPolicyReady && otpPolicy.verificationRequired ? briefCopy.next : briefCopy.setup}
                   </button>
                 </div>
@@ -1370,7 +1470,19 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
               </section>
             )}
 
-            {step >= 2 && step < 5 && (
+            {step === 3 && review && <section className="onboarding-form">
+              <h3>{labels[5]}</h3>
+              <p>{review.payload.businessName} · {trialState || draft.country}</p>
+              {draft.officeId && <p>{officeLabel} · {offices.find(o => o.id === draft.officeId)?.designation}</p>}
+              <p>{labels[1]} {supporterGoal.toLocaleString("en-IN")} · {labels[2]} {activeParticipantGoal.toLocaleString("en-IN")} · {labels[11]} {Math.min(100,supporterGoal)}</p>
+              <CampaignDownloads files={media} language={language} />
+              <PreviewModes language={language} view={view} select={setView} title={draft.campaignName} description={draft.campaignGoal} />
+              {view !== 2 &&
+                <div style={{overflow:"auto",maxWidth:"100%"}}><iframe sandbox="" referrerPolicy="no-referrer" title={labels[5]} srcDoc={review.html} style={{width:view ? 390 : 1200,height:460,border:0}} /></div>}
+              <button className="secondary-button" type="button" onClick={goBack}>{labels[9]}</button>
+              <button className="primary-button" type="button" onClick={confirmPublication}>{labels[10]}</button>
+            </section>}
+            {step >= 2 && step < 5 && !review && (
               <section className="onboarding-provisioning">
                 <div className="provisioning-hero" role="status">
                   <Loader2 className="spin" size={32} />
@@ -1521,5 +1633,5 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         </motion.section>
       </motion.div>
     </AnimatePresence>
-  );
+  )}</CampaignAIContext.Provider>;
 }

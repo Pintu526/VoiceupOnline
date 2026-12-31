@@ -1,0 +1,13 @@
+
+.vu-ai-upload{display:grid;gap:12px;min-width:0;margin:8px 0}
+.vu-ai-drop{display:grid;gap:8px;padding:16px;border:2px dashed #a8bad2;border-radius:12px;background:#f5f8fc}
+.vu-ai-drop input[type=file]{width:100%;max-width:100%;background:white;border:1px solid #d9e2ed;border-radius:8px;padding:7px}
+.vu-ai-drop input[type=file]::file-selector-button,.vu-ai-generate{background:#203e83;color:white;border:0;border-radius:8px;padding:10px 16px;cursor:pointer}
+.vu-ai-gallery{display:grid;gap:10px}
+.vu-ai-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr))}
+.vu-ai-grid button{display:grid;gap:8px;padding:8px;border:1px solid #d9e2ed;border-radius:12px;background:white;color:#172841;cursor:pointer}
+.vu-ai-grid img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#eef2f7;border-radius:8px}
+.vu-ai-grid button[aria-pressed=true]{border-color:#254da4;box-shadow:0 0 0 2px #254da4}
+.vu-ai-generate:disabled{opacity:.6;cursor:wait}
+.vu-ai-note{padding:12px;background:#eef2f7;border-radius:8px;color:#43536a}
+.vu-ai-grid button:focus-visible,.vu-ai-generate:focus-visible{outline:3px solid #3058b8;outline-offset:3px}

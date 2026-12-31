@@ -4,7 +4,7 @@ import type { PersistedCanonicalLocationReference, PersistedLocationVerification
 
 export const extendedStudioConfigurationKeys = ["objectives", "authorityTargetLevel", "authoritySelectionMode", "selectedAuthorityId", "secondaryAuthorityIds", "ccAuthorityIds",
   "geographyMode", "campaignScope", "country", "state", "district", "block", "panchayat", "location", "postalCode",
-  "locationReference", "signerLocationRestrictionLevel", "heroImage", "heroImagePosition", "heroImageZoom", "campaignVideoUrl",
+  "locationReference", "signerLocationRestrictionLevel", "campaignMedia", "heroImage", "heroImagePosition", "heroImageZoom", "campaignVideoUrl",
   "donationEnabled", "donationUpiId", "donationQrImage", "donationPaymentDetails", "donationAllowOneTime", "donationAllowRecurring"] as const;
 type ExtendedStudioConfiguration = { [K in Exclude<(typeof extendedStudioConfigurationKeys)[number], "objectives">]?: Campaign[K] | null };
 
@@ -126,6 +126,6 @@ export function studioConfigurationFromCampaign(campaign: Campaign): CampaignStu
     qrLabel: source.qrLabel, donationCaption: source.donationCaption, localizedContent: source.localizedContent ?? null,
     studioVerificationUsesCampaignFlags: (source as Campaign & { studioVerificationUsesCampaignFlags?: boolean }).studioVerificationUsesCampaignFlags === true
   };
-  for (const key of extendedStudioConfigurationKeys) Object.assign(result, { [key]: source[key] ?? null });
+  for (const key of extendedStudioConfigurationKeys) if (key !== "campaignMedia" || source[key] != null) Object.assign(result, { [key]: source[key] ?? null });
   return result;
 }

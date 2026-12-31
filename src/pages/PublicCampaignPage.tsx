@@ -1,3 +1,5 @@
+import {CampaignDownloads,PublishedBanner} from "../campaignStudio/CampaignMedia";
+import {validManifest} from "../campaignStudio/media";
 import { phrase, here } from "../i18n/phrases";
 import { claimSupporterAccount, isUsableSupporterClaimGrant } from "../supporterAccountClaim";
 import {
@@ -192,6 +194,8 @@ import {
 import { resolveCampaignVerificationPolicy } from "../universalIdentity";
 
 interface PublicCampaignPageProps {
+  /** Used only by the effect-free, sandboxed Studio renderer. */
+  staticStudioPreview?: boolean;
   campaign: Campaign;
   organization?: Organization;
   metrics: ReturnType<typeof getCampaignMetrics>;
@@ -812,6 +816,7 @@ function useGeographyPreload(): void {
   }, []);
 }
 export function PublicCampaignPage({
+  staticStudioPreview = false,
   campaign,
   organization,
   metrics,
@@ -849,6 +854,10 @@ export function PublicCampaignPage({
 }: PublicCampaignPageProps) {
   useGeographyPreload();
   const { language, t } = useTranslation();
+  const campaignGoal = campaign.goal > 0 ? campaign.goal : getCampaignGoalValue(campaign);
+  const ambitionProgress = campaignGoal > 0 && campaignGoal !== campaign.maxSignersAllowed && campaign.maxSignersAllowed > 0
+    ? Math.min(100, Math.floor(100 * metrics.verified / campaignGoal))
+    : metrics.progress;
   const premiumPresentation = getPublicCampaignPresentation(campaign.slug);
   const presentationCopy = premiumPresentation
     ? getPublicCampaignPresentationCopy(premiumPresentation, language)
@@ -860,6 +869,7 @@ export function PublicCampaignPage({
     typeof window !== "undefined" &&
     isGaumataPublicHostname(window.location.hostname);
   const isGaumataCampaignExperience = isGoudhanExperience && isGaumataHost;
+  const attachments = !staticStudioPreview && validManifest(campaign.campaignMedia) ? campaign.campaignMedia : [];
   const campaignHeroImage = sanitizePublicCampaignMediaUrl(campaign.heroImage);
   const campaignSupportingArtwork =
     premiumPresentation &&
@@ -1036,6 +1046,7 @@ export function PublicCampaignPage({
   };
   const publicUrl = getCampaignPublicUrl(organization, campaign);
   const incomingReferralCode = useMemo(() => {
+    if (staticStudioPreview) return "";
     if (typeof window === "undefined") return "";
     const referralValues = new URLSearchParams(window.location.search).getAll("ref");
     if (referralValues.length !== 1) return "";
@@ -1052,7 +1063,7 @@ export function PublicCampaignPage({
     organization,
     signer: lastSignedSigner,
     referralLink: personalReferralUrl,
-    campaignProgress: metrics.progress,
+    campaignProgress: ambitionProgress,
     supporterCount: metrics.total,
     verifiedSupporters: metrics.verified
   });
@@ -1081,7 +1092,7 @@ export function PublicCampaignPage({
     projectedSupporterSession.campaignId === campaign.id &&
     projectedSupporterSession.campaignSlug === campaign.slug.trim().toLowerCase()
     ? projectedSupporterSession : null;
-  const [supporterSessionChecking, setSupporterSessionChecking] = useState(true);
+  const [supporterSessionChecking, setSupporterSessionChecking] = useState(!staticStudioPreview);
   const [supporterAccessError, setSupporterAccessError] = useState(false);
   const [supporterSessionRevision, setSupporterSessionRevision] = useState(0);
   const [supporterSignOutBusy, setSupporterSignOutBusy] = useState(false);
@@ -1506,7 +1517,6 @@ export function PublicCampaignPage({
     setLastScreenOtpCode("");
   }, [publicForm.phone]);
   const participationVerificationSatisfied = directParticipation || publicVerificationComplete;
-  const campaignGoal = getCampaignGoalValue(campaign);
   const configuredCampaignGoal =
     Number.isFinite(campaign.goal) && campaign.goal > 0 ? campaign.goal : null;
   const signingCampaignScope = useMemo(
@@ -2655,6 +2665,8 @@ export function PublicCampaignPage({
     >
       {!premiumPresentation && accountToolbar}
       <div className="public-story-column">
+        <PublishedBanner key={campaign.slug} files={attachments} slug={campaign.slug}/>
+        <CampaignDownloads files={attachments} scope={{slug:campaign.slug}} language={language}/>
         <article
           className={`public-campaign-v2-hero ${campaignHeroArtwork ? "campaign-page campaign-page-with-media" : "campaign-page"}`}
           style={{
@@ -2777,9 +2789,9 @@ export function PublicCampaignPage({
                   aria-label={t("public.campaignProgress")}
                 >
                   <span>{t("public.liveProgress")}</span>
-                  <strong>{metrics.progress}%</strong>
+                  <strong>{ambitionProgress}%</strong>
                   <div className="progress public-progress-bar">
-                    <div style={{ width: `${metrics.progress}%` }} />
+                    <div style={{ width: `${ambitionProgress}%` }} />
                   </div>
                   <span className="public-campaign-v2-metric-goal">
                     {t("public.verifiedGoal").replace(
@@ -3228,8 +3240,8 @@ export function PublicCampaignPage({
           <strong>{displayCampaign.title}</strong>
           <p>{heroSummary}</p>
           <div className="public-mobile-progress">
-            <progress max={100} value={metrics.progress}>{metrics.progress}%</progress>
-            <span>{metrics.progress}% · {metrics.verified.toLocaleString()} {t("public.verifiedSupporters")}</span>
+            <progress max={100} value={ambitionProgress}>{ambitionProgress}%</progress>
+            <span>{ambitionProgress}% · {metrics.verified.toLocaleString()} {t("public.verifiedSupporters")}</span>
           </div>
         </div>
         {!hasSignedCampaign && !ownedCampaignSignature && supporterSession && (

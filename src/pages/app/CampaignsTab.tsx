@@ -1,3 +1,7 @@
+import { CampaignAIContext } from "../../components/CampaignAIUpload";
+import { GoalNumberWords } from "../../components/GoalNumberWords";
+import {CampaignMedia} from "../../campaignStudio/CampaignMedia";
+import { matchingTemplates, templateBrief } from "../../campaignStudio/templateBrief";
 import { printPoster } from "../../publicPage/poster";
 import { daysAfter, indiaDay } from "../../utils/indiaDay";
 import { getSupporterAuthClient } from "../../supporterAuth";
@@ -252,6 +256,7 @@ export function CampaignsTab({
   const { t, language } = useTranslation();
   const say = (english: string) => phrase(language, english);
   const [activeStep, setActiveStep] = useState(0);
+  const [mediaBusy,setMediaBusy]=useState(false);
   const mediaWorkspaceId = getCurrentWorkspaceId();
   const mediaCampaignId = campaignDraft?.id ?? "";
   const mediaCampaignSlug = campaignDraft?.slug ?? "";
@@ -502,17 +507,7 @@ export function CampaignsTab({
     };
   }, [selectedTemplate]);
   const filteredTemplates = useMemo(() => {
-    const search = templateSearch.trim().toLowerCase();
-    return templates.filter((template) => {
-      const matchesCategory = templateCategory === "All" || template.categoryGroup === templateCategory;
-      const matchesSearch =
-        !search ||
-        [template.name, template.categoryGroup, template.campaignTitle, template.summary, ...template.suggestedTags]
-          .join(" ")
-          .toLowerCase()
-          .includes(search);
-      return matchesCategory && matchesSearch;
-    });
+    return matchingTemplates(templates, templateCategory, templateSearch);
   }, [templateCategory, templateSearch, templates]);
   const favoriteTemplates = templates.filter((template) => favoriteTemplateIds.includes(template.id));
   const recentTemplates = recentTemplateIds
@@ -585,6 +580,7 @@ export function CampaignsTab({
     return true;
   };
   const submitCampaign = (event: FormEvent) => {
+    if(mediaBusy){event.preventDefault();return;}
     if (!isBackendConfigured && campaignDraft?.status === "Published" && stoppedFromPublishing()) { event.preventDefault(); return; }
     onDevice.saving(); setPublishBlocked(false); onSaveCampaign(event);
   };
@@ -657,9 +653,7 @@ export function CampaignsTab({
       id: shouldCreateNewDraft ? createId("cmp") : campaignDraft.id,
       slug: nextSlug,
       status: shouldCreateNewDraft ? "Draft" : campaignDraft.status,
-      title: template.campaignTitle,
-      category: template.suggestedCategory,
-      description: template.summary,
+      ...templateBrief(template),
       appealContent: template.detailedDescription,
       geographyMode: productionBlueprint ? "global" : campaignDraft.geographyMode,
       campaignScope: productionBlueprint?.geography.scope ?? campaignDraft.campaignScope,
@@ -801,7 +795,7 @@ export function CampaignsTab({
     setCampaignDraft({ ...campaignDraft, [kind]: ids.includes(rule.id) ? ids.filter((id) => id !== rule.id) : [...ids, rule.id], [other]: (campaignDraft[other] ?? []).filter((id) => id !== rule.id) });
   }
 
-  return (
+  return <CampaignAIContext.Provider value={{title:String(campaignDraft?.title??""),goal:String(campaignDraft?.description??""),category:String(campaignDraft?.category??""),jurisdiction:String(campaignDraft?.country??"")}}>{(
     <section className="page-stack">
       <Panel
         title={t(campaignFormMode === "create" ? "campaignAdmin.studio.createNew" : "campaignAdmin.studio.configuration")}
@@ -1238,6 +1232,7 @@ export function CampaignsTab({
                       setCampaignDraft({ ...campaignDraft, goal: Number(e.target.value) })
                     }
                   />
+<GoalNumberWords value={getCampaignGoalValue(campaignDraft)} />
                   {isCampaignAdminRoute && campaignDraft.maxSignersAllowed > 0 && (
                     <small>{t("campaignAdmin.studio.saasLimit")}: {campaignDraft.maxSignersAllowed.toLocaleString(`${language}-IN`)} {t("campaignAdmin.fields.signers")}</small>
                   )}
@@ -2123,7 +2118,8 @@ export function CampaignsTab({
                     <p className="helper-text">
                       {say("Recommended size: 1600 x 900 px. Use a clear landscape image with important content near the selected focus point.")}
                     </p>
-                    <label className="drop-zone compact-drop">
+                    {isBackendConfigured ? <CampaignMedia key={mediaWorkspaceId+":"+campaignDraft.id} language={language} scope={{workspaceId:mediaWorkspaceId,campaignId:campaignDraft.id}} files={campaignDraft.campaignMedia} pending={setMediaBusy}
+                      change={files=>setCampaignDraft(prev=>prev && prev.id===campaignDraft.id ? {...prev,campaignMedia:files,...(files.some(f=>f.mime==="image/jpeg")?{heroImage:""}:{})}:prev)} /> : <label className="drop-zone compact-drop">
                       <ImageIcon size={28} />
                       <strong>{t("campaignAdmin.media.uploadBanner")}</strong>
                       <span>{t("campaignAdmin.media.bannerHelp")}</span>
@@ -2135,7 +2131,7 @@ export function CampaignsTab({
                           if (file) onUpdateCampaignMedia(file);
                         }}
                       />
-                    </label>
+                    </label>}
                   </div>
                   <div
                     className="media-preview"
@@ -2388,7 +2384,8 @@ export function CampaignsTab({
                     <p className="helper-text">
                       {say("Recommended banner size is 1600 x 900 px. Keep faces, roads, signs, or petition text near the selected focus point so mobile crops stay useful.")}
                     </p>
-                    <label className="drop-zone compact-drop">
+                    {isBackendConfigured ? <CampaignMedia key={mediaWorkspaceId+":"+campaignDraft.id} language={language} scope={{workspaceId:mediaWorkspaceId,campaignId:campaignDraft.id}} files={campaignDraft.campaignMedia} pending={setMediaBusy}
+                      change={files=>setCampaignDraft(prev=>prev && prev.id===campaignDraft.id ? {...prev,campaignMedia:files,...(files.some(f=>f.mime==="image/jpeg")?{heroImage:""}:{})}:prev)} /> : <label className="drop-zone compact-drop">
                       <ImageIcon size={28} />
                       <strong>{t("campaignAdmin.media.uploadBannerImage")}</strong>
                       <span>{t("campaignAdmin.media.storageHelp")}</span>
@@ -2400,7 +2397,7 @@ export function CampaignsTab({
                           if (file) onUpdateCampaignMedia(file);
                         }}
                       />
-                    </label>
+                    </label>}
                   </div>
                   <div className="device-preview-grid">
                     <div
@@ -2662,7 +2659,7 @@ export function CampaignsTab({
               >
                 {t("campaignAdmin.actions.next")} <ChevronRight size={18} />
               </button>
-              <button className="primary-button" type="submit">
+              <button className="primary-button" type="submit" disabled={mediaBusy}>
                 <Save size={18} /> {t(campaignFormMode === "create"
                   ? isBackendConfigured ? "cp2Studio.save" : "campaignAdmin.studio.createNew"
                   : "campaignAdmin.actions.update")}
@@ -2818,5 +2815,5 @@ export function CampaignsTab({
         </div>
       </Panel>}
     </section>
-  );
+  )}</CampaignAIContext.Provider>;
 }

@@ -1,3 +1,8 @@
+import { CampaignAIContext } from "../../components/CampaignAIUpload";
+import { GoalNumberWords } from "../../components/GoalNumberWords";
+import {CampaignMedia,CampaignDownloads} from "../../campaignStudio/CampaignMedia";
+import {previewBanner} from "../../campaignStudio/mediaClient";
+import { PreviewModes } from "../../campaignStudio/PreviewModes";
 import { useEffect, useRef, useState } from "react";
 import { loadCampaignStudioEditor, loadCampaignStudioPreview, loadMoreCampaignStudioRevisions, publishCampaignStudioEditor, saveCampaignStudioEditor } from "../../backend";
 import { CampaignStudioLifecyclePanel } from "./CampaignStudioLifecyclePanel";
@@ -30,6 +35,8 @@ const previewFields: TextField[] = ["title", "description", "appealContent", "co
 
 export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { campaignId: string; onPublished: (campaignId: string) => void }) {
   const i18n = useTranslation();
+  const [mediaBusy,setMediaBusy]=useState(false);
+  const [previewMode, setPreviewMode] = useState(0);
   const { t, language } = i18n;
   const [workspaceId, setWorkspaceId] = useState("");
   const [state, setState] = useState<CampaignStudioEditorState | null>(null);
@@ -116,11 +123,14 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
     inFlight.current = true;
     const origin = generation.current;
     setOperation("preview");
+    setPreviewMode(0);
     setErrorKey("");
     setPreview(null);
     setPreviewDocument("");
     try {
       const payload = await loadCampaignStudioPreview(workspaceId, campaignId, revision);
+      const banner = await previewBanner({workspaceId,campaignId},revision.configuration.campaignMedia??[]);
+      if(banner) payload.campaign={...payload.campaign,heroImage:banner};
       const document = await renderCampaignStudioPublicPreview(payload, i18n);
       if (active.current && generation.current === origin) { setPreview(revision); setPreviewDocument(document); }
     } catch (error) {
@@ -154,7 +164,7 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
   const tr = (key: string) => t("cp2Studio." + key);
   const basis = state?.revisions[0]?.status === "draft" ? state.revisions[0].configuration : state?.current;
   const dirty = Boolean(configuration && basis && !sameStudioConfiguration(configuration, basis));
-  const busy = operation !== null;
+  const busy = operation !== null || mediaBusy;
   const latest = state?.revisions[0];
   // The address is fixed here and has no field; a value the studio leaves to the campaign ("existing") is not judged.
   const checksOf = (value: CampaignStudioConfiguration) => publishChecks({
@@ -181,7 +191,7 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
     </label>
   );
 
-  return (
+  return <CampaignAIContext.Provider value={{title:String(configuration?.title??""),goal:String(configuration?.description??""),category:String(configuration?.category??""),jurisdiction:""}}>{(
     <div className="page-stack" aria-label={tr("heading")} aria-busy={busy}>
       <p>{tr("intro")}</p>
       {errorKey && <div role="alert" className="error-message">{tr(errorKey)}</div>}
@@ -266,6 +276,7 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
                       const goal = event.target.value === "" ? null : event.target.valueAsNumber;
                       if (goal === null || Number.isSafeInteger(goal)) setConfiguration(previous => previous && ({ ...previous, goal }));
                     }} />
+<GoalNumberWords value={configuration.goal ?? ""} />
                 </label>
                 {(["startDate", "endDate"] as const).map(field => (
                   <label key={field}>
@@ -293,6 +304,7 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
                 </fieldset>
               </>
             )}
+            <fieldset disabled={operation!==null}><CampaignMedia key={workspaceId+":"+campaignId} language={i18n.language} scope={{workspaceId,campaignId}} files={configuration.campaignMedia??[]} pending={setMediaBusy} change={files=>{setPreview(null);setConfiguration(prev=>prev?{...prev,campaignMedia:files,...(files.some(f=>f.mime==="image/jpeg")?{heroImage:""}:{})}:prev);}} /></fieldset>
             {advanced && <CampaignStudioConfigurationFields value={configuration} update={setConfiguration}
               workspaceId={workspaceId} context={state.context} disabled={busy} />}
             {textField("consentText", configuration.consentText)}
@@ -321,8 +333,13 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
           {preview && (
             <section className="page-stack" aria-label={tr("savedPreview")}>
               <h3>{tr("savedPreview")} #{preview.sequence}</h3>
-              {previewDocument && <iframe sandbox="" title={tr("renderedPreview")} srcDoc={previewDocument}
-                style={{ width: "100%", minHeight: 660, border: 0 }} />}
+              <CampaignDownloads files={preview.configuration.campaignMedia} scope={{workspaceId,campaignId}} language={i18n.language}/>
+              <PreviewModes language={i18n.language} view={previewMode} select={setPreviewMode}
+                title={preview.configuration.title} description={preview.configuration.description} />
+              {previewDocument && previewMode !== 2 && <div style={{overflow:"auto",maxWidth:"100%"}}>
+                <iframe sandbox="" title={tr("renderedPreview")} srcDoc={previewDocument}
+                  style={{ width: previewMode === 1 ? 390 : 1200, minHeight: 660, border: 0 }} />
+              </div>}
               <dl>
                 {previewFields.map(field => <div key={field}><dt>{tr(field)}</dt><dd style={{ whiteSpace: "pre-wrap" }}>{preview.configuration[field]}</dd></div>)}
                 <div><dt>{tr("verification")}</dt><dd>{tr(studioVerificationMode(preview.configuration))}</dd></div>
@@ -367,5 +384,5 @@ export function CampaignStudioRevisionEditor({ campaignId, onPublished }: { camp
         </>
       )}
     </div>
-  );
+  )}</CampaignAIContext.Provider>;
 }

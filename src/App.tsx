@@ -2490,6 +2490,7 @@ function App() {
     const slug = `${sourceSlug}-copy-${Date.now()}`;
     const clonedCampaign: Campaign = applyLocationGovernanceToCampaign({
       ...campaignDraft,
+      campaignMedia: undefined,
       id: createId("cmp"),
       title: `Copy of ${campaignDraft.title || "Untitled campaign"}`,
       slug,
@@ -4402,19 +4403,22 @@ function App() {
   async function updateCampaignMedia(file: File) {
     if (!campaignDraft) return;
     const imageUrl = await uploadCampaignAsset(file, "banner", true);
-    setCampaignDraft({ ...campaignDraft, heroImage: imageUrl });
+    if (imageUrl) setCampaignDraft(current => current?.id === campaignDraft.id &&
+      current.heroImage === campaignDraft.heroImage ? { ...current, heroImage: imageUrl } : current);
   }
 
   async function updateCampaignDonationQr(file: File) {
     if (!campaignDraft) return;
     const imageUrl = await uploadCampaignAsset(file, "donation-qr", true);
-    setCampaignDraft({ ...campaignDraft, donationQrImage: imageUrl });
+    if (imageUrl) setCampaignDraft(current => current?.id === campaignDraft.id &&
+      current.donationQrImage === campaignDraft.donationQrImage ? { ...current, donationQrImage: imageUrl } : current);
   }
 
   async function uploadCampaignAsset(file: File, assetType: string, isPublic: boolean) {
-    const fallbackDataUrl = await fileToDataUrl(file);
+    if (!isBackendConfigured) return fileToDataUrl(file);
     if (!isSupabaseStorageAvailable || integrations.storageProvider !== "Supabase Storage") {
-      return fallbackDataUrl;
+      setBackendMessage("Storage unavailable. The existing image was kept.");
+      return null;
     }
     const bucket = isPublic ? integrations.storageBucket || "campaign-public" : "campaign-private";
     const campaignSlug = (campaignDraft ?? activeCampaign)?.slug ?? "workspace";
@@ -4426,9 +4430,9 @@ function App() {
       return uploaded.publicUrl;
     } catch (error) {
       setBackendMessage(
-        `Storage upload failed; using local fallback. ${error instanceof Error ? error.message : "Unable to upload file"}`
+        `Storage upload failed. The existing image was kept. ${error instanceof Error ? error.message : "Unable to upload file"}`
       );
-      return fallbackDataUrl;
+      return null;
     }
   }
 

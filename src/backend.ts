@@ -3022,6 +3022,17 @@ export async function updateOnboardingOtpPolicy(input: {
   return data;
 }
 
+export async function reviewTrialCampaign(reviewDraft: object) {
+  const { data, error } = await requireSupabase().functions.invoke<{
+    revision: { campaign: Campaign; organization: Organization; authorities: AuthorityRule[] };
+    principal: string; expires: number; signature: string;
+  }>("voiceup-trial-review", { body: { action: "review", reviewDraft } });
+  if (error || !data?.signature || !data.revision?.campaign) {
+    throw new Error("Campaign preview unavailable. Nothing was published.");
+  }
+  return data;
+}
+
 export async function createTrialWorkspace(payload: unknown): Promise<{
   result: {
     campaign: Campaign;
@@ -3069,7 +3080,7 @@ export async function createTrialWorkspace(payload: unknown): Promise<{
     state: VoiceupRemoteState;
     customerSessionToken: string;
     error?: string;
-  }>("voiceup-trial-onboarding", { body: { payload: request } });
+  }>("voiceup-trial-review", { body: { payload: request } });
   if (error || !data?.result || !data?.state || !data.customerSessionToken) {
     throw new Error(data?.error || error?.message || "Secure onboarding failed.");
   }
@@ -3671,4 +3682,10 @@ export async function getFieldCollectionRoleDashboard(
     outboxItems: Array.isArray(payload.outboxItems) ? payload.outboxItems : [],
     auditLogs: Array.isArray(payload.auditLogs) ? payload.auditLogs : []
   };
+}
+
+export async function campaignAssetRequest<T>(body:FormData|Record<string,unknown>):Promise<T>{
+  const {data,error}=await requireSupabase().functions.invoke<T>("voiceup-campaign-assets",{body});
+  if(error || !data) throw new Error("campaign_asset_unavailable");
+  return data;
 }

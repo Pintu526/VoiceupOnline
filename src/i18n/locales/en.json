@@ -2072,9 +2072,9 @@
     }
   },
   "copilot": {
-    "title": "AI Campaign Copilot",
+    "title": "Template-assisted campaign draft",
     "headline": "Create a professional campaign draft from one sentence",
-    "description": "Draft assistance is available in this workspace. Connected AI providers can be configured later.",
+    "description": "This draft uses built-in templates and rules. No AI provider is connected. Review the text and suggested offices before applying it.",
     "close": "Close AI Copilot",
     "futureProviders": "Future providers",
     "promptPreview": "Prompt preview",

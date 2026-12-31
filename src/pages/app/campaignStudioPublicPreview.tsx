@@ -17,7 +17,7 @@ export async function renderCampaignStudioPublicPreview(
   ]);
   const markup = renderToStaticMarkup(
     <TranslationContext.Provider value={locale}>
-      <PublicCampaignPage campaign={payload.campaign} organization={payload.organization}
+      <PublicCampaignPage staticStudioPreview campaign={payload.campaign} organization={payload.organization}
         authorities={payload.authorities} metrics={payload.metrics} campaignSigners={[]}
         publicForm={blankSigner} setPublicForm={() => undefined} publicMessage="" lastSignedSigner={null}
         otpInput="" setOtpInput={() => undefined} otpMessage="" locationOverrides={{}}

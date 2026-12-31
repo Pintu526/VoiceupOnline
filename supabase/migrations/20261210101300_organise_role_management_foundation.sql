@@ -245,11 +245,15 @@ create table public.voiceup_role_audit (
 );
 create index voiceup_role_audit_scope_idx on public.voiceup_role_audit(workspace_id,campaign_id,occurred_at desc);
 
-alter table public.voiceup_role_policies,public.voiceup_role_invitations,
-  public.voiceup_role_eligibility_snapshots,public.voiceup_role_applications,
-  public.voiceup_role_approval_decisions,public.voiceup_role_assignments,
-  public.voiceup_role_reporting_relationships,public.voiceup_role_reporting_proposals,
-  public.voiceup_role_audit enable row level security;
+alter table public.voiceup_role_policies enable row level security;
+alter table public.voiceup_role_invitations enable row level security;
+alter table public.voiceup_role_eligibility_snapshots enable row level security;
+alter table public.voiceup_role_applications enable row level security;
+alter table public.voiceup_role_approval_decisions enable row level security;
+alter table public.voiceup_role_assignments enable row level security;
+alter table public.voiceup_role_reporting_relationships enable row level security;
+alter table public.voiceup_role_reporting_proposals enable row level security;
+alter table public.voiceup_role_audit enable row level security;
 
 revoke all on public.voiceup_role_policies,public.voiceup_role_invitations,
   public.voiceup_role_eligibility_snapshots,public.voiceup_role_applications,

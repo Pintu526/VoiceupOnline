@@ -18,6 +18,8 @@ const UTF8_CLUSTER = ["--encoding=UTF8", "--locale=C"];
 const LOOPBACK = "127.0.0.1";
 const MAX_START_ATTEMPTS = 5;
 const START_TIMEOUT_MS = 60_000;
+const STOP_TIMEOUT_MS = 35_000;
+const execFileAsync = promisify(execFile);
 // PostgreSQL's own messages when it cannot listen: port in use, or (Windows) reserved. Any other failure is not retried.
 const PORT_UNAVAILABLE = /could not bind [^\n]*address|could not create (listen socket|any TCP\/IP sockets)/i;
 
@@ -38,19 +40,58 @@ const hasExited = (child) => !child || child.exitCode !== null || child.signalCo
 /** Stops only the process this instance started. embedded-postgres waits forever for a process that has already exited. */
 async function stopOwn(server, dataDir) {
   const child = server.process;
-  if (hasExited(child)) { server.process = undefined; return; }
-  if (process.platform !== "win32" || !child.spawnfile) return server.stop();
+  if (hasExited(child)) {
+    server.process = undefined;
+    return;
+  }
 
-  // embedded-postgres uses taskkill /T on Windows. Killing the checkpointer
-  // can restart the cluster while its files are already being removed.
-  const pid = Number(readFileSync(join(dataDir, "postmaster.pid"), "utf8").split("\n")[0]);
-  if (pid !== child.pid) throw new Error("Refusing to stop a different PostgreSQL cluster");
-  await promisify(execFile)(join(dirname(child.spawnfile), "pg_ctl.exe"),
-    ["stop", "-D", dataDir, "-m", "fast", "-w", "-t", "30"], { windowsHide: true, timeout: 35000 });
-  if (!hasExited(child)) await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("PostgreSQL shutdown did not finish")), 5000);
-    child.once("exit", () => { clearTimeout(timer); resolve(); });
-  });
+  if (process.platform !== "win32" || !child.pid) {
+    return server.stop();
+  }
+
+  const pid = Number(
+    readFileSync(join(dataDir, "postmaster.pid"), "utf8").split("\n")[0]
+  );
+
+  if (pid !== child.pid)
+    throw new Error("Refusing to stop a different PostgreSQL cluster");
+
+  let pgCtl = child.spawnfile
+    ? join(dirname(child.spawnfile), "pg_ctl.exe")
+    : undefined;
+
+  if (!pgCtl || !existsSync(pgCtl)) {
+    const binaries = await import(pathToFileURL(join(
+      nativeDir, "node_modules", "@embedded-postgres",
+      "windows-x64", "dist", "index.js"
+    )).href);
+    pgCtl = binaries.pg_ctl;
+  }
+
+  await execFileAsync(
+    pgCtl,
+    ["stop", "-D", dataDir, "-m", "fast", "-w", "-t", "30"],
+    { windowsHide: true, timeout: STOP_TIMEOUT_MS }
+  );
+
+  if (!hasExited(child)) {
+    await new Promise((resolve, reject) => {
+      const onExit = () => {
+        clearTimeout(timer);
+        child.removeListener("exit", onExit);
+        resolve();
+      };
+
+      const timer = setTimeout(() => {
+        child.removeListener("exit", onExit);
+        reject(new Error("PostgreSQL shutdown did not finish"));
+      }, STOP_TIMEOUT_MS);
+
+      child.once("exit", onExit);
+      if (hasExited(child)) onExit();
+    });
+  }
+
   server.process = undefined;
 }
 
@@ -95,7 +136,16 @@ export async function startCluster(EmbeddedPostgres, { prefix = "fc-native-", al
       }
     }
   } catch (error) {
-    if (server) await stopOwn(server, dataDir);
+    if (server) {
+      try {
+        await stopOwn(server, dataDir);
+      } catch (shutdownError) {
+        throw new AggregateError(
+          [error, shutdownError],
+          "PostgreSQL startup and shutdown failed"
+        );
+      }
+    }
     removeData();
     throw error;
   }

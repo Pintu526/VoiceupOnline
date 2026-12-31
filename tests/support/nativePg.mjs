@@ -1,10 +1,12 @@
 // Opt-in native PostgreSQL (embedded-postgres binaries, throwaway data directory). Set NATIVE_PG_DIR to a directory where
 // `npm i embedded-postgres pg` was run (kept OUTSIDE the repository). Never touches Supabase or any network database.
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 
 export const nativeDir = process.env.NATIVE_PG_DIR;
 export const nativeAvailable = Boolean(nativeDir && existsSync(join(nativeDir, "node_modules", "embedded-postgres")) && existsSync(join(nativeDir, "node_modules", "pg")));
@@ -16,6 +18,8 @@ const UTF8_CLUSTER = ["--encoding=UTF8", "--locale=C"];
 const LOOPBACK = "127.0.0.1";
 const MAX_START_ATTEMPTS = 5;
 const START_TIMEOUT_MS = 60_000;
+const STOP_TIMEOUT_MS = 35_000;
+const execFileAsync = promisify(execFile);
 // PostgreSQL's own messages when it cannot listen: port in use, or (Windows) reserved. Any other failure is not retried.
 const PORT_UNAVAILABLE = /could not bind [^\n]*address|could not create (listen socket|any TCP\/IP sockets)/i;
 
@@ -34,9 +38,22 @@ export function allocatePort() {
 const hasExited = (child) => !child || child.exitCode !== null || child.signalCode !== null;
 
 /** Stops only the process this instance started. embedded-postgres waits forever for a process that has already exited. */
-async function stopOwn(server) {
+async function stopOwn(server, dataDir) {
   if (hasExited(server.process)) server.process = undefined;
-  else await server.stop();
+  else if (process.platform === "win32" && server.process.pid) {
+    const child = server.process;
+    const { pg_ctl } = await import(pathToFileURL(join(nativeDir, "node_modules", "@embedded-postgres", "windows-x64", "dist", "index.js")).href);
+    await execFileAsync(pg_ctl, ["stop", "-D", dataDir, "-m", "fast", "-w", "-t", "30"], { timeout: STOP_TIMEOUT_MS });
+    if (!hasExited(child)) {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => { child.removeListener("exit", onExit); reject(new Error("PostgreSQL process did not exit after shutdown")); }, STOP_TIMEOUT_MS);
+        const onExit = () => { clearTimeout(timer); resolve(); };
+        child.once("exit", onExit);
+        if (hasExited(child)) onExit();
+      });
+    }
+    server.process = undefined;
+  } else await server.stop();
 }
 
 function startOnce(server, timeoutMs) {
@@ -60,23 +77,26 @@ export async function startCluster(EmbeddedPostgres, { prefix = "fc-native-", al
     for (let attempt = 1; ; attempt += 1) {
       const port = await allocate();
       let log = "";
-      server = new EmbeddedPostgres({ databaseDir: dataDir, user: "postgres", password: "pw", port, persistent: false,
+      server = new EmbeddedPostgres({ databaseDir: dataDir, user: "postgres", password: "pw", port, persistent: true,
         initdbFlags, postgresFlags: ["-c", `listen_addresses=${LOOPBACK}`],
         onLog: (message) => { log = (log + message).slice(-4000); console.log(message); } });
       if (attempt === 1) await server.initialise();
       try {
         await startOnce(server, startTimeoutMs);
-        return { host: LOOPBACK, port, stop: async () => { await stopOwn(server).catch(() => {}); removeData(); } };
+        return { host: LOOPBACK, port, stop: async () => { await stopOwn(server, dataDir); removeData(); } };
       } catch (error) {
         const collision = hasExited(server.process) && PORT_UNAVAILABLE.test(log);
         if (!collision || attempt >= maxAttempts) {
           throw new Error(`PostgreSQL did not start on port ${port} (attempt ${attempt} of ${maxAttempts}): ${error?.message ?? "process exited"}\n${log.trim()}`);
         }
-        await stopOwn(server);
+        await stopOwn(server, dataDir);
       }
     }
   } catch (error) {
-    if (server) await stopOwn(server).catch(() => {});
+    if (server) {
+      try { await stopOwn(server, dataDir); }
+      catch (shutdownError) { throw new AggregateError([error, shutdownError], "PostgreSQL startup and shutdown failed"); }
+    }
     removeData();
     throw error;
   }

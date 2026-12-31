@@ -23,16 +23,43 @@ create publication supabase_realtime; grant usage on schema public,auth,storage,
 create schema supabase_migrations; create table supabase_migrations.schema_migrations(version text primary key, statements text[], name text);
 set search_path=public,extensions;`;
 
-/** Returns null without PGlite. `before(version, db)` runs just before the migration with that version. */
-export async function startFullChain({ before } = {}) {
+/** Raw replay is the default. Rehearsal adaptations are opt-in and reported in `adaptations`.
+ * `p01` may supply the recovered DEV SQL and its source; no substitute guard is provided.
+ * `before(version, db)` runs just before the migration with that version. */
+export async function startFullChain({ before, rehearsal = false, p01 } = {}) {
+  if (p01 && (!rehearsal || typeof p01.sql !== "string" || !p01.sql.trim() || typeof p01.source !== "string" || !p01.source.trim())) throw new Error("P01 requires rehearsal mode, recovered SQL, and its source");
   const lib = await loadPglite(); if (!lib) return null;
-  const db = new lib.PGlite({ extensions: { pgcrypto: lib.pgcrypto } }), notApplied = [];
+  const db = new lib.PGlite({ extensions: { pgcrypto: lib.pgcrypto } }), notApplied = [], adaptations = [];
   const run = async (name, sql) => { try { await db.exec("reset role; set search_path=public,extensions;"); await db.exec(sql); return true; } catch (error) { await db.exec("rollback").catch(() => {}); notApplied.push({ name, message: String(error.message) }); return false; } };
   await db.exec(bootstrap);
   await run("supabase-schema.sql", fs.readFileSync(new URL("../../supabase-schema.sql", import.meta.url), "utf8"));
   for (const file of fs.readdirSync(migrations).filter((f) => f.endsWith(".sql")).sort()) {
     const version = file.split("_")[0]; await before?.(version, db);
-    if (await run(file, fs.readFileSync(new URL(file, migrations), "utf8"))) await db.query("insert into supabase_migrations.schema_migrations values ($1, null, $2) on conflict do nothing", [version, file.slice(15, -4)]);
+    let sql = fs.readFileSync(new URL(file, migrations), "utf8");
+    if (rehearsal && version === "20261125020000") {
+      // The baseline creates an empty, different version of this table. Let the migration create its own definition.
+      const existing = await db.query("select exists(select 1 from public.voiceup_customer_sessions) as populated");
+      if (existing.rows[0].populated) {
+        throw new Error("Rehearsal refuses to remove populated customer sessions");
+      }
+      await db.exec("drop table public.voiceup_customer_sessions");
+      adaptations.push({ version, detail: "Removed baseline customer sessions table before replay; restore its baseline index after success" });
+    }
+    if (rehearsal && version === "20261125042000" && p01) {
+      const { createHash } = await import("node:crypto");
+      await db.exec(p01.sql);
+      adaptations.push({ version, detail: "Loaded supplied recovered DEV P01", source: p01.source, sha256: createHash("sha256").update(p01.sql).digest("hex") });
+    }
+    if (rehearsal && version === "20261209010000") {
+      const digest = sql.match(/(?<![\w.])digest\(/g) ?? [], random = sql.match(/(?<![\w.])gen_random_bytes\(/g) ?? [];
+      if (digest.length !== 6 || random.length !== 2) throw new Error("CP1 pgcrypto calls changed; review rehearsal adaptation");
+      sql = sql.replace(/(?<![\w.])(digest|gen_random_bytes)\(/g, "extensions.$1(");
+      adaptations.push({ version, detail: "Qualified six digest and two gen_random_bytes calls with extensions" });
+    }
+    if (await run(file, sql)) {
+      if (rehearsal && version === "20261125020000") await db.exec("create index voiceup_customer_sessions_mobile_hash_idx on public.voiceup_customer_sessions (mobile_hash, created_at desc)");
+      await db.query("insert into supabase_migrations.schema_migrations values ($1, null, $2) on conflict do nothing", [version, file.slice(15, -4)]);
+    }
   }
   await db.exec("reset role; set search_path=public,extensions;");
   const all = async (sql, args = []) => (await db.query(sql, args)).rows;
@@ -40,5 +67,5 @@ export async function startFullChain({ before } = {}) {
     await db.exec(`reset role; set request.jwt.claim.sub = '${sub ?? ""}'; set request.jwt.claim.role = '${role}'; set role ${role};`);
     try { return await all(sql, args); } finally { await db.exec("reset role; reset request.jwt.claim.sub; reset request.jwt.claim.role;"); }
   };
-  return { db, all, as, notApplied, file: (path) => fs.readFileSync(new URL(path, root), "utf8") };
+  return { db, all, as, notApplied, adaptations, file: (path) => fs.readFileSync(new URL(path, root), "utf8") };
 }

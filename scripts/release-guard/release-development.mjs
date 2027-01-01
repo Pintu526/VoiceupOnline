@@ -180,7 +180,7 @@ async function certify({ repo, candidate, base, evidence, alive, nativePg, pglit
     cpSync(join(checkout, "dist"), join(evidence, "artifact"), { recursive: true });
     // Pages Functions are deployed from the folder beside the artifact.
     if (existsSync(join(checkout, "functions"))) cpSync(join(checkout, "functions"), join(evidence, "functions"), { recursive: true });
-    if (git(checkout, ["status", "--porcelain=v1", "--untracked-files=no"])) throw new Error("The checks changed tracked source.");
+    if (git(checkout, ["status", "--porcelain=v1", "--untracked-files=no"])) throw new Error(`The checks changed tracked source:\n${git(checkout, ["status", "--porcelain=v1", "--untracked-files=no"])}`);
     return { commit: candidate, tree: git(repo, ["rev-parse", `${candidate}^{tree}`]), base, exits, regression, artifact, certifiedAt: new Date().toISOString(),
       note: regression.skipped ? `${regression.skipped} skipped tests are not evidence of working behaviour.` : "" };
   } finally {

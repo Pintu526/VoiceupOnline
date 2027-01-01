@@ -48,8 +48,34 @@ export function Loaded<T>({ value, c, children }: { value: { data?: T; error?: {
 
 export function Tabs<K extends string>({ tabs, value, onChange, label, children }: { tabs: readonly (readonly [K, string])[]; value: K; onChange: (key: K) => void; label: string; children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
-  return <div className="es-tabbed" data-many={tabs.length > 7 || undefined}><div className="es-tabs" role="tablist" aria-label={label} ref={root}>{tabs.map(([key, text]) => <button key={key} type="button" role="tab" id={`ec-tab-${key}`} aria-controls="ec-panel" aria-selected={value === key} tabIndex={value === key ? 0 : -1} onClick={() => onChange(key)}
-    onKeyDown={(e) => { const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0; if (!step) return; const next = tabs[(tabs.findIndex(([k]) => k === key) + step + tabs.length) % tabs.length][0]; onChange(next); root.current?.querySelector<HTMLElement>(`#ec-tab-${next}`)?.focus(); }}>{text}</button>)}</div>
+  const [vertical, setVertical] = useState(false);
+  useEffect(() => {
+    const sync = () => {
+      if (!root.current) return;
+      setVertical(getComputedStyle(root.current).flexDirection === "column");
+    };
+    sync();
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(min-width: 1000px)");
+    mq.addEventListener?.("change", sync);
+    window.addEventListener("resize", sync);
+    return () => { mq.removeEventListener?.("change", sync); window.removeEventListener("resize", sync); };
+  }, [tabs.length, value]);
+  return <div className="es-tabbed" data-many={tabs.length > 7 || undefined}><div className="es-tabs" role="tablist" aria-label={label} aria-orientation={vertical ? "vertical" : "horizontal"} ref={root}>{tabs.map(([key, text]) => <button key={key} type="button" role="tab" id={`ec-tab-${key}`} aria-controls="ec-panel" aria-selected={value === key} tabIndex={value === key ? 0 : -1} onClick={() => onChange(key)}
+    onKeyDown={(e) => {
+      const isVert = root.current ? getComputedStyle(root.current).flexDirection === "column" : vertical;
+      const idx = tabs.findIndex(([k]) => k === key);
+      let targetIdx = -1;
+      if (e.key === "Home") targetIdx = 0;
+      else if (e.key === "End") targetIdx = tabs.length - 1;
+      else if (isVert && (e.key === "ArrowDown" || e.key === "ArrowUp")) targetIdx = (idx + (e.key === "ArrowDown" ? 1 : -1) + tabs.length) % tabs.length;
+      else if (!isVert && (e.key === "ArrowRight" || e.key === "ArrowLeft")) targetIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      if (targetIdx < 0 || !tabs.length) return;
+      e.preventDefault();
+      const next = tabs[targetIdx][0];
+      onChange(next);
+      root.current?.querySelector<HTMLElement>(`#ec-tab-${next}`)?.focus();
+    }}>{text}</button>)}</div>
     <div role="tabpanel" id="ec-panel" aria-labelledby={`ec-tab-${value}`}>{children}</div></div>;
 }
 

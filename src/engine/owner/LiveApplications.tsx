@@ -44,6 +44,8 @@ export function LiveApplications({ drafts, locale, t }: { drafts: SavedDraft[]; 
       if (!user) { setState("signedOut"); return; }
       const [apps, members] = await Promise.all([loadLiveApplications(api.platform),
         api.supabase.from("voiceup_workspace_members").select("workspace_id,role").eq("user_id", user).eq("active", true)]);
+      // An unread membership is a failure, not "no workspace".
+      if (members.error) throw members.error;
       const admin = (members.data ?? []).filter((m: { role: string }) => m.role === "platform_owner" || m.role === "workspace_admin")
         .map((m: { workspace_id: string }) => m.workspace_id);
       setMayPublish(drafts.length > 0 && !(await api.supabase.rpc("voiceup_engine_saas_platform_overview")).error);

@@ -1,12 +1,12 @@
 # E02 implementation report
 
-Baseline: `58e5bd1d51595799a61d6f39737d8632a5a02516`.  
-Branch: `fix/engine-e02-payment-integration`.  
-Local checkpoint before closure: `51637a3b55a16dd083ed4f21804a0dc7846ef7e5`.  
-Implementation commit: `bd4da1ba20d1f420c508c04aec9ffd9ec25092d2`.  
-Closure start: 2027-01-01 12:13:01 IST.  
-Closure end: 2027-01-01 12:25:12 IST.  
-Overall duration: 12 minutes 11 seconds.  
+Baseline: `58e5bd1d51595799a61d6f39737d8632a5a02516`.\
+Branch: `fix/engine-e02-payment-integration`.\
+Local checkpoint before closure: `51637a3b55a16dd083ed4f21804a0dc7846ef7e5`.\
+Implementation commit: `bd4da1ba20d1f420c508c04aec9ffd9ec25092d2`.\
+Closure start: 2027-01-01 12:13:01 IST.\
+Closure end: 2027-01-01 12:25:12 IST.\
+Overall duration: 12 minutes 11 seconds.\
 This is a local implementation and verification report, not a production payment certification.
 
 ## Finding-by-finding closure
@@ -172,6 +172,6 @@ No provider call, hosted database operation, real credential, live payment activ
 
 ## Rollback
 
-No historical migration or hosted database state was changed.  
-To rollback the local implementation, revert the local E02 implementation commit and report commit with `git revert <commit>` or remove the listed E02 files.  
+No historical migration or hosted database state was changed.\
+To rollback the local implementation, revert the local E02 implementation commit and report commit with `git revert <commit>` or remove the listed E02 files.\
 Do not alter the source workspace or other workspaces.

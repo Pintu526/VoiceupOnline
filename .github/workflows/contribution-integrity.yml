@@ -1,0 +1,39 @@
+name: VoiceUp Contribution Protection
+
+on:
+  pull_request:
+    branches:
+      - development/voiceup-master
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contribution-integrity-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  contribution-integrity:
+    name: voiceup-contribution-integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout combined candidate
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Verify exact checkout
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Verify registered contributions
+        run: node scripts/contribution-integrity/verify-contributions.cjs . --self-test

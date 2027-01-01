@@ -25,11 +25,12 @@ set search_path=public,extensions;`;
 
 /** Raw replay is the default. Rehearsal adaptations are opt-in and reported in `adaptations`.
  * `p01` may supply the recovered DEV SQL and its source; no substitute guard is provided.
+ * `native` is a client of a throwaway native PostgreSQL (nativePg.mjs) to use instead of PGlite.
  * `before(version, db)` runs just before the migration with that version. */
-export async function startFullChain({ before, rehearsal = false, p01 } = {}) {
+export async function startFullChain({ before, rehearsal = false, p01, native } = {}) {
   if (p01 && (!rehearsal || typeof p01.sql !== "string" || !p01.sql.trim() || typeof p01.source !== "string" || !p01.source.trim())) throw new Error("P01 requires rehearsal mode, recovered SQL, and its source");
-  const lib = await loadPglite(); if (!lib) return null;
-  const db = new lib.PGlite({ extensions: { pgcrypto: lib.pgcrypto } }), notApplied = [], adaptations = [];
+  const lib = native ? null : await loadPglite(); if (!lib && !native) return null;
+  const db = native ? { exec: (sql) => native.query(sql), query: (sql, args) => native.query(sql, args) } : new lib.PGlite({ extensions: { pgcrypto: lib.pgcrypto } }), notApplied = [], adaptations = [];
   const run = async (name, sql) => { try { await db.exec("reset role; set search_path=public,extensions;"); await db.exec(sql); return true; } catch (error) { await db.exec("rollback").catch(() => {}); notApplied.push({ name, message: String(error.message) }); return false; } };
   await db.exec(bootstrap);
   await run("supabase-schema.sql", fs.readFileSync(new URL("../../supabase-schema.sql", import.meta.url), "utf8"));

@@ -1,6 +1,6 @@
 <#
   Installs the shared Development release control on this computer. Windows PowerShell 5.1 is enough.
-  It copies four files, points this repository's pushes at one gate and reports what it found.
+  It copies the release files, points this repository's pushes at one gate and reports what it found.
   It starts no task, stops no process, pushes nothing and changes no product file.
     powershell -ExecutionPolicy Bypass -File scripts\release-guard\install-release-control.ps1
   Undo: git -C D:\VoiceUp-Integration config --unset core.hooksPath
@@ -17,7 +17,7 @@ $task = if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) { Get-S
 foreach ($one in @($task)) { if ($one -and $one.State -ne 'Disabled') { throw "The superseded task $($one.TaskName) is $($one.State). Disable it first, then run this again. Nothing was changed." } }
 
 New-Item -ItemType Directory -Force -Path $Target | Out-Null
-foreach ($name in 'release-lock.mjs', 'release-development.mjs', 'pre-push') {
+foreach ($name in 'release-lock.mjs', 'release-development.mjs', 'development-migrations.mjs', 'pre-push') {
   $text = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $name)).Replace("`r`n", "`n")
   [IO.File]::WriteAllText((Join-Path $Target $name), $text, (New-Object Text.UTF8Encoding($false)))
 }

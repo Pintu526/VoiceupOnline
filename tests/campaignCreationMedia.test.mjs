@@ -18,6 +18,30 @@ test('creation media rejects mismatched, oversized, executable and duplicate att
     assert(!media.validManifest(invalid));
 });
 
+/** A small Word file as Word writes it, without compression. */
+function word(extra={}){
+  const parts={'[Content_Types].xml':'<Types>application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml</Types>','_rels/.rels':'<Relationships/>','word/document.xml':'<w:document/>',...extra};
+  const enc=new TextEncoder(),u16=n=>[n&255,n>>8&255],u32=n=>[...u16(n&65535),...u16(n>>>16)],local=[],central=[];let at=0;
+  for(const [name,text] of Object.entries(parts)){
+    const n=enc.encode(name),d=enc.encode(text),meta=[...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(d.length),...u32(d.length),...u16(n.length),...u16(0)];
+    const head=[...u32(0x04034b50),...u16(20),...meta,...n,...d];local.push(...head);
+    central.push(...u32(0x02014b50),...u16(20),...u16(20),...meta,...u16(0),...u16(0),...u16(0),...u32(0),...u32(at),...n);at+=head.length;
+  }
+  return new File([Uint8Array.from([...local,...central,...u32(0x06054b50),...u16(0),...u16(0),...u16(Object.keys(parts).length),...u16(Object.keys(parts).length),...u32(central.length),...u32(at),...u16(0)])],'letter.docx',{type:media.DOCX});
+}
+test('Word files with the properties that Word itself stores are accepted; anything active in that place is refused',async()=>{
+  const properties={'customXml/item1.xml':'<b:Sources/>','customXml/itemProps1.xml':'<ds:datastoreItem/>','customXml/_rels/item1.xml.rels':'<Relationships/>'};
+  await media.describeFile(word());await media.describeFile(word(properties));
+  for(const bad of [{'customXml/item1.bin':'x'},{'customXml/evil.xml':'<a/>'},{'customXml/../word/x.xml':'<a/>'},{'customXml/item1.xml':'<!DOCTYPE a><a/>'},{'customXml/item1.xml':'<!ENTITY a "b">'},
+    {'customXml/_rels/item1.xml.rels':'<Relationship TargetMode="External"/>'},{'customXml/item1.xml':'vbaProject'},{'custom/item1.xml':'<a/>'},{'word/vbaProject.bin':'x'}])
+    await assert.rejects(media.describeFile(word(bad)),/file_docx/,JSON.stringify(bad));
+});
+test('a campaign takes four documents and one banner, not more',()=>{
+  const doc=n=>({id:String(n).repeat(64),name:`document ${n}.docx`,mime:media.DOCX,size:1000,alt:''}),banner={id:'a'.repeat(64),name:'b.jpg',mime:'image/jpeg',size:10,alt:'Banner'};
+  assert(media.validManifest([banner,...[1,2,3,4].map(doc)]));
+  assert(!media.validManifest([1,2,3,4,5].map(doc)));
+});
+
 export async function exercise(files){
   const objects=new Map();
   let handle,role='workspace_admin',published,active=true,user={id:'creator',email_confirmed_at:'verified'};

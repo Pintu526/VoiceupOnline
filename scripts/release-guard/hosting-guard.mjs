@@ -13,6 +13,10 @@ export function assertBuildTarget(env) {
   const project = env.VERCEL_PROJECT_NAME ?? "";
 
   const isProduction = production || (vercel && project === "voiceup-online") || (hosted && (branch === "main" || branch === "master"));
+  // Certification branches must never deploy to a hosting environment.
+  if (hosted && branch.startsWith("ci/voiceup-candidate/")) {
+    stop("CI certification branches cannot deploy to hosted environments.");
+  }
   if (isProduction) {
     if (/^development\/|^claude\/|^copilot\/|^fix\//.test(branch)) stop(`the branch ${branch} is not a Production release, but this build is set up for Production (${project || "Production database"}).`);
     // Production is a release of its own: its owner names the exact commit in the project's settings for that one release.

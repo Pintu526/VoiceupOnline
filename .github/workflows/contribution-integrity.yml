@@ -1,6 +1,9 @@
 name: VoiceUp Contribution Protection
 
 on:
+  push:
+    branches:
+      - 'ci/voiceup-candidate/**'
   pull_request:
     branches:
       - development/voiceup-master

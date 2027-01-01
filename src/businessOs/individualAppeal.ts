@@ -93,3 +93,27 @@ export function buildIndividualAppealLetter(input: {
   if (notice) sections.push(notice);
   return sections.join("\n\n").trimEnd() + "\n";
 }
+
+export function buildProfessionalAppealText(input: {
+  subject: string;
+  background: string;
+  specificAppeal: string;
+  supportingEvidence?: string;
+  originalDocuments?: string;
+  dateIso?: string;
+  signatureName?: string;
+}): string {
+  const sections = [
+    `SUBJECT: ${input.subject.trim() || "Professional appeal"}`,
+    `CAMPAIGN BACKGROUND\n${input.background.trim()}`,
+    `SPECIFIC APPEAL\n${input.specificAppeal.trim()}`
+  ];
+  const evidence = input.supportingEvidence?.trim();
+  if (evidence) sections.push(`SUPPORTING EVIDENCE\n${evidence}`);
+  const documents = input.originalDocuments?.trim();
+  if (documents) sections.push(`ORIGINAL LEGISLATIVE DOCUMENTS\n${documents}`);
+  sections.push(`DATE\n${input.dateIso?.trim() || ""}`);
+  const signature = input.signatureName?.trim();
+  sections.push(`SIGNATURE\n${signature || "____________________"}`);
+  return sections.join("\n\n").trimEnd();
+}

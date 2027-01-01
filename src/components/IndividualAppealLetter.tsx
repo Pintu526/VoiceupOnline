@@ -1,10 +1,41 @@
 import { here, tell } from "../i18n/phrases";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "../i18n/useTranslation";
-import { buildIndividualAppealLetter, type AppealRecipient } from "../businessOs/individualAppeal.ts";
+import {
+  buildIndividualAppealLetter,
+  buildProfessionalAppealText,
+  type AppealRecipient
+} from "../businessOs/individualAppeal.ts";
 import type { AuthorityRule } from "../types.ts";
 import { IndividualAppealConsent } from "./IndividualAppealConsent";
 import { individualLetterConsentVersion, type IndividualAppealScope } from "../businessOs/individualAppealConsent.ts";
+
+function indiaDay(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+}
+
+const PROFESSIONAL_COPY = {
+  en: {
+    background: "Campaign background", subject: "Professional subject", specific: "Specific appeal",
+    evidence: "Supporting evidence", documents: "Original legislative documents (names or URLs)",
+    date: "Date", signature: "Signature block", print: "Print"
+  },
+  hi: {
+    background: "अभियान पृष्ठभूमि", subject: " पेशेवर विषय", specific: "विशिष्ट अपील",
+    evidence: "समर्थक साक्ष्य", documents: "मूल विधान दस्तावेज़ (नाम या URL)",
+    date: "तारीख", signature: "हस्ताक्षर ब्लॉक", print: "प्रिंट"
+  },
+  or: {
+    background: "ଅଭିଯାନ ପୃଷ୍ଠଭୂମି", subject: "ବୃତ୍ତିଗତ ବିଷୟ", specific: "ନିର୍ଦ୍ଦିଷ୍ଟ ଆବେଦନ",
+    evidence: "ସହାୟକ ପ୍ରମାଣ", documents: "ମୂଳ ବିଧାନ ଦଲିଲ (ନାମ କିମ୍ବା URL)",
+    date: "ତାରିଖ", signature: "ଦସ୍ତଖତ ବ୍ଲକ", print: "ପ୍ରିଣ୍ଟ"
+  }
+} as const;
 
 export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitle, appeal, supporterName, ownership }: {
   recipient: AppealRecipient;
@@ -18,6 +49,13 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
   const { t, language } = useTranslation();
   const tr = (key: string) => t("individualAppeal." + key);
   const [text, setText] = useState(appeal);
+  const [professionalSubject, setProfessionalSubject] = useState(campaignTitle);
+  const [specificAppeal, setSpecificAppeal] = useState("");
+  const [supportingEvidence, setSupportingEvidence] = useState("");
+  const [originalDocuments, setOriginalDocuments] = useState("");
+  const initialDate = useRef(indiaDay()).current;
+  const [dateIso, setDateIso] = useState(initialDate);
+  const [signatureName, setSignatureName] = useState(supporterName);
   const [includeName, setIncludeName] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState("");
@@ -40,7 +78,23 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
     : language === "or"
       ? "ନୋଟ୍: ଏହି ପତ୍ର ଆପଣଙ୍କ ଡାଉନଲୋଡ୍ ପାଇଁ ପ୍ରସ୍ତୁତ — ଏହା ସ୍ୱୟଂଚାଳିତ ଭାବେ ପଠାଯାଇ ନାହିଁ।"
       : "Note: Prepared for your download only — VoiceUp has not sent this letter automatically.";
-  const letter = buildIndividualAppealLetter({ recipient, alsoTo, copyTo, alsoToLabel, copyToLabel, notSentNotice, campaignTitle, appeal: text, includedName: includeName ? supporterName : undefined });
+  const hasProfessionalFields = specificAppeal.trim()
+    || supportingEvidence.trim()
+    || originalDocuments.trim()
+    || professionalSubject.trim() !== campaignTitle.trim()
+    || dateIso !== initialDate
+    || signatureName !== supporterName;
+  const professionalText = hasProfessionalFields ? buildProfessionalAppealText({
+    subject: professionalSubject,
+    background: text,
+    specificAppeal,
+    supportingEvidence,
+    originalDocuments,
+    dateIso,
+    signatureName
+  }) : text;
+  const letter = buildIndividualAppealLetter({ recipient, alsoTo, copyTo, alsoToLabel, copyToLabel, notSentNotice, campaignTitle, appeal: professionalText, includedName: includeName ? supporterName : undefined });
+  const copy = PROFESSIONAL_COPY[language === "hi" || language === "or" ? language : "en"];
 
   async function archiveCopy(kind: "pdf" | "txt") {
     if (!ownership || !text.trim() || archiveBusy) return;
@@ -66,7 +120,7 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
           alsoToLabel,
           copyToLabel,
           campaignTitle,
-          appeal: text,
+          appeal: professionalText,
           includedName: includeName ? supporterName : undefined,
           language: language ?? "en",
           heading: tr("pdfHeading"),
@@ -136,7 +190,7 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
         alsoToLabel,
         copyToLabel,
         campaignTitle,
-        appeal: text,
+        appeal: professionalText,
         includedName: includeName ? supporterName : undefined,
         language: language ?? "en",
         heading: tr("pdfHeading"),
@@ -154,9 +208,15 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
     <summary>{tr("title")}</summary>
     <div className="form-stack">
       <p>{tr("help")}</p>
-      <label className="field"><span>{tr("content")}</span>
+      <label className="field"><span>{copy.background}</span>
         <textarea rows={5} maxLength={12000} value={text} onChange={event => setText(event.target.value)} />
       </label>
+      <label className="field"><span>{copy.subject}</span><input value={professionalSubject} onChange={event => setProfessionalSubject(event.target.value)} /></label>
+      <label className="field"><span>{copy.specific}</span><textarea rows={5} maxLength={12000} value={specificAppeal} onChange={event => setSpecificAppeal(event.target.value)} /></label>
+      <label className="field"><span>{copy.evidence}</span><textarea rows={4} maxLength={12000} value={supportingEvidence} onChange={event => setSupportingEvidence(event.target.value)} /></label>
+      <label className="field"><span>{copy.documents}</span><textarea rows={3} maxLength={6000} value={originalDocuments} onChange={event => setOriginalDocuments(event.target.value)} /></label>
+      <label className="field"><span>{copy.date}</span><input type="date" value={dateIso} onChange={event => setDateIso(event.target.value)} /></label>
+      <label className="field"><span>{copy.signature}</span><input value={signatureName} onChange={event => setSignatureName(event.target.value)} /></label>
       {supporterName.trim() && <label className="check-row">
         <input type="checkbox" checked={includeName} onChange={event => setIncludeName(event.target.checked)} />
         {tr("includeName")} <bdi>{supporterName}</bdi>
@@ -167,6 +227,7 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
       <div className="button-row">
         <button type="button" className="secondary-button" disabled={!text.trim()} onClick={download}>{tr("download")}</button>
         <button type="button" className="primary-button" disabled={!text.trim() || pdfBusy} onClick={downloadPdf}>{tr("downloadPdf")}</button>
+        <button type="button" className="secondary-button" disabled={!text.trim()} onClick={() => window.print()}>{copy.print}</button>
       </div>
       {pdfError && <p role="alert">{pdfError}</p>}
       <p className="field-hint">{tr("pdfDisclaimer")}</p>
@@ -199,7 +260,7 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
         </div>
       )}
       {ownership && <IndividualAppealConsent scope={ownership} review={{
-        recipientId: ownership.recipientId, recipient, campaignTitle: campaignTitle.trim(), appeal: text.trim(),
+        recipientId: ownership.recipientId, recipient, campaignTitle: campaignTitle.trim(), appeal: professionalText.trim(),
         includedName: includeName ? supporterName.trim() : undefined, locale: language,
         consentVersion: individualLetterConsentVersion
       }} />}

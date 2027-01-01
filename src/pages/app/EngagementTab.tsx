@@ -16,6 +16,7 @@ import { downloadQrPosterSvg, getCampaignReferralUrl, getReferralLeaderboard } f
 import { useTranslation } from "../../i18n/useTranslation";
 import { phrase } from "../../i18n/phrases";
 import { canonicalFirstLocationLabel } from "../../businessOs/location/persistence/LocationReferenceGovernance.ts";
+import { CampaignCommunicationHub } from "../../communication/CampaignCommunicationHub";
 
 interface EngagementTabProps {
   activeCampaign: Campaign | undefined;
@@ -28,7 +29,7 @@ interface EngagementTabProps {
   copiedMessage: string;
   onCopyText: (text: string) => void;
 }
-type Part = "write" | "share" | "services";
+type Part = "write" | "share" | "hub" | "services";
 const agreed = (signer: Signer) => agreedChannels(signer).length > 0;
 
 export function EngagementTab(props: EngagementTabProps) {
@@ -93,7 +94,7 @@ function Messages({ activeCampaign, organization, integrations, campaignSigners,
         <p>{say("Write once, then send from your own phone or share the campaign page. VoiceUp does not send anything by itself yet.")}</p>
       </header>
       <SectionTabs label={say("Parts of messages")} activeTab={part} onChange={(next) => setPart(next as Part)} tabs={[
-        { id: "write", label: say("Write to supporters") }, { id: "share", label: say("Share the campaign page") }, { id: "services", label: say("Message services") }
+        { id: "write", label: say("Write to supporters") }, { id: "share", label: say("Share the campaign page") }, { id: "hub", label: say("Authority communication") }, { id: "services", label: say("Message services") }
       ]} />
       {copiedMessage && <p className="success-message" role="status">{copiedMessage}</p>}
 
@@ -144,6 +145,8 @@ function Messages({ activeCampaign, organization, integrations, campaignSigners,
           </div>
         </section>
       </div>}
+
+      {part === "hub" && <CampaignCommunicationHub campaign={activeCampaign} organization={organization} />}
 
       {part === "services" && <div className="v-run-part">
         <p className="v-run-note">{say("With a message service connected, VoiceUp could send to many people at once and show what arrived. Until then nothing is sent, scheduled or counted here.")}</p>

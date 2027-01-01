@@ -293,7 +293,8 @@ export async function release(options, { lock = createReleaseLock(), certifyWith
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       alive();
       hosts = Object.fromEntries(await Promise.all(Object.entries(HOSTS).map(async ([name, url]) => [name, await host(url, certificate)])));
-      recorded = await records(candidate);
+      // GitHub answers 60 questions an hour without an account: ask once a minute, and when both hosts already serve the commit.
+      if (attempt % 4 === 0 || Object.values(hosts).every(item => item.match)) recorded = await records(candidate);
       for (const name of Object.keys(hosts)) hosts[name].recordedByHost = recorded[name] === true;
       if (recorded.productionSkipped === false) throw new Error("Vercel's project voiceup-online did not skip this commit. Look at it now. The build guard refuses such a build, and a refused build does not replace the live site.");
       if (Object.values(hosts).every(item => item.match && item.recordedByHost)) break;

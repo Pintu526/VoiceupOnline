@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
-import type { Campaign, Organization } from "../types";
+import type { AuthorityRule, Campaign, Organization } from "../types";
+import { contactState } from "../businessOs/officialOffices/officialOffices";
+import { getConfiguredAppealAuthority } from "../utils/authority";
 import { useTranslation } from "../i18n/useTranslation";
 import { getCampaignPublicUrl } from "../utils/campaign";
 import {
@@ -25,7 +27,7 @@ const COPY = {
     manual: "Open my own app", markSubmitted: "Mark self-reported submission", markAcknowledged: "Mark official acknowledgment",
     history: "Communication history", noHistory: "No communication history yet.", providerDisabled: "Provider-based automatic delivery is disabled/unavailable. No paid activation.",
     duplicate: "A similar communication was recorded in the last 24 hours. Review before repeating.",
-    rate: "Too many manual actions in one minute. Wait and retry.", invalid: "Add authority name, subject and content before approving.",
+    rate: "Too many manual actions in one minute. Wait and retry.", invalid: "Add authority name, subject and content before approving. Official email also needs a valid address.", choose: "Recipients of this campaign", chooseHint: "Fill in from the campaign",
     draft: "Draft", approved: "Approved", disabled: "Disabled / unavailable", government: "Government portal", physical: "Physical submission", qr: "QR", publicLink: "Public link"
   },
   hi: {
@@ -36,7 +38,7 @@ const COPY = {
     manual: "अपना ऐप खोलें", markSubmitted: "स्वयं रिपोर्ट की गई प्रस्तुति दर्ज करें", markAcknowledged: "आधिकारिक स्वीकृति दर्ज करें",
     history: "संवाद इतिहास", noHistory: "अभी कोई संवाद इतिहास नहीं।", providerDisabled: "प्रदाता-आधारित स्वतः डिलीवरी अक्षम/अनुपलब्ध है। कोई सशुल्क सक्रियण नहीं।",
     duplicate: "पिछले 24 घंटे में समान संवाद दर्ज हुआ है। दोहराने से पहले समीक्षा करें।",
-    rate: "एक मिनट में बहुत अधिक मैनुअल कार्रवाई। प्रतीक्षा करें।", invalid: "अनुमोदन से पहले प्राधिकरण नाम, विषय और सामग्री जोड़ें।",
+    rate: "एक मिनट में बहुत अधिक मैनुअल कार्रवाई। प्रतीक्षा करें।", invalid: "अनुमोदन से पहले प्राधिकरण नाम, विषय और सामग्री जोड़ें। आधिकारिक ईमेल के लिए सही पता भी चाहिए।", choose: "इस अभियान के प्राप्तकर्ता", chooseHint: "अभियान से भरें",
     draft: "ड्राफ्ट", approved: "अनुमोदित", disabled: "अक्षम / अनुपलब्ध", government: "सरकारी पोर्टल", physical: "भौतिक प्रस्तुति", qr: "QR", publicLink: "सार्वजनिक लिंक"
   },
   or: {
@@ -47,7 +49,7 @@ const COPY = {
     manual: "ମୋ ନିଜ ଆପ୍ ଖୋଲନ୍ତୁ", markSubmitted: "ସ୍ୱୟଂ-ରିପୋର୍ଟ ଦାଖଲ ଚିହ୍ନିତ କରନ୍ତୁ", markAcknowledged: "ସରକାରୀ ସ୍ୱୀକୃତି ଚିହ୍ନିତ କରନ୍ତୁ",
     history: "ଯୋଗାଯୋଗ ଇତିହାସ", noHistory: "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ଇତିହାସ ନାହିଁ।", providerDisabled: "ପ୍ରଦାତା-ଆଧାରିତ ସ୍ୱୟଂଚାଳିତ ଡେଲିଭରୀ ନିଷ୍କ୍ରିୟ/ଉପଲବ୍ଧ ନୁହେଁ। କୌଣସି ସଶୁଳ୍କ ସକ୍ରିୟକରଣ ନୁହେଁ।",
     duplicate: "ଗତ 24 ଘଣ୍ଟାରେ ସମାନ ଯୋଗାଯୋଗ ରେକର୍ଡ ହୋଇଛି। ପୁନରାବୃତ୍ତି ପୂର୍ବରୁ ସମୀକ୍ଷା କରନ୍ତୁ।",
-    rate: "ଗୋଟିଏ ମିନିଟରେ ଅତ୍ୟଧିକ ମାନୁଆଲ କାର୍ଯ୍ୟ। ଅପେକ୍ଷା କରନ୍ତୁ।", invalid: "ଅନୁମୋଦନ ପୂର୍ବରୁ କର୍ତ୍ତୃପକ୍ଷ ନାମ, ବିଷୟ ଓ ବିଷୟବସ୍ତୁ ଯୋଡ଼ନ୍ତୁ।",
+    rate: "ଗୋଟିଏ ମିନିଟରେ ଅତ୍ୟଧିକ ମାନୁଆଲ କାର୍ଯ୍ୟ। ଅପେକ୍ଷା କରନ୍ତୁ।", invalid: "ଅନୁମୋଦନ ପୂର୍ବରୁ କର୍ତ୍ତୃପକ୍ଷ ନାମ, ବିଷୟ ଓ ବିଷୟବସ୍ତୁ ଯୋଡ଼ନ୍ତୁ। ସରକାରୀ ଇମେଲ ପାଇଁ ଠିକ୍ ଠିକଣା ମଧ୍ୟ ଦରକାର।", choose: "ଏହି ଅଭିଯାନର ପ୍ରାପକ", chooseHint: "ଅଭିଯାନରୁ ଭରନ୍ତୁ",
     draft: "ଡ୍ରାଫ୍ଟ", approved: "ଅନୁମୋଦିତ", disabled: "ନିଷ୍କ୍ରିୟ / ଉପଲବ୍ଧ ନୁହେଁ", government: "ସରକାରୀ ପୋର୍ଟାଲ", physical: "ଭୌତିକ ଦାଖଲ", qr: "QR", publicLink: "ସାର୍ବଜନୀନ ଲିଙ୍କ"
   }
 } as const;
@@ -74,8 +76,9 @@ function writeHistory(campaignId: string, history: CampaignCommunicationHistoryE
   localStorage.setItem(storageKey(campaignId), JSON.stringify(history.slice(0, 100)));
 }
 
-export function CampaignCommunicationHub({ campaign, organization }: {
+export function CampaignCommunicationHub({ campaign, organization, authorities = [] }: {
   campaign: Campaign;
+  authorities?: readonly AuthorityRule[];
   organization: Organization;
 }) {
   const { language } = useTranslation();
@@ -93,12 +96,25 @@ export function CampaignCommunicationHub({ campaign, organization }: {
   const [history, setHistory] = useState<CampaignCommunicationHistoryEntry[]>(() => readHistory(campaign.id));
   const [message, setMessage] = useState("");
   const [actions, setActions] = useState<{ fingerprint: string; at: number }[]>([]);
+  // The recipients the campaign already has. Contacts come along only where somebody compared them with the official page.
+  const recipients = useMemo(() => {
+    const ids = [getConfiguredAppealAuthority(campaign, [...authorities])?.id, ...(campaign.secondaryAuthorityIds ?? []), ...(campaign.ccAuthorityIds ?? [])];
+    return [...new Set(ids)].flatMap((id) => authorities.find((item) => item.id === id) ?? []);
+  }, [authorities, campaign]);
+  /** Every change to what is said or to whom needs a new review. */
+  function changeAuthority(next: AuthorityCommunicationContract) { setAuthority(next); setApproved(false); setReviewChecked(false); }
+  function choose(id: string) {
+    const office = recipients.find((item) => item.id === id);
+    if (!office) return;
+    const compared = ["approved", "reviewDue"].includes(contactState(office, new Date()));
+    changeAuthority({ name: office.name, department: office.department, designation: office.position, email: compared ? office.email : "", address: compared ? office.address : "", portalUrl: "" });
+  }
   const preview = useMemo(() => buildAuthorityCommunicationPreview({
     channel, authority, subject, body, approved
   }), [channel, authority, subject, body, approved]);
   const links = buildManualCommunicationLinks(preview, publicUrl);
   const fingerprint = createCommunicationFingerprint(channel, preview.recipient, subject, body);
-  const valid = authority.name.trim().length > 0 && subject.trim().length > 0 && body.trim().length > 0;
+  const valid = (channel !== "official_email" || /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(preview.recipient)) && authority.name.trim().length > 0 && subject.trim().length > 0 && body.trim().length > 0;
 
   function record(status: CampaignCommunicationStatus, note?: string) {
     const now = new Date().toISOString();
@@ -146,20 +162,23 @@ export function CampaignCommunicationHub({ campaign, organization }: {
       <p className="v-run-note">{text.help}</p>
       <p className="v-run-note">{text.providerDisabled}</p>
       <label className="v-find"><span>{text.channel}</span>
-        <select value={channel} onChange={(event) => { setChannel(event.target.value as CampaignCommunicationChannel); setApproved(false); }}>
+        <select value={channel} onChange={(event) => { setChannel(event.target.value as CampaignCommunicationChannel); setApproved(false); setReviewChecked(false); }}>
           {CHANNELS.map((item) => <option key={item} value={item}>{channelLabel(item)}</option>)}
         </select>
       </label>
       <h3>{text.authority}</h3>
+      {recipients.length > 0 && <label className="v-find"><span>{text.choose}</span>
+        <select value="" onChange={(event) => choose(event.target.value)}><option value="">{text.chooseHint}</option>
+          {recipients.map((office) => <option key={office.id} value={office.id}>{office.name}</option>)}</select></label>}
       {(["name", "department", "designation", "email", "address", "portalUrl"] as const).map((field) => (
         <label className="field" key={field}><span>{text[field]}</span>
-          <input value={authority[field] ?? ""} onChange={(event) => setAuthority((current) => ({ ...current, [field]: event.target.value }))} />
+          <input value={authority[field] ?? ""} onChange={(event) => changeAuthority({ ...authority, [field]: event.target.value })} />
         </label>
       ))}
-      <label className="field"><span>{text.subject}</span><input value={subject} onChange={(event) => { setSubject(event.target.value); setApproved(false); }} /></label>
-      <label className="field"><span>{text.body}</span><textarea rows={8} value={body} onChange={(event) => { setBody(event.target.value); setApproved(false); }} /></label>
+      <label className="field"><span>{text.subject}</span><input value={subject} onChange={(event) => { setSubject(event.target.value); setApproved(false); setReviewChecked(false); }} /></label>
+      <label className="field"><span>{text.body}</span><textarea rows={8} value={body} onChange={(event) => { setBody(event.target.value); setApproved(false); setReviewChecked(false); }} /></label>
       <h3>{text.preview}</h3>
-      <pre className="v-link" style={{ whiteSpace: "pre-wrap" }}>{preview.recipient ? `${preview.recipient}\n\n` : ""}{preview.subject}\n\n{preview.body}</pre>
+      <pre className="v-link" style={{ whiteSpace: "pre-wrap" }}>{preview.recipient ? `${preview.recipient}\n\n` : ""}{`${preview.subject}\n\n${preview.body}`}</pre>
       <label className="check-row"><input type="checkbox" checked={reviewChecked} disabled={approved} onChange={(event) => setReviewChecked(event.target.checked)} />{text.approve}</label>
       {!approved && <button type="button" className="primary-button" disabled={!reviewChecked} onClick={approve}>{text.approveAction}</button>}
       {message && <p role="alert" className="error-message">{message}</p>}

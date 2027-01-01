@@ -2016,6 +2016,7 @@ export function AppShell({
           {activeTab === "engagement" && hasWorkspaceFeature("communication_hub") && (
             <Suspense fallback={<ModuleSkeleton />}>
               <EngagementTab
+                authorities={authorities}
                 activeCampaign={activeCampaign}
                 organization={organization}
                 integrations={integrations}

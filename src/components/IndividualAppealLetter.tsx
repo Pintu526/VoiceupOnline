@@ -23,17 +23,17 @@ const PROFESSIONAL_COPY = {
   en: {
     background: "Campaign background", subject: "Professional subject", specific: "Specific appeal",
     evidence: "Supporting evidence", documents: "Original legislative documents (names or URLs)",
-    date: "Date", signature: "Signature block", print: "Print"
+    date: "Date", signature: "Name under the letter (optional)", print: "Print", long: "The letter is longer than 12,000 characters. Shorten it before you give consent."
   },
   hi: {
-    background: "अभियान पृष्ठभूमि", subject: " पेशेवर विषय", specific: "विशिष्ट अपील",
+    background: "अभियान पृष्ठभूमि", subject: "औपचारिक विषय", specific: "विशिष्ट अपील",
     evidence: "समर्थक साक्ष्य", documents: "मूल विधान दस्तावेज़ (नाम या URL)",
-    date: "तारीख", signature: "हस्ताक्षर ब्लॉक", print: "प्रिंट"
+    date: "तारीख", signature: "पत्र के नीचे नाम (वैकल्पिक)", print: "प्रिंट", long: "पत्र 12,000 अक्षरों से लंबा है। सहमति देने से पहले इसे छोटा करें।"
   },
   or: {
     background: "ଅଭିଯାନ ପୃଷ୍ଠଭୂମି", subject: "ବୃତ୍ତିଗତ ବିଷୟ", specific: "ନିର୍ଦ୍ଦିଷ୍ଟ ଆବେଦନ",
     evidence: "ସହାୟକ ପ୍ରମାଣ", documents: "ମୂଳ ବିଧାନ ଦଲିଲ (ନାମ କିମ୍ବା URL)",
-    date: "ତାରିଖ", signature: "ଦସ୍ତଖତ ବ୍ଲକ", print: "ପ୍ରିଣ୍ଟ"
+    date: "ତାରିଖ", signature: "ପତ୍ର ତଳେ ନାମ (ଇଚ୍ଛାଧୀନ)", print: "ପ୍ରିଣ୍ଟ", long: "ପତ୍ରଟି 12,000 ଅକ୍ଷରରୁ ଲମ୍ବା। ସମ୍ମତି ଦେବା ପୂର୍ବରୁ ଏହାକୁ ଛୋଟ କରନ୍ତୁ।"
   }
 } as const;
 
@@ -55,7 +55,8 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
   const [originalDocuments, setOriginalDocuments] = useState("");
   const initialDate = useRef(indiaDay()).current;
   const [dateIso, setDateIso] = useState(initialDate);
-  const [signatureName, setSignatureName] = useState(supporterName);
+  // The supporter's own name enters the letter only after they tick the box below, here as everywhere else.
+  const [signatureName, setSignatureName] = useState("");
   const [includeName, setIncludeName] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfError, setPdfError] = useState("");
@@ -83,7 +84,7 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
     || originalDocuments.trim()
     || professionalSubject.trim() !== campaignTitle.trim()
     || dateIso !== initialDate
-    || signatureName !== supporterName;
+    || signatureName.trim();
   const professionalText = hasProfessionalFields ? buildProfessionalAppealText({
     subject: professionalSubject,
     background: text,
@@ -91,10 +92,28 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
     supportingEvidence,
     originalDocuments,
     dateIso,
-    signatureName
+    signatureName: signatureName.trim() || (includeName ? supporterName : ""),
+    language
   }) : text;
+  // The reviewed letter that somebody consents to is kept by the server, which takes up to 12,000 characters.
+  const tooLong = professionalText.trim().length > 12000;
   const letter = buildIndividualAppealLetter({ recipient, alsoTo, copyTo, alsoToLabel, copyToLabel, notSentNotice, campaignTitle, appeal: professionalText, includedName: includeName ? supporterName : undefined });
   const copy = PROFESSIONAL_COPY[language === "hi" || language === "or" ? language : "en"];
+
+  /** Prints the letter alone. The page around it holds other people's campaign and the supporter's account. */
+  function printLetter() {
+    const sheet = window.open("", "_blank", "width=800,height=900");
+    if (!sheet) return;
+    sheet.opener = null;
+    sheet.document.title = campaignTitle;
+    const page = sheet.document.createElement("pre");
+    page.lang = language;
+    page.style.cssText = "white-space:pre-wrap;font:12pt/1.5 serif;margin:2cm";
+    page.textContent = letter;
+    sheet.document.body.append(page);
+    sheet.focus();
+    sheet.print();
+  }
 
   async function archiveCopy(kind: "pdf" | "txt") {
     if (!ownership || !text.trim() || archiveBusy) return;
@@ -227,7 +246,7 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
       <div className="button-row">
         <button type="button" className="secondary-button" disabled={!text.trim()} onClick={download}>{tr("download")}</button>
         <button type="button" className="primary-button" disabled={!text.trim() || pdfBusy} onClick={downloadPdf}>{tr("downloadPdf")}</button>
-        <button type="button" className="secondary-button" disabled={!text.trim()} onClick={() => window.print()}>{copy.print}</button>
+        <button type="button" className="secondary-button" disabled={!text.trim()} onClick={printLetter}>{copy.print}</button>
       </div>
       {pdfError && <p role="alert">{pdfError}</p>}
       <p className="field-hint">{tr("pdfDisclaimer")}</p>
@@ -259,7 +278,8 @@ export function IndividualAppealLetter({ recipient, alsoTo, copyTo, campaignTitl
           )}
         </div>
       )}
-      {ownership && <IndividualAppealConsent scope={ownership} review={{
+      {tooLong && <p role="alert">{copy.long}</p>}
+      {ownership && !tooLong && <IndividualAppealConsent scope={ownership} review={{
         recipientId: ownership.recipientId, recipient, campaignTitle: campaignTitle.trim(), appeal: professionalText.trim(),
         includedName: includeName ? supporterName.trim() : undefined, locale: language,
         consentVersion: individualLetterConsentVersion

@@ -32,3 +32,14 @@ test("professional appeal text keeps optional evidence and documents absent", ()
   assert.doesNotMatch(text, /ORIGINAL LEGISLATIVE DOCUMENTS/);
   assert.match(text, /SIGNATURE\n_{20}/);
 });
+
+test("the headings follow the language of the letter and empty parts leave no heading", () => {
+  const input = { subject: "S", background: "B", specificAppeal: "", dateIso: "", signatureName: "" };
+  for (const [language, script] of [["hi", /\p{Script=Devanagari}/u], ["or", /\p{Script=Oriya}/u]]) {
+    const text = buildProfessionalAppealText({ ...input, specificAppeal: "A", dateIso: "2027-01-01", supportingEvidence: "E", originalDocuments: "D", language });
+    assert.match(text, script);
+    assert.doesNotMatch(text, /SUBJECT|BACKGROUND|APPEAL|EVIDENCE|DOCUMENTS|DATE|SIGNATURE/);
+  }
+  const short = buildProfessionalAppealText(input);
+  assert.doesNotMatch(short, /SPECIFIC APPEAL|DATE/);
+});

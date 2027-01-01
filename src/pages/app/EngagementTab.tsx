@@ -19,6 +19,7 @@ import { canonicalFirstLocationLabel } from "../../businessOs/location/persisten
 import { CampaignCommunicationHub } from "../../communication/CampaignCommunicationHub";
 
 interface EngagementTabProps {
+  authorities?: readonly import("../../types").AuthorityRule[];
   activeCampaign: Campaign | undefined;
   organization: Organization;
   integrations: IntegrationSettings;
@@ -39,7 +40,7 @@ export function EngagementTab(props: EngagementTabProps) {
 }
 
 /** Write a message and send it from your own phone, or share the campaign page. VoiceUp sends nothing by itself until a message service is connected. */
-function Messages({ activeCampaign, organization, integrations, campaignSigners, metrics, broadcastMessage, setBroadcastMessage, copiedMessage, onCopyText }: EngagementTabProps & { activeCampaign: Campaign }) {
+function Messages({ authorities, activeCampaign, organization, integrations, campaignSigners, metrics, broadcastMessage, setBroadcastMessage, copiedMessage, onCopyText }: EngagementTabProps & { activeCampaign: Campaign }) {
   const { language } = useTranslation();
   const say = (english: string) => phrase(language, english);
   const number = (value: number) => value.toLocaleString(`${language}-IN`);
@@ -146,7 +147,7 @@ function Messages({ activeCampaign, organization, integrations, campaignSigners,
         </section>
       </div>}
 
-      {part === "hub" && <CampaignCommunicationHub campaign={activeCampaign} organization={organization} />}
+      {part === "hub" && <CampaignCommunicationHub key={activeCampaign.id} campaign={activeCampaign} organization={organization} authorities={authorities} />}
 
       {part === "services" && <div className="v-run-part">
         <p className="v-run-note">{say("With a message service connected, VoiceUp could send to many people at once and show what arrived. Until then nothing is sent, scheduled or counted here.")}</p>

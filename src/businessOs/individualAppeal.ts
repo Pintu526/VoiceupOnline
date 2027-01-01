@@ -94,7 +94,14 @@ export function buildIndividualAppealLetter(input: {
   return sections.join("\n\n").trimEnd() + "\n";
 }
 
+const professionalHeadings = {
+  en: ["SUBJECT", "Professional appeal", "CAMPAIGN BACKGROUND", "SPECIFIC APPEAL", "SUPPORTING EVIDENCE", "ORIGINAL LEGISLATIVE DOCUMENTS", "DATE", "SIGNATURE"],
+  hi: ["विषय", "औपचारिक अपील", "अभियान की पृष्ठभूमि", "विशिष्ट अपील", "समर्थन में साक्ष्य", "मूल विधायी दस्तावेज़", "दिनांक", "हस्ताक्षर"],
+  or: ["ବିଷୟ", "ଔପଚାରିକ ଆବେଦନ", "ଅଭିଯାନର ପୃଷ୍ଠଭୂମି", "ନିର୍ଦ୍ଦିଷ୍ଟ ଆବେଦନ", "ସମର୍ଥନରେ ପ୍ରମାଣ", "ମୂଳ ବିଧାୟୀ ଦଲିଲ", "ତାରିଖ", "ଦସ୍ତଖତ"]
+};
+
 export function buildProfessionalAppealText(input: {
+  language?: string;
   subject: string;
   background: string;
   specificAppeal: string;
@@ -103,17 +110,19 @@ export function buildProfessionalAppealText(input: {
   dateIso?: string;
   signatureName?: string;
 }): string {
+  const [subject, untitled, background, specific, evidenceHeading, documentsHeading, date, signatureHeading] =
+    professionalHeadings[input.language === "hi" || input.language === "or" ? input.language : "en"];
   const sections = [
-    `SUBJECT: ${input.subject.trim() || "Professional appeal"}`,
-    `CAMPAIGN BACKGROUND\n${input.background.trim()}`,
-    `SPECIFIC APPEAL\n${input.specificAppeal.trim()}`
+    `${subject}: ${input.subject.trim() || untitled}`,
+    `${background}\n${input.background.trim()}`,
+    ...(input.specificAppeal.trim() ? [`${specific}\n${input.specificAppeal.trim()}`] : [])
   ];
   const evidence = input.supportingEvidence?.trim();
-  if (evidence) sections.push(`SUPPORTING EVIDENCE\n${evidence}`);
+  if (evidence) sections.push(`${evidenceHeading}\n${evidence}`);
   const documents = input.originalDocuments?.trim();
-  if (documents) sections.push(`ORIGINAL LEGISLATIVE DOCUMENTS\n${documents}`);
-  sections.push(`DATE\n${input.dateIso?.trim() || ""}`);
+  if (documents) sections.push(`${documentsHeading}\n${documents}`);
+  if (input.dateIso?.trim()) sections.push(`${date}\n${input.dateIso.trim()}`);
   const signature = input.signatureName?.trim();
-  sections.push(`SIGNATURE\n${signature || "____________________"}`);
+  sections.push(`${signatureHeading}\n${signature || "____________________"}`);
   return sections.join("\n\n").trimEnd();
 }

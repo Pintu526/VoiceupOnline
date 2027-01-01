@@ -205,6 +205,13 @@ test("the actual letter download uses the displayed preview and only includes th
   assert.equal(downloads[0].filename, "voiceup-individual-appeal.txt");
   assert.equal(await downloads[0].content.text(), preview());
   assert.match(preview(), /Reviewed wording\n\nPrivate name/);
+  // The fuller letter keeps the same promise: no name before the box is ticked, in the signature block too.
+  render().find(node => node.type === "input" && node.props.type === "checkbox").props.onChange({ target: { checked: false } });
+  render().find(node => node.type === "textarea" && !node.props.readOnly && node.props.value === "").props.onChange({ target: { value: "A specific request" } });
+  assert.match(preview(), /A specific request/);
+  assert.ok(!preview().includes("Private name"));
+  render().find(node => node.type === "input" && node.props.type === "checkbox").props.onChange({ target: { checked: true } });
+  assert.match(preview(), /SIGNATURE\nPrivate name/);
   render().find(node => node.type === "input" && node.props.type === "checkbox").props.onChange({ target: { checked: false } });
   assert.ok(!preview().includes("Private name"));
 });

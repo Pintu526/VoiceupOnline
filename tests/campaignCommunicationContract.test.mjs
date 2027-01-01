@@ -53,3 +53,10 @@ test("status labels distinguish verified delivery and self-reported submission",
   assert.equal(communicationStatusLabel("self_reported_submission", "hi"), "स्वयं रिपोर्ट की गई प्रस्तुति");
   assert.equal(communicationStatusLabel("official_acknowledgment", "or"), "ସରକାରୀ ସ୍ୱୀକୃତି");
 });
+
+test("a portal address opens only when it is a plain https address", () => {
+  const link = portalUrl => buildManualCommunicationLinks(buildAuthorityCommunicationPreview({
+    channel: "government_portal", authority: { name: "O", department: "", designation: "", portalUrl }, subject: "S", body: "B", approved: true }), "https://example.test/").governmentPortal;
+  assert.equal(link("https://janasunani.odisha.gov.in/"), "https://janasunani.odisha.gov.in/");
+  for (const bad of ["javascript:alert(1)", "http://example.test/", "data:text/html,x", "https://user:pass@example.test/", "", undefined]) assert.equal(link(bad), undefined);
+});

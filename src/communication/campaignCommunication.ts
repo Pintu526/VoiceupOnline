@@ -124,6 +124,11 @@ export function buildAuthorityCommunicationPreview(input: {
   };
 }
 
+/** Only a plain web address can be opened from here. */
+function portalLink(value = ""): string | undefined {
+  try { const url = new URL(value.trim()); return url.protocol === "https:" && !url.username && !url.password ? url.href : undefined; } catch { return undefined; }
+}
+
 export function buildManualCommunicationLinks(preview: CampaignCommunicationPreview, publicUrl: string): {
   email?: string;
   whatsapp?: string;
@@ -142,7 +147,7 @@ export function buildManualCommunicationLinks(preview: CampaignCommunicationPrev
     facebook: `https://www.facebook.com/sharer/sharer.php?u=${enc(publicUrl)}`,
     x: `https://twitter.com/intent/tweet?url=${enc(publicUrl)}&text=${enc(preview.subject)}`,
     telegram: `https://t.me/share/url?url=${enc(publicUrl)}&text=${enc(preview.subject)}`,
-    governmentPortal: preview.authority?.portalUrl?.trim() || undefined
+    governmentPortal: portalLink(preview.authority?.portalUrl)
   };
 }
 

@@ -1,0 +1,13 @@
+.vu-offices { display: grid; gap: .75rem; }
+.vu-offices ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.vu-offices-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+.vu-office { display: grid; align-content: start; gap: .35rem; padding: .8rem; border: 1px solid var(--border, #dce3eb); border-radius: 10px; background: var(--panel-solid, #fff); min-width: 0; overflow-wrap: anywhere; }
+.vu-office dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .15rem .6rem; margin: 0; font-size: .9rem; }
+.vu-office dt { color: var(--muted, #52606d); } .vu-office dd { margin: 0; }
+.vu-office p { margin: 0; }
+.vu-office-state { justify-self: start; padding: .1rem .5rem; border-radius: 99px; font-size: .8rem; font-weight: 600; background: #fff3d6; color: #6b4300; }
+.vu-office-state[data-state="approved"] { background: #def3e4; color: #12522b; }
+.vu-office-state[data-state="none"] { background: #e8ecf1; color: #3b4754; }
+.vu-office-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .25rem; }
+.vu-office-actions button, .vu-places button { min-height: 44px; }
+.vu-places { display: flex; flex-wrap: wrap; gap: .4rem; }

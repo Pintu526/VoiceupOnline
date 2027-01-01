@@ -28,6 +28,8 @@ export interface AuthorityIntelligence {
   details: Partial<Record<AuthorityIntelligenceField, AuthorityPublicDetail>>;
   officeholderHistory: AuthorityOfficeholderHistory[];
   publicProfile?: PublicOfficeholderProfile;
+  /** Who uses these contacts compared them with the official page on this day. A later change needs a new review. */
+  review?: { reviewedOn: string; email: string; phone: string; address: string };
 }
 
 const legacyFields = {
@@ -108,5 +110,6 @@ export function updateAuthorityIntelligence(
       details.photograph = { value: "" };
     }
   }
-  return { ...authority, intelligence: { details, officeholderHistory, ...(!holderChanged && publicProfile ? { publicProfile } : {}) } };
+  const review = authority.intelligence?.review;
+  return { ...authority, intelligence: { details, officeholderHistory, ...(!holderChanged && publicProfile ? { publicProfile } : {}), ...(review ? { review } : {}) } };
 }

@@ -6,12 +6,13 @@ import { printPoster } from "../../publicPage/poster";
 import { daysAfter, indiaDay } from "../../utils/indiaDay";
 import { getSupporterAuthClient } from "../../supporterAuth";
 import { phrase, here, tell } from "../../i18n/phrases";
-import { isBackendConfigured } from "../../backend";
+import { authorityResearchWritesSupported, isBackendConfigured } from "../../backend";
 import { CampaignStudioRevisionEditor } from "./CampaignStudioRevisionEditor";
 import { newStops, publishChecks, type StudioStep } from "../../campaignStudio/publishChecks";
 import { useKeptDraft } from "../../campaignStudio/useKeptDraft";
 import { KeptNotice, PlacesUnavailable, PublishList } from "../../campaignStudio/StudioNotices";
 import { AuthorityIntelligenceEditor } from "../../components/AuthorityIntelligenceEditor";
+import { AuthorityManager } from "../../components/AuthorityManager";
 import { OdishaAuthorityDiscoveryPanel } from "../../components/OdishaAuthorityDiscoveryPanel";
 import { CampaignNotificationSettingsPanel } from "../../components/CampaignNotificationSettingsPanel";
 import { paperReviewCopy, resolveCampaignPaperConsentPolicy } from "../../paperScanCapture";
@@ -1528,6 +1529,7 @@ export function CampaignsTab({
                     <p className="helper-text">{say("A place typed here is not checked. You may have to choose it from the official list before publishing.")}</p>
                     <div className="form-grid">
                     <IndiaLocationFields
+                      smart={{ scope: campaignDraft.id, lang: language, purpose: "jurisdiction" }}
                       idPrefix="campaign-location"
                       values={effectiveCampaignDraft}
                       onChange={(values) => setCampaignDraft({
@@ -1595,6 +1597,13 @@ export function CampaignsTab({
 
             {activeStep === 2 && effectiveCampaignDraft && (
               <div className="form-grid campaign-wizard-step">
+                <AuthorityManager campaign={effectiveCampaignDraft} authorities={authorities} locked={authorityLocked}
+                  canSave={async () => !isBackendConfigured || authorityResearchWritesSupported()}
+                  onAuthorities={setAuthorities} onCampaign={(values) => setCampaignDraft({ ...campaignDraft, ...values })}
+                  onPlace={isGlobalMode || configuredGovernanceLockLevel !== "none" ? undefined : ({ state, district = "", block = "" }) => {
+                    const values = { country: "India", state, district, block, panchayat: "", postalCode: "" };
+                    setCampaignDraft({ ...campaignDraft, ...values, location: block || district || state, locationReference: createUnverifiedLocationReference(values, "campaign_manual") });
+                  }} />
                 <div className="wide authority-intelligence-panel">
                   <div className="authority-intelligence-header">
                     <div>

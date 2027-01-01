@@ -15,6 +15,7 @@ import {
   campaignAiFailure, generateCampaignText, hasCloudflareTextProvider, rewriteCampaignText, type CampaignAiFailure
 } from "../../ai/campaignTextProvider";
 import { authorityDirectory } from "../../authorityDirectory";
+import { officesOfState } from "../../businessOs/officialOffices/officialOffices";
 import { sendCampaignAiRequest } from "../../backend";
 import { Field } from "../../ui/Field";
 import { useTranslation } from "../../i18n/useTranslation";
@@ -158,11 +159,14 @@ export function AiCampaignCopilot({
   }
 
   function writeWithAi(campaignIdea: string) {
-    const offices = authorityDirectory
+    // The real offices of the campaign's state where they are known, otherwise the types of office.
+    const known = officesOfState(campaignDraft?.state).filter((office) => !office.district && !office.id.endsWith("-minister") || office.id === "od-chief-minister")
+      .map((office) => ({ id: office.id, label: `${office.designation}, ${office.department}` }));
+    const offices = known.length ? known.slice(0, 40) : authorityDirectory
       .filter((entry) => entry.kind === "Government" && entry.status === "Active" && !entry.politicalParty)
       .map((entry) => ({ id: entry.id, label: `${entry.designation}, ${entry.department}` }))
       .slice(0, 40);
-    return callAi((signal) => generateCampaignText({ idea: campaignIdea, language }, offices, sendCampaignAiRequest, signal));
+    return callAi((signal) => generateCampaignText({ idea: campaignIdea, language, ...(campaignDraft?.state ? { locationHint: [campaignDraft.district, campaignDraft.state].filter(Boolean).join(", ") } : {}) }, offices, sendCampaignAiRequest, signal));
   }
 
   async function rewriteWithAi(section: string, instruction: string) {

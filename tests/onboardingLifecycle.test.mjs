@@ -1,4 +1,5 @@
 import * as offices from '../src/campaignStudio/trialAuthorities.ts';
+import * as officialNames from '../src/i18n/officialNames.ts';
 import * as countries from '../src/onboarding/countries.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -58,6 +59,7 @@ function wizard({initialUser=person,storedOwner='user:owner-1',confirmClear=true
       if(name.endsWith('/mediaClient'))return {};
       if(name.endsWith('/PreviewModes'))return {PreviewModes:'modes'};
       if(name.endsWith('/TrialAiBrief'))return {TrialAiBrief:'ai-brief'};
+      if(name.endsWith('/i18n/officialNames'))return officialNames;
       if(name.endsWith('/TrialTemplatePicker'))return {TrialTemplatePicker:'templates'};
       if(name.endsWith('/campaignStudioPublicPreview'))return {renderCampaignStudioPublicPreview:async()=>'<main>Preview</main>'};
       if(name==='./campaignBrief.css')return {};
@@ -235,14 +237,19 @@ test('guest draft reload and clear cancellation, confirmation and reopen',async(
   for(const confirmClear of [true,false]){
     const w=wizard({confirmClear,initialUser:null,storedOwner:'guest'});await w.ready();
     assert.equal(nameField(w),draft.campaignName);
-    w.action('clearBrief').props.onClick();w.render();
+    // Asking changes nothing. Only the answer clears, and the browser's own blocking question is not used.
+    w.action('askToClear').props.onClick();w.render();
+    assert.equal(w.tab.has(w.key),true);assert.equal(nameField(w),draft.campaignName);
+    assert.ok(w.nodes().some(n=>n.props.role==='alertdialog'));
+    w.action(confirmClear?'clearBrief':'keepBrief').props.onClick();w.render();
+    assert.equal(w.nodes().some(n=>n.props.role==='alertdialog'),false);
     assert.equal(w.tab.has(w.key),!confirmClear);
     w.setOpen(false);w.setOpen(true);await w.ready();
     assert.equal(nameField(w),confirmClear?'':draft.campaignName);
   }
 });
 test('failed clear warns and clears visible fields',async()=>{
-  const w=wizard({storageDenied:true});await w.ready();w.action('clearBrief').props.onClick();
+  const w=wizard({storageDenied:true});await w.ready();w.action('askToClear').props.onClick();w.render();w.action('clearBrief').props.onClick();
   assert.equal(nameField(w),'');assert.ok(w.nodes().some(n=>n.props.role==='status'&&JSON.stringify(n.props.children).includes('Could not clear saved draft')));
 });
 test('matching OTP sign-in preserves active verification and clears the tab on success',async()=>{

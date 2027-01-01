@@ -26,7 +26,7 @@ import {
 import { useCampaignLocationCatalog } from "./useCampaignLocationCatalog";
 
 interface IndiaLocationFieldsProps {
-  smart?: { scope?:string; onCapture?:(value:import("../businessOs/location/smart/model").Capture)=>void; lang: "en"|"hi"|"or"; purpose:"collection"|"residential"; storageKey?:string };
+  smart?: { scope?:string; onCapture?:(value:import("../businessOs/location/smart/model").Capture)=>void; lang: "en"|"hi"|"or"; purpose:"collection"|"residential"|"jurisdiction"; storageKey?:string };
   idPrefix: string;
   values: LocationWithPin;
   onChange: (values: LocationWithPin) => void;

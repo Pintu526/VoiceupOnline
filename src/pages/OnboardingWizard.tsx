@@ -4,6 +4,7 @@ import {CampaignMedia,CampaignDownloads} from "../campaignStudio/CampaignMedia";
 import {uploadMedia,previewBanner} from "../campaignStudio/mediaClient";
 import { INDIA_STATE_AND_UNION_TERRITORY_NAMES } from "../businessOs/geography/IndiaAdministrativeHierarchy";
 import { trialOffices } from "../campaignStudio/trialAuthorities";
+import { officePlaceName, postName, stateName } from "../i18n/officialNames";
 import { PreviewModes } from "../campaignStudio/PreviewModes";
 import { TrialTemplatePicker } from "../campaignStudio/TrialTemplatePicker";
 import { TrialAiBrief } from "../campaignStudio/TrialAiBrief";
@@ -409,6 +410,7 @@ const campaignBriefCopy = {
     privacy: "Contact details verify your account. Clear your draft on shared devices.",
     clear: "Clear draft",
     confirmClear: "Clear this tab’s campaign draft and contact details?",
+    keep: "Keep the draft",
     cleared: "Draft cleared",
     clearFailed: "Could not clear saved draft",
     setup: "Continue setup",
@@ -429,6 +431,7 @@ const campaignBriefCopy = {
     privacy: "संपर्क विवरण खाते की पुष्टि के लिए हैं। साझा डिवाइस पर मसौदा मिटाएँ।",
     clear: "मसौदा मिटाएँ",
     confirmClear: "इस टैब से अभियान का मसौदा और संपर्क विवरण मिटाएँ?",
+    keep: "मसौदा रखें",
     cleared: "मसौदा मिटा दिया गया",
     clearFailed: "सहेजा गया मसौदा मिटाया नहीं जा सका",
     setup: "आगे बढ़ें",
@@ -449,6 +452,7 @@ const campaignBriefCopy = {
     privacy: "ଖାତା ଯାଞ୍ଚ ପାଇଁ ଯୋଗାଯୋଗ ତଥ୍ୟ ଦିଅନ୍ତୁ। ଅନ୍ୟମାନେ ବ୍ୟବହାର କରୁଥିବା ଡିଭାଇସରେ ଚିଠା ଲିଭାନ୍ତୁ।",
     clear: "ଚିଠା ଲିଭାନ୍ତୁ",
     confirmClear: "ଏହି ଟ୍ୟାବ୍‌ରୁ ଅଭିଯାନର ଚିଠା ଓ ଯୋଗାଯୋଗ ତଥ୍ୟ ଲିଭାଇବେ କି?",
+    keep: "ଚିଠା ରଖନ୍ତୁ",
     cleared: "ଚିଠା ଲିଭିଗଲା",
     clearFailed: "ଚିଠା ଲିଭାଇବା ସମ୍ଭବ ହେଲା ନାହିଁ",
     setup: "ଆଗକୁ ବଢ଼ନ୍ତୁ",
@@ -495,6 +499,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const ownerRef = useRef<string | null>(null);
   const expectedLogin = useRef<{ email?: string; anonymous?: boolean } | null>(null);
   const [clearStatus, setClearStatus] = useState<"cleared" | "clearFailed" | null>(null);
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [otpChallengeId, setOtpChallengeId] = useState("");
@@ -664,6 +669,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   }, [draft, draftOwner, open, step]);
 
   function resetBrief() {
+    setConfirmingClear(false);
     clearReview();
     operationsRef.current.invalidate();
     provisionStartedRef.current = false;
@@ -687,8 +693,9 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     setResendSeconds(0);
   }
 
+  function askToClear() { setConfirmingClear(true); }
+  function keepBrief() { setConfirmingClear(false); }
   function clearBrief() {
-    if (!window.confirm(briefCopy.confirmClear)) return;
     resetBrief();
     try {
       window.sessionStorage.removeItem(DRAFT_KEY);
@@ -1241,12 +1248,12 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 <GoalNumberWords value={activeParticipantGoal || ""} /></label>
                   {["India","IN"].includes(draft.country) && <label className="field">{labels[3]}<select value={trialState} onChange={e => { updateDraft({ trialState: e.target.value }); }}>
                     <option value="">{labels[4]}</option>
-                    {INDIA_STATE_AND_UNION_TERRITORY_NAMES.map(name => <option key={name}>{name}</option>)}
+                    {INDIA_STATE_AND_UNION_TERRITORY_NAMES.map(name => <option key={name} value={name}>{stateName(language, name)}</option>)}
                   </select></label>}
                   {!!offices.length && <label className="field">{officeLabel}
                     <select value={draft.officeId || ""} onChange={e => updateDraft({ officeId: e.target.value })}>
                       <option value="">—</option>
-                      {offices.map(o => <option key={o.id} value={o.id}>{o.suggested ? "★ " : ""}{o.designation} · {o.department}</option>)}
+                      {offices.map(o => <option key={o.id} value={o.id}>{o.suggested ? "★ " : ""}{postName(language, o.designation)} · {officePlaceName(language, o.department)}</option>)}
                     </select>
                   </label>}
                 </details>
@@ -1360,8 +1367,15 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     {briefSaved === true && <><CheckCircle2 size={16} /> {briefCopy.saved}</>}
                     {briefSaved === false && <><AlertCircle size={16} /> {briefCopy.failed}</>}
                   </span>
-                  {(hasBriefContent(draft) || clearStatus === "clearFailed") &&
-                    <button className="brief-clear" type="button" onClick={clearBrief}>{briefCopy.clear}</button>}
+                  {(hasBriefContent(draft) || clearStatus === "clearFailed") && (confirmingClear
+                    ? <div className="brief-confirm" role="alertdialog" aria-labelledby="brief-confirm-text" onKeyDown={(event) => {
+                        if (event.key === "Escape") { event.stopPropagation(); keepBrief(); }
+                      }}>
+                        <span id="brief-confirm-text">{briefCopy.confirmClear}</span>
+                        <button className="secondary-button" type="button" autoFocus onClick={keepBrief}>{briefCopy.keep}</button>
+                        <button className="brief-clear" type="button" onClick={clearBrief}>{briefCopy.clear}</button>
+                      </div>
+                    : <button className="brief-clear" type="button" onClick={askToClear}>{briefCopy.clear}</button>)}
                   </div>
                   <button aria-describedby="brief-privacy" className="primary-button" type="submit" disabled={mediaBusy || isVerifyingOtp || isProvisioning || goOnWhenReady || (otpPolicyReady && otpPolicy.verificationRequired && !isOnboardingOtpChannelAvailable(otpPolicy, selectedOtpChannel))}>
                     {otpPolicyReady && otpPolicy.verificationRequired ? briefCopy.next : briefCopy.setup}
@@ -1476,8 +1490,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
             {step === 3 && review && <section className="onboarding-form">
               <h3>{labels[5]}</h3>
-              <p>{review.payload.businessName} · {trialState || draft.country}</p>
-              {draft.officeId && <p>{officeLabel} · {offices.find(o => o.id === draft.officeId)?.designation}</p>}
+              <p>{review.payload.businessName} · {trialState ? stateName(language, trialState) : draft.country}</p>
+              {draft.officeId && <p>{officeLabel} · {postName(language, offices.find(o => o.id === draft.officeId)?.designation ?? "")}</p>}
               <p>{labels[1]} {supporterGoal.toLocaleString("en-IN")} · {labels[2]} {activeParticipantGoal.toLocaleString("en-IN")} · {labels[11]} {Math.min(100,supporterGoal)}</p>
               <CampaignDownloads files={media} language={language} />
               <PreviewModes language={language} view={view} select={setView} title={draft.campaignName} description={draft.campaignGoal} />

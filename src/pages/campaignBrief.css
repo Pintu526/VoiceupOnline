@@ -668,3 +668,7 @@ label:has(> :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea
     box-sizing: border-box;
   }
 }
+
+/* The question stays beside the button that asked it. */
+.civic-ink-onboarding .brief-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; grid-column: 1 / -1; }
+.civic-ink-onboarding .brief-confirm .secondary-button { width: auto; min-width: 0; min-height: 44px; }

@@ -13,7 +13,7 @@ $current = "$(git -C $Repo config --get core.hooksPath)"
 $wanted = $Target.Replace('\', '/')
 if ($current -and $current -ne $wanted) { throw "core.hooksPath already points to $current. Nothing was changed." }
 
-$task = Get-ScheduledTask -TaskName 'VoiceUp-Captain*' -ErrorAction SilentlyContinue
+$task = if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) { Get-ScheduledTask -TaskName 'VoiceUp-Captain*' -ErrorAction SilentlyContinue }
 foreach ($one in @($task)) { if ($one -and $one.State -ne 'Disabled') { throw "The superseded task $($one.TaskName) is $($one.State). Disable it first, then run this again. Nothing was changed." } }
 
 New-Item -ItemType Directory -Force -Path $Target | Out-Null

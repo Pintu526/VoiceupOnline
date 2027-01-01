@@ -1,4 +1,10 @@
 {
+  "git": {
+    "deploymentEnabled": {
+      "ci/voiceup-candidate/**": false,
+      "recovery/**": false
+    }
+  },
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "headers": [

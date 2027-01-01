@@ -39,9 +39,29 @@ const paths=actual.map(x=>x.split("\t")[1]);
 if(paths.length!==36||paths.some(x=>!x))
  throw Error("Invalid protected file inventory");
 
+
+const reviewed="c77cee897cb9bf3c69364cc3a6e7e9bcd1e34742";
+const previous="f70e88488ec2bc779bdfe26ccafc8925dd628265";
+if(!ancestor(reviewed,head))
+ throw Error("Reviewed hosting protection missing");
+
+if(git("rev-parse",reviewed+":scripts/release-guard/hosting-guard.mjs")!==
+ "30ae8c66a35196db0381d71227aa78410d6a61e5")
+ throw Error("Reviewed protection fingerprint mismatch");
+
+if(git("diff","--name-only",accepted,reviewed,"--",...paths)!==
+ "scripts/release-guard/hosting-guard.mjs")
+ throw Error("Unexpected reviewed baseline changes");
+
+if(process.argv.includes("--self-test")){
+ if(changed(previous)!=="scripts/release-guard/hosting-guard.mjs")
+  throw Error("Hosting guard reversal detection failed");
+ console.log("Hosting guard reversal detection: PASS");
+}
+
 function changed(target){
  return git("--literal-pathspecs","diff","--name-only",
- "--no-renames",accepted,target,"--",...paths);
+ "--no-renames",reviewed,target,"--",...paths);
 }
 
 if(process.argv.includes("--self-test")){

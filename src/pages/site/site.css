@@ -10,7 +10,7 @@
 
 .st-header { position: sticky; inset-block-start: 0; z-index: 50; background: var(--v-surface); border-block-end: 1px solid var(--v-line); font-family: var(--v-font); color: var(--v-text); }
 .st-bar { display: flex; align-items: center; gap: 1.5rem; min-block-size: 4.1rem; }
-.st-brand { display: inline-flex; align-items: center; gap: .65rem; font-size: 1.3rem; font-weight: 700; color: inherit; text-decoration: none; }
+.st-brand { display: inline-flex; align-items: center; gap: .65rem; min-block-size: 36px; font-size: 1.3rem; font-weight: 700; color: inherit; text-decoration: none; }
 .st-links { display: flex; align-items: center; gap: .3rem; margin-inline-start: 1rem; } .st-tools { margin-inline-start: auto; display: flex; align-items: center; gap: .6rem; }
 .st-links a, .st-header .landing-signin-trigger { display: inline-flex; align-items: center; gap: .3rem; min-block-size: 2.75rem; padding: .3rem .8rem; border: 0; border-radius: var(--v-r1); background: none; color: var(--v-text); font: 550 1.05rem/1.2 var(--v-font); text-decoration: none; cursor: pointer; box-shadow: none; }
 .st-links a:hover, .st-header .landing-signin-trigger:hover { background: var(--v-mist); }

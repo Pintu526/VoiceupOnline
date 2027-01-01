@@ -1,211 +1,184 @@
-import { useMemo, useState } from "react";
+import "./authorityCommunication.css";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AuthorityRule, Campaign, Organization } from "../types";
+import { refusalWords, type AuthorityCommunication, type LetterLanguage } from "../businessOs/authorityCommunications";
+import { buildProfessionalAppealText } from "../businessOs/individualAppeal";
 import { contactState } from "../businessOs/officialOffices/officialOffices";
-import { getConfiguredAppealAuthority } from "../utils/authority";
+import { problemOf, problemSentence } from "../design/problem";
+import { getLocalizedCampaignContent } from "../i18n/campaignContent";
+import { phrase } from "../i18n/phrases";
 import { useTranslation } from "../i18n/useTranslation";
+import { getConfiguredAppealAuthority } from "../utils/authority";
 import { getCampaignPublicUrl } from "../utils/campaign";
-import {
-  buildAuthorityCommunicationPreview,
-  buildManualCommunicationLinks,
-  communicationRateLimitGuard,
-  communicationStatusLabel,
-  createCommunicationFingerprint,
-  duplicateCommunicationGuard,
-  isManualChannel,
-  type AuthorityCommunicationContract,
-  type CampaignCommunicationChannel,
-  type CampaignCommunicationHistoryEntry,
-  type CampaignCommunicationStatus
-} from "./campaignCommunication";
+import { buildAuthorityCommunicationPreview, buildManualCommunicationLinks, type CampaignCommunicationChannel } from "./campaignCommunication";
+import { channelWords, letterLanguages } from "./words";
+import { useAuthorityCommunications } from "./useAuthorityCommunications";
 
-const COPY = {
-  en: {
-    title: "Authority communication & sharing",
-    help: "Prepare reviewed content, approve it, then use your own device to share. No provider sends anything automatically.",
-    authority: "Authority details", name: "Name", department: "Department", designation: "Designation", email: "Verified email (optional)", address: "Address (optional)", portalUrl: "Verified government portal URL (optional)",
-    channel: "Channel", subject: "Subject", body: "Content", preview: "Preview", approve: "I reviewed and approve this content", approveAction: "Approve",
-    manual: "Open my own app", markSubmitted: "Mark self-reported submission", markAcknowledged: "Mark official acknowledgment",
-    history: "Communication history", noHistory: "No communication history yet.", providerDisabled: "Provider-based automatic delivery is disabled/unavailable. No paid activation.",
-    duplicate: "A similar communication was recorded in the last 24 hours. Review before repeating.",
-    rate: "Too many manual actions in one minute. Wait and retry.", invalid: "Add authority name, subject and content before approving. Official email also needs a valid address.", choose: "Recipients of this campaign", chooseHint: "Fill in from the campaign",
-    draft: "Draft", approved: "Approved", disabled: "Disabled / unavailable", government: "Government portal", physical: "Physical submission", qr: "QR", publicLink: "Public link"
-  },
-  hi: {
-    title: "प्राधिकरण संवाद और साझाकरण",
-    help: "समीक्षित सामग्री तैयार करें, अनुमोदित करें, फिर अपने उपकरण से साझा करें। कोई प्रदाता स्वतः नहीं भेजता।",
-    authority: "प्राधिकरण विवरण", name: "नाम", department: "विभाग", designation: "पद", email: "सत्यापित ईमेल (वैकल्पिक)", address: "पता (वैकल्पिक)", portalUrl: "सत्यापित सरकारी पोर्टल URL (वैकल्पिक)",
-    channel: "माध्यम", subject: "विषय", body: "सामग्री", preview: "पूर्वावलोकन", approve: "मैंने यह सामग्री देखकर अनुमोदित की", approveAction: "अनुमोदित करें",
-    manual: "अपना ऐप खोलें", markSubmitted: "स्वयं रिपोर्ट की गई प्रस्तुति दर्ज करें", markAcknowledged: "आधिकारिक स्वीकृति दर्ज करें",
-    history: "संवाद इतिहास", noHistory: "अभी कोई संवाद इतिहास नहीं।", providerDisabled: "प्रदाता-आधारित स्वतः डिलीवरी अक्षम/अनुपलब्ध है। कोई सशुल्क सक्रियण नहीं।",
-    duplicate: "पिछले 24 घंटे में समान संवाद दर्ज हुआ है। दोहराने से पहले समीक्षा करें।",
-    rate: "एक मिनट में बहुत अधिक मैनुअल कार्रवाई। प्रतीक्षा करें।", invalid: "अनुमोदन से पहले प्राधिकरण नाम, विषय और सामग्री जोड़ें। आधिकारिक ईमेल के लिए सही पता भी चाहिए।", choose: "इस अभियान के प्राप्तकर्ता", chooseHint: "अभियान से भरें",
-    draft: "ड्राफ्ट", approved: "अनुमोदित", disabled: "अक्षम / अनुपलब्ध", government: "सरकारी पोर्टल", physical: "भौतिक प्रस्तुति", qr: "QR", publicLink: "सार्वजनिक लिंक"
-  },
-  or: {
-    title: "କର୍ତ୍ତୃପକ୍ଷ ଯୋଗାଯୋଗ ଓ ସେୟାର",
-    help: "ସମୀକ୍ଷିତ ବିଷୟବସ୍ତୁ ପ୍ରସ୍ତୁତ, ଅନୁମୋଦନ କରି ନିଜ ଡିଭାଇସରୁ ସେୟାର କରନ୍ତୁ। କୌଣସି ପ୍ରଦାତା ସ୍ୱୟଂଚାଳିତ ଭାବେ ପଠାଏ ନାହିଁ।",
-    authority: "କର୍ତ୍ତୃପକ୍ଷ ବିବରଣୀ", name: "ନାମ", department: "ବିଭାଗ", designation: "ପଦ", email: "ଯାଞ୍ଚିତ ଇମେଲ (ଇଚ୍ଛାଧୀନ)", address: "ଠିକଣା (ଇଚ୍ଛାଧୀନ)", portalUrl: "ଯାଞ୍ଚିତ ସରକାରୀ ପୋର୍ଟାଲ URL (ଇଚ୍ଛାଧୀନ)",
-    channel: "ମାଧ୍ୟମ", subject: "ବିଷୟ", body: "ବିଷୟବସ୍ତୁ", preview: "ପ୍ରିଭିଉ", approve: "ମୁଁ ବିଷୟବସ୍ତୁ ସମୀକ୍ଷା କରି ଅନୁମୋଦନ କରିଛି", approveAction: "ଅନୁମୋଦନ କରନ୍ତୁ",
-    manual: "ମୋ ନିଜ ଆପ୍ ଖୋଲନ୍ତୁ", markSubmitted: "ସ୍ୱୟଂ-ରିପୋର୍ଟ ଦାଖଲ ଚିହ୍ନିତ କରନ୍ତୁ", markAcknowledged: "ସରକାରୀ ସ୍ୱୀକୃତି ଚିହ୍ନିତ କରନ୍ତୁ",
-    history: "ଯୋଗାଯୋଗ ଇତିହାସ", noHistory: "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ଇତିହାସ ନାହିଁ।", providerDisabled: "ପ୍ରଦାତା-ଆଧାରିତ ସ୍ୱୟଂଚାଳିତ ଡେଲିଭରୀ ନିଷ୍କ୍ରିୟ/ଉପଲବ୍ଧ ନୁହେଁ। କୌଣସି ସଶୁଳ୍କ ସକ୍ରିୟକରଣ ନୁହେଁ।",
-    duplicate: "ଗତ 24 ଘଣ୍ଟାରେ ସମାନ ଯୋଗାଯୋଗ ରେକର୍ଡ ହୋଇଛି। ପୁନରାବୃତ୍ତି ପୂର୍ବରୁ ସମୀକ୍ଷା କରନ୍ତୁ।",
-    rate: "ଗୋଟିଏ ମିନିଟରେ ଅତ୍ୟଧିକ ମାନୁଆଲ କାର୍ଯ୍ୟ। ଅପେକ୍ଷା କରନ୍ତୁ।", invalid: "ଅନୁମୋଦନ ପୂର୍ବରୁ କର୍ତ୍ତୃପକ୍ଷ ନାମ, ବିଷୟ ଓ ବିଷୟବସ୍ତୁ ଯୋଡ଼ନ୍ତୁ। ସରକାରୀ ଇମେଲ ପାଇଁ ଠିକ୍ ଠିକଣା ମଧ୍ୟ ଦରକାର।", choose: "ଏହି ଅଭିଯାନର ପ୍ରାପକ", chooseHint: "ଅଭିଯାନରୁ ଭରନ୍ତୁ",
-    draft: "ଡ୍ରାଫ୍ଟ", approved: "ଅନୁମୋଦିତ", disabled: "ନିଷ୍କ୍ରିୟ / ଉପଲବ୍ଧ ନୁହେଁ", government: "ସରକାରୀ ପୋର୍ଟାଲ", physical: "ଭୌତିକ ଦାଖଲ", qr: "QR", publicLink: "ସାର୍ବଜନୀନ ଲିଙ୍କ"
-  }
-} as const;
+const CHANNELS = Object.keys(channelWords) as CampaignCommunicationChannel[];
+const emptyOffice = { name: "", department: "", position: "" };
+/** Without a server the letter can still be written and sent from one's own device. It is then not recorded, and the screen says so. */
+const noHistory = (error: unknown) => ["no_server", "not_set_up"].includes(problemOf(error));
 
-const CHANNELS: CampaignCommunicationChannel[] = [
-  "official_email", "whatsapp", "sms", "facebook", "instagram", "x", "telegram",
-  "government_portal", "physical_submission", "qr", "public_link"
-];
-
-function storageKey(campaignId: string): string {
-  return `voiceup-campaign-communication:${campaignId}`;
-}
-
-function readHistory(campaignId: string): CampaignCommunicationHistoryEntry[] {
-  try {
-    const value = JSON.parse(localStorage.getItem(storageKey(campaignId)) ?? "[]");
-    return Array.isArray(value) ? value as CampaignCommunicationHistoryEntry[] : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeHistory(campaignId: string, history: CampaignCommunicationHistoryEntry[]): void {
-  localStorage.setItem(storageKey(campaignId), JSON.stringify(history.slice(0, 100)));
-}
-
-export function CampaignCommunicationHub({ campaign, organization, authorities = [] }: {
-  campaign: Campaign;
-  authorities?: readonly AuthorityRule[];
-  organization: Organization;
+export function CampaignCommunicationHub({ campaign, organization, authorities = [], draft, onOpenHistory }: {
+  campaign: Campaign; authorities?: readonly AuthorityRule[]; organization: Organization; draft?: AuthorityCommunication; onOpenHistory?: () => void;
 }) {
   const { language } = useTranslation();
-  const lang = language === "hi" || language === "or" ? language : "en";
-  const text = COPY[lang];
+  const say = (english: string) => phrase(language, english);
+  const service = useAuthorityCommunications(campaign.id);
   const publicUrl = getCampaignPublicUrl(organization, campaign);
-  const [channel, setChannel] = useState<CampaignCommunicationChannel>("official_email");
-  const [authority, setAuthority] = useState<AuthorityCommunicationContract>({
-    name: "", department: "", designation: "", email: "", address: "", portalUrl: ""
-  });
-  const [subject, setSubject] = useState(`Professional appeal: ${campaign.title}`);
-  const [body, setBody] = useState(`${campaign.description || campaign.appealContent || campaign.title}\n\nSpecific appeal:`);
-  const [approved, setApproved] = useState(false);
-  const [reviewChecked, setReviewChecked] = useState(false);
-  const [history, setHistory] = useState<CampaignCommunicationHistoryEntry[]>(() => readHistory(campaign.id));
-  const [message, setMessage] = useState("");
-  const [actions, setActions] = useState<{ fingerprint: string; at: number }[]>([]);
-  // The recipients the campaign already has. Contacts come along only where somebody compared them with the official page.
-  const recipients = useMemo(() => {
-    const ids = [getConfiguredAppealAuthority(campaign, [...authorities])?.id, ...(campaign.secondaryAuthorityIds ?? []), ...(campaign.ccAuthorityIds ?? [])];
-    return [...new Set(ids)].flatMap((id) => authorities.find((item) => item.id === id) ?? []);
-  }, [authorities, campaign]);
+  const documents = (campaign.campaignMedia ?? []).filter((file) => file.mime !== "image/jpeg");
+  const byId = (id: string) => authorities.find((item) => item.id === id);
+  const primary = getConfiguredAppealAuthority(campaign, [...authorities]);
+  const mains = useMemo(() => [...new Set([primary?.id, ...(campaign.secondaryAuthorityIds ?? [])])].flatMap((id) => (id && byId(id)) || []), [authorities, campaign]);
+  const copyOffices = useMemo(() => [...new Set([...(campaign.ccAuthorityIds ?? []), ...(campaign.secondaryAuthorityIds ?? [])])].flatMap((id) => byId(id) ?? []), [authorities, campaign]);
+  const compared = (office?: AuthorityRule) => Boolean(office && ["approved", "reviewDue"].includes(contactState(office, new Date())));
+  const letterFor = (locale: LetterLanguage) => {
+    const content = getLocalizedCampaignContent(campaign, locale);
+    const words = { title: content.title ?? campaign.title, description: content.description ?? "", appealContent: content.appealContent ?? "" };
+    return { subject: words.title, body: buildProfessionalAppealText({ language: locale, subject: words.title, background: words.description, specificAppeal: words.appealContent === words.description ? "" : words.appealContent,
+      originalDocuments: documents.map((file) => file.name).join("\n"), signatureName: organization.name }).replace(/^[^\n]*\n\n/, "").slice(0, 12000) }; // the subject has its own field
+  };
+
+  const firstLocale: LetterLanguage = draft?.locale ?? (language === "hi" || language === "or" ? language : "en");
+  const [locale, setLocale] = useState<LetterLanguage>(firstLocale);
+  const [template, setTemplate] = useState(() => letterFor(firstLocale));
+  const [authorityId, setAuthorityId] = useState(draft?.authorityId ?? "");
+  const [office, setOffice] = useState<{ name: string; department: string; position: string }>(draft?.authority ?? emptyOffice);
+  const [channel, setChannel] = useState<CampaignCommunicationChannel>(draft?.channel ?? "official_email");
+  const [contact, setContact] = useState(draft?.contact ?? "");
+  const [copyIds, setCopyIds] = useState<string[]>(draft ? draft.copies.flatMap((copy) => copy.id ?? []) : campaign.ccAuthorityIds?.filter((id) => byId(id)) ?? []);
+  const [attachmentIds, setAttachmentIds] = useState<string[]>(draft ? draft.attachments.map((file) => file.id) : documents.map((file) => file.id));
+  const [subject, setSubject] = useState(draft?.subject ?? template.subject);
+  const [body, setBody] = useState(draft?.body ?? template.body);
+  const [reviewed, setReviewed] = useState(false);
+  const [record, setRecord] = useState<AuthorityCommunication | undefined>(draft);
+  const [unrecorded, setUnrecorded] = useState(false); // approved on this screen only, because no history is available
+  const [ask, setAsk] = useState<"repeat" | "names">();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ bad: boolean; text: string }>();
+  // The id of a letter and of one attempt stay the same until the server answered, so that a repeated click is the same click.
+  const letterId = useRef(draft?.id ?? crypto.randomUUID()), attempt = useRef("");
+  const agreed = useRef({ repeat: false, namesAgreed: false });
+  const status = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (message) status.current?.focus(); }, [message]);
+  const approved = unrecorded || Boolean(record && record.status !== "draft");
+
   /** Every change to what is said or to whom needs a new review. */
-  function changeAuthority(next: AuthorityCommunicationContract) { setAuthority(next); setApproved(false); setReviewChecked(false); }
-  function choose(id: string) {
-    const office = recipients.find((item) => item.id === id);
-    if (!office) return;
-    const compared = ["approved", "reviewDue"].includes(contactState(office, new Date()));
-    changeAuthority({ name: office.name, department: office.department, designation: office.position, email: compared ? office.email : "", address: compared ? office.address : "", portalUrl: "" });
+  function change(run: () => void) { run(); setReviewed(false); setAsk(undefined); setMessage(undefined); attempt.current = ""; agreed.current = { repeat: false, namesAgreed: false }; }
+  function choose(id: string, way = channel) {
+    const found = byId(id);
+    change(() => {
+      setAuthorityId(found ? id : ""); if (found) setOffice({ name: found.name, department: found.department, position: found.position });
+      setContact(!compared(found) ? "" : way === "official_email" ? found!.email : way === "physical_submission" ? found!.address : "");
+      setCopyIds((all) => all.filter((item) => item !== id));
+    });
   }
-  const preview = useMemo(() => buildAuthorityCommunicationPreview({
-    channel, authority, subject, body, approved
-  }), [channel, authority, subject, body, approved]);
+  function changeLanguage(next: LetterLanguage) {
+    const own = subject !== template.subject || body !== template.body, words = letterFor(next);
+    change(() => { setLocale(next); setTemplate(words); if (!own) { setSubject(words.subject); setBody(words.body); } });
+  }
+  function newLetter() {
+    letterId.current = crypto.randomUUID(); const words = letterFor(locale);
+    change(() => { setRecord(undefined); setUnrecorded(false); setSubject(words.subject); setBody(words.body); });
+  }
+  const input = () => ({
+    ...(authorityId ? { authorityId } : { authority: office }), channel, contact: contact.trim(), subject: subject.trim(), body: body.trim(), locale, copyIds, attachmentIds, ...agreed.current,
+    templateVersion: subject === template.subject && body === template.body ? "authority-letter@1" : "authority-letter@1.edited"
+  });
+  const complete = office.name.trim() && subject.trim() && body.trim() && body.trim().length <= 12000 && subject.trim().length <= 500
+    && (channel !== "official_email" || /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(contact.trim())) && (channel !== "government_portal" || /^https:\/\//.test(contact.trim()));
+
+  async function keep(action: "save_draft" | "approve") {
+    if (!office.name.trim() || !subject.trim() || !body.trim() || (action === "approve" && !complete)) { setMessage({ bad: true, text: say("Add the office, the subject and the text first. An official e-mail needs a complete address, and a government portal an address that begins with https://.") }); return; }
+    setBusy(true); setMessage(undefined); setAsk(undefined); attempt.current ||= crypto.randomUUID();
+    try {
+      setRecord(await service.act(action, letterId.current, record?.revision ?? 0, input(), attempt.current)); attempt.current = "";
+      setMessage({ bad: false, text: say(action === "approve" ? "Approved and kept in the history. Nothing has been sent yet: open your app and send it yourself." : "The draft is kept on the server. You can go on with it from any device.") });
+    } catch (error) {
+      const text = error instanceof Error ? error.message : "";
+      if (/_duplicate/.test(text)) { setAsk("repeat"); attempt.current = ""; }
+      else if (/_name_needs_consent/.test(text)) { setAsk("names"); attempt.current = ""; }
+      else if (noHistory(error)) {
+        if (action === "approve") setUnrecorded(true);
+        setMessage({ bad: action !== "approve", text: say("The communication history is not available here, so nothing is recorded. You can still send the letter from your own device.") });
+      } else {
+        if (refusalWords(error)) attempt.current = "";
+        if (/communication_changed/.test(text) && record) await service.get(letterId.current).then(setRecord, () => undefined);
+        setMessage({ bad: true, text: say(refusalWords(error) ?? "") || problemSentence(problemOf(error), language) }); }
+    } finally { setBusy(false); }
+  }
+  function agree() { agreed.current = ask === "repeat" ? { ...agreed.current, repeat: true } : { ...agreed.current, namesAgreed: true }; setAsk(undefined); void keep("approve"); }
+
+  const preview = buildAuthorityCommunicationPreview({ channel, subject, body, approved,
+    authority: { name: office.name, department: office.department, designation: office.position, email: channel === "official_email" ? contact : "", portalUrl: channel === "government_portal" ? contact : "" } });
   const links = buildManualCommunicationLinks(preview, publicUrl);
-  const fingerprint = createCommunicationFingerprint(channel, preview.recipient, subject, body);
-  const valid = (channel !== "official_email" || /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(preview.recipient)) && authority.name.trim().length > 0 && subject.trim().length > 0 && body.trim().length > 0;
-
-  function record(status: CampaignCommunicationStatus, note?: string) {
-    const now = new Date().toISOString();
-    const entry: CampaignCommunicationHistoryEntry = {
-      id: crypto.randomUUID(), campaignId: campaign.id, channel, status, subject: subject.trim(),
-      body: body.trim(), recipient: preview.recipient, fingerprint, createdAt: now, updatedAt: now, note
-    };
-    const next = [entry, ...history];
-    setHistory(next);
-    writeHistory(campaign.id, next);
+  const copyMails = copyIds.flatMap((id) => { const found = byId(id); return found && compared(found) && found.email ? found.email : []; });
+  const link = channel === "official_email" ? `${links.email}${copyMails.length ? `&cc=${encodeURIComponent(copyMails.join(","))}` : ""}`
+    : channel === "government_portal" ? links.governmentPortal : channel === "qr" || channel === "public_link" ? publicUrl
+      : ({ whatsapp: links.whatsapp, sms: links.sms, facebook: links.facebook, x: links.x, telegram: links.telegram } as Record<string, string | undefined>)[channel];
+  const fullText = `${preview.subject}\n\n${preview.body}\n\n${publicUrl}`;
+  async function opened() {
+    if (!record) return;
+    try { setRecord(await service.act("open_app", record.id, record.revision)); }
+    catch (error) { setMessage({ bad: true, text: `${say("Your app was opened, but this could not be added to the history.")} ${say(refusalWords(error) ?? "") || problemSentence(problemOf(error), language)}` }); }
   }
-
-  function approve() {
-    if (!valid) { setMessage(text.invalid); return; }
-    if (duplicateCommunicationGuard(history, fingerprint)) { setMessage(text.duplicate); return; }
-    if (communicationRateLimitGuard(actions)) { setMessage(text.rate); return; }
-    setApproved(true);
-    setActions((current) => [...current, { fingerprint, at: Date.now() }]);
-    record("approved");
-    setMessage("");
+  async function copy() {
+    try { await navigator.clipboard.writeText(fullText); setMessage({ bad: false, text: say("Copied. Paste it where you want to send it.") }); } catch { setMessage({ bad: true, text: say("Copying is not possible here. Select the text in the preview and copy it.") }); return; }
+    await opened();
   }
+  const toggle = (list: string[], id: string) => list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+  const chosen = byId(authorityId), state = record?.contactState;
 
-  function manualAction(href: string) {
-    if (!approved) { setMessage(text.invalid); return; }
-    if (communicationRateLimitGuard(actions)) { setMessage(text.rate); return; }
-    setActions((current) => [...current, { fingerprint, at: Date.now() }]);
-    record("approved", "Manual app/channel opened by user");
-    window.open(href, "_blank", "noopener,noreferrer");
-  }
-
-  function mark(status: CampaignCommunicationStatus) {
-    if (!approved) { setMessage(text.invalid); return; }
-    record(status);
-  }
-
-  const channelLabel = (value: CampaignCommunicationChannel) => ({
-    official_email: "Official email", whatsapp: "WhatsApp", sms: "SMS", facebook: "Facebook",
-    instagram: "Instagram", x: "X / Twitter", telegram: "Telegram", government_portal: text.government,
-    physical_submission: text.physical, qr: text.qr, public_link: text.publicLink
-  })[value];
-
-  return <section className="v-run-part v-write">
-    <section>
-      <h2>{text.title}</h2>
-      <p className="v-run-note">{text.help}</p>
-      <p className="v-run-note">{text.providerDisabled}</p>
-      <label className="v-find"><span>{text.channel}</span>
-        <select value={channel} onChange={(event) => { setChannel(event.target.value as CampaignCommunicationChannel); setApproved(false); setReviewChecked(false); }}>
-          {CHANNELS.map((item) => <option key={item} value={item}>{channelLabel(item)}</option>)}
-        </select>
-      </label>
-      <h3>{text.authority}</h3>
-      {recipients.length > 0 && <label className="v-find"><span>{text.choose}</span>
-        <select value="" onChange={(event) => choose(event.target.value)}><option value="">{text.chooseHint}</option>
-          {recipients.map((office) => <option key={office.id} value={office.id}>{office.name}</option>)}</select></label>}
-      {(["name", "department", "designation", "email", "address", "portalUrl"] as const).map((field) => (
-        <label className="field" key={field}><span>{text[field]}</span>
-          <input value={authority[field] ?? ""} onChange={(event) => changeAuthority({ ...authority, [field]: event.target.value })} />
-        </label>
-      ))}
-      <label className="field"><span>{text.subject}</span><input value={subject} onChange={(event) => { setSubject(event.target.value); setApproved(false); setReviewChecked(false); }} /></label>
-      <label className="field"><span>{text.body}</span><textarea rows={8} value={body} onChange={(event) => { setBody(event.target.value); setApproved(false); setReviewChecked(false); }} /></label>
-      <h3>{text.preview}</h3>
-      <pre className="v-link" style={{ whiteSpace: "pre-wrap" }}>{preview.recipient ? `${preview.recipient}\n\n` : ""}{`${preview.subject}\n\n${preview.body}`}</pre>
-      <label className="check-row"><input type="checkbox" checked={reviewChecked} disabled={approved} onChange={(event) => setReviewChecked(event.target.checked)} />{text.approve}</label>
-      {!approved && <button type="button" className="primary-button" disabled={!reviewChecked} onClick={approve}>{text.approveAction}</button>}
-      {message && <p role="alert" className="error-message">{message}</p>}
-      {approved && isManualChannel(channel) && <div className="v-run-ways">
-        {channel === "official_email" && <button type="button" className="secondary-button" onClick={() => manualAction(links.email ?? "")}>{text.manual} · Email</button>}
-        {channel === "whatsapp" && <button type="button" className="secondary-button" onClick={() => manualAction(links.whatsapp ?? "")}>{text.manual} · WhatsApp</button>}
-        {channel === "sms" && <button type="button" className="secondary-button" onClick={() => manualAction(links.sms ?? "")}>{text.manual} · SMS</button>}
-        {channel === "facebook" && <button type="button" className="secondary-button" onClick={() => manualAction(links.facebook ?? "")}>{text.manual} · Facebook</button>}
-        {channel === "x" && <button type="button" className="secondary-button" onClick={() => manualAction(links.x ?? "")}>{text.manual} · X</button>}
-        {channel === "telegram" && <button type="button" className="secondary-button" onClick={() => manualAction(links.telegram ?? "")}>{text.manual} · Telegram</button>}
-        {channel === "instagram" && <button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(preview.body)}>{text.manual} · Instagram caption</button>}
-        {channel === "qr" && <button type="button" className="secondary-button" onClick={() => manualAction(publicUrl)}>{text.manual} · QR/public link</button>}
-        {channel === "public_link" && <button type="button" className="secondary-button" onClick={() => manualAction(publicUrl)}>{text.manual} · Public link</button>}
-        {channel === "government_portal" && links.governmentPortal && <button type="button" className="secondary-button" onClick={() => manualAction(links.governmentPortal ?? "")}>{text.manual} · Government portal</button>}
-      </div>}
-      {approved && channel === "government_portal" && !links.governmentPortal && <p className="v-run-note">{text.disabled}</p>}
-      {approved && !isManualChannel(channel) && <p className="v-run-note">{text.disabled}</p>}
-      {approved && <div className="v-run-ways">
-        <button type="button" className="secondary-button" onClick={() => mark("self_reported_submission")}>{text.markSubmitted}</button>
-        <button type="button" className="secondary-button" onClick={() => mark("official_acknowledgment")}>{text.markAcknowledged}</button>
-      </div>}
+  return <section className="v-run-part v-write vu-letter">
+    <section aria-labelledby="letter-title">
+      <h2 id="letter-title">{say("Letter to an authority")}</h2>
+      <p className="v-run-note">{say("Write, review and approve the letter here, then send it from your own e-mail, phone or by hand. VoiceUp sends nothing to an authority by itself.")}</p>
+      <fieldset disabled={approved || busy} className="vu-letter-form">
+        <legend className="sr-only">{say("Letter to an authority")}</legend>
+        {mains.length > 0 && <label className="v-find"><span>{say("Main recipient")}</span>
+          <select value={authorityId} onChange={(event) => choose(event.target.value)}><option value="">{say("Another office, typed below")}</option>
+            {mains.map((item) => <option key={item.id} value={item.id}>{item.name}{item.position && item.position !== item.name ? `, ${item.position}` : ""}</option>)}</select></label>}
+        {!authorityId && (["name", "department", "position"] as const).map((field) => <label className="field" key={field}><span>{say({ name: "Authority name", department: "Department", position: "Position" }[field])}</span>
+          <input value={office[field]} maxLength={300} onChange={(event) => change(() => setOffice({ ...office, [field]: event.target.value }))} /></label>)}
+        <label className="v-find"><span>{say("How it goes out")}</span>
+          <select value={channel} onChange={(event) => { const way = event.target.value as CampaignCommunicationChannel; if (authorityId) choose(authorityId, way); else change(() => setContact("")); setChannel(way); }}>
+            {CHANNELS.map((item) => <option key={item} value={item}>{say(channelWords[item])}</option>)}</select></label>
+        {["official_email", "physical_submission", "government_portal"].includes(channel) && <label className="field"><span>{say(channel === "official_email" ? "Official e-mail address" : channel === "physical_submission" ? "Office address" : "Address of the government portal")}</span>
+          <input value={contact} type={channel === "official_email" ? "email" : "text"} maxLength={500} onChange={(event) => change(() => setContact(event.target.value))} /></label>}
+        {chosen && !compared(chosen) && ["official_email", "physical_submission"].includes(channel) && <p className="v-run-note">{say("Nobody has compared this office's address with the official page yet, so it is not filled in. You can approve it under Campaigns, Authorities.")}</p>}
+        {copyOffices.length > 0 && <fieldset className="vu-letter-checks"><legend>{say("Copy to")}</legend>{copyOffices.filter((item) => item.id !== authorityId).map((item) => <label className="check-row" key={item.id}><input type="checkbox" checked={copyIds.includes(item.id)} onChange={() => change(() => setCopyIds(toggle(copyIds, item.id)))} />{item.name}</label>)}</fieldset>}
+        <label className="v-find"><span>{say("Language of the letter")}</span><select value={locale} onChange={(event) => changeLanguage(event.target.value as LetterLanguage)}>{letterLanguages.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        <label className="field"><span>{say("Subject")}</span><input value={subject} maxLength={500} lang={locale} onChange={(event) => change(() => setSubject(event.target.value))} /></label>
+        <label className="field"><span>{say("Text of the letter")}</span><textarea rows={14} value={body} maxLength={12000} lang={locale} onChange={(event) => change(() => setBody(event.target.value))} /></label>
+        {documents.length > 0 && <fieldset className="vu-letter-checks"><legend>{say("Documents that go with it")}</legend>{documents.map((file) => <label className="check-row" key={file.id}><input type="checkbox" checked={attachmentIds.includes(file.id)} onChange={() => change(() => setAttachmentIds(toggle(attachmentIds, file.id)))} />{file.name}</label>)}</fieldset>}
+      </fieldset>
     </section>
-    <section>
-      <h2>{text.history}</h2>
-      {history.length === 0 ? <p>{text.noHistory}</p> : <ul className="v-rows">{history.map((entry) => (
-        <li key={entry.id}><div><strong>{channelLabel(entry.channel)}</strong><p>{communicationStatusLabel(entry.status, lang)} · {entry.updatedAt.slice(0, 10)}</p></div><span>{entry.note ?? entry.recipient}</span></li>
-      ))}</ul>}
+    <section aria-labelledby="letter-preview">
+      <h2 id="letter-preview">{say("Preview")}</h2>
+      <div className="vu-letter-page" lang={locale}>
+        <p><strong>{office.name || say("No office chosen yet")}</strong>{[office.position, office.department, contact].filter((line) => line && line !== office.name).map((line) => <span key={line}>{line}</span>)}</p>
+        {copyIds.length > 0 && <p><span>{say("Copy to")}:</span>{copyIds.map((id) => <span key={id}>{byId(id)?.name}</span>)}</p>}
+        <p><strong>{subject}</strong></p><p className="vu-letter-words">{body}</p>
+      </div>
+      {attachmentIds.length > 0 && <p className="v-run-note">{say("Your app cannot take the documents from here. Attach them yourself:")} {documents.filter((file) => attachmentIds.includes(file.id)).map((file) => file.name).join(", ")}</p>}
+      {state && record?.status !== "draft" && state !== "not_needed" && <p className="v-run-note">{say({ verified: "The address was compared with the official page.", review_due: "The address was compared with the official page more than 180 days ago. Check it again.", in_use: "The address is an older entry that nobody has compared with the official page.", typed: "The address was typed by hand and is not verified." }[state])}</p>}
+      {message && <p ref={status} tabIndex={-1} role={message.bad ? "alert" : "status"} className={message.bad ? "error-message" : "success-message"}>{message.text}</p>}
+      {ask && <div role="alert" className="vu-letter-ask"><p>{say(ask === "repeat" ? "The same letter was already approved within the last 24 hours." : "The text contains the name of a supporter.")} {say(ask === "repeat" ? "Approve it once more only if it really goes out a second time." : "Approve it only if this person agreed to be named to the authority. Your confirmation is kept in the history.")}</p>
+        <div className="v-run-ways"><button type="button" className="secondary-button" onClick={agree}>{say(ask === "repeat" ? "Yes, approve it again" : "Yes, this person agreed")}</button><button type="button" className="v-quiet" onClick={() => setAsk(undefined)}>{say("Cancel")}</button></div></div>}
+      {!approved ? <>
+        <label className="check-row"><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} />{say("I have read this letter and approve its text and recipients")}</label>
+        <div className="v-run-ways"><button type="button" className="primary-button" disabled={!reviewed || busy} onClick={() => void keep("approve")}>{say("Approve")}</button>
+          <button type="button" className="secondary-button" disabled={busy} onClick={() => void keep("save_draft")}>{say("Save draft")}</button></div>
+      </> : <>
+        <h3>{say("Send it yourself")}</h3>
+        <div className="v-run-ways">
+          {link && <a className="primary-button" href={link} target={/^https:/.test(link) ? "_blank" : undefined} rel="noopener noreferrer" onClick={() => void opened()}>{say(channel === "official_email" ? "Open my e-mail app" : channel === "government_portal" ? "Open the portal" : channel === "qr" || channel === "public_link" ? "Open the campaign page" : "Open the app")}</a>}
+          <button type="button" className="secondary-button" onClick={() => void copy()}>{say("Copy the letter")}</button>
+          <button type="button" className="secondary-button" onClick={newLetter}>{say("Write another letter")}</button>
+        </div>
+        <p className="v-run-note">{say("Opening an app does not count as sending. When you have sent it, record the day in the history.")}</p>
+        {record && onOpenHistory && <button type="button" className="v-quiet" onClick={onOpenHistory}>{say("Go to the history")}</button>}
+      </>}
     </section>
   </section>;
 }

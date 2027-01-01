@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createReleaseLock, STALE_AFTER_MS, withReleaseLock } from "../scripts/release-guard/release-lock.mjs";
-import { BRANCH, hostingRecords, inspectHost, readTap, release } from "../scripts/release-guard/release-development.mjs";
+import { assertBuildTarget } from "../scripts/release-guard/hosting-guard.mjs";
+import { affectedFunctions, applySql, evidence as migrationEvidence, functionState, plan, verifySql } from "../scripts/release-guard/development-migrations.mjs";
+import { BRANCH, hostingRecords, inspectHost, productionReference, pushTarget, readTap, release } from "../scripts/release-guard/release-development.mjs";
 
 const guard = name => fileURLToPath(new URL(`../scripts/release-guard/${name}`, import.meta.url));
 function folder(t) { const path = mkdtempSync(join(tmpdir(), "voiceup-release-")); t.after(() => rmSync(path, { recursive: true, force: true })); return path; }
@@ -162,12 +164,92 @@ test("an interrupted release resumes the certified commit without testing again 
   assert.equal((await release(inputs, { ...y.tools, certifyWith: () => assert.fail("already certified") })).github, first.commit, "a third run changes nothing");
 });
 
-test("database and Edge changes hold until their Development evidence exists; failed certification never pushes", async t => {
-  const x = repository(t); const base = x.head(); x.commit("campaign", "supabase/migrations/1_new.sql", "select 1;\n");
-  await assert.rejects(release({ ...x.options, include: ["campaign"] }, x.tools), /HOLD[\s\S]*1_new\.sql/);
-  const evidence = join(x.root, "ledger.txt"); writeFileSync(evidence, "verified");
-  await assert.rejects(release({ ...x.options, include: ["campaign"], migrationsVerified: evidence }, { ...x.tools, certifyWith: async () => { throw new Error("regression failed"); } }), /regression failed/);
+const table = "begin;\ncreate table public.voiceup_new(id int);\nalter table public.voiceup_new enable row level security;\nrevoke all on public.voiceup_new from anon, authenticated;\ncommit;\n";
+test("database changes hold until evidence names this database, this file and what was found there; certifying stays possible", async t => {
+  const x = repository(t), base = x.head(), path = "supabase/migrations/20270101010000_new.sql", candidate = x.commit("campaign", path, table), inputs = { ...x.options, include: ["campaign"] };
+  const file = join(x.root, "evidence.json"), tryWith = value => { writeFileSync(file, typeof value === "string" ? value : JSON.stringify(value)); return release({ ...inputs, migrationsVerified: file }, x.tools); };
+  assert.equal((await release({ ...inputs, dryRun: true }, x.tools)).status, "CERTIFIED, NOT PUSHED");
+  await assert.rejects(release(inputs, x.tools), /HOLD: there is no evidence[\s\S]*_new\.sql/);
+  const items = plan({ repo: x.repo, base, candidate }), good = migrationEvidence(items, "VERIFY|20270101010000|ledger|true\r\nVERIFY|20270101010000|table voiceup_new|true");
+  assert.equal(good.files[0].verified, true);
+  await assert.rejects(tryWith("verified"), /cannot be read/);
+  await assert.rejects(tryWith({ ...good, project: "seseeabxmnsrhghthemd" }), /not about VoiceUp Development/);
+  await assert.rejects(tryWith({ ...good, files: [{ ...good.files[0], sha256: "0".repeat(64) }] }), /not verified in this form/);
+  await assert.rejects(tryWith(migrationEvidence(items, "VERIFY|20270101010000|ledger|true")), /not verified/, "a table nobody saw is not verified");
+  await assert.rejects(tryWith(migrationEvidence(items, "VERIFY|20270101010000|ledger|true\nVERIFY|20270101010000|table voiceup_new|false")), /not verified/);
   assert.equal(x.head(), base);
+  await tryWith(good); assert.equal(x.head(), candidate);
+});
+
+test("an Edge Function counts as changed when something it imports changed, and the release waits until it is deployed or explained", async t => {
+  const x = repository(t); for (const [file, text] of [["src/shared.ts", "export const a = 1;\n"], ["supabase/functions/_shared/b.ts", 'import { a } from "../../../src/shared.ts"; export { a };\n'], ["supabase/functions/files/index.ts", 'import { a } from "../_shared/b.ts"; a;\n'], ["supabase/functions/other/index.ts", "1;\n"]]) x.commit(BRANCH, file, text);
+  x.git("push", "-q", "origin", BRANCH); x.git("branch", "-f", "campaign", BRANCH); const base = x.head(), candidate = x.commit("campaign", "src/shared.ts", "export const a = 2;\n");
+  assert.deepEqual(affectedFunctions(x.repo, base, candidate), ["files"]);
+  const file = join(x.root, "e.json"), go = functions => { writeFileSync(file, JSON.stringify({ project: "ravweavcfrpiykfgtmbf", files: [], functions })); return release({ ...x.options, include: ["campaign"], migrationsVerified: file }, x.tools); };
+  await assert.rejects(go([]), /files is neither deployed/); await assert.rejects(go([{ name: "files", deployed: true, commit: base }]), /neither deployed/); await assert.rejects(go([{ name: "files", notNeeded: "no" }]), /neither deployed/);
+  assert.equal(x.head(), base); await go([{ name: "files", deployed: true, commit: candidate }]); assert.equal(x.head(), candidate);
+});
+test("the state of a function is read from Development only and an unclear answer stops", async () => {
+  const seen = [], get = body => async (url, options) => { seen.push([url, options.method ?? "GET"]); return { status: 200, json: async () => body }; };
+  assert.deepEqual(await functionState("voiceup-campaign-assets", "t", get({ slug: "voiceup-campaign-assets", status: "ACTIVE", version: 3, verify_jwt: false })), { name: "voiceup-campaign-assets", status: "ACTIVE", version: 3, verifyJwt: false });
+  assert.deepEqual(seen, [["https://api.supabase.com/v1/projects/ravweavcfrpiykfgtmbf/functions/voiceup-campaign-assets", "GET"]]);
+  await assert.rejects(functionState("voiceup-campaign-assets", "t", get({ slug: "voiceup-campaign-assets", version: 3 })), /could not be read/); await assert.rejects(functionState("../x", "t"), /not a function name/);
+  await assert.rejects(functionState("voiceup-campaign-assets", "t", async () => ({ status: 404 })), /not deployed/);
+});
+test("the migration step adds one file with its ledger row, once, after its predecessor, and refuses changed files and Production", t => {
+  const x = repository(t), base = x.head(); let tip = x.commit("campaign", "supabase/migrations/20270101010000_new.sql", table);
+  const [item] = plan({ repo: x.repo, base, candidate: tip }), sql = applySql(item, "20261230220000");
+  assert.equal(sql.match(/^begin;$/gm).length, 1); assert.equal(sql.match(/^commit;$/gm).length, 1);
+  assert.match(sql, /20261230220000[\s\S]*already recorded[\s\S]*create table public\.voiceup_new[\s\S]*insert into supabase_migrations\.schema_migrations/);
+  assert.match(verifySql([item]), /begin read only;[\s\S]*relrowsecurity and not has_table_privilege\('anon'[\s\S]*rollback;/);
+  const changed = x.commit("campaign", "supabase/migrations/20270101010000_new.sql", table + "--\n");
+  assert.throws(() => plan({ repo: x.repo, base: tip, candidate: changed }), /was changed/);
+  tip = x.commit("engine", "supabase/migrations/20270102010000_bad.sql", table.replace("id int", "x text default 'seseeabxmnsrhghthemd'"));
+  assert.throws(() => plan({ repo: x.repo, base, candidate: tip }), /Production/);
+});
+
+test("a build for a wrong project, branch or database fails, so a host keeps what it has", () => {
+  const sha = "a".repeat(40), dev = { VITE_SUPABASE_URL: "https://ravweavcfrpiykfgtmbf.supabase.co" }, live = { VITE_SUPABASE_URL: "https://seseeabxmnsrhghthemd.supabase.co" };
+  const vercel = { VERCEL: "1", VERCEL_PROJECT_NAME: "voiceup-development", VERCEL_GIT_COMMIT_REF: "development/voiceup-master", VERCEL_GIT_COMMIT_SHA: sha }, online = { ...vercel, VERCEL_PROJECT_NAME: "voiceup-online" };
+  const pages = { CF_PAGES: "1", CF_PAGES_BRANCH: "development/voiceup-master", CF_PAGES_COMMIT_SHA: sha, CF_PAGES_URL: "https://1a2b.voiceup-staging.pages.dev" };
+  assert.equal(assertBuildTarget({ ...dev }), "local"); assert.equal(assertBuildTarget({}), "local");
+  assert.equal(assertBuildTarget({ ...dev, ...vercel }), "development"); assert.equal(assertBuildTarget({ ...dev, ...pages }), "development");
+  for (const wrong of [
+    { ...live, ...online }, { ...dev, ...online }, { ...live, ...vercel }, { ...vercel }, { ...live, ...pages }, { ...pages }, { ...live }, { ...live, VOICEUP_RELEASE_COMMIT: sha },
+    { ...live, ...online, VOICEUP_PRODUCTION_RELEASE: sha }, { ...live, ...online, VERCEL_GIT_COMMIT_REF: "main" }, { ...live, ...online, VERCEL_GIT_COMMIT_REF: "main", VOICEUP_PRODUCTION_RELEASE: "b".repeat(40) }, { ...live, ...online, VERCEL_GIT_COMMIT_REF: "main", VOICEUP_PRODUCTION_RELEASE: "true" },
+    { ...dev, ...vercel, VERCEL_PROJECT_NAME: "another" }, { ...dev, ...pages, CF_PAGES_URL: "https://voiceup-live.pages.dev" }, { ...dev, ...pages, CF_PAGES_BRANCH: "main" }, { ...dev, ...vercel, VITE_OTHER: live.VITE_SUPABASE_URL }, { ...dev, ...vercel, SUPABASE_URL: live.VITE_SUPABASE_URL }
+  ]) assert.throws(() => assertBuildTarget(wrong), /NOTHING IS DEPLOYED/, JSON.stringify(wrong));
+  assert.equal(assertBuildTarget({ ...live, ...online, VERCEL_GIT_COMMIT_REF: "main", VOICEUP_PRODUCTION_RELEASE: sha }), "production", "its own, named release");
+  assert.match(readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8"), /plugins: \[hostingGuard,/);
+});
+
+test("the push target is this repository and nothing else", t => {
+  const x = repository(t); assert.equal(pushTarget(x.repo), "folder");
+  for (const url of ["https://github.com/Pintu526/VoiceupOnline.git", "git@github.com:Pintu526/VoiceupOnline.git"]) { x.git("remote", "set-url", "origin", url); assert.equal(pushTarget(x.repo), "github"); }
+  for (const url of ["https://github.com/Pintu526/VoiceupOnline-live.git", "https://github.com/other/VoiceupOnline.git", "https://evil.test/Pintu526/VoiceupOnline.git", "https://github.com.evil.test/Pintu526/VoiceupOnline"]) { x.git("remote", "set-url", "origin", url); assert.throws(() => pushTarget(x.repo), /Nothing was pushed/, url); }
+  x.git("remote", "set-url", "origin", "https://github.com/Pintu526/VoiceupOnline.git"); x.git("remote", "set-url", "--add", "--push", "origin", "https://github.com/Pintu526/VoiceupOnline.git"); x.git("remote", "set-url", "--add", "--push", "origin", "https://other.test/x.git");
+  assert.throws(() => pushTarget(x.repo), /more than one/);
+});
+test("nothing is pushed unless Production is known, skipped the last push, is unchanged, and the release carries the build guard", async t => {
+  const x = repository(t), base = x.head(); x.commit("campaign", "scripts/release-guard/hosting-guard.mjs", "//\n"); x.commit("campaign", "vite.config.ts", "assertBuildTarget\n"); x.commit("engine", "e.txt", "e\n");
+  const seen = { deployment: 1, commit: "c", deployedAt: "d", main: "m", liveSha256: "l" }, skipped = { vercel: true, cloudflare: true, productionSkipped: true };
+  const go = (include, tools, home) => release({ ...x.options, home: join(x.root, home), include: [include] }, { ...x.tools, target: () => "github", production: async () => seen, records: async () => skipped, ...tools });
+  await assert.rejects(go("campaign", { production: async () => { throw new Error("offline"); } }, "h1"), /could not be read[\s\S]*Nothing was pushed/);
+  await assert.rejects(go("campaign", { records: async () => ({ ...skipped, productionSkipped: false }) }, "h2"), /no longer protects Production/);
+  await assert.rejects(go("campaign", { records: async () => ({ ...skipped, productionSkipped: null }) }, "h3"), /could not be read whether Production skipped/);
+  await assert.rejects(go("engine", {}, "h4"), /no build guard/);
+  let calls = 0; await assert.rejects(go("campaign", { production: async () => ({ ...seen, deployment: ++calls }) }, "h5"), /changed while this release was prepared/);
+  assert.equal(x.head(), base);
+  const local = join(x.root, "local"); x.git("worktree", "add", "-q", "-b", "local", local, base);
+  const report = await release({ ...x.options, home: join(x.root, "h6"), include: ["campaign"], local }, { ...x.tools, target: () => "github", production: async () => seen });
+  assert.equal(report.status, "ALL FOUR MATCH"); assert.equal(report.production.state, "UNCHANGED"); assert.deepEqual(report.production.before, seen);
+  await assert.rejects(release({ ...x.options, home: join(x.root, "h6"), resume: report.commit, local }, { ...x.tools, target: () => "github", production: async () => ({ ...seen, liveSha256: "other" }) }), /PRODUCTION IS NOT THE SAME/);
+});
+test("Production is read from Vercel's record at GitHub and from the live page, and an unreadable answer is not a pass", async t => {
+  const x = repository(t), get = async url => String(url).includes("api.github.com") ? { ok: true, json: async () => [{ id: 7, sha: "s", created_at: "t" }] } : { ok: true, arrayBuffer: async () => new TextEncoder().encode("live").buffer };
+  const found = await productionReference(x.repo, get); assert.equal(found.deployment, 7); assert.match(found.liveSha256, /^[a-f0-9]{64}$/);
+  await assert.rejects(productionReference(x.repo, async () => ({ ok: false, status: 403 })), /403/);
+  await assert.rejects(productionReference(x.repo, async url => String(url).includes("api.github.com") ? { ok: true, json: async () => [] } : get(url)), /no Production deployment/);
 });
 
 test("the shared push gate blocks an unlocked, uncertified or Production push and allows an agent branch", async t => {
@@ -217,5 +299,5 @@ test("a release is complete only when the hosts themselves recorded it, and a Pr
   x.git("merge", "-q", "--ff-only", first.commit);
   assert.equal(first.status, "INCOMPLETE");
   assert.equal((await release({ ...x.options, resume: first.commit }, x.tools)).status, "ALL FOUR MATCH");
-  await assert.rejects(release({ ...x.options, resume: first.commit }, { ...x.tools, records: async () => ({ vercel: true, cloudflare: true, productionSkipped: false }) }), /Production project/);
+  await assert.rejects(release({ ...x.options, resume: first.commit }, { ...x.tools, records: async () => ({ vercel: true, cloudflare: true, productionSkipped: false }) }), /voiceup-online did not skip this commit/);
 });

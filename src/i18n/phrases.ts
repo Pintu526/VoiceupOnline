@@ -3,6 +3,7 @@
 import type { Phrases } from "./phraseTables/type.ts";
 import { figures } from "./phraseTables/figures.ts";
 import { messages } from "./phraseTables/messages.ts";
+import { letters } from "./phraseTables/letters.ts";
 import { money } from "./phraseTables/money.ts";
 import { people } from "./phraseTables/people.ts";
 import { reports } from "./phraseTables/reports.ts";
@@ -21,7 +22,7 @@ import { start } from "./phraseTables/start.ts";
 import { proof } from "./phraseTables/proof.ts";
 import { movementWords } from "../movement/words.ts";
 const phrases: Phrases = {
-  ...figures, ...studio, ...ownPlaces, ...wide1, ...wide2, ...told, ...legal, ...movementWords, ...invitationWords, ...account, ...messages, ...money, ...proof, ...people, ...reports, ...settings, ...team, ...places, ...start,
+  ...letters, ...figures, ...studio, ...ownPlaces, ...wide1, ...wide2, ...told, ...legal, ...movementWords, ...invitationWords, ...account, ...messages, ...money, ...proof, ...people, ...reports, ...settings, ...team, ...places, ...start,
   "Find by name, phone or place": ["नाम, फ़ोन या जगह से खोजें", "ନାମ, ଫୋନ୍ କିମ୍ବା ସ୍ଥାନରେ ଖୋଜନ୍ତୁ"],
   "Responsible department": ["ज़िम्मेदार विभाग", "ଦାୟିତ୍ୱରେ ଥିବା ବିଭାଗ"],
   "Choose a template to map department": ["विभाग जोड़ने के लिए टेम्पलेट चुनें", "ବିଭାଗ ଯୋଡ଼ିବାକୁ ଟେମ୍ପଲେଟ୍ ବାଛନ୍ତୁ"],

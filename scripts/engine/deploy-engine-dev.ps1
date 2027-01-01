@@ -14,6 +14,10 @@
   Run from the repository root (D:\VoiceUp-Integration):
     .\scripts\engine\deploy-engine-dev.ps1 -Step Deploy      # Cli, Preflight, Apply (if needed), Functions, Smoke
   Or step by step: Check, Cli, Preflight, Apply, Functions, Smoke.
+
+  Apply, Functions and Deploy change shared Development, so they run only while this command holds the release lock that
+  CampaignOS uses too:
+    node scripts/release-guard/release-lock.mjs run --owner engine -- powershell -ExecutionPolicy Bypass -File scripts\engine\deploy-engine-dev.ps1 -Step Deploy
 #>
 param(
   [Parameter(Mandatory = $true)]
@@ -216,6 +220,11 @@ function Invoke-Apply($State) {
   foreach ($version in $State.PendingForward) {
     Invoke-ComposedSql @('--forward', $version) "Applied forward migration $version and its ledger row in one transaction."
   }
+}
+
+if ($Step -in 'Apply', 'Functions', 'Deploy') {
+  node scripts/release-guard/release-lock.mjs check
+  if ($LASTEXITCODE -ne 0) { throw 'The release lock is not held (see above). Nothing was changed.' }
 }
 
 switch ($Step) {

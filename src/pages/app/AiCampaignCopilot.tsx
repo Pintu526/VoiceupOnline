@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ClipboardList,
@@ -11,6 +11,11 @@ import {
 import type { Campaign } from "../../types";
 import type { AiCampaignCopilotResult, AiLanguage } from "../../ai/types";
 import { futureAiProviders, generateCampaignWithAi, previewCampaignPrompt } from "../../ai/campaignGenerator";
+import {
+  campaignAiFailure, generateCampaignText, hasCloudflareTextProvider, rewriteCampaignText, type CampaignAiFailure
+} from "../../ai/campaignTextProvider";
+import { authorityDirectory } from "../../authorityDirectory";
+import { sendCampaignAiRequest } from "../../backend";
 import { Field } from "../../ui/Field";
 import { useTranslation } from "../../i18n/useTranslation";
 
@@ -52,6 +57,15 @@ function getReviewSectionContent(result: AiCampaignCopilotResult, section: strin
     case "Objectives":
       return result.draft.objectives;
     case "Authority":
+      if (result.source === "ai") {
+        return [
+          ...(result.authoritySuggestions?.length
+            ? result.authoritySuggestions.map((item) => `${item.label}${item.reason ? `: ${item.reason}` : ""}`)
+            : [t("copilot.live.noOffice")]),
+          t("copilot.live.confirmOffice"),
+          `${t("copilot.content.category")}: ${result.draft.suggestedCategory}`
+        ];
+      }
       return [
         result.draft.suggestedAuthority,
         `${t("copilot.content.category")}: ${result.draft.suggestedCategory}`,
@@ -77,9 +91,16 @@ function getReviewSectionContent(result: AiCampaignCopilotResult, section: strin
   }
 }
 
-function getSectionConfidence(result: AiCampaignCopilotResult, index: number) {
-  return Math.max(68, Math.min(96, result.draft.qualityScore + 8 - index * 2));
-}
+type WrittenField = "title" | "summary" | "fullDescription" | "objectives" | "whatsappMessage" | "volunteerPlan" | "pressRelease";
+const writtenFields: Record<string, WrittenField> = {
+  "Campaign Title": "title", Summary: "summary", "Full Description": "fullDescription", Objectives: "objectives",
+  "Social Posts": "whatsappMessage", "Volunteer Plan": "volunteerPlan", "Press Release": "pressRelease"
+};
+const toneInstructions: Record<RewriteTone, string> = {
+  shorter: "Make it clearly shorter.", emotional: "Make it warmer and more moving, without exaggeration.",
+  professional: "Make it more professional and formal.", legal: "Use formal, legally careful wording. Do not cite any law that is not in the text.",
+  citizen: "Use simple everyday words that any citizen understands."
+};
 
 type RewriteTone = "shorter" | "emotional" | "professional" | "legal" | "citizen";
 
@@ -110,15 +131,66 @@ export function AiCampaignCopilot({
   const [sectionState, setSectionState] = useState<Record<string, "accepted" | "rejected" | "editing">>({});
   const [followUpInstruction, setFollowUpInstruction] = useState("");
 
+  const live = hasCloudflareTextProvider();
+  const [failure, setFailure] = useState<CampaignAiFailure | null>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const aiResult = result?.source === "ai";
+
+  /** One request at a time. Returns null when it failed or the panel was closed. */
+  async function callAi<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T | null> {
+    if (request.current) return null;
+    const controller = new AbortController();
+    request.current = controller;
+    const timer = window.setTimeout(() => controller.abort(), 90_000);
+    setIsGenerating(true);
+    setFailure(null);
+    try {
+      return await work(controller.signal);
+    } catch (error) {
+      setFailure(campaignAiFailure(error));
+      return null;
+    } finally {
+      window.clearTimeout(timer);
+      request.current = null;
+      setIsGenerating(false);
+    }
+  }
+
+  function writeWithAi(campaignIdea: string) {
+    const offices = authorityDirectory
+      .filter((entry) => entry.kind === "Government" && entry.status === "Active" && !entry.politicalParty)
+      .map((entry) => ({ id: entry.id, label: `${entry.designation}, ${entry.department}` }))
+      .slice(0, 40);
+    return callAi((signal) => generateCampaignText({ idea: campaignIdea, language }, offices, sendCampaignAiRequest, signal));
+  }
+
+  async function rewriteWithAi(section: string, instruction: string) {
+    const field = writtenFields[section];
+    if (!result || !field) return;
+    const current = result.draft[field];
+    const text = await callAi((signal) =>
+      rewriteCampaignText(Array.isArray(current) ? current.join("\n") : current, instruction, language, sendCampaignAiRequest, signal));
+    if (!text) return;
+    const value = Array.isArray(current)
+      ? text.split("\n").map((line) => line.replace(/^\s*(?:[-*•]|\p{Nd}+[.)])\s*/u, "").trim()).filter(Boolean)
+      : text;
+    setResult((latest) => latest && { ...latest, draft: { ...latest.draft, [field]: value } });
+    setSectionState((states) => ({ ...states, [section]: "editing" }));
+  }
+
   const promptPreview = useMemo(
     () => previewCampaignPrompt({ idea: idea || "Repair potholes on Nandankanan Road", language }),
     [idea, language]
   );
 
   async function generate() {
-    setIsGenerating(true);
+    if (request.current) return;
     const campaignIdea = idea.trim() || "Repair potholes on Nandankanan Road";
-    const next = await generateCampaignWithAi({ idea: campaignIdea, language });
+    // When the service cannot answer, the templates still do, and the panel says which one wrote the text.
+    const written = live ? await writeWithAi(campaignIdea) : null;
+    setIsGenerating(true);
+    const next = written ?? await generateCampaignWithAi({ idea: campaignIdea, language });
     setResult(next);
     setGeneratedIdea(campaignIdea);
     setHistory((current) => [campaignIdea, ...current].slice(0, 6));
@@ -128,6 +200,10 @@ export function AiCampaignCopilot({
 
   function regenerateSection(section: string) {
     if (!result) return;
+    if (aiResult) {
+      void rewriteWithAi(section, "Write a fresh version with the same meaning and facts.");
+      return;
+    }
     const marker = `Refined for "${generatedIdea}"`;
     const next = { ...result, draft: { ...result.draft } };
     if (section === "Campaign Title") {
@@ -164,8 +240,18 @@ export function AiCampaignCopilot({
     setSectionState((current) => ({ ...current, [section]: "editing" }));
   }
 
-  function applyFollowUpInstruction() {
+  async function applyFollowUpInstruction() {
     if (!result || !followUpInstruction.trim()) return;
+    if (aiResult) {
+      const note = followUpInstruction.trim();
+      const written = await writeWithAi(`${generatedIdea}\n\nChange requested by the organiser: ${note}`);
+      if (!written) return;
+      setResult(written);
+      setSectionState({});
+      setHistory((current) => [`Follow-up: ${note}`, ...current].slice(0, 6));
+      setFollowUpInstruction("");
+      return;
+    }
     const instruction = followUpInstruction.toLowerCase();
     const next = { ...result, draft: { ...result.draft }, advisor: [...result.advisor] };
     if (instruction.includes("shorter")) {
@@ -191,6 +277,10 @@ export function AiCampaignCopilot({
 
   function rewriteSection(section: string, tone: RewriteTone) {
     if (!result) return;
+    if (aiResult) {
+      void rewriteWithAi(section, toneInstructions[tone]);
+      return;
+    }
     const next = { ...result, draft: { ...result.draft }, advisor: [...result.advisor] };
     const ideaText = generatedIdea || idea || "this campaign";
     const rewritten = rewriteText(next.draft.summary, tone, ideaText);
@@ -241,9 +331,9 @@ export function AiCampaignCopilot({
       <section className="ai-copilot-panel">
         <header className="ai-copilot-header">
           <div>
-            <span className="eyebrow">{t("copilot.title")}</span>
+            <span className="eyebrow">{live ? t("copilot.live.title") : t("copilot.title")}</span>
             <h2>{t("copilot.headline")}</h2>
-            <p>{t("copilot.description")}</p>
+            <p>{live ? t("copilot.live.description") : t("copilot.description")}</p>
           </div>
           <button className="icon-button" type="button" aria-label={t("copilot.close")} onClick={onClose}>
             <X size={18} />
@@ -258,12 +348,13 @@ export function AiCampaignCopilot({
               <p>
                 {result
                   ? `${t("copilot.assistant.workingFrom")}: "${generatedIdea}"`
-                  : t("copilot.assistant.writeSentence")}
+                  : live ? t("copilot.live.writeSentence") : t("copilot.assistant.writeSentence")}
               </p>
             </div>
             <Field label={t("copilot.fields.campaignIdea")}>
               <textarea
                 rows={4}
+                maxLength={1200}
                 value={idea}
                 onChange={(event) => setIdea(event.target.value)}
                 placeholder={t("copilot.fields.ideaPlaceholder")}
@@ -275,13 +366,15 @@ export function AiCampaignCopilot({
                 <option value="Hindi">{t("copilot.languages.hindi")}</option>
                 <option value="Odia">{t("copilot.languages.odia")}</option>
               </select>
-              <small>{t("copilot.languages.setupHelp")}</small>
+              <small>{live ? t("copilot.live.languageHelp") : t("copilot.languages.setupHelp")}</small>
             </Field>
+            {failure && <p role="alert">{t(`copilot.live.failure.${failure}`)}</p>}
+            {result && <p role="status">{aiResult ? t("copilot.live.writtenByAi") : t("copilot.live.writtenByTemplate")}</p>}
             <div className="button-row">
-              <button className="primary-button" type="button" disabled={isGenerating} onClick={generate}>
+              <button className="primary-button" type="button" disabled={isGenerating || (live && !idea.trim())} onClick={generate}>
                 <Wand2 size={18} /> {isGenerating ? t("copilot.actions.generating") : t("copilot.actions.generate")}
               </button>
-              <button className="secondary-button" type="button" disabled={!result} onClick={generate}>
+              <button className="secondary-button" type="button" disabled={!result || isGenerating} onClick={generate}>
                 <RefreshCcw size={18} /> {t("copilot.actions.regenerate")}
               </button>
             </div>
@@ -292,7 +385,7 @@ export function AiCampaignCopilot({
                 ["3", t("copilot.thinking.suggestingAuthorities"), result ? result.draft.suggestedAuthority : isGenerating ? t("copilot.status.matching") : t("copilot.status.pending")],
                 ["4", t("copilot.thinking.draftingPetition"), result ? t("copilot.thinking.draftReady") : isGenerating ? t("copilot.status.writing") : t("copilot.status.pending")],
                 ["5", t("copilot.thinking.socialContent"), result ? t("copilot.thinking.socialReady") : isGenerating ? t("copilot.status.preparing") : t("copilot.status.pending")],
-                ["6", t("copilot.thinking.scoringCampaign"), result ? `${result.draft.qualityScore}/100` : isGenerating ? t("copilot.status.scoring") : t("copilot.status.pending")],
+                ["6", t("copilot.thinking.scoringCampaign"), result ? (aiResult ? t("copilot.live.notScored") : `${result.draft.qualityScore}/100`) : isGenerating ? t("copilot.status.scoring") : t("copilot.status.pending")],
                 ["7", t("copilot.thinking.readyReview"), result ? t("copilot.thinking.reviewReady") : t("copilot.status.pending")]
               ].map(([step, label, detail], index) => (
                 <div className={result || isGenerating || index === 0 ? "thinking-step active" : "thinking-step"} key={label}>
@@ -302,16 +395,18 @@ export function AiCampaignCopilot({
                 </div>
               ))}
             </div>
-            <div className="available-after-setup-list">
-              <span className="eyebrow">{t("copilot.futureProviders")}</span>
-              {futureAiProviders.map((provider) => (
-                <span key={provider}>{provider}</span>
-              ))}
-            </div>
-            <details className="prompt-preview">
-              <summary>{t("copilot.promptPreview")}</summary>
-              <pre>{promptPreview}</pre>
-            </details>
+            {!live && <>
+              <div className="available-after-setup-list">
+                <span className="eyebrow">{t("copilot.futureProviders")}</span>
+                {futureAiProviders.map((provider) => (
+                  <span key={provider}>{provider}</span>
+                ))}
+              </div>
+              <details className="prompt-preview">
+                <summary>{t("copilot.promptPreview")}</summary>
+                <pre>{promptPreview}</pre>
+              </details>
+            </>}
           </div>
 
           <div className="ai-copilot-output">
@@ -324,11 +419,16 @@ export function AiCampaignCopilot({
             ) : (
               <>
                 <div className="ai-quality-card">
-                  <div>
+                  {aiResult ? <div>
+                    <strong>{t("copilot.live.checkTitle")}</strong>
+                    <small>{result.figuresToCheck?.length
+                      ? `${t("copilot.live.figures")} ${result.figuresToCheck.join(", ")}`
+                      : t("copilot.live.checkFacts")}</small>
+                  </div> : <div>
                     <span>{t("copilot.qualityScore")}</span>
                     <strong>{result.draft.qualityScore}/100</strong>
                     <small>{result.advisor[0]}</small>
-                  </div>
+                  </div>}
                   <div className="ai-generated-idea">
                     <span className="eyebrow">{t("copilot.generatedFrom")}</span>
                     <p>{generatedIdea}</p>
@@ -336,8 +436,8 @@ export function AiCampaignCopilot({
                 </div>
 
                 <div className="ai-review-list">
-                  {reviewSections.map((section, index) => {
-                    const confidence = getSectionConfidence(result, index);
+                  {reviewSections.map((section) => {
+                    const canRewrite = !isGenerating && (!aiResult || section in writtenFields);
                     return (
                     <article className="ai-review-card" key={section}>
                       <div className="ai-review-card-main">
@@ -346,7 +446,6 @@ export function AiCampaignCopilot({
                             <strong>{t(`copilot.sections.${reviewSectionKey(section)}`)}</strong>
                             <small>{t(`copilot.status.${sectionState[section] ?? "reviewPending"}`)} - {t("copilot.basedOn")} "{generatedIdea}"</small>
                           </div>
-                          <span className="confidence-pill">{confidence}% {t("copilot.confidence")}</span>
                         </div>
                         <div className="ai-review-content">
                           {getReviewSectionContent(result, section, t).map((item) => (
@@ -364,6 +463,7 @@ export function AiCampaignCopilot({
                             <button
                               key={tone}
                               type="button"
+                              disabled={!canRewrite}
                               onClick={() => rewriteSection(section, tone as RewriteTone)}
                             >
                               {label}
@@ -403,6 +503,7 @@ export function AiCampaignCopilot({
                         <button
                           className="secondary-button"
                           type="button"
+                          disabled={!canRewrite}
                           onClick={() => regenerateSection(section)}
                         >
                           <RefreshCcw size={16} /> {t("copilot.actions.regenerate")}
@@ -458,7 +559,7 @@ export function AiCampaignCopilot({
                       <p key={suggestion}>{suggestion}</p>
                     ))}
                   </div>
-                  <div>
+                  {!aiResult && <div>
                     <span className="eyebrow">{t("copilot.simulator.title")}</span>
                     <p>{t("copilot.simulator.potentialSupporters")}: {result.simulation.potentialSupporters.toLocaleString()}</p>
                     <p>{t("copilot.simulator.authorityReach")}: {result.simulation.authorityReach}</p>
@@ -466,7 +567,7 @@ export function AiCampaignCopilot({
                     <p>{t("copilot.simulator.communicationEffort")}: {result.simulation.communicationEffort}</p>
                     <p>{t("copilot.simulator.estimatedCompletion")}: {result.simulation.estimatedCompletion}</p>
                     <p>{t("copilot.simulator.riskLevel")}: {result.simulation.riskLevel}</p>
-                  </div>
+                  </div>}
                 </div>
 
                 <div className="ai-follow-up-box">
@@ -474,6 +575,7 @@ export function AiCampaignCopilot({
                   <Field label={t("copilot.followup.label")}>
                     <textarea
                       rows={3}
+                      maxLength={240}
                       value={followUpInstruction}
                       onChange={(event) => setFollowUpInstruction(event.target.value)}
                       placeholder={t("copilot.followup.placeholder")}
@@ -492,8 +594,8 @@ export function AiCampaignCopilot({
                       </button>
                     ))}
                   </div>
-                  <button className="primary-button" type="button" onClick={applyFollowUpInstruction}>
-                    {t("copilot.followup.apply")}
+                  <button className="primary-button" type="button" disabled={isGenerating} onClick={() => void applyFollowUpInstruction()}>
+                    {aiResult ? t("copilot.live.applyFollowUp") : t("copilot.followup.apply")}
                   </button>
                 </div>
 
@@ -508,13 +610,13 @@ export function AiCampaignCopilot({
                         onClick={() => setLanguage(item)}
                       >
                         {t(`copilot.languages.${item.toLowerCase()}`)}
-                        <small>{item === "English" ? t("copilot.languages.active") : t("copilot.languages.afterSetup")}</small>
+                        <small>{live ? "" : item === "English" ? t("copilot.languages.active") : t("copilot.languages.afterSetup")}</small>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                <div className="ai-content-studio">
+                {!aiResult && <div className="ai-content-studio">
                   <span className="eyebrow">{t("copilot.contentStudio.title")}</span>
                   {Object.entries(result.contentStudio).map(([label, value]) => (
                     <details key={label}>
@@ -522,7 +624,7 @@ export function AiCampaignCopilot({
                       <p>{value}</p>
                     </details>
                   ))}
-                </div>
+                </div>}
 
                 <div className="ai-workspace">
                   <div>

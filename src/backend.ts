@@ -1491,6 +1491,20 @@ export async function getCurrentAuthSession(): Promise<{ userId: string } | null
   }, 1_500);
 }
 
+/** One bounded request to the staging text assistant. The session is attached here and is never returned. */
+export async function sendCampaignAiRequest(body: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
+  const session = supabase ? (await supabase.auth.getSession()).data.session : null;
+  return fetch("/api/voiceup-campaign-text-ai", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(session?.access_token && supabaseAnonKey ? { Authorization: `Bearer ${session.access_token}`, apikey: supabaseAnonKey } : {})
+    },
+    body: JSON.stringify(body),
+    signal
+  });
+}
+
 export async function verifySecureFieldUploadAccess(
   expectedWorkspaceId: string,
   storageProvider: string,

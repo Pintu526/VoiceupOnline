@@ -1,0 +1,22 @@
+#!/bin/sh
+# Installed once for every worktree of this repository (see install-release-control.ps1).
+# Shared Development accepts only a certified commit pushed by the holder of the release lock.
+set -eu
+here=$(dirname "$0")
+while read -r local_ref local_sha remote_ref remote_sha
+do
+  case "$remote_ref" in
+    refs/heads/development/voiceup-master)
+      node "$here/release-lock.mjs" check
+      node -e '
+        const fs = require("fs"), sha = process.argv[1], home = process.env.VOICEUP_RELEASE_HOME || "";
+        const c = JSON.parse(fs.readFileSync(require("path").join(home, sha, "certificate.json"), "utf8"));
+        if (c.commit !== sha || c.regression.fail !== 0 || c.regression.cancelled !== 0) process.exit(1);
+      ' "$local_sha" || { echo "BLOCKED: $local_sha has no passing certificate. Use release-development.mjs."; exit 1; }
+      if [ "$remote_sha" != "0000000000000000000000000000000000000000" ] && ! git merge-base --is-ancestor "$remote_sha" "$local_sha"; then
+        echo "BLOCKED: this push would drop newer Development work."; exit 1
+      fi ;;
+    refs/heads/main|refs/heads/release/*production*|refs/heads/release/*live*)
+      echo "BLOCKED: $remote_ref needs explicit Production authorization."; exit 1 ;;
+  esac
+done

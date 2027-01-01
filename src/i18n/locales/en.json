@@ -2072,6 +2072,26 @@
     }
   },
   "copilot": {
+    "live": {
+      "title": "AI campaign draft",
+      "description": "Cloudflare AI writes this draft from your sentence. It can be wrong, so check every fact and confirm the office before you apply it.",
+      "writeSentence": "Write one or two sentences. They are sent to Cloudflare AI. Leave out personal details of any person.",
+      "languageHelp": "The draft is written in this language. Ask a fluent reader to check Hindi and Odia text.",
+      "writtenByAi": "Written by Cloudflare AI.",
+      "writtenByTemplate": "Filled in from a built-in template, not by AI.",
+      "notScored": "Your review",
+      "checkTitle": "Check before you apply",
+      "checkFacts": "Read the facts, names and claims against your documents.",
+      "figures": "These figures were not in your sentence. Check or remove them:",
+      "noOffice": "AI found no matching office in the directory. Choose one in Authorities.",
+      "confirmOffice": "These are suggestions of office types. Confirm the actual office in Authorities.",
+      "applyFollowUp": "Write again with this change",
+      "failure": {
+        "QUOTA": "Today's free AI allowance is used up. You can use the template text, write it yourself, or try again tomorrow.",
+        "SIGN_IN": "Sign in again to use AI writing. You can use the template text meanwhile.",
+        "UNAVAILABLE": "AI writing did not answer. You can use the template text, write it yourself, or try again."
+      }
+    },
     "title": "Template-assisted campaign draft",
     "headline": "Create a professional campaign draft from one sentence",
     "description": "This draft uses built-in templates and rules. No AI provider is connected. Review the text and suggested offices before applying it.",
@@ -4857,6 +4877,10 @@
     "loadUnavailable": "Account access could not be verified. Retry to check your current authorization."
   },
   "authorityIntelligence": {
+    "aiRead": "Read pasted page text with AI",
+    "aiReading": "Reading the page…",
+    "aiReadHelp": "AI can misread a page. It only fills empty fields with text found on the pasted page. Compare each one with the official page before applying.",
+    "aiNeedsSource": "Enter the official source URL and retrieval date first, then paste the page text.",
     "sourceResearch": "Research from an official source",
     "sourceResearchHelp": "Paste published GovernmentOrganization JSON-LD from the official page for this office. The source stays in your browser until you apply the reviewed fields.",
     "metadataInput": "Published JSON-LD",

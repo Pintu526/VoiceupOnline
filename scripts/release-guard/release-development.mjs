@@ -1,0 +1,231 @@
+// The one Development release. It succeeds Captain v1: same checks, plus the shared lock, a certificate for the exact
+// commit, and a release that can be resumed without picking up newer source.
+//   node release-development.mjs --repo D:/VoiceUp-Integration --owner claude --include <branch> [--include <branch>]
+//   node release-development.mjs --repo D:/VoiceUp-Integration --owner claude --resume <commit>
+// --dry-run       integrate, certify and stop before the push
+// --migrations-verified <file>   evidence, needed when the release contains migrations or Edge Functions
+// It pushes development/voiceup-master only, never with force, and calls no Production service.
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createReleaseLock, lockDirectory, withReleaseLock } from "./release-lock.mjs";
+
+export const BRANCH = "development/voiceup-master";
+const REF = `refs/heads/${BRANCH}`;
+const DEV_REF = "ravweavcfrpiykfgtmbf", PROD_REF = "seseeabxmnsrhghthemd";
+const HOSTS = { vercel: "https://voiceup-development.vercel.app", cloudflare: "https://voiceup-staging.pages.dev" };
+const SHA = /^[a-f0-9]{40}$/;
+const sha256 = value => createHash("sha256").update(value).digest("hex");
+
+function git(root, args, { allowFail = false, env } = {}) {
+  const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", maxBuffer: 64 << 20, timeout: 180000, windowsHide: true,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...env } });
+  if (result.error) throw result.error;
+  if (result.status !== 0 && !allowFail) throw new Error(`git ${args[0]} failed (${result.status}): ${(result.stderr || result.stdout).slice(0, 2000)}`);
+  return allowFail ? result : result.stdout.trim();
+}
+const isAncestor = (root, older, newer) => git(root, ["merge-base", "--is-ancestor", older, newer], { allowFail: true }).status === 0;
+
+export function remoteHead(root) {
+  const head = git(root, ["ls-remote", "--heads", "origin", REF]).split("\t")[0];
+  if (!SHA.test(head)) throw new Error("GitHub Development could not be read.");
+  return head;
+}
+
+/** Merges every contribution onto the remote head inside Git's object store. No worktree, index or branch moves. */
+export function integrate(root, base, contributions) {
+  let candidate = base;
+  for (const { name, commit } of contributions) {
+    if (isAncestor(root, commit, candidate)) continue;
+    if (isAncestor(root, candidate, commit)) { candidate = commit; continue; }
+    const merged = git(root, ["merge-tree", "--write-tree", candidate, commit], { allowFail: true });
+    if (merged.status !== 0) throw new Error(`CONFLICT between ${name} and the release. No branch moved. Merge ${BRANCH} into ${name}, keep both behaviours, test, then release again.\n${merged.stdout.slice(0, 3000)}`);
+    candidate = git(root, ["commit-tree", merged.stdout.split(/\r?\n/)[0].trim(), "-p", candidate, "-p", commit, "-m", `Integrate ${name}`]);
+  }
+  for (const { name, commit } of contributions) if (!isAncestor(root, commit, candidate)) throw new Error(`The release lost ${name}.`);
+  if (!isAncestor(root, base, candidate)) throw new Error("The release lost GitHub Development history.");
+  return candidate;
+}
+
+export function guardedPaths(root, base, candidate) {
+  return git(root, ["diff", "--name-only", base, candidate]).split("\n").filter(path =>
+    /^(supabase\/(migrations|functions)\/|\.github\/|\.githooks\/|vercel\.json$|wrangler\.|cloudflare\/|public\/_(redirects|headers)$)/.test(path));
+}
+
+export function readTap(text) {
+  const count = name => Number(text.match(new RegExp(`^# ${name} (\\d+)`, "m"))?.[1] ?? NaN);
+  const result = { tests: count("tests"), pass: count("pass"), fail: count("fail"), cancelled: count("cancelled"), skipped: count("skipped") };
+  if (!Number.isInteger(result.tests) || result.tests < 1) throw new Error("The regression left no result.");
+  return result;
+}
+
+function artifactHashes(directory, at = directory) {
+  return Object.fromEntries(readdirSync(at, { withFileTypes: true }).flatMap(entry => {
+    const path = join(at, entry.name);
+    return entry.isDirectory() ? Object.entries(artifactHashes(directory, path)) : [[relative(directory, path).replaceAll("\\", "/"), sha256(readFileSync(path))]];
+  }).sort());
+}
+
+function inspectArtifact(directory, candidate) {
+  const release = JSON.parse(readFileSync(join(directory, "release.json"), "utf8"));
+  if (release.commit !== candidate || !release.entries?.length) throw new Error("The build does not identify the release commit.");
+  const hashes = artifactHashes(directory);
+  let development = false;
+  for (const path of Object.keys(hashes)) if (/\.(js|css|html|json|map)$/.test(path)) {
+    const text = readFileSync(join(directory, path), "utf8");
+    if (text.includes(PROD_REF)) throw new Error(`The build names the Production project: ${path}`);
+    development ||= text.includes(DEV_REF);
+  }
+  if (!development) throw new Error("The build is not connected to Development.");
+  return { entries: release.entries, hashes };
+}
+
+function command(cwd, log, executable, args, env) {
+  return new Promise((done, fail) => {
+    const output = openSync(log, "w");
+    const windowsNpm = executable === "npm" && process.platform === "win32";
+    const child = spawn(windowsNpm ? process.env.ComSpec || "cmd.exe" : executable, windowsNpm ? ["/d", "/s", "/c", `npm.cmd ${args.join(" ")}`] : args,
+      { cwd, env, stdio: ["ignore", output, output], windowsHide: true });
+    child.on("error", error => { closeSync(output); fail(error); });
+    child.on("exit", code => { closeSync(output); done(code ?? 1); });
+  });
+}
+
+/** Installs, checks, tests and builds the exact commit in its own checkout. Running servers and worktrees are not touched. */
+async function certify({ repo, candidate, base, evidence, alive }) {
+  const temporary = mkdtempSync(join(evidence, "checkout-")), checkout = join(temporary, "source");
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(VITE_|SUPABASE_|VERCEL_|CF_PAGES|VOICEUP_|GIT_)/i.test(key)));
+  Object.assign(env, { CI: "true", VOICEUP_DEPLOYMENT_AUTHORIZED: "false", VOICEUP_RELEASE_COMMIT: candidate });
+  const exits = {};
+  const step = async (name, executable, args) => {
+    alive();
+    console.log(`  ${name}`);
+    exits[name] = await command(checkout, join(evidence, `${name}.log`), executable, args, env);
+    if (exits[name] !== 0) throw new Error(`${name} failed (exit ${exits[name]}). See ${join(evidence, `${name}.log`)}`);
+  };
+  git(repo, ["worktree", "add", "--detach", checkout, candidate]);
+  try {
+    exits.whitespace = git(checkout, ["diff", "--check", base, candidate], { allowFail: true }).status;
+    if (exits.whitespace !== 0) throw new Error("git diff --check found whitespace errors.");
+    await step("install", "npm", ["ci", "--no-audit", "--no-fund"]);
+    await step("typecheck", "npm", ["run", "typecheck"]);
+    await step("regression", process.execPath, ["--experimental-strip-types", "--test", "--test-concurrency=1", "--test-reporter=tap", "tests/*.test.mjs"]);
+    const regression = readTap(readFileSync(join(evidence, "regression.log"), "utf8"));
+    if (regression.fail || regression.cancelled) throw new Error(`The regression failed: ${JSON.stringify(regression)}`);
+    const settings = join(repo, ".env.local");
+    if (!existsSync(settings)) throw new Error(`${settings} is missing. It holds the public Development address and key for the build.`);
+    if (readFileSync(settings, "utf8").includes(PROD_REF)) throw new Error(".env.local names the Production project.");
+    copyFileSync(settings, join(checkout, ".env.local"));
+    await step("build", "npm", ["run", "build"]);
+    const artifact = inspectArtifact(join(checkout, "dist"), candidate);
+    cpSync(join(checkout, "dist"), join(evidence, "artifact"), { recursive: true });
+    // Pages Functions are deployed from the folder beside the artifact.
+    if (existsSync(join(checkout, "functions"))) cpSync(join(checkout, "functions"), join(evidence, "functions"), { recursive: true });
+    if (git(checkout, ["status", "--porcelain=v1", "--untracked-files=no"])) throw new Error("The checks changed tracked source.");
+    return { commit: candidate, tree: git(repo, ["rev-parse", `${candidate}^{tree}`]), base, exits, regression, artifact, certifiedAt: new Date().toISOString(),
+      note: regression.skipped ? `${regression.skipped} skipped tests are not evidence of working behaviour.` : "" };
+  } finally {
+    git(repo, ["worktree", "remove", "--force", checkout], { allowFail: true });
+    rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
+/** The marker says what a host claims. Entry files that hash like the certified build prove it. */
+export async function inspectHost(host, certificate, get = fetch) {
+  try {
+    const answer = await get(`${host}/release.json?${Date.now()}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000) });
+    const release = await answer.json();
+    const match = release.commit === certificate.commit;
+    const files = [];
+    if (match) for (const entry of release.entries) {
+      const file = await get(`${host}/${entry}`, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30000) });
+      files.push({ entry, same: file.ok && sha256(Buffer.from(await file.arrayBuffer())) === certificate.artifact.hashes[entry] });
+    }
+    const proven = match && files.length > 0 && files.every(file => file.same);
+    return { host, commit: release.commit ?? "unknown", match, identity: proven ? "BYTES MATCH CERTIFIED BUILD" : match ? "MARKER ONLY: built with other settings, confirm in the host's deployment list" : "OTHER COMMIT" };
+  } catch (error) { return { host, commit: "unknown", match: false, identity: `NOT READ: ${error.message}` }; }
+}
+
+export async function release(options, { lock = createReleaseLock(), certifyWith = certify, host = inspectHost, wait = ms => new Promise(done => setTimeout(done, ms)), attempts = 40 } = {}) {
+  const repo = resolve(options.repo), home = options.home ?? join(lockDirectory(), "..", "releases");
+  return withReleaseLock(lock, options.owner, options.resume ? `resume ${options.resume}` : "release", async (token, alive) => {
+    let base = remoteHead(repo), candidate = options.resume;
+    git(repo, ["fetch", "--no-tags", "origin", REF]);
+    if (!candidate) {
+      if (!options.include?.length) throw new Error("Name at least one branch: --include <branch>.");
+      const contributions = options.include.map(name => ({ name, commit: git(repo, ["rev-parse", "--verify", `${name}^{commit}`]) }));
+      candidate = integrate(repo, base, contributions);
+    }
+    if (!SHA.test(candidate)) throw new Error("--resume needs the full commit of the interrupted release.");
+    const evidence = join(home, candidate), stateFile = join(evidence, "state.json"), certificateFile = join(evidence, "certificate.json");
+    const json = file => existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
+    const write = (file, value) => { writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 2)); renameSync(`${file}.tmp`, file); };
+    let state = json(stateFile);
+    if (options.resume && !state) throw new Error("There is no interrupted release of that commit.");
+    mkdirSync(evidence, { recursive: true });
+    state ??= { commit: candidate, base, include: options.include, stages: {} };
+    const done = (stage, detail = true) => { state.stages[stage] = { at: new Date().toISOString(), detail }; write(stateFile, state); console.log(`${stage}: done`); };
+    console.log(`Release ${candidate}\nEvidence ${evidence}`);
+    done("integrated", { base });
+
+    const guarded = guardedPaths(repo, state.base, candidate);
+    if (guarded.some(path => path.startsWith("supabase/")) && !(options.migrationsVerified && existsSync(options.migrationsVerified))) {
+      throw new Error(`HOLD: these need a verified Development database or Edge deployment first (--migrations-verified <evidence file>):\n${guarded.join("\n")}`);
+    }
+    let certificate = json(certificateFile);
+    if (certificate?.commit !== candidate) {
+      certificate = await certifyWith({ repo, candidate, base: state.base, evidence, alive });
+      write(certificateFile, certificate);
+    }
+    done("certified", certificate.regression);
+    if (options.dryRun) return { status: "CERTIFIED, NOT PUSHED", commit: candidate, evidence, certificate };
+
+    alive();
+    base = remoteHead(repo);
+    if (base !== candidate) {
+      if (base !== state.base) throw new Error(`GitHub Development advanced to ${base} during certification. Nothing was pushed. Release the same branches again: the newer work is merged and the result is tested.`);
+      // An ordinary push: GitHub itself refuses it if anyone advanced the branch since that check.
+      if (!isAncestor(repo, base, candidate)) throw new Error("The release does not contain GitHub Development.");
+      git(repo, ["push", "origin", `${candidate}:${REF}`], { env: { VOICEUP_RELEASE_LOCK_TOKEN: token, VOICEUP_RELEASE_HOME: home } });
+      if (remoteHead(repo) !== candidate) throw new Error("GitHub did not confirm the pushed commit.");
+    }
+    done("pushed");
+
+    let hosts = {};
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      alive();
+      hosts = Object.fromEntries(await Promise.all(Object.entries(HOSTS).map(async ([name, url]) => [name, await host(url, certificate)])));
+      if (Object.values(hosts).every(item => item.match)) break;
+      if (attempt + 1 < attempts) await wait(15000);
+    }
+    const local = git(repo, ["rev-parse", "HEAD"]);
+    const all = local === candidate && Object.values(hosts).every(item => item.match);
+    const report = { status: all ? "ALL FOUR MATCH" : "INCOMPLETE", commit: candidate, evidence, local, github: remoteHead(repo), hosts,
+      next: all ? "" : `Deploy the certified files in ${join(evidence, "artifact")} to a host that did not follow, bring ${repo} forward with git merge --ff-only ${candidate}, then run --resume ${candidate}` };
+    write(join(evidence, "report.json"), report);
+    if (Object.values(hosts).every(item => item.match)) done("hosts", hosts);
+    return report;
+  });
+}
+
+function parse(values) {
+  const options = { include: [] };
+  for (let i = 0; i < values.length; i += 1) {
+    if (values[i] === "--dry-run") options.dryRun = true;
+    else if (values[i] === "--include") options.include.push(values[i += 1]);
+    else if (values[i] === "--migrations-verified") options.migrationsVerified = values[i += 1];
+    else if (["--repo", "--owner", "--resume"].includes(values[i])) options[values[i].slice(2)] = values[i += 1];
+    else throw new Error(`Unknown option ${values[i]}`);
+  }
+  if (!options.repo || !options.owner) throw new Error("Use: --repo <folder> --owner <name> --include <branch>");
+  return options;
+}
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const report = await release(parse(process.argv.slice(2)));
+    console.log(JSON.stringify({ ...report, certificate: undefined }, null, 2));
+    if (report.status === "INCOMPLETE") process.exitCode = 2;
+  } catch (error) { console.error(`STOPPED: ${error.message}`); process.exitCode = 1; }
+}

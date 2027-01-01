@@ -57,6 +57,7 @@ function wizard({initialUser=person,storedOwner='user:owner-1',confirmClear=true
       if(name.endsWith('/CampaignMedia'))return {CampaignMedia:'media',CampaignDownloads:'downloads'};
       if(name.endsWith('/mediaClient'))return {};
       if(name.endsWith('/PreviewModes'))return {PreviewModes:'modes'};
+      if(name.endsWith('/TrialAiBrief'))return {TrialAiBrief:'ai-brief'};
       if(name.endsWith('/TrialTemplatePicker'))return {TrialTemplatePicker:'templates'};
       if(name.endsWith('/campaignStudioPublicPreview'))return {renderCampaignStudioPublicPreview:async()=>'<main>Preview</main>'};
       if(name==='./campaignBrief.css')return {};

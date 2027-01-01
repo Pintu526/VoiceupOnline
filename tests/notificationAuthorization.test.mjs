@@ -259,7 +259,7 @@ test("R14: campaign_admin outside assigned jurisdiction denied while covered all
       assignment: {
         id: "a-jur",
         revoked_at: null,
-        cp2_expires_at: "2027-01-01T00:00:00Z",
+        cp2_expires_at: "2099-01-01T00:00:00Z",
         cp2_jurisdiction: { canonicalNodeId: "dist-1" }
       },
       jurisdictionCovered: false
@@ -270,7 +270,7 @@ test("R14: campaign_admin outside assigned jurisdiction denied while covered all
     assignment: {
       id: "a-jur",
       revoked_at: null,
-      cp2_expires_at: "2027-01-01T00:00:00Z",
+      cp2_expires_at: "2099-01-01T00:00:00Z",
       cp2_jurisdiction: { canonicalNodeId: "dist-1" }
     },
     jurisdictionCovered: true

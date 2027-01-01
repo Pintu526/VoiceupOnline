@@ -15,3 +15,17 @@ Evidence rules:
 - Edge evidence must match ACTIVE status, JWT enforcement, exact bundle hashes, and downloaded source-file hashes.
 - Vercel Preview evidence must be tied to an exact source revision; a READY deployment alone is insufficient.
 - The Production mode requires explicit Production deployment authorization and a verified Production recovery receipt.
+
+## Shared Development release
+
+Engine and CampaignOS release through one queue. `scripts/release-guard/install-release-control.ps1` installs the lock, the release runner and one push gate for every worktree of this repository. It changes no product file and starts no scheduled task.
+
+    node D:/VoiceUp-Checkpoints/CI-CD/Release-Control/release-lock.mjs status
+    node D:/VoiceUp-Checkpoints/CI-CD/Release-Control/release-development.mjs --repo D:/VoiceUp-Integration --owner claude --include <branch>
+
+- The runner merges each named branch onto the current GitHub Development, certifies that exact commit in a separate checkout, pushes without force and reads both hosts.
+- A conflict, a failed check or newer work on GitHub stops it. Nothing is overwritten. An interrupted release continues with `--resume <commit>` and never takes newer source.
+- Migrations and Edge Functions hold until `--migrations-verified <evidence file>` names their Development evidence.
+- Only the holder of the lock can push Development, and only a certified commit. `main` and Production release branches are refused.
+- A lock whose process ended is archived with `release-lock.mjs recover --owner <name>`. A running one is never taken.
+- Captain v1 is superseded. Do not enable its scheduled task: it expects an older branch and identical files on both hosts, which are built with different settings.

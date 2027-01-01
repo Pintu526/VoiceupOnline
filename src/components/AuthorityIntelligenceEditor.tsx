@@ -1,11 +1,12 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "../i18n/useTranslation";
-import { authorityResearchWritesSupported } from "../backend";
+import { authorityResearchWritesSupported, sendCampaignAiRequest } from "../backend";
+import { campaignAiFailure, extractAuthorityDetails, hasCloudflareTextProvider } from "../ai/campaignTextProvider";
 import type { AuthorityRule } from "../types.ts";
 import { PublicOfficeholderProfileResults } from "./PublicOfficeholderProfileResults";
 import { readOfficialAuthorityMetadata } from "../businessOs/officialAuthorityMetadata.ts";
 import {
-  authorityEvidenceStatus, authorityIntelligenceFields, readAuthorityDetail, updateAuthorityIntelligence,
+  authorityEvidenceStatus, authorityIntelligenceFields, isPublicAuthoritySourceUrl, readAuthorityDetail, updateAuthorityIntelligence,
   type AuthorityIntelligenceField, type AuthorityPublicDetail
 } from "../businessOs/authorityIntelligence.ts";
 
@@ -19,6 +20,7 @@ export function AuthorityIntelligenceEditor({ authority, onApply }: {
   const [unavailable, setUnavailable] = useState(false);
   const [checking, setChecking] = useState(false);
   const [researchFeedback, setResearchFeedback] = useState("");
+  const [reading, setReading] = useState(false);
   const formRef = useRef<HTMLFormElement | null>(null);
   const inFlight = useRef(false);
 
@@ -45,6 +47,43 @@ export function AuthorityIntelligenceEditor({ authority, onApply }: {
       }
     }
     setResearchFeedback(count ? "reviewCopiedDetails" : "noSourceMatch");
+  }
+
+  /** Fills empty fields only. Nothing is saved until the reviewed form is applied. */
+  async function readWithAi() {
+    const form = formRef.current;
+    if (!form || inFlight.current) return;
+    const control = (name: string) => form.elements.namedItem(name) as HTMLInputElement | null;
+    const sourceUrl = control("metadata-source")?.value.trim() ?? "";
+    const retrievedOn = control("metadata-date")?.value ?? "";
+    const pageText = control("metadata-json")?.value.trim() ?? "";
+    if (!isPublicAuthoritySourceUrl(sourceUrl) || !retrievedOn || !pageText) return setResearchFeedback("aiNeedsSource");
+    inFlight.current = true;
+    setReading(true);
+    setResearchFeedback("aiReading");
+    try {
+      const office = [authority.position, authority.name, authority.department, authority.district, authority.state].filter(Boolean).join(", ");
+      const found = await extractAuthorityDetails(office, pageText, sendCampaignAiRequest, AbortSignal.timeout(90_000));
+      let count = 0;
+      for (const field of authorityIntelligenceFields) {
+        const input = control(field), source = control(field + "-source"), date = control(field + "-date");
+        const value = found[field];
+        if (!value || !input || !source || !date || input.value.trim()) continue;
+        try {
+          updateAuthorityIntelligence(authority, { [field]: { value, evidence: { sourceUrl, retrievedOn } } }, new Date());
+        } catch { continue; }
+        input.value = value;
+        source.value = sourceUrl;
+        date.value = retrievedOn;
+        count += 1;
+      }
+      setResearchFeedback(count ? "reviewCopiedDetails" : "noSourceMatch");
+    } catch (error) {
+      setResearchFeedback("copilot.live.failure." + campaignAiFailure(error));
+    } finally {
+      inFlight.current = false;
+      setReading(false);
+    }
   }
 
   async function apply(event: FormEvent<HTMLFormElement>) {
@@ -95,8 +134,10 @@ export function AuthorityIntelligenceEditor({ authority, onApply }: {
         <div className="button-row">
           <button type="button" className="secondary-button" disabled={checking} onClick={() => fillFromSource("missing")}>{tr("findMissing")}</button>
           <button type="button" className="secondary-button" disabled={checking} onClick={() => fillFromSource("refresh")}>{tr("refreshFromSource")}</button>
+          {hasCloudflareTextProvider() && <button type="button" className="secondary-button" disabled={checking || reading} onClick={() => void readWithAi()}>{tr("aiRead")}</button>}
         </div>
-        {researchFeedback && <p role="status">{tr(researchFeedback)}</p>}
+        {hasCloudflareTextProvider() && <small>{tr("aiReadHelp")}</small>}
+        {researchFeedback && <p role="status">{researchFeedback.includes(".") ? t(researchFeedback) : tr(researchFeedback)}</p>}
       </details>
       {authorityIntelligenceFields.map(field => {
         const detail = readAuthorityDetail(authority, field);

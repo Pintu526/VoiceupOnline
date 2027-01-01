@@ -13,6 +13,7 @@
 *.yml text eol=lf
 *.yaml text eol=lf
 *.sh text eol=lf
+scripts/release-guard/pre-push text eol=lf
 public/** text eol=lf
 public/**/*.png binary
 public/**/*.jpg binary

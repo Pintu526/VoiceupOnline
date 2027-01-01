@@ -56,6 +56,12 @@ export interface AiCampaignSimulation {
 }
 
 export interface AiCampaignCopilotResult {
+  /** "ai" only for text a model wrote. Anything else came from built-in templates. */
+  source?: "ai" | "template";
+  /** Offices chosen from the directory supplied with the request. They still need confirmation. */
+  authoritySuggestions?: { id: string; label: string; reason: string }[];
+  /** Figures in generated text that the organiser did not supply. */
+  figuresToCheck?: string[];
   draft: AiCampaignDraft;
   advisor: string[];
   simulation: AiCampaignSimulation;

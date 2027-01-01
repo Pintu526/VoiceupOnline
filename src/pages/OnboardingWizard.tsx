@@ -6,6 +6,7 @@ import { INDIA_STATE_AND_UNION_TERRITORY_NAMES } from "../businessOs/geography/I
 import { trialOffices } from "../campaignStudio/trialAuthorities";
 import { PreviewModes } from "../campaignStudio/PreviewModes";
 import { TrialTemplatePicker } from "../campaignStudio/TrialTemplatePicker";
+import { TrialAiBrief } from "../campaignStudio/TrialAiBrief";
 import "./campaignBrief.css";
 import { here, tell } from "../i18n/phrases";
 import { countryChoices, deviceCountry } from "../onboarding/countries";
@@ -1282,6 +1283,9 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   />
                   {errors.campaignGoal && <small id="onboarding-error-campaignGoal" className="field-error" role="alert">{civicInkText(language, "campaignGoalError")}</small>}
                 </label>
+
+                <TrialAiBrief language={language} title={draft.campaignName} goal={draft.campaignGoal}
+                  location={[trialState, draft.country].filter(Boolean).join(", ")} apply={updateDraft} />
 
                 <div className="onboarding-two">
                   <label className="field">

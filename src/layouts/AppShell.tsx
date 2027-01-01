@@ -1083,6 +1083,9 @@ export function AppShell({
     if (!campaignDraft) return;
     setAiUndoDraft(campaignDraft);
     const isRejected = (section: string) => reviewState[section] === "rejected";
+    // The appeal is addressed to an authority, so working notes stay out of it. Goals and dates
+    // are the organiser's decision: a model never supplies them.
+    const written = aiResult.source === "ai";
     const objectiveText = aiResult.draft.objectives.map((item) => `- ${item}`).join("\n");
     const volunteerText = aiResult.draft.volunteerPlan.map((item) => `- ${item}`).join("\n");
     const appealSections = [
@@ -1091,12 +1094,14 @@ export function AppShell({
       !isRejected("Full Description") ? `Problem statement:\n${aiResult.draft.problemStatement}` : "",
       !isRejected("Objectives") ? `Objectives:\n${objectiveText}` : "",
       !isRejected("Full Description") ? `Expected outcome:\n${aiResult.draft.expectedOutcome}` : "",
-      !isRejected("Authority") ? `Suggested authority:\n${aiResult.draft.suggestedAuthority}` : "",
-      !isRejected("Summary") ? `Suggested tags:\n${aiResult.draft.suggestedTags.join(", ")}` : "",
-      !isRejected("Summary") ? `Suggested banner style:\n${aiResult.draft.suggestedBannerStyle}` : "",
-      !isRejected("Summary") ? `Suggested hero image prompt:\n${aiResult.draft.suggestedHeroImagePrompt}` : "",
-      !isRejected("Volunteer Plan") ? `Volunteer plan:\n${volunteerText}` : "",
-      !isRejected("Press Release") ? `Press release:\n${aiResult.draft.pressRelease}` : ""
+      ...(written ? [] : [
+        !isRejected("Authority") ? `Suggested authority:\n${aiResult.draft.suggestedAuthority}` : "",
+        !isRejected("Summary") ? `Suggested tags:\n${aiResult.draft.suggestedTags.join(", ")}` : "",
+        !isRejected("Summary") ? `Suggested banner style:\n${aiResult.draft.suggestedBannerStyle}` : "",
+        !isRejected("Summary") ? `Suggested hero image prompt:\n${aiResult.draft.suggestedHeroImagePrompt}` : "",
+        !isRejected("Volunteer Plan") ? `Volunteer plan:\n${volunteerText}` : "",
+        !isRejected("Press Release") ? `Press release:\n${aiResult.draft.pressRelease}` : ""
+      ])
     ].filter(Boolean).join("\n\n");
 
     const newCampaignId = createId("cmp");
@@ -1110,8 +1115,8 @@ export function AppShell({
       description: isRejected("Summary") ? campaignDraft.description : aiResult.draft.summary,
       appealContent: appealSections || campaignDraft.appealContent,
       category: aiResult.draft.suggestedCategory,
-      goal: campaignDraft.goalLockedBySaas ? campaignDraft.goal : aiResult.draft.suggestedTarget,
-      endDate: campaignDraft.datesLockedBySaas
+      goal: written || campaignDraft.goalLockedBySaas ? campaignDraft.goal : aiResult.draft.suggestedTarget,
+      endDate: written || campaignDraft.datesLockedBySaas
         ? campaignDraft.endDate
         : addDays(campaignDraft.startDate, aiResult.draft.suggestedDurationDays),
       requiredFields: campaignDraft.requiredFieldsLockedBySaas
@@ -1161,7 +1166,7 @@ export function AppShell({
       ].filter(Boolean).join("\n\n");
     } else if (section === "Authority") {
       nextDraft.category = aiResult.draft.suggestedCategory;
-      nextDraft.goal = nextDraft.goalLockedBySaas ? nextDraft.goal : aiResult.draft.suggestedTarget;
+      nextDraft.goal = aiResult.source === "ai" || nextDraft.goalLockedBySaas ? nextDraft.goal : aiResult.draft.suggestedTarget;
     } else if (section === "Social Posts") {
       nextDraft.socialShareText = aiResult.draft.whatsappMessage;
       nextDraft.thankYouMessage = aiResult.draft.whatsappMessage;

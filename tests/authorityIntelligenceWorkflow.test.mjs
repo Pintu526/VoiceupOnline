@@ -139,6 +139,7 @@ function runComponent(component, props, environment = {}) {
       if (name.includes("IndividualAppealConsent")) return { IndividualAppealConsent: "consent-panel" };
       if (name.includes("individualAppealConsent")) return { individualLetterConsentVersion: "individual-letter-v1" };
       if (name.includes("individualAppeal")) return appeal;
+      if (name.endsWith("/ai/campaignTextProvider")) return { hasCloudflareTextProvider: () => false };
       if (name.includes("backend")) return environment.backend;
       throw new Error(name);
     },

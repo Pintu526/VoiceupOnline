@@ -12,16 +12,15 @@ const liveAppsTsx = fs.readFileSync("src/engine/owner/LiveApplications.tsx", "ut
 const saasConsoleTsx = fs.readFileSync("src/engine/saas/SaasConsole.tsx", "utf8");
 const partsTsx = fs.readFileSync("src/engine/saas/commerce/parts.tsx", "utf8");
 
-test("ENG-F13: MarketplaceAdmin wires onOrder/onOpen/openLabel to MyWork and Orders", () => {
+test("ENG-F13: MarketplaceAdmin keeps MyWork and non-disputed Orders free of broken open actions while engine.order_side restricts operators to disputed orders", () => {
   assert.match(
     marketplaceTsx,
-    /<MyWork version=\{order\.version\} onOrder=\{order\.open\} c=\{c\} \/><Tabs/
+    /<MyWork version=\{order\.version\} c=\{c\} \/><Tabs/
   );
   assert.match(
     marketplaceTsx,
-    /<Orders saas=\{saas\} installationId=\{installationId\} side="admin" locale=\{locale\} t=\{t\} onOpen=\{order\.open\} version=\{order\.version\} openLabel=\{c\.t\("open"\)\} \/>/
+    /<Orders saas=\{saas\} installationId=\{installationId\} side="admin" locale=\{locale\} t=\{t\} version=\{order\.version\} openLabel="" \/>/
   );
-  assert.doesNotMatch(marketplaceTsx, /side="admin"[^>]*openLabel=""/);
 });
 
 test("ENG-F22: Helper status cache evicts failures, retries gracefully, and never pretends AI is active", () => {

@@ -63,7 +63,9 @@ function Publish-Function([string]$Name, [string]$Source) {
   } finally { $ErrorActionPreference = $before }
   if ($code -ne 0) { $out | ForEach-Object { Write-Host $_ }; throw "$Name was not deployed (message above). The earlier version stays in use." }
   $new = Read-FunctionState $Name
-  if ($new.status -ne 'ACTIVE' -or $new.verifyJwt -ne $old.verifyJwt -or $new.version -le $old.version) { throw "$Name does not run as expected after the deployment (version $($old.version) to $($new.version), status $($new.status))." }
+  # An interrupted run may have deployed it already. Then the CLI itself says that nothing changed, and the version stays.
+  $same = ($new.version -eq $old.version) -and [bool]($out | Where-Object { $_ -match 'No change found' })
+  if ($new.status -ne 'ACTIVE' -or $new.verifyJwt -ne $old.verifyJwt -or ($new.version -le $old.version -and -not $same)) { throw "$Name does not run as expected after the deployment (version $($old.version) to $($new.version), status $($new.status))." }
   Write-Host "Deployed $Name, version $($old.version) to $($new.version). Its sign-in setting is the same as before."
 }
 function Invoke-Sql([string]$Name) {

@@ -1124,7 +1124,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
           role="dialog"
           aria-labelledby="onboarding-title"
         >
-          <header className="onboarding-topbar">
+          <div className="onboarding-topbar">
             <button
               className="secondary-button icon-button"
               type="button"
@@ -1172,7 +1172,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
               </button>
             ))}
           </div>
-          </header>
+          </div>
 
 
 

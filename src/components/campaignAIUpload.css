@@ -1,13 +1,33 @@
-
-.vu-ai-upload{display:grid;gap:12px;min-width:0;margin:8px 0}
-.vu-ai-drop{display:grid;gap:8px;padding:16px;border:2px dashed #a8bad2;border-radius:12px;background:#f5f8fc}
-.vu-ai-drop input[type=file]{width:100%;max-width:100%;background:white;border:1px solid #d9e2ed;border-radius:8px;padding:7px}
-.vu-ai-drop input[type=file]::file-selector-button,.vu-ai-generate{background:#203e83;color:white;border:0;border-radius:8px;padding:10px 16px;cursor:pointer}
+.vu-ai-upload{display:grid;gap:10px;min-width:0;margin:4px 0}
+.vu-ai-drop{display:grid;gap:6px;padding:12px 14px;border:1.5px dashed #9cb1cc;border-radius:10px;background:#f7f9fc}
+.vu-ai-drop > small{color:#475569;font-size:.8125rem}
+.vu-ai-drop input[type=file]{width:100%;max-width:100%;background:transparent;border:0;border-radius:6px;padding:2px 0;font-size:.875rem}
+.vu-ai-drop input[type=file]::file-selector-button,.vu-ai-generate{background:#203e83;color:white;border:0;border-radius:8px;padding:9px 14px;margin-inline-end:10px;font-weight:600;cursor:pointer;min-height:40px}
+.vu-ai-drop input[type=file]::file-selector-button:hover,.vu-ai-generate:hover:not(:disabled){background:#1a336b}
 .vu-ai-gallery{display:grid;gap:10px}
 .vu-ai-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr))}
 .vu-ai-grid button{display:grid;gap:8px;padding:8px;border:1px solid #d9e2ed;border-radius:12px;background:white;color:#172841;cursor:pointer}
 .vu-ai-grid img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#eef2f7;border-radius:8px}
 .vu-ai-grid button[aria-pressed=true]{border-color:#254da4;box-shadow:0 0 0 2px #254da4}
 .vu-ai-generate:disabled{opacity:.6;cursor:wait}
-.vu-ai-note{padding:12px;background:#eef2f7;border-radius:8px;color:#43536a}
+.vu-ai-note{padding:10px 12px;background:#eef2f7;border-radius:8px;color:#334155;font-size:.85rem}
 .vu-ai-grid button:focus-visible,.vu-ai-generate:focus-visible{outline:3px solid #3058b8;outline-offset:3px}
+
+/* Banner preview, crop editor & unified document attachment rows */
+.vu-banner-preview{display:grid;gap:8px;max-width:560px}
+.vu-banner-preview img{width:100%;height:auto;border-radius:8px;border:1px solid #d9e2ed;display:block}
+.vu-banner-actions,.vu-image-choices,.vu-crop-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vu-crop-editor{display:grid;gap:10px;padding:12px;border:1px solid #dce3eb;border-radius:10px;background:#f8fafc}
+.vu-crop-editor canvas{border-radius:6px;border:1px solid #cbd5e1;display:block}
+.vu-crop-sliders{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+.vu-slider-field{display:grid;gap:4px;font-size:.85rem;font-weight:600}
+.vu-slider-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.vu-slider-val{font-variant-numeric:tabular-nums;color:#475569;font-weight:500}
+.vu-crop-hint{color:#475569;font-size:.85rem;line-height:1.4}
+.vu-doc-list{display:grid;gap:8px;min-width:0}
+.vu-doc-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 12px;border:1px solid #dce3eb;border-radius:8px;background:#fff;min-width:0}
+.vu-doc-name{flex:1 1 180px;min-width:0;font-size:.9rem;font-weight:500;color:#0f172a;overflow-wrap:anywhere}
+.vu-doc-actions{display:flex;flex-wrap:wrap;gap:6px;flex:none}
+.vu-doc-actions button,.vu-banner-actions button{min-height:38px;padding:6px 12px;font-size:.85rem;width:auto}
+.vu-btn-remove{color:#b42318 !important;border-color:#f3c4bf !important;background:#fff !important}
+.vu-btn-remove:hover:not(:disabled){background:#fef3f2 !important}

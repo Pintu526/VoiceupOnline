@@ -1,13 +1,13 @@
 import { CampaignAIUpload } from "../components/CampaignAIUpload";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { describeFile, MAX_BYTES, validManifest, type LocalFile, type MediaScope } from "./media";
 import { readMedia, uploadMedia, type UploadScope } from "./mediaClient";
 import type { Language } from "../i18n/provider";
 
 const copy={
-  en:["Banner and documents","Select images","Zoom","Horizontal position","Vertical position","Describe this banner","Use crop","Cancel","Add documents","Remove","Download","Choose a JPEG, PNG or WebP up to 8 MB. Documents must be PDF or DOCX, up to 2 MB each, maximum four.","File unavailable or invalid. Check the file and try again.","Files become public with the campaign. Only use material you have permission to publish.","Preparing files…","Documents","Reposition"],
-  hi:["बैनर और दस्तावेज़","चित्र चुनें","ज़ूम","क्षैतिज स्थिति","लंबवत स्थिति","बैनर का विवरण","कटे चित्र का उपयोग करें","रद्द करें","दस्तावेज़ जोड़ें","हटाएँ","डाउनलोड करें","JPEG, PNG या WebP 8 MB तक। अधिकतम चार PDF या DOCX, प्रत्येक 2 MB तक।","फ़ाइल उपलब्ध नहीं या अमान्य है। जाँच कर फिर कोशिश करें।","अभियान के साथ फ़ाइलें सार्वजनिक होंगी। केवल अधिकृत सामग्री का उपयोग करें।","फ़ाइलें तैयार हो रही हैं…","दस्तावेज़","स्थिति बदलें"],
-  or:["ବ୍ୟାନର ଓ ଦଲିଲ","ଛବି ବାଛନ୍ତୁ","ଜୁମ୍","ଅନୁଭୂମିକ ସ୍ଥିତି","ଭୂଲମ୍ବ ସ୍ଥିତି","ବ୍ୟାନର ବିବରଣୀ","କଟା ଛବି ରଖନ୍ତୁ","ବାତିଲ","ଦଲିଲ ଯୋଡ଼ନ୍ତୁ","ହଟାନ୍ତୁ","ଡାଉନଲୋଡ୍","JPEG, PNG କିମ୍ବା WebP 8 MB ପର୍ଯ୍ୟନ୍ତ। ସର୍ବାଧିକ ଚାରିଟି PDF କିମ୍ବା DOCX, ପ୍ରତିଟି 2 MB ପର୍ଯ୍ୟନ୍ତ।","ଫାଇଲ ଉପଲବ୍ଧ ନାହିଁ କିମ୍ବା ଅବୈଧ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।","ଅଭିଯାନ ସହ ଫାଇଲ ସାର୍ବଜନୀନ ହେବ। କେବଳ ଅନୁମୋଦିତ ବିଷୟ ବ୍ୟବହାର କରନ୍ତୁ।","ଫାଇଲ ପ୍ରସ୍ତୁତ ହେଉଛି…","ଦଲିଲ","ସ୍ଥିତି ବଦଳାନ୍ତୁ"]
+  en:["Banner and documents","Select images","Zoom","Horizontal position","Vertical position","Describe this banner","Use crop","Cancel","Add documents","Remove","Download","Choose a JPEG, PNG or WebP up to 8 MB. Documents must be PDF or DOCX, up to 2 MB each, maximum four.","File unavailable or invalid. Check the file and try again.","Files become public with the campaign. Only use material you have permission to publish.","Preparing files…","Documents","Reposition","Add a short banner description to enable Use crop."],
+  hi:["बैनर और दस्तावेज़","चित्र चुनें","ज़ूम","क्षैतिज स्थिति","लंबवत स्थिति","बैनर का विवरण","कटे चित्र का उपयोग करें","रद्द करें","दस्तावेज़ जोड़ें","हटाएँ","डाउनलोड करें","JPEG, PNG या WebP 8 MB तक। अधिकतम चार PDF या DOCX, प्रत्येक 2 MB तक।","फ़ाइल उपलब्ध नहीं या अमान्य है। जाँच कर फिर कोशिश करें।","अभियान के साथ फ़ाइलें सार्वजनिक होंगी। केवल अधिकृत सामग्री का उपयोग करें।","फ़ाइलें तैयार हो रही हैं…","दस्तावेज़","स्थिति बदलें","कटे चित्र का उपयोग करने के लिए संक्षिप्त विवरण लिखें।"],
+  or:["ବ୍ୟାନର ଓ ଦଲିଲ","ଛବି ବାଛନ୍ତୁ","ଜୁମ୍","ଅନୁଭୂମିକ ସ୍ଥିତି","ଭୂଲମ୍ବ ସ୍ଥିତି","ବ୍ୟାନର ବିବରଣୀ","କଟା ଛବି ରଖନ୍ତୁ","ବାତିଲ","ଦଲିଲ ଯୋଡ଼ନ୍ତୁ","ହଟାନ୍ତୁ","ଡାଉନଲୋଡ୍","JPEG, PNG କିମ୍ବା WebP 8 MB ପର୍ଯ୍ୟନ୍ତ। ସର୍ବାଧିକ ଚାରିଟି PDF କିମ୍ବା DOCX, ପ୍ରତିଟି 2 MB ପର୍ଯ୍ୟନ୍ତ।","ଫାଇଲ ଉପଲବ୍ଧ ନାହିଁ କିମ୍ବା ଅବୈଧ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।","ଅଭିଯାନ ସହ ଫାଇଲ ସାର୍ବଜନୀନ ହେବ। କେବଳ ଅନୁମୋଦିତ ବିଷୟ ବ୍ୟବହାର କରନ୍ତୁ।","ଫାଇଲ ପ୍ରସ୍ତୁତ ହେଉଛି…","ଦଲିଲ","ସ୍ଥିତି ବଦଳାନ୍ତୁ","କଟା ଛବି ରଖିବାକୁ ସଂକ୍ଷିପ୍ତ ବିବରଣୀ ଲେଖନ୍ତୁ।"]
 };
 
 export function CampaignDownloads({files,scope,language}: {files?: LocalFile[] | null; scope?: MediaScope; language: Language}) {
@@ -16,18 +16,21 @@ export function CampaignDownloads({files,scope,language}: {files?: LocalFile[] |
   const docs=files?.filter(f=>f.mime!=="image/jpeg") ?? [];
   if (!docs.length) return null;
   const t=copy[language];
-  return <section style={{overflowWrap:"anywhere",paddingBlock:8}}>
+  return <section className="vu-doc-list" style={{overflowWrap:"anywhere",paddingBlock:8}}>
     <strong>{t[15]}</strong>
-    {docs.map(f=><div key={f.id}><button type="button" className="secondary-button" disabled={loading}
-      style={{maxWidth:"100%",whiteSpace:"normal",textAlign:"start"}} onClick={async()=>{
-        fail(false);load(true);
-        try {
-          const file=await readMedia(scope,f);
-          const url=URL.createObjectURL(new Blob([file],{type:"application/octet-stream"}));
-          const link=document.createElement("a");link.href=url;link.download=file.name;link.click();
-          setTimeout(()=>URL.revokeObjectURL(url),30000);
-        } catch {fail(true);} finally {load(false);}
-      }}>{t[10]} · {f.name}</button></div>)}
+    {docs.map(f=><div className="vu-doc-row" key={f.id}>
+      <span className="vu-doc-name">{f.name}</span>
+      <button type="button" className="secondary-button" disabled={loading}
+        onClick={async()=>{
+          fail(false);load(true);
+          try {
+            const file=await readMedia(scope,f);
+            const url=URL.createObjectURL(new Blob([file],{type:"application/octet-stream"}));
+            const link=document.createElement("a");link.href=url;link.download=file.name;link.click();
+            setTimeout(()=>URL.revokeObjectURL(url),30000);
+          } catch {fail(true);} finally {load(false);}
+        }}>{t[10]}</button>
+    </div>)}
     {error && <p role="alert">{t[12]}</p>}
   </section>;
 }
@@ -37,6 +40,8 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
   change:(files:LocalFile[])=>void; pending:(busy:boolean)=>void;
 }) {
   const t=copy[language];
+  const uid=useId();
+  const [expanded,setExpanded]=useState(false);
   const [images,select]=useState<File[]>([]);
   const [image,choose]=useState<File>();
   const [bitmap,draw]=useState<ImageBitmap>();
@@ -45,6 +50,7 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
   const [error,fail]=useState(false),[busy,working]=useState(false);
   const canvas=useRef<HTMLCanvasElement>(null);
   const banner=files.find(f=>f.mime==="image/jpeg");
+  const docs=files.filter(f=>f!==banner);
   const [url,show]=useState("");
   const alive=useRef(false);
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;pending(false);};},[]);
@@ -74,6 +80,7 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
     ctx.drawImage(bitmap,(1600-w)*x/100,(900-h)*y/100,w,h);
   },[bitmap,zoom,x,y]);
   function edit(f?:File) {
+    if(f)setExpanded(true);
     choose(f);scale(100);moveX(50);moveY(50);describe(f?.name==="banner.jpg"?banner?.alt??"":"");
     pending(!!f);fail(false);
   }
@@ -88,32 +95,54 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
     } catch { if(alive.current){fail(true);pending(!!image);} }
     finally {if(alive.current)working(false);}
   }
-  return <details style={{gridColumn:"1 / -1",minWidth:0,overflowWrap:"anywhere"}} open={!!image || undefined}>
+  const altHintId=`${uid}-alt-hint`;
+  const altMissing=!alt.trim();
+  return <details style={{gridColumn:"1 / -1",minWidth:0,overflowWrap:"anywhere"}} open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)}>
     <summary>{t[0]}</summary>
-    <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0,display:"grid",gap:10}}>
+    <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0,display:"grid",gap:12}}>
       <small>{t[11]} {t[13]}</small>
-      {banner && !image && <div>{url&&<img style={{width:"100%",maxWidth:560}} src={url} alt={banner.alt}/>}
-        <button type="button" onClick={async()=>{try{edit(await readMedia(scope,banner));}catch{fail(true);}}}>{t[16]}</button>
-        <button type="button" onClick={()=>void apply(async()=>files.filter(f=>f!==banner))}>{t[9]}</button></div>}
+      {banner && !image && <div className="vu-banner-preview">
+        {url&&<img src={url} alt={banner.alt}/>}
+        <div className="vu-banner-actions">
+          <button type="button" className="secondary-button" onClick={async()=>{try{edit(await readMedia(scope,banner));}catch{fail(true);}}}>{t[16]}</button>
+          <button type="button" className="secondary-button vu-btn-remove" onClick={()=>void apply(async()=>files.filter(f=>f!==banner))}>{t[9]}</button>
+        </div>
+      </div>}
       <CampaignAIUpload kind="image"><label className="field">{t[1]}<input type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={e=>{
         const items=Array.from(e.target.files??[]);e.target.value="";
         if(!items.length)return;
         if(items.length>6||items.some(f=>!/^image\/(png|jpeg|webp)$/.test(f.type)||!f.size||f.size>8*1024*1024)){fail(true);return;}
         select(items);edit(items[0]);
       }}/></label></CampaignAIUpload>
-      {images.length>0 && <div>{images.map((f,i)=><button type="button" key={i} aria-pressed={image===f} onClick={()=>edit(f)}>{f.name}</button>)}</div>}
-      {image && <>
-        <canvas ref={canvas} width={1600} height={900} style={{width:"100%",maxWidth:640,aspectRatio:"16/9"}}/>
-        {[zoom,x,y].map((v,i)=><label key={i}>{t[2+i]}<input type="range" min={i?0:100} max={i?100:300}
-          value={v} onChange={e=>[scale,moveX,moveY][i](Number(e.target.value))}/></label>)}
-        <label className="field">{t[5]}<input maxLength={240} value={alt} onChange={e=>describe(e.target.value)}/></label>
-        <button type="button" className="primary-button" disabled={!bitmap || !alt.trim()} onClick={()=>void apply(async()=>{
-          const blob=await new Promise<Blob>((resolve,reject)=>canvas.current!.toBlob(b=>b?resolve(b):reject(),"image/jpeg",0.9));
-          const file=new File([blob],"banner.jpg",{type:"image/jpeg"});
-          return [{...await describeFile(file,alt),file},...files.filter(f=>f!==banner)];
-        })}>{t[6]}</button>
-        <button type="button" onClick={()=>edit()}>{t[7]}</button>
-      </>}
+      {images.length>0 && <div className="vu-image-choices">{images.map((f,i)=><button type="button" className="secondary-button" key={i} aria-pressed={image===f} onClick={()=>edit(f)}>{f.name}</button>)}</div>}
+      {image && <div className="vu-crop-editor">
+        <canvas ref={canvas} width={1600} height={900} role="img" aria-label={alt.trim()||t[5]} style={{width:"100%",maxWidth:640,aspectRatio:"16/9"}}/>
+        <div className="vu-crop-sliders">
+          {[zoom,x,y].map((v,i)=>{
+            const sid=`${uid}-slider-${i}`;
+            const labelText=t[2+i];
+            const valText=`${v}%`;
+            return <label className="vu-slider-field" key={i} htmlFor={sid}>
+              <span className="vu-slider-head"><span>{labelText}</span><span className="vu-slider-val" aria-hidden="true">{valText}</span></span>
+              <input id={sid} type="range" min={i?0:100} max={i?100:300} value={v}
+                aria-label={labelText} aria-valuetext={valText}
+                onChange={e=>[scale,moveX,moveY][i](Number(e.target.value))}/>
+            </label>;
+          })}
+        </div>
+        <label className="field" htmlFor={`${uid}-alt`}>{t[5]}
+          <input id={`${uid}-alt`} maxLength={240} value={alt} aria-describedby={altMissing?altHintId:undefined} onChange={e=>describe(e.target.value)}/>
+        </label>
+        {altMissing && <small id={altHintId} className="vu-crop-hint">{t[17]}</small>}
+        <div className="vu-crop-actions">
+          <button type="button" className="primary-button" disabled={!bitmap || altMissing} aria-describedby={altMissing?altHintId:undefined} onClick={()=>void apply(async()=>{
+            const blob=await new Promise<Blob>((resolve,reject)=>canvas.current!.toBlob(b=>b?resolve(b):reject(),"image/jpeg",0.9));
+            const file=new File([blob],"banner.jpg",{type:"image/jpeg"});
+            return [{...await describeFile(file,alt),file},...files.filter(f=>f!==banner)];
+          })}>{t[6]}</button>
+          <button type="button" className="secondary-button" onClick={()=>edit()}>{t[7]}</button>
+        </div>
+      </div>}
       {!image && <>
         <CampaignAIUpload kind="document"><label className="field">{t[8]}<input type="file" multiple accept=".pdf,.docx" onChange={e=>{
           const selected=Array.from(e.target.files??[]);e.target.value="";
@@ -123,8 +152,26 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
             return [...files,...await Promise.all(selected.map(async file=>({...await describeFile(file),file})))];
           });
         }}/></label></CampaignAIUpload>
-        {files.filter(f=>f!==banner).map(f=><button type="button" key={f.id} onClick={()=>void apply(async()=>files.filter(v=>v!==f))}>{t[9]} · {f.name}</button>)}
-        <CampaignDownloads language={language} scope={scope} files={files}/>
+        {docs.length>0 && <section className="vu-doc-list" aria-label={t[15]}>
+          <strong>{t[15]}</strong>
+          {docs.map(f=><div className="vu-doc-row" key={f.id}>
+            <span className="vu-doc-name">{f.name}</span>
+            <div className="vu-doc-actions">
+              <button type="button" className="secondary-button" disabled={busy} onClick={async()=>{
+                fail(false);working(true);
+                try {
+                  const file=await readMedia(scope,f);
+                  const dlUrl=URL.createObjectURL(new Blob([file],{type:"application/octet-stream"}));
+                  const link=document.createElement("a");link.href=dlUrl;link.download=file.name;link.click();
+                  setTimeout(()=>URL.revokeObjectURL(dlUrl),30000);
+                } catch {fail(true);} finally {working(false);}
+              }}>{t[10]}</button>
+              <button type="button" className="secondary-button vu-btn-remove" disabled={busy}
+                aria-label={`${t[9]} ${f.name}`}
+                onClick={()=>void apply(async()=>files.filter(v=>v!==f))}>{t[9]}</button>
+            </div>
+          </div>)}
+        </section>}
       </>}
     </fieldset>
     {busy && <p role="status">{t[14]}</p>}

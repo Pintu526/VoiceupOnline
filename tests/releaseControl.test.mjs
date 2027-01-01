@@ -38,7 +38,7 @@ function repository(t) {
 test("only one process can hold the release lock, including under a real race", async t => {
   const directory = folder(t);
   const script = `import {createReleaseLock} from ${JSON.stringify(new URL("../scripts/release-guard/release-lock.mjs", import.meta.url).href)};
-    try { createReleaseLock({directory:${JSON.stringify(directory)}}).acquire("racer"); console.log("won"); } catch { console.log("lost"); }`;
+    try { createReleaseLock({directory:${JSON.stringify(directory)}}).acquire("racer"); console.log("won"); setTimeout(() => {}, 4000); } catch { console.log("lost"); }`;
   const { spawn } = await import("node:child_process");
   const results = await Promise.all(Array.from({ length: 8 }, () => new Promise(done => {
     let text = ""; const child = spawn(process.execPath, ["--input-type=module", "-e", script]); child.stdout.on("data", d => text += d); child.on("close", () => done(text.trim()));
@@ -65,6 +65,28 @@ test("a lock is recovered only when its process is gone, it is silent, and it be
   assert.throws(() => lock.heartbeat(held.token), /lock was lost/);
   assert.equal(lock.release(held.token), false, "the earlier holder cannot release its successor's lock");
   assert.equal(lock.release(next.token), true);
+});
+
+test("an interrupted owner continues at once, and nobody else gets the lock that way", async t => {
+  const directory = folder(t);
+  const { spawn } = await import("node:child_process");
+  const held = spawn(process.execPath, ["--input-type=module", "-e", `import {createReleaseLock} from ${JSON.stringify(new URL("../scripts/release-guard/release-lock.mjs", import.meta.url).href)};
+    createReleaseLock({directory:${JSON.stringify(directory)}}).acquire("claude"); console.log("held"); setInterval(() => {}, 1000);`]);
+  await new Promise(done => held.stdout.once("data", done));
+  const lock = createReleaseLock({ directory });
+  assert.throws(() => lock.acquire("claude"), /locked by claude/, "its process is still running");
+  held.kill("SIGKILL");
+  await new Promise(done => held.once("exit", done));
+  assert.throws(() => lock.acquire("engine"), /locked by claude/);
+  // Several windows of the same owner at once: one continues.
+  const racers = await Promise.all(Array.from({ length: 6 }, () => new Promise(done => {
+    let text = ""; const child = spawn(process.execPath, ["--input-type=module", "-e", `import {createReleaseLock} from ${JSON.stringify(new URL("../scripts/release-guard/release-lock.mjs", import.meta.url).href)};
+      try { createReleaseLock({directory:${JSON.stringify(directory)}}).acquire("claude"); console.log("won"); setTimeout(() => {}, 4000); } catch { console.log("lost"); }`]);
+    child.stdout.on("data", part => text += part); child.on("close", () => done(text.trim()));
+  })));
+  assert.deepEqual(racers.sort(), ["lost", "lost", "lost", "lost", "lost", "won"]);
+  assert.ok(lock.holds(lock.acquire("claude").token));
+  assert.equal(readdirSync(directory).filter(name => /^recovered-.*\.json$/.test(name)).length, 2);
 });
 
 test("the lock is given back when the work fails", async t => {

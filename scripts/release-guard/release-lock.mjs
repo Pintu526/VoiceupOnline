@@ -31,6 +31,14 @@ export function createReleaseLock({ directory = lockDirectory(), now = () => Dat
     renameSync(temporary, file);
   };
   const describe = lock => `${lock.owner} (process ${lock.pid} on ${lock.machine || "unknown"}, since ${new Date(lock.startedAt || lock.heartbeatAt).toISOString()})`;
+  /** Takes one abandoned lock away. Of several processes that try, exactly one may: the first to claim that lock's own token. */
+  const archive = lock => {
+    const kept = join(directory, `recovered-${lock.token || "unreadable"}.json`);
+    writeFileSync(`${kept}.claim`, `${process.pid}\n`, { flag: "wx" });
+    if (read()?.token !== lock.token) throw Object.assign(new Error("The lock changed hands."), { code: "EEXIST" });
+    renameSync(file, kept);
+    return kept;
+  };
   return {
     file, read,
     acquire(owner, note = "") {
@@ -40,7 +48,16 @@ export function createReleaseLock({ directory = lockDirectory(), now = () => Dat
       // The content is complete before the lock name appears, so no reader meets a half-written lock.
       const temporary = `${file}.${lock.token}.tmp`;
       writeFileSync(temporary, JSON.stringify(lock, null, 2), { flag: "wx" });
-      try { linkSync(temporary, file); } catch (error) {
+      try {
+        try { linkSync(temporary, file); } catch (error) {
+          if (error.code !== "EEXIST") throw error;
+          const holder = read();
+          // The same owner goes on at once after an interruption (Ctrl+C, a closed window). Another owner's lock is never taken here.
+          if (!holder || holder.owner !== owner || holder.machine !== machine || alive(holder.pid)) throw error;
+          archive(holder);
+          linkSync(temporary, file);
+        }
+      } catch (error) {
         if (error.code !== "EEXIST") throw error;
         const holder = read();
         throw new Error(`Development release is locked by ${holder ? describe(holder) : "another process"}. Nothing was changed.`);
@@ -65,10 +82,9 @@ export function createReleaseLock({ directory = lockDirectory(), now = () => Dat
       if (lock.machine !== machine) return { recovered: false, reason: `The lock belongs to ${lock.machine || "an unknown machine"}. Recover it there.` };
       if (alive(lock.pid)) return { recovered: false, reason: `${describe(lock)} is still running.` };
       if (now() - lock.heartbeatAt < STALE_AFTER_MS) return { recovered: false, reason: "The lock reported less than 10 minutes ago. Wait, then try again." };
-      const archive = join(directory, `recovered-${now()}-${lock.token.slice(0, 8)}.json`);
-      renameSync(file, archive);
-      writeFileSync(`${archive}.by.txt`, `${by}\n${new Date(now()).toISOString()}\n`);
-      return { recovered: true, previous: describe(lock), archive };
+      const kept = archive(lock);
+      writeFileSync(`${kept}.by.txt`, `${by}\n${new Date(now()).toISOString()}\n`);
+      return { recovered: true, previous: describe(lock), archive: kept };
     }
   };
 }

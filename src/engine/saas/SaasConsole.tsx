@@ -247,7 +247,7 @@ function Business({ saas, id, locale, t }: { saas: Saas; id: string; locale: Loc
       setData(next);
       await saas.book.resolve(next.marketplaces.flatMap((m) => m.rights.map((r) => r.territory)));
       named((n) => n + 1); setFailed(undefined);
-    } catch (error) { setFailed(toEngineError(error).code); }
+    } catch (error) { setFailed(toEngineError(plainFault(error, navigator.onLine)).code); }
   }, [saas, id]);
   useEffect(() => { void load(); }, [load]);
   if (!data) return <main className="eo-guide eo-wide" id="engine-content">{failed ? <Trouble code={failed} locale={locale} again={load}><a className="vu-button" data-variant="outline" href="/engine/apps/business">{translateReady(locale)("mine")}</a></Trouble> : <p role="status">{t("loading")}</p>}</main>;

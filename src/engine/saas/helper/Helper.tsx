@@ -17,21 +17,51 @@ async function call(c: Commerce, body: Record<string, unknown>): Promise<Reply> 
   if (!error) return data ?? {}; const context = (error as { context?: unknown }).context;
   return context instanceof Response ? await context.json().catch(() => ({ error: "not_available" })) as Reply : { error: "not_available" };
 }
-/** Whether a company is connected. Asked once for a page, and only where the marketplace has switched something on. */
+/** Whether a company is connected. Successful answers are cached per installation; failures are evicted so Retry can recover. */
 const asked = new Map<string, Promise<Reply>>();
-const status = (c: Commerce) => { const known = asked.get(c.inst); if (known) return known; const next = call(c, { task: "status" }); asked.set(c.inst, next); return next; };
+const isValidStatus = (r: Reply) => !r.error && typeof r.connected === "boolean";
+export const fetchHelperStatus = (
+  inst: string,
+  invoke: () => Promise<Reply>,
+  cache: Map<string, Promise<Reply>> = asked
+): Promise<Reply> => {
+  const known = cache.get(inst);
+  if (known) return known;
+  const next = invoke()
+    .then((r) => {
+      if (!isValidStatus(r) && cache.get(inst) === next) cache.delete(inst);
+      return r;
+    })
+    .catch((): Reply => {
+      if (cache.get(inst) === next) cache.delete(inst);
+      return { error: "not_available" };
+    });
+  cache.set(inst, next);
+  return next;
+};
+const status = (c: Commerce) => fetchHelperStatus(c.inst, () => call(c, { task: "status" }));
 export function useHelper(c: Commerce) {
-  const data = useRpcLoad<Allowed>(c, "market_ai", { p_installation_id: c.inst }), [state, setState] = useState<Reply>(), on = (data.data?.tasks.length ?? 0) > 0 || Boolean(data.data?.setting), t = translateHelper(c.locale), [busy, setBusy] = useState(false), [cost, setCost] = useState<{ minor: number; go: () => void }>(), [problem, setProblem] = useState<string>();
-  useEffect(() => { let here = true; if (on) void status(c).then((r) => { if (here) setState(r); }); return () => { here = false; }; }, [on, c]);
+  const data = useRpcLoad<Allowed>(c, "market_ai", { p_installation_id: c.inst }), [state, setState] = useState<Reply>(), [checking, setChecking] = useState(false), on = (data.data?.tasks.length ?? 0) > 0 || Boolean(data.data?.setting), t = translateHelper(c.locale), [busy, setBusy] = useState(false), [cost, setCost] = useState<{ minor: number; go: () => void }>(), [problem, setProblem] = useState<string>();
+  useEffect(() => {
+    let here = true;
+    if (on) { setChecking(true); void status(c).then((r) => { if (here) { setState(r); setChecking(false); } }); }
+    return () => { here = false; };
+  }, [on, c]);
+  const retryStatus = () => {
+    asked.delete(c.inst);
+    setState(undefined);
+    setChecking(true);
+    void status(c).then((r) => { setState(r); setChecking(false); });
+  };
   /** Asks; when it costs something the person sees the most it can be and says yes first. */
   const ask = async <T extends HelperTask>(task: T, input: HelperInputs[T], done: (answer: HelperAnswers[T]) => void, agreedMinor?: number) => {
     setBusy(true); setProblem(undefined); setCost(undefined);
     const r = await call(c, { task, input, key: crypto.randomUUID(), ...(agreedMinor === undefined ? {} : { agreedMinor }) }).catch((): Reply => ({ error: "not_available" })); setBusy(false);
     if (r.costMinor) setCost({ minor: r.costMinor, go: () => void ask(task, input, done, r.costMinor) }); else if (r.answer) done(r.answer as HelperAnswers[T]); else setProblem(t(helperRefusal[r.error ?? ""] ?? "xGeneric"));
   };
-  const may = (task: HelperTask) => Boolean(state?.connected && data.data?.tasks.includes(task));
+  const may = (task: HelperTask) => Boolean(!state?.error && state?.connected && data.data?.tasks.includes(task));
   const asking: ReactNode = <>{cost && <div className="es-message" data-kind="ok" role="status"><p>{t("cost", { m: formatMoney(cost.minor, "INR", c.locale) })}</p><div className="es-actions"><Button variant="primary" onClick={cost.go}>{t("yes")}</Button><Button onClick={() => setCost(undefined)}>{t("no")}</Button></div></div>}<Message value={problem ? { kind: "error", text: problem } : undefined} /></>;
-  return { t, data, state, may, ask, busy, asking };
+  return { t, data, state, checking, retryStatus, may, ask, busy, asking };
 }
 const Label = ({ on, c }: { on?: boolean; c: Commerce }) => on ? <span className="es-tag" data-state="pending">{translateHelper(c.locale)("practice")}</span> : null;
 function Left({ left, c }: { left: LeftOut[]; c: Commerce }) { const t = translateHelper(c.locale); return left.length ? <ul className="es-help">{left.map((x, i) => <li key={i}>{t(x.why === "claim" || x.why === "number" ? `left_${x.why}` : "left_other", { l: x.language ? t(`l_${x.language}`) : "", f: x.found ?? "" })}</li>)}</ul> : null; }
@@ -69,7 +99,7 @@ const tasks: HelperTask[] = ["write", "translate", "figures", "search", "picture
 export function HelperTool({ c }: { c: Commerce }) {
   const h = useHelper(c), { t } = h, s = h.data.data?.setting, w = useDo(c, { done: t("done"), refused: (code) => t(helperRefusal[code] ?? "xGeneric"), reload: h.data.reload }), [f, setF] = useState<{ tasks: HelperTask[]; month: string; day: string }>(); if (!s) return null;
   const v = f ?? { tasks: s.tasks, month: moneyInput(s.monthMinor, "INR"), day: String(s.personDay) }, n = (x: number) => formatNumber(x, c.locale);
-  return <section className="es-panel"><h2>{t("help")}</h2><p>{t("helpIntro")}</p>{h.state && !h.state.connected && <p className="er-notice">{t("off")}</p>}<Label on={h.state?.practice} c={c} /><form className="es-form" onSubmit={(e) => { e.preventDefault(); const monthMinor = parseMoney(v.month || "0", "INR"); void w.run("market_save_ai", { p_installation_id: c.inst, p_input: { tasks: v.tasks, monthMinor: monthMinor ?? -1, personDay: Number(v.day) }, p_expected_revision: s.revision }).then((r) => { if (r) setF(undefined); }); }}>
+  return <section className="es-panel"><h2>{t("help")}</h2><p>{t("helpIntro")}</p>{h.state?.error ? <div className="es-message" data-kind="error" role="alert"><p>{t("statusFailed")}</p><div className="es-actions"><Button variant="outline" busy={h.checking} onClick={h.retryStatus}>{t("retry")}</Button></div></div> : h.state && !h.state.connected && <p className="er-notice">{t("off")}</p>}<Label on={h.state?.practice} c={c} /><form className="es-form" onSubmit={(e) => { e.preventDefault(); const monthMinor = parseMoney(v.month || "0", "INR"); void w.run("market_save_ai", { p_installation_id: c.inst, p_input: { tasks: v.tasks, monthMinor: monthMinor ?? -1, personDay: Number(v.day) }, p_expected_revision: s.revision }).then((r) => { if (r) setF(undefined); }); }}>
     {tasks.map((x) => <label key={x} className="es-check"><input type="checkbox" checked={v.tasks.includes(x)} onChange={(e) => setF({ ...v, tasks: e.target.checked ? [...v.tasks, x] : v.tasks.filter((y) => y !== x) })} />{t(`t_${x}`)}</label>)}<div className="es-pair"><label>{t("month")}<input inputMode="decimal" value={v.month} onChange={(e) => setF({ ...v, month: e.target.value })} /></label><label>{t("perDay")}<input inputMode="numeric" required value={v.day} onChange={(e) => setF({ ...v, day: e.target.value })} /></label></div><Message value={w.message} /><Button type="submit" variant="primary" busy={w.busy}>{t("save")}</Button></form>
     <p className="es-help">{t("spent", { m: formatMoney(s.spentMinor, "INR", c.locale) })}</p>{s.uses.length > 0 && <ul className="es-rows">{s.uses.map((u) => <li key={u.task}><div><strong>{t(`t_${u.task}` as HelperKey)}</strong><small>{t("uses", { n: n(u.n), f: n(u.failed) })}</small></div><span>{formatMoney(u.costMinor, "INR", c.locale)}</span></li>)}</ul>}</section>;
 }

@@ -191,13 +191,19 @@ export async function release(options, { lock = createReleaseLock(), certifyWith
     if (!candidate) {
       if (!options.include?.length) throw new Error("Name at least one branch: --include <branch>.");
       const contributions = options.include.map(name => ({ name, commit: git(repo, ["rev-parse", "--verify", `${name}^{commit}`]) }));
-      candidate = integrate(repo, base, contributions);
+      // The same inputs give the same commit again, so a second run finds its certificate instead of testing anew.
+      mkdirSync(home, { recursive: true });
+      const plan = join(home, `plan-${sha256(JSON.stringify([base, contributions.map(item => item.commit)])).slice(0, 16)}.txt`);
+      const planned = existsSync(plan) ? readFileSync(plan, "utf8").trim() : "";
+      candidate = SHA.test(planned) && git(repo, ["cat-file", "-e", `${planned}^{commit}`], { allowFail: true }).status === 0 ? planned : integrate(repo, base, contributions);
+      writeFileSync(plan, candidate);
     }
     if (!SHA.test(candidate)) throw new Error("--resume needs the full commit of the interrupted release.");
     const evidence = join(home, candidate), stateFile = join(evidence, "state.json"), certificateFile = join(evidence, "certificate.json");
     const json = file => existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
     const write = (file, value) => { writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 2)); renameSync(`${file}.tmp`, file); };
     let state = json(stateFile);
+    if (!options.resume && base === candidate && state?.stages?.pushed) console.log("This release is already on GitHub. Reading the hosts again.");
     if (options.resume && !state) throw new Error("There is no interrupted release of that commit.");
     mkdirSync(evidence, { recursive: true });
     state ??= { commit: candidate, base, include: options.include, stages: {} };

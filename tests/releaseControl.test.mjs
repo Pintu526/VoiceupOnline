@@ -130,6 +130,14 @@ test("an interrupted release resumes the certified commit without testing again 
   const report = await release({ ...x.options, resume: certified.commit }, { ...x.tools, certifyWith: () => assert.fail("already certified") });
   assert.equal(report.github, certified.commit);
   await assert.rejects(release({ ...x.options, resume: "a".repeat(40) }, x.tools), /no interrupted release/);
+
+  // Two branches need a merge commit. Running the same command again must find that commit and its certificate.
+  const y = repository(t); y.commit("campaign", "campaign.txt", "c\n"); y.commit("engine", "engine.txt", "e\n");
+  const inputs = { ...y.options, include: ["campaign", "engine"] };
+  const first = await release({ ...inputs, dryRun: true }, y.tools);
+  const pushed = await release(inputs, { ...y.tools, certifyWith: () => assert.fail("already certified") });
+  assert.equal(pushed.commit, first.commit);
+  assert.equal((await release(inputs, { ...y.tools, certifyWith: () => assert.fail("already certified") })).github, first.commit, "a third run changes nothing");
 });
 
 test("database and Edge changes hold until their Development evidence exists; failed certification never pushes", async t => {

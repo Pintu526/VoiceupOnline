@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createReleaseLock, STALE_AFTER_MS, withReleaseLock } from "../scripts/release-guard/release-lock.mjs";
-import { BRANCH, inspectHost, integrate, readTap, release } from "../scripts/release-guard/release-development.mjs";
+import { BRANCH, hostingRecords, inspectHost, readTap, release } from "../scripts/release-guard/release-development.mjs";
 
 const guard = name => fileURLToPath(new URL(`../scripts/release-guard/${name}`, import.meta.url));
 function folder(t) { const path = mkdtempSync(join(tmpdir(), "voiceup-release-")); t.after(() => rmSync(path, { recursive: true, force: true })); return path; }
@@ -20,6 +20,7 @@ function repository(t) {
   execFileSync("git", ["init", "-q", "--bare", remote]);
   execFileSync("git", ["init", "-q", "-b", BRANCH, repo]);
   git("remote", "add", "origin", remote);
+  git("config", "commit.gpgsign", "false"); git("config", "core.autocrlf", "false");
   const commit = (branch, file, text) => {
     git("checkout", "-q", branch); mkdirSync(join(repo, file, ".."), { recursive: true }); writeFileSync(join(repo, file), text);
     git("add", "--", file); git("commit", "-q", "-m", file); const sha = git("rev-parse", "HEAD"); git("checkout", "-q", BRANCH); return sha;
@@ -31,7 +32,7 @@ function repository(t) {
   const certifyWith = async ({ candidate }) => ({ commit: candidate, regression: { tests: 1, pass: 1, fail: 0, cancelled: 0, skipped: 0 }, artifact: { hashes: {}, entries: [] } });
   const host = async (url, certificate) => ({ host: url, commit: certificate.commit, match: true, identity: "test" });
   const head = () => git("ls-remote", "origin", `refs/heads/${BRANCH}`).split("\t")[0];
-  return { root, repo, git, commit, lock, options, tools: { lock, certifyWith, host, attempts: 1 }, head };
+  return { root, repo, git, commit, lock, options, tools: { lock, certifyWith, host, records: async () => ({ vercel: true, cloudflare: true, productionSkipped: true }), attempts: 1 }, head };
 }
 
 test("only one process can hold the release lock, including under a real race", async t => {
@@ -94,8 +95,14 @@ test("both products' work is released together and the working folder is not mov
   for (const sha of [campaign, engine]) assert.equal(spawnSync("git", ["-C", x.repo, "merge-base", "--is-ancestor", sha, report.commit]).status, 0);
   assert.equal(x.git("rev-parse", "HEAD"), before);
   assert.equal(report.status, "INCOMPLETE", "the local folder is still behind, so four matches are not claimed");
-  x.git("merge", "-q", "--ff-only", report.commit);
-  assert.equal((await release({ ...x.options, resume: report.commit }, x.tools)).status, "ALL FOUR MATCH");
+  const local = join(x.root, "primary");
+  x.git("worktree", "add", "-q", "-b", "primary", local, before);
+  writeFileSync(join(local, "shared.txt"), "unfinished\n");
+  assert.equal((await release({ ...x.options, local, resume: report.commit }, x.tools)).status, "INCOMPLETE");
+  assert.equal(readFileSync(join(local, "shared.txt"), "utf8"), "unfinished\n");
+  writeFileSync(join(local, "shared.txt"), "one\n");
+  assert.equal((await release({ ...x.options, local, resume: report.commit }, x.tools)).status, "ALL FOUR MATCH");
+  assert.equal(x.git("rev-parse", "HEAD"), before, "the Engine folder is not moved");
 });
 
 test("a conflict stops the release before anything moves", async t => {
@@ -163,4 +170,22 @@ test("a host is proven by its files, not by its marker, and a broken regression 
   assert.match((await inspectHost("https://host.example", { ...certificate, commit: "c".repeat(40) }, get)).identity, /OTHER COMMIT/);
   assert.match((await inspectHost("https://host.example", certificate, async () => { throw new Error("offline"); })).identity, /NOT READ/);
   assert.throws(() => readTap("crashed before any test"), /no result/);
+});
+
+test("a release is complete only when the hosts themselves recorded it, and a Production build raises the alarm", async t => {
+  const commit = "d".repeat(40);
+  const github = (online, pages = commit) => async url => Response.json(url.endsWith("status")
+    ? { statuses: [{ context: "Vercel – voiceup-online", state: "success", description: online }, { context: "Vercel – voiceup-development", state: "success", description: "Deployment has completed" }] }
+    : { check_runs: [{ name: "Cloudflare Pages", conclusion: "success", head_sha: pages }] });
+  assert.deepEqual(await hostingRecords(commit, github("Canceled by Ignored Build Step")), { vercel: true, cloudflare: true, productionSkipped: true });
+  assert.equal((await hostingRecords(commit, github("Canceled by Ignored Build Step", "e".repeat(40)))).cloudflare, false);
+  assert.equal((await hostingRecords(commit, github("Deployment has completed"))).productionSkipped, false);
+  assert.equal((await hostingRecords(commit, async () => new Response("", { status: 403 }))).vercel, false);
+
+  const x = repository(t); x.commit("campaign", "campaign.txt", "c\n");
+  const first = await release({ ...x.options, include: ["campaign"] }, { ...x.tools, records: async () => ({ vercel: false, cloudflare: false, productionSkipped: null }) });
+  x.git("merge", "-q", "--ff-only", first.commit);
+  assert.equal(first.status, "INCOMPLETE");
+  assert.equal((await release({ ...x.options, resume: first.commit }, x.tools)).status, "ALL FOUR MATCH");
+  await assert.rejects(release({ ...x.options, resume: first.commit }, { ...x.tools, records: async () => ({ vercel: true, cloudflare: true, productionSkipped: false }) }), /Production project/);
 });

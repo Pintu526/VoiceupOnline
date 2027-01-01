@@ -127,14 +127,15 @@ export function takeOfficeNews(authority: AuthorityRule, now: Date): AuthorityRu
 }
 
 const reviewEvery = 180 * 24 * 60 * 60 * 1000;
-export type ContactState = "none" | "toReview" | "approved" | "changed" | "reviewDue";
+/** "inUse" is an older entry whose contacts are used although nobody recorded a comparison. */
+export type ContactState = "none" | "toReview" | "inUse" | "approved" | "changed" | "reviewDue";
 const contact = (authority: AuthorityRule) => ({
   email: readAuthorityDetail(authority, "email").value, phone: readAuthorityDetail(authority, "phone").value, address: readAuthorityDetail(authority, "officeAddress").value
 });
 export function contactState(authority: AuthorityRule, now: Date): ContactState {
   const published = contact(authority), review = authority.intelligence?.review;
   if (!published.email && !published.phone && !published.address) return "none";
-  if (!review) return "toReview";
+  if (!review) return authority.email || authority.phone || authority.address ? "inUse" : "toReview";
   if (review.email !== published.email || review.phone !== published.phone || review.address !== published.address
     || authority.email !== review.email || authority.phone !== review.phone || authority.address !== review.address) return "changed";
   return now.getTime() - Date.parse(review.reviewedOn + "T00:00:00Z") > reviewEvery ? "reviewDue" : "approved";

@@ -1600,9 +1600,9 @@ export function CampaignsTab({
                 <AuthorityManager campaign={effectiveCampaignDraft} authorities={authorities} locked={authorityLocked}
                   canSave={async () => !isBackendConfigured || authorityResearchWritesSupported()}
                   onAuthorities={setAuthorities} onCampaign={(values) => setCampaignDraft({ ...campaignDraft, ...values })}
-                  onPlace={isGlobalMode || configuredGovernanceLockLevel !== "none" ? undefined : ({ state, district = "", block = "" }) => {
+                  onPlace={configuredGovernanceLockLevel !== "none" ? undefined : ({ state, district = "", block = "" }) => {
                     const values = { country: "India", state, district, block, panchayat: "", postalCode: "" };
-                    setCampaignDraft({ ...campaignDraft, ...values, location: block || district || state, locationReference: createUnverifiedLocationReference(values, "campaign_manual") });
+                    setCampaignDraft({ ...campaignDraft, ...values, geographyMode: "india_detailed", location: block || district || state, locationReference: createUnverifiedLocationReference(values, "campaign_manual") });
                   }} />
                 <div className="wide authority-intelligence-panel">
                   <div className="authority-intelligence-header">

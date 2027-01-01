@@ -9,6 +9,7 @@ import { odishaLgdDataset } from "../src/businessOs/geography/OdishaLgdGenerated
 import { INDIA_STATE_AND_UNION_TERRITORY_NAMES } from "../src/businessOs/geography/IndiaAdministrativeHierarchy.ts";
 import { trialOffices } from "../src/campaignStudio/trialAuthorities.ts";
 import { officePlaceName, postName, stateName } from "../src/i18n/officialNames.ts";
+import { constituencyToAuthorityRule, ODISHA_ASSEMBLY_CONSTITUENCIES } from "../src/businessOs/electoral/electoralAuthorityResolver.ts";
 import { getAuthorityOptionsForCampaign } from "../src/utils/authority.ts";
 import { getIndividualAppealAdditionalRecipients } from "../src/businessOs/individualAppeal.ts";
 import { updateAuthorityIntelligence } from "../src/businessOs/authorityIntelligence.ts";
@@ -45,6 +46,15 @@ test("an added office gives no contact to letters until somebody approves it, an
   assert.equal(contactState({ ...approved, email: "someone@example.org" }, day), "changed");
   assert.equal(contactState(officeToAuthority("od-commerce-transport-minister", day), day), "none");
   assert.throws(() => approveOfficeContacts(updateAuthorityIntelligence(rule, { email: { value: "typed@example.org" } }, day), day), /without_source/);
+});
+
+test("an MLA entry made earlier is shown as used without a comparison, and passes the same gate", () => {
+  const member = constituencyToAuthorityRule(ODISHA_ASSEMBLY_CONSTITUENCIES.find(seat => seat.officialEmail && seat.officialPhone), "Any");
+  assert.equal(contactState(member, day), "inUse");
+  const waiting = withdrawOfficeContacts(member);
+  assert.deepEqual([waiting.email, contactState(waiting, day), waiting.constituencyCode], ["", "toReview", member.constituencyCode]);
+  const approved = approveOfficeContacts(waiting, day);
+  assert.deepEqual([approved.email, approved.phone, approved.address], [member.email, member.phone, member.address]);
 });
 
 test("a new officeholder keeps the old one as history and asks for a new comparison of changed contacts", () => {

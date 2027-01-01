@@ -201,7 +201,8 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261228141500', 'workspace_subscription_authority', false, false),
   ('20261228142500', 'engine_seller_consent', false, false),
   ('20261228143500', 'engine_plan_length', false, false),
-  ('20261230220000', 'campaign_creation_assets', false, false)
+  ('20261230220000', 'campaign_creation_assets', false, false),
+  ('20270101010000', 'authority_communication_history', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (
@@ -420,7 +421,8 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261228141500', 'workspace_subscription_authority', false, false),
   ('20261228142500', 'engine_seller_consent', false, false),
   ('20261228143500', 'engine_plan_length', false, false),
-  ('20261230220000', 'campaign_creation_assets', false, false)
+  ('20261230220000', 'campaign_creation_assets', false, false),
+  ('20270101010000', 'authority_communication_history', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (

@@ -1,0 +1,16 @@
+.eol { display: grid; gap: 1rem; }
+.eol-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
+.eol-card { border: 1px solid var(--v-line,#d9e1ea); border-radius: 14px; padding: 1rem; min-inline-size: 0; }
+.eol-card h3 { margin-top: 0; }
+.eol-card ul { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .75rem; }
+.eol-card li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.eol-card label { display: grid; gap: .35rem; margin-block: .75rem; }
+.eol-card input,.eol-card select,.eol-card textarea { min-block-size: 2.75rem; max-inline-size: 100%; }
+.eol-card textarea { inline-size: 100%; resize: vertical; }
+.eol-alert { padding: .75rem; border: 1px solid #b42318; border-radius: 10px; }
+.eol-readiness li { justify-content: flex-start; }
+.eol-readiness input { inline-size: 1.25rem; block-size: 1.25rem; }
+@media (max-width: 760px) {
+  .eol-grid { grid-template-columns: 1fr; }
+  .eol-card li { align-items: flex-start; }
+}

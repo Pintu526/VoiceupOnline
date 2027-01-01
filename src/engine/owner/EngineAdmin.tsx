@@ -20,6 +20,8 @@ import type { Locale } from "../ui/copy";
 import { StatusText } from "../../design/kit";
 import { adminWord, type AdminWord } from "./adminWords";
 import "./engineAdmin.css";
+import { OwnerLifecyclePanel } from "./lifecycle/OwnerLifecyclePanel";
+import { lifecycleCopy } from "./lifecycle/lifecycleCopy";
 
 const stateLabel: Record<string, OwnerKey> = {
   existing: "existingReadiness",
@@ -122,7 +124,7 @@ export default function EngineAdmin({ t, locale }: { t: OwnerTranslate; locale: 
   const sections: AdminWord[] = admission.admission === "platform_owner" ? ["customers", "blueprints", "plan", "billing", "support", "governance", "applications", "registry"] : ["governance", "applications", "registry"];
   return (
     <main className="ea-page" id="engine-content">
-      <nav className="ea-nav" aria-label={adminWord(locale, "sections")}><ul>{sections.map((key) => <li key={key}><a href={`#${key}`}>{adminWord(locale, key)}</a></li>)}</ul></nav>
+      <nav className="ea-nav" aria-label={adminWord(locale, "sections")}><ul>{admission.admission === "platform_owner" && <li><a href="#lifecycle">{lifecycleCopy(locale, "title")}</a></li>}{sections.map((key) => <li key={key}><a href={`#${key}`}>{adminWord(locale, key)}</a></li>)}</ul></nav>
       <div className="ea-body">
       <div className="eo-page-title">
         <div><h1>{t("adminTitle")}</h1><p className="eo-lede">{t("adminIntro")} {t(admission.admission === "platform_owner" ? "adminAccessPlatform" : "adminAccessApplication")}</p></div>
@@ -130,6 +132,7 @@ export default function EngineAdmin({ t, locale }: { t: OwnerTranslate; locale: 
       </div>
       {signOutFailed && <p role="alert">{t("adminSignOutFailed")}</p>}
       <PlatformPanel locale={locale} />
+      {admission.admission === "platform_owner" && <div className="ea-section" id="lifecycle"><OwnerLifecyclePanel locale={locale} /></div>}
       <div className="ea-section" id="governance"><GovernanceAdministrationPanel
         applicationId="engine"
         scope={admission.admission === "platform_owner" ? "platform" : "application"}

@@ -5,13 +5,16 @@
 // --dry-run       integrate, certify and stop before the push
 // --local <folder>   the CampaignOS workspace that follows the release, forward only
 // --native-pg <folder> --pglite <folder>   the database test tools; with them the database suites must run, not skip
-// --migrations-verified <file>   evidence, needed when the release contains migrations or Edge Functions
+// --migrations-verified <file>   evidence, needed when the release contains migrations or Edge Functions (development-migrations.mjs writes it)
+// Before the push it proves that the target is this GitHub repository (or a folder, for a rehearsal), that Production did not follow the last
+// Development push and that the release carries the build guard; afterwards it proves that Production is the same as before.
 // It pushes development/voiceup-master only, never with force, and calls no Production service.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { affectedFunctions } from "./development-migrations.mjs";
 import { createReleaseLock, lockDirectory, withReleaseLock } from "./release-lock.mjs";
 
 export const BRANCH = "development/voiceup-master";
@@ -29,6 +32,46 @@ function git(root, args, { allowFail = false, env } = {}) {
   return allowFail ? result : result.stdout.trim();
 }
 const isAncestor = (root, older, newer) => git(root, ["merge-base", "--is-ancestor", older, newer], { allowFail: true }).status === 0;
+
+/** Where a push really goes. A folder on this computer cannot deploy anything and is allowed for rehearsals. */
+export function pushTarget(root) {
+  const urls = git(root, ["remote", "get-url", "--push", "--all", "origin"]).split("\n");
+  if (urls.length !== 1) throw new Error("origin has more than one push address. Nothing was pushed.");
+  if (/^(https:\/\/([^/@]+@)?github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)Pintu526\/VoiceupOnline(\.git)?\/?$/i.test(urls[0])) return "github";
+  if (/^(file:\/\/|\/|[A-Za-z]:[\\/])/.test(urls[0])) return "folder";
+  throw new Error("origin is not github.com/Pintu526/VoiceupOnline. Nothing was pushed.");
+}
+
+/** What Production is right now, read only: Vercel's own deployment record at GitHub, main, and the bytes that voiceup.live serves. */
+export async function productionReference(root, get = fetch) {
+  const answer = await get("https://api.github.com/repos/Pintu526/VoiceupOnline/deployments?per_page=1&environment=" + encodeURIComponent("Production – voiceup-online"),
+    { headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(20000) });
+  if (!answer.ok) throw new Error(`GitHub answered ${answer.status}`);
+  const [latest] = await answer.json();
+  if (!latest?.id) throw new Error("GitHub names no Production deployment");
+  const page = await get("https://www.voiceup.live/", { cache: "no-store", signal: AbortSignal.timeout(20000) });
+  if (!page.ok) throw new Error(`voiceup.live answered ${page.status}`);
+  return { deployment: latest.id, commit: latest.sha, deployedAt: latest.created_at, main: git(root, ["ls-remote", "--heads", "origin", "refs/heads/main"]).split("\t")[0], liveSha256: sha256(Buffer.from(await page.arrayBuffer())) };
+}
+const sameProduction = (a, b) => ["deployment", "commit", "main", "liveSha256"].every(key => a[key] === b[key]);
+
+/** Evidence counts only when it names this database, exactly these files and what was found there. */
+export function assertMigrationEvidence(root, base, candidate, guarded, file) {
+  const migrations = guarded.filter(path => path.startsWith("supabase/migrations/")), functions = affectedFunctions(root, base, candidate), paths = [...migrations, ...functions.map(name => `Edge Function ${name}`)];
+  if (!paths.length) return;
+  const hold = why => { throw new Error(`HOLD: ${why}. These need a verified Development deployment first (--migrations-verified <evidence file>):\n${paths.join("\n")}`); };
+  if (!file || !existsSync(file)) hold("there is no evidence");
+  let evidence; try { evidence = JSON.parse(readFileSync(file, "utf8")); } catch { hold("the evidence cannot be read"); }
+  if (evidence.project !== DEV_REF) hold("the evidence is not about VoiceUp Development");
+  for (const name of functions) {
+    const found = evidence.functions?.find(item => item.name === name);
+    if (!(found?.deployed === true && found.commit === candidate) && !(typeof found?.notNeeded === "string" && found.notNeeded.trim().length > 20)) hold(`Edge Function ${name} is neither deployed from this commit nor explained`);
+  }
+  for (const path of migrations) {
+    const found = evidence.files?.find(item => item.path === path);
+    if (!found || found.verified !== true || found.sha256 !== sha256(git(root, ["show", `${candidate}:${path}`]))) hold(`${path} is not verified in this form`);
+  }
+}
 
 export function remoteHead(root) {
   const head = git(root, ["ls-remote", "--heads", "origin", REF]).split("\t")[0];
@@ -137,7 +180,7 @@ async function certify({ repo, candidate, base, evidence, alive, nativePg, pglit
     cpSync(join(checkout, "dist"), join(evidence, "artifact"), { recursive: true });
     // Pages Functions are deployed from the folder beside the artifact.
     if (existsSync(join(checkout, "functions"))) cpSync(join(checkout, "functions"), join(evidence, "functions"), { recursive: true });
-    if (git(checkout, ["status", "--porcelain=v1", "--untracked-files=no"])) throw new Error("The checks changed tracked source.");
+    if (git(checkout, ["status", "--porcelain=v1", "--untracked-files=no"])) throw new Error(`The checks changed tracked source:\n${git(checkout, ["status", "--porcelain=v1", "--untracked-files=no"])}`);
     return { commit: candidate, tree: git(repo, ["rev-parse", `${candidate}^{tree}`]), base, exits, regression, artifact, certifiedAt: new Date().toISOString(),
       note: regression.skipped ? `${regression.skipped} skipped tests are not evidence of working behaviour.` : "" };
   } finally {
@@ -183,7 +226,7 @@ export async function hostingRecords(commit, get = fetch) {
   } catch (error) { return { vercel: false, cloudflare: false, productionSkipped: null, error: error.message }; }
 }
 
-export async function release(options, { lock = createReleaseLock(), certifyWith = certify, host = inspectHost, records = hostingRecords, wait = ms => new Promise(done => setTimeout(done, ms)), attempts = 40 } = {}) {
+export async function release(options, { lock = createReleaseLock(), certifyWith = certify, host = inspectHost, records = hostingRecords, production = productionReference, target: whereTo = pushTarget, wait = ms => new Promise(done => setTimeout(done, ms)), attempts = 40 } = {}) {
   const repo = resolve(options.repo), home = options.home ?? join(lockDirectory(), "..", "releases");
   return withReleaseLock(lock, options.owner, options.resume ? `resume ${options.resume}` : "release", async (token, alive) => {
     let base = remoteHead(repo), candidate = options.resume;
@@ -212,9 +255,8 @@ export async function release(options, { lock = createReleaseLock(), certifyWith
     done("integrated", { base });
 
     const guarded = guardedPaths(repo, state.base, candidate);
-    if (guarded.some(path => path.startsWith("supabase/")) && !(options.migrationsVerified && existsSync(options.migrationsVerified))) {
-      throw new Error(`HOLD: these need a verified Development database or Edge deployment first (--migrations-verified <evidence file>):\n${guarded.join("\n")}`);
-    }
+    // Certifying is separate from releasing: a dry run needs no database yet.
+    if (!options.dryRun) assertMigrationEvidence(repo, state.base, candidate, guarded, options.migrationsVerified);
     let certificate = json(certificateFile);
     if (certificate?.commit !== candidate) {
       certificate = await certifyWith({ repo, candidate, base: state.base, evidence, alive, nativePg: options.nativePg, pglite: options.pglite });
@@ -224,11 +266,24 @@ export async function release(options, { lock = createReleaseLock(), certifyWith
     if (options.dryRun) return { status: "CERTIFIED, NOT PUSHED", commit: candidate, evidence, certificate };
 
     alive();
+    const target = whereTo(repo);
     base = remoteHead(repo);
+    if (target === "github" && !state.production) {
+      try { state.production = await production(repo); } catch (error) { throw new Error(`Production could not be read, so it could not be proven unchanged afterwards (${error.message}). Nothing was pushed.`); }
+      write(stateFile, state);
+    }
     if (base !== candidate) {
       if (base !== state.base) throw new Error(`GitHub Development advanced to ${base} during certification. Nothing was pushed. Release the same branches again: the newer work is merged and the result is tested.`);
       // An ordinary push: GitHub itself refuses it if anyone advanced the branch since that check.
       if (!isAncestor(repo, base, candidate)) throw new Error("The release does not contain GitHub Development.");
+      if (target === "github") {
+        const last = await records(base);
+        if (last.productionSkipped !== true) throw new Error(last.productionSkipped === false
+          ? "Vercel's project voiceup-online did not skip the last Development push. Its Ignored Build Step no longer protects Production. Nothing was pushed."
+          : "It could not be read whether Production skipped the last Development push. Nothing was pushed.");
+        if (git(repo, ["cat-file", "-e", `${candidate}:scripts/release-guard/hosting-guard.mjs`], { allowFail: true }).status !== 0 || !/assertBuildTarget/.test(git(repo, ["show", `${candidate}:vite.config.ts`]))) throw new Error("This release has no build guard for Production. Nothing was pushed.");
+        if (!sameProduction(state.production, await production(repo))) throw new Error("Production changed while this release was prepared. Find out why first. Nothing was pushed.");
+      }
       git(repo, ["push", "origin", `${candidate}:${REF}`], { env: { VOICEUP_RELEASE_LOCK_TOKEN: token, VOICEUP_RELEASE_HOME: home } });
       if (remoteHead(repo) !== candidate) throw new Error("GitHub did not confirm the pushed commit.");
     }
@@ -238,9 +293,10 @@ export async function release(options, { lock = createReleaseLock(), certifyWith
     for (let attempt = 0; attempt < attempts; attempt += 1) {
       alive();
       hosts = Object.fromEntries(await Promise.all(Object.entries(HOSTS).map(async ([name, url]) => [name, await host(url, certificate)])));
-      recorded = await records(candidate);
+      // GitHub answers 60 questions an hour without an account: ask once a minute, and when both hosts already serve the commit.
+      if (attempt % 4 === 0 || Object.values(hosts).every(item => item.match)) recorded = await records(candidate);
       for (const name of Object.keys(hosts)) hosts[name].recordedByHost = recorded[name] === true;
-      if (recorded.productionSkipped === false) throw new Error("A Production project built this commit. Check Vercel voiceup-online now.");
+      if (recorded.productionSkipped === false) throw new Error("Vercel's project voiceup-online did not skip this commit. Look at it now. The build guard refuses such a build, and a refused build does not replace the live site.");
       if (Object.values(hosts).every(item => item.match && item.recordedByHost)) break;
       if (attempt + 1 < attempts) await wait(15000);
     }
@@ -252,8 +308,14 @@ export async function release(options, { lock = createReleaseLock(), certifyWith
       else git(folder, ["merge", "--ff-only", candidate]);
     }
     const local = git(folder, ["rev-parse", "HEAD"]);
-    const all = local === candidate && Object.values(hosts).every(item => item.match && item.recordedByHost);
+    let productionNow = null, productionState = target === "folder" ? "REHEARSAL" : "NOT READ";
+    if (target === "github") {
+      try { productionNow = await production(repo); productionState = sameProduction(state.production, productionNow) ? "UNCHANGED" : "CHANGED"; } catch { /* stays NOT READ, and the release stays incomplete */ }
+      if (productionState === "CHANGED") throw new Error(`PRODUCTION IS NOT THE SAME AS BEFORE THIS RELEASE.\nBefore: ${JSON.stringify(state.production)}\nNow: ${JSON.stringify(productionNow)}`);
+    }
+    const all = productionState !== "NOT READ" && local === candidate && Object.values(hosts).every(item => item.match && item.recordedByHost);
     const report = { status: all ? "ALL FOUR MATCH" : "INCOMPLETE", commit: candidate, evidence, local, github: remoteHead(repo), hosts, productionBuild: recorded.productionSkipped === true ? "NOT BUILT" : "NOT READ",
+      production: { state: productionState, before: state.production ?? null, after: productionNow },
       next: all ? "" : `Deploy the certified files in ${join(evidence, "artifact")} to a host that did not follow, bring ${folder} forward with git merge --ff-only ${candidate}, then run --resume ${candidate}` };
     write(join(evidence, "report.json"), report);
     if (Object.values(hosts).every(item => item.match && item.recordedByHost)) done("hosts", hosts);

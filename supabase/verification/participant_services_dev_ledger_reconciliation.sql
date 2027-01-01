@@ -1,5 +1,5 @@
 -- GENERATED. READ-ONLY. DEVELOPMENT ONLY. Exact reconciliation of local migration files against the target ledger.
--- Local files: 201. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
+-- Local files: 202. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
 WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20260716', 'campaign_admin_secure_storage_auth_pilot', false, false),
   ('20260717', 'storage_policy_consolidation', false, false),
@@ -201,7 +201,8 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261228141500', 'workspace_subscription_authority', false, false),
   ('20261228142500', 'engine_seller_consent', false, false),
   ('20261228143500', 'engine_plan_length', false, false),
-  ('20261230220000', 'campaign_creation_assets', false, false)
+  ('20261230220000', 'campaign_creation_assets', false, false),
+  ('20270101010000', 'authority_communication_history', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (
@@ -420,7 +421,8 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261228141500', 'workspace_subscription_authority', false, false),
   ('20261228142500', 'engine_seller_consent', false, false),
   ('20261228143500', 'engine_plan_length', false, false),
-  ('20261230220000', 'campaign_creation_assets', false, false)
+  ('20261230220000', 'campaign_creation_assets', false, false),
+  ('20270101010000', 'authority_communication_history', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (

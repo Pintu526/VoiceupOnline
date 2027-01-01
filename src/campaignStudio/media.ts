@@ -23,6 +23,7 @@ export function validManifest(files: unknown): files is CampaignFile[] {
     && files.filter(f => f.mime !== "image/jpeg").length <= 4;
 }
 
+// customXml holds the document properties that Word itself writes. Its files pass the same inspection as all others.
 async function checkDocx(bytes: Uint8Array) {
   // Check the ZIP directory and local headers before expanding any XML.
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
@@ -39,7 +40,7 @@ async function checkDocx(bytes: Uint8Array) {
     const name = text.decode(bytes.slice(pos+46,pos+46+u16(pos+28)));
     total += size;
     if (total > 12000000 || size > 4000000 || names.has(name) || u16(pos+8)&1 || ![0,8].includes(method) ||
-      !/^(?:\[Content_Types\]\.xml|(?:word|docProps|_rels)\/[a-zA-Z0-9_./-]*\.(?:xml|rels|png|jpeg|jpg))$/.test(name)
+      !/^(?:\[Content_Types\]\.xml|(?:word|docProps|_rels)\/[a-zA-Z0-9_./-]*\.(?:xml|rels|png|jpeg|jpg)|customXml\/(?:item(?:Props)?\d{1,3}\.xml|_rels\/item\d{1,3}\.xml\.rels))$/.test(name)
       || name.includes("..") || u32(offset)!==0x04034b50 || u16(offset+8)!==method || u16(offset+6)!==u16(pos+8)
       || text.decode(bytes.slice(offset+30,offset+30+u16(offset+26)))!==name) return false;
     names.add(name);

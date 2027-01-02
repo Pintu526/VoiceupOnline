@@ -1,7 +1,8 @@
 import type { DocumentFieldName, DocumentFields } from "./types.ts";
+import { placeColumn, readPaperPlace, type PaperPlaceField } from "./paperPlace.ts";
 import { isSafeLocationValue, normalizeExtractedTextValue } from "./validation.ts";
 
-export type SheetColumnKind = "serial" | DocumentFieldName | "unknown";
+export type SheetColumnKind = "serial" | DocumentFieldName | PaperPlaceField | "unknown";
 
 export interface DetectedSheetLayout {
   layoutVersion: number;
@@ -34,6 +35,8 @@ export function detectScriptsInText(text: string): Array<"en" | "hi" | "or"> {
 
 function classifyColumnHeader(token: string): SheetColumnKind {
   const cleaned = token.replace(/[:.\-_*]+$/g, "").trim();
+  const place = placeColumn(cleaned);
+  if (place === "block" || place === "languagePreference") return place;
   for (const entry of COLUMN_PATTERNS) {
     if (entry.pattern.test(cleaned)) return entry.kind;
   }
@@ -64,7 +67,7 @@ function extractHeaderDefaults(lines: string[], headerLineIndex: number | null):
       defaults.state = normalizeExtractedTextValue(stateMatch[1]);
     }
   }
-  return defaults;
+  return { ...defaults, ...readPaperPlace(lines.slice(0, scanLimit).join("\n")) };
 }
 
 /**
@@ -111,6 +114,8 @@ export function understandSignatureSheetLayout(
     const parts = lines[i].split(/\s*[|,\t;]+\s*|\s{2,}/).map((p) => p.trim()).filter(Boolean);
     if (parts.length < 2) continue;
     const classified = parts.map(classifyColumnHeader);
+    // Beside a column for the village, a Panchayat column is a place of its own. Alone it stands for the village, as before.
+    if (classified.filter((kind) => kind === "village").length > 1) parts.forEach((part, column) => { if (classified[column] === "village" && placeColumn(part) === "panchayat") classified[column] = "panchayat"; });
     const knownCount = classified.filter((c) => c !== "unknown").length;
     if (knownCount >= 2 && knownCount > bestKnownCount) {
       bestKnownCount = knownCount;

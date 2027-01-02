@@ -112,7 +112,7 @@ returns jsonb language sql stable set search_path = pg_catalog, public as $$
     'repliedOn', p.replied_on, 'followUpOn', p.follow_up_on, 'followUpNote', p.follow_up_note, 'updatedAt', p.updated_at, 'attachments', p.attachments,
     'stage', public.voiceup_authority_communication_stage(p), 'officeReference', p.office_reference, 'acknowledgedOn', p.acknowledged_on, 'escalatedOn', p.escalated_on, 'escalatedTo', p.escalated_to,
     'closedOn', p.closed_on, 'outcome', p.closed_outcome, 'reviewRequestedAt', case when p.status = 'draft' then p.review_requested_at end,
-    'assignedTo', p.assigned_to, 'assignedName', (select m.email from public.voiceup_workspace_members m where m.workspace_id = p.workspace_id and m.user_id = p.assigned_to limit 1),
+    'assignedTo', p.assigned_to, 'assignedName', (select u.email::text from auth.users u where u.id = p.assigned_to and exists (select 1 from public.voiceup_workspace_members m where m.workspace_id = p.workspace_id and m.user_id = p.assigned_to) limit 1),
     'evidence', p.evidence, 'summaryKey', p.summary_key)
   || case when p_full then jsonb_build_object('body', p.body, 'templateVersion', p.template_version, 'participantConsent',
        case when p.appeal_id is null then null when exists (select 1 from public.voiceup_individual_appeals a where a.id = p.appeal_id and a.withdrawn_at is null) then 'agreed' else 'withdrawn' end)
@@ -190,7 +190,7 @@ end $$;
 -- Who may look after a letter: the people who may open this history.
 create or replace function public.voiceup_authority_communication_team(p_workspace_id text, p_campaign_id text)
 returns table (user_id uuid, email text) language sql stable set search_path = pg_catalog, public as $$
-  select m.user_id, max(m.email) from public.voiceup_workspace_members m where m.workspace_id = p_workspace_id and m.active and m.user_id is not null
+  select m.user_id, max(u.email::text) from public.voiceup_workspace_members m join auth.users u on u.id = m.user_id where m.workspace_id = p_workspace_id and m.active and m.user_id is not null
     and (m.role in ('platform_owner','workspace_admin') or exists (select 1 from public.workspace_resource_members r where r.workspace_id = p_workspace_id and r.application_key = 'voiceup' and r.resource_type = 'campaign'
       and r.resource_id = p_campaign_id and r.user_id = m.user_id and r.role = 'campaign_admin' and r.active))
   group by m.user_id

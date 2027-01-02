@@ -68,7 +68,7 @@ returns jsonb language sql stable set search_path = pg_catalog, public as $$
     'repliedOn', p.replied_on, 'followUpOn', p.follow_up_on, 'followUpNote', p.follow_up_note, 'updatedAt', p.updated_at, 'attachments', p.attachments,
     'stage', public.voiceup_authority_communication_stage(p), 'officeReference', p.office_reference, 'acknowledgedOn', p.acknowledged_on, 'escalatedOn', p.escalated_on, 'escalatedTo', p.escalated_to,
     'closedOn', p.closed_on, 'outcome', p.closed_outcome, 'reviewRequestedAt', case when p.status = 'draft' then p.review_requested_at end,
-    'assignedTo', p.assigned_to, 'assignedName', (select m.email from public.voiceup_workspace_members m where m.workspace_id = p.workspace_id and m.user_id = p.assigned_to limit 1),
+    'assignedTo', p.assigned_to, 'assignedName', (select u.email::text from auth.users u where u.id = p.assigned_to and exists (select 1 from public.voiceup_workspace_members m where m.workspace_id = p.workspace_id and m.user_id = p.assigned_to) limit 1),
     'evidence', p.evidence, 'summaryKey', p.summary_key)
   || case when p_full then jsonb_build_object('body', p.body, 'templateVersion', p.template_version, 'participantConsent',
        case when p.appeal_id is null then null when exists (select 1 from public.voiceup_individual_appeals a where a.id = p.appeal_id and a.withdrawn_at is null) then 'agreed' else 'withdrawn' end)

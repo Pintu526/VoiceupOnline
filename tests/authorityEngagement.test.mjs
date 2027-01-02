@@ -92,9 +92,9 @@ describe("authority engagement in the database", () => {
   it("assigns only people who may open the history, and shows each their own letters", async () => {
     const { id, rev } = await sent();
     for (const person of [STRANGER, SUPPORTER, GONE]) await no(step("assign", id, rev, { person }), "person_unknown");
-    const r = await step("assign", id, rev, { person: CAMPAIGN }); assert.equal(r.assignedName, "3@example.test");
+    const r = await step("assign", id, rev, { person: CAMPAIGN }); assert.equal(r.assignedName, "p3@example.test");
     assert.equal((await list({ mine: true }, { as: CAMPAIGN })).total, 1); assert.equal((await list({ mine: true })).total, 0); assert.equal((await overview({ as: CAMPAIGN })).mine, 1);
-    assert.deepEqual((await overview()).team.map((t) => t.name), ["1@example.test", "2@example.test", "3@example.test", "6@example.test"]);
+    assert.deepEqual((await overview()).team.map((t) => t.name), ["p1@example.test", "p2@example.test", "p3@example.test", "p6@example.test"]);
     assert.equal((await step("assign", id, rev + 1, {})).assignedTo, null);
   });
   it("keeps evidence as a campaign document or a secure address, and nothing else", async () => {

@@ -309,3 +309,13 @@ test('the letter is kept once after creation, never in a restored trial, and a f
   fail=false;const again=c.nodes().filter(n=>n.type==='button'&&n.props.children==='Try again').at(-1);again.props.onClick();await settle();
   assert.equal(c.nodes().find(n=>n.props.className==='vu-trial-kept').props.role,'status');
 });
+test('without an account service the brief is kept for this tab and comes back',async()=>{
+  const broken={getSupporterAuthClient:()=>{throw Error('not configured');}};
+  const w=wizard({auth:broken,storedOwner:'guest'});await w.ready();assert.equal(nameField(w),draft.campaignName);assert.equal(JSON.parse(w.tab.get(w.key)).owner,'guest');
+  const other=wizard({auth:broken,storedOwner:'user:somebody'});await other.ready();assert.equal(nameField(other),'','the brief of a signed-in person is not shown');
+});
+test('a goal outside its limits is named, and zero participants stays zero',async()=>{
+  const w=wizard();await w.ready();const goals=()=>w.nodes().filter(n=>n.type==='input'&&n.props.type==='number');
+  goals()[1].props.onChange({target:{value:'0'}});w.render();assert.equal(goals()[1].props.value,0);assert.equal(goals()[1].props['aria-invalid'],undefined);
+  goals()[0].props.onChange({target:{value:''}});w.render();assert.equal(goals()[0].props['aria-invalid'],true);assert.equal(goals()[0].props['aria-describedby'],'onboarding-error-goals');
+});

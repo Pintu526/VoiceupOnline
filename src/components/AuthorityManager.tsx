@@ -8,7 +8,7 @@ import {
   approveOfficeContacts, contactState, findOffice, officeHasNews, officesOfState, officeToAuthority, searchOffices, takeOfficeNews,
   withdrawOfficeContacts
 } from "../businessOs/officialOffices/officialOffices";
-import { quickPlaces, type QuickPlace } from "../businessOs/officialOffices/quickPlaces";
+import { placeOfCodes, quickPlaces, type QuickPlace } from "../businessOs/officialOffices/quickPlaces";
 import { authorityWords } from "../authority/copy";
 import { institutionLevelName, institutionLevelOf, institutionLevels, type InstitutionLevel } from "../authority/levels";
 import { authorityParts, partWords, recommendAuthorities, recommendedSelection } from "../authority/recommend";
@@ -169,8 +169,8 @@ export function AuthorityManager({ campaign, authorities, locked, trial = false,
       const reading = await new BrowserGPSAdapter().requestPosition();
       if (!validFix(reading) || reading.accuracyMeters > 1000) throw new Error("poor");
       const { reverse } = await import("../businessOs/location/smart/map"), hit = await reverse(reading.latitude, reading.longitude);
-      const official = hit && (await import("../businessOs/location/smart/catalog")).districtAt(hit.state, hit.district);
-      const known = official && quickPlaces(official.district ?? "", 20).find(item => item.kind === "district" && item.name.toLowerCase() === official.district?.toLowerCase() && item.state === official.state);
+      const states = (await import("../businessOs/location/smart/districts.json")).default as Record<string, { name: string }>;
+      const known = hit && placeOfCodes(hit.state, states[hit.state]?.name ?? "", hit.district);
       if (!known) throw new Error("none");
       setPlace(known); setFinding("");
     } catch { setFinding("notFound"); }

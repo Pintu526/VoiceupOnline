@@ -497,8 +497,9 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   }[language];
   const trialDistrict = draft.trialDistrict ?? "", w = authorityWords(language);
   const [letterState, setLetterState] = useState<"" | "keeping" | "kept" | "lost" | "earlier">("");
-  const validGoals = Number.isInteger(supporterGoal) && supporterGoal >= 25 && supporterGoal <= 1000000 &&
-    Number.isInteger(activeParticipantGoal) && activeParticipantGoal >= 0 && activeParticipantGoal <= 1000000;
+  const validSupporterGoal = Number.isInteger(supporterGoal) && supporterGoal >= 25 && supporterGoal <= 1000000;
+  const validActiveGoal = Number.isInteger(activeParticipantGoal) && activeParticipantGoal >= 0 && activeParticipantGoal <= 1000000;
+  const validGoals = validSupporterGoal && validActiveGoal;
   function clearReview() {
     setMedia([]); setMediaBusy(false);
     setReview(null);
@@ -608,7 +609,12 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
         resetBrief();
       }).data;
       unsubscribe = () => subscription.unsubscribe();
-    } catch { /* Keep edits in memory if Auth cannot identify the session. */ }
+    } catch {
+      // Without an account service nobody is signed in: the brief is kept for this tab as a guest's.
+      ownerRef.current = "guest"; setDraftOwner("guest");
+      const restored = loadDraft("guest");
+      setDraft(current => hasBriefContent(current) ? current : restored);
+    }
     return () => { active = false; unsubscribe?.(); operationsRef.current.invalidate(); };
   }, [open]);
 
@@ -780,7 +786,11 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   async function submitBasics(event: FormEvent) {
     if(mediaBusy){event.preventDefault();return;}
     event.preventDefault();
-    if (!validGoals) { briefRef.current?.querySelectorAll("details")[1]?.setAttribute("open", ""); return; }
+    if (!validGoals) {
+      const goals = briefRef.current?.querySelector("[data-goals]");
+      goals?.setAttribute("open", ""); goals?.querySelector<HTMLInputElement>("input[aria-invalid=true]")?.focus();
+      return;
+    }
     if (!otpPolicyReady) {
       const missing = validateDraft(draft, selectedOtpChannel);
       setErrors(missing);
@@ -1262,14 +1272,14 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     </select>
                   </label>
                 )}
-                <details style={{ gridColumn: "1 / -1" }}>
+                <details data-goals="">
                   <summary>{labels[0]}</summary>
-                  <label className="field">{labels[1]}<input type="number" min={25} max={1000000} value={supporterGoal || ""} onChange={e => { updateDraft({ supporterGoal: Number(e.target.value) }); }} />
+                  <label className="field">{labels[1]}<input type="number" min={25} max={1000000} value={supporterGoal || ""} aria-invalid={!validSupporterGoal || undefined} aria-describedby={validGoals ? undefined : "onboarding-error-goals"} onChange={e => { updateDraft({ supporterGoal: Number(e.target.value) }); }} />
 <GoalNumberWords value={supporterGoal || ""} /></label>
-                  <label className="field">{labels[2]}<input type="number" min={0} max={1000000} value={activeParticipantGoal || ""} placeholder="0" onChange={e => { updateDraft({ activeParticipantGoal: Number(e.target.value) }); }} />
+                  <label className="field">{labels[2]}<input type="number" min={0} max={1000000} value={draft.activeParticipantGoal ?? ""} placeholder="0" aria-invalid={!validActiveGoal || undefined} aria-describedby={validGoals ? undefined : "onboarding-error-goals"} onChange={e => { updateDraft({ activeParticipantGoal: e.target.value === "" ? undefined : Number(e.target.value) }); }} />
 <GoalNumberWords value={activeParticipantGoal || ""} /></label>
                 </details>
-                {!validGoals && <p role="alert">{labels[12]}</p>}
+                {!validGoals && <p id="onboarding-error-goals" className="field-error" role="alert">{labels[12]}</p>}
                 <CampaignMedia files={media} language={language} pending={setMediaBusy} change={files=>{updateDraft({}); setMedia(files);}} />
                 <div className="brief-trial">
                   <Sparkles size={24} />
@@ -1357,7 +1367,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                   <select
                     autoComplete="country-name"
                     value={draft.country}
-                    aria-invalid={Boolean(errors.country)}
+                    aria-invalid={Boolean(errors.country)} aria-describedby="onboarding-error-country"
                     onChange={(event) => updateDraft({ country: event.target.value, countryChosen: true })}
                   >
                     {!draft.country && <option value="">{onboardingMessage(language, "Choose a country")}</option>}
@@ -1366,7 +1376,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     ))}
                     <option value="Other">{onboardingMessage(language, "Another place")}</option>
                   </select>
-                  <small>
+                  <small id="onboarding-error-country" role={errors.country ? "alert" : undefined} className={errors.country ? "field-error" : undefined}>
                     {errors.country ? onboardingMessage(language, "Choose a country.") : draft.countryChosen || !tracking.detectedCountry ? "" : briefCopy.countryHint}
                   </small>
                 </label>

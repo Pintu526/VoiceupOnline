@@ -93,3 +93,16 @@ test("a letter keeps its language, and its printed page runs nothing that somebo
   assert.doesNotMatch(page, /<script|<img/); assert.match(page, /lang="hi"/); assert.match(page, /सेवा में/);
   assert.equal(readTrialLetter({ id: "1", request: "2", locale: "en", subject: "", body: "" }), undefined);
 });
+test("the place search names the same districts and blocks as the LGD dataset without loading it", async () => {
+  const { odishaLgdDataset } = await import("../src/businessOs/geography/OdishaLgdGenerated.ts"), { placeOfCodes, quickPlaces } = await import("../src/businessOs/officialOffices/quickPlaces.ts");
+  const { ODISHA_BLOCK_CONSTITUENCY_MAPPINGS } = await import("../src/businessOs/electoral/electoralAuthorityResolver.ts");
+  const districts = new Map(odishaLgdDataset.nodes.filter((n) => n.level === "district" && n.active).map((n) => [n.id, n.name]));
+  const blocks = odishaLgdDataset.nodes.filter((n) => n.level === "block" && n.active).map((n) => `${n.ancestorIds.map((id) => districts.get(id)).find(Boolean)}|${n.name}`).sort();
+  assert.deepEqual(ODISHA_BLOCK_CONSTITUENCY_MAPPINGS.map((b) => `${b.lgdDistrictName}|${b.blockName}`).sort(), blocks);
+  for (const [id, name] of districts) assert.equal(placeOfCodes("21", "ODISHA", id.split("-").at(-1))?.name, name);
+  assert.equal(placeOfCodes("21", "ODISHA", "99999"), undefined); assert.equal(placeOfCodes("10", "BIHAR", "1").kind, "state"); assert.equal(quickPlaces("cuttack")[0].name, "Cuttack");
+  // Nothing that /start opens may reach the dataset, not even through a second file.
+  const seen = new Set(), resolve = (from, name) => { const at = new URL(name, from); return [at, new URL(at + ".ts"), new URL(at + ".tsx"), new URL(at + "/index.ts")].find((u) => fs.existsSync(u) && fs.statSync(u).isFile()); };
+  (function walk(file) { if (!file || seen.has(file.href)) return; seen.add(file.href); if (!/\.tsx?$/.test(file.pathname)) return; for (const [, name] of fs.readFileSync(file, "utf8").matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?["'](\.[^"']+)["']/gm)) walk(resolve(file, name)); })(new URL("../src/authority/TrialAuthorities.tsx", import.meta.url));
+  assert.ok(seen.size > 15); assert.equal([...seen].some((file) => /OdishaLgdGenerated|src\/geography\.ts/.test(file)), false);
+});

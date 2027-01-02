@@ -177,11 +177,14 @@ describe("authority communication history in the database", () => {
 
   it("the rollback keeps records, and the migration takes them up again", async () => {
     const before = (await list()).all; await c.db.exec("reset role");
+    // Rollbacks run in the opposite order of the migrations: the one that builds on this history goes first.
+    await c.db.exec(c.file("rollbacks/20270102100000_authority_engagement.rollback.sql"));
     await c.db.exec(c.file("rollbacks/20270101010000_authority_communication_history.rollback.sql"));
     await no(list(), "does not exist");
     await c.db.exec(c.file("migrations/20270101010000_authority_communication_history.sql"));
     assert.equal((await list()).all, before);
     await c.db.exec("reset role; drop trigger voiceup_authority_communication_guard on public.voiceup_authority_communication_events; drop trigger voiceup_authority_communication_guard on public.voiceup_authority_communications; delete from public.voiceup_authority_communication_events; delete from public.voiceup_authority_communications;");
+    await c.db.exec(c.file("rollbacks/20270102100000_authority_engagement.rollback.sql")); // now that no record is left, its columns and table go too
     await c.db.exec(c.file("rollbacks/20270101010000_authority_communication_history.rollback.sql"));
     assert.equal((await c.all("select count(*)::int n from pg_class where relname like 'voiceup_authority_communication%'"))[0].n, 0);
     assert.equal((await c.all("select count(*)::int n from pg_proc where proname like 'voiceup%authority_communication%' or proname = 'voiceup_record_authority_delivery'"))[0].n, 0);

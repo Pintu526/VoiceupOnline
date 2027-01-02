@@ -1,6 +1,6 @@
 import {validManifest} from "../../../src/campaignStudio/media.ts";
 import {assetBucket,assetFolder,assetKey,trialAssetScope} from "../_shared/campaignAssetScope.ts";
-import { trialOfficeRule } from "../../../src/campaignStudio/trialAuthorities.ts";
+import { resolveTrialAuthorities, trialOfficeRule } from "../../../src/campaignStudio/trialAuthorities.ts";
 import { validTrialTargets, reviewSignature } from "../_shared/trialReview.ts";
 import {
   corsHeaders,
@@ -93,7 +93,20 @@ function buildPublicUrl(origin: string, slug: string) {
   return `${origin.replace(/\/$/, "")}/c/${slug}`;
 }
 
-function buildState(payload: any, workspaceId: string, existingSlugs: string[], verifiedUserId: string, publicOrigin: string) {
+/** The offices of this trial, read from the register. The older single choice (officeId) is understood as well. */
+function chosenAuthorities(payload: any, researchIsPrivate: boolean) {
+  const country = String(payload.country || "India"), state = String(payload.trialState ?? ""), district = String(payload.trialDistrict ?? "");
+  let chosen = resolveTrialAuthorities(country, state, district, payload.authorityChoice, new Date());
+  if (chosen && payload.officeId && !payload.authorityChoice) {
+    const office = trialOfficeRule(country, state, payload.officeId);
+    chosen = office && { ...chosen, authorities: [office], main: office.id };
+  }
+  // Without the trigger that keeps research out of the public index, sources and published contacts are not stored.
+  return chosen && !researchIsPrivate ? { ...chosen, authorities: chosen.authorities.map(({ intelligence: _private, ...rule }) => rule) } : chosen;
+}
+
+function buildState(payload: any, workspaceId: string, existingSlugs: string[], verifiedUserId: string, publicOrigin: string,
+  chosen: NonNullable<ReturnType<typeof chosenAuthorities>>) {
   const campaignId = payload.campaignMedia?.length ? "cmp-trial-"+workspaceId.slice("workspace-onboarding-".length) : createId("cmp");
   const userId = verifiedUserId;
   const tenantId = createId("tenant");
@@ -139,7 +152,7 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     signatureWalletBalanceInr: 0,
     signaturePinPrefix: "VUP"
   };
-  const office = trialOfficeRule(country, payload.trialState, payload.officeId);
+  const district = String(payload.trialDistrict ?? "");
   const campaign = {
     id: campaignId,
     title,
@@ -147,11 +160,14 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     category: inferCategory(`${payload.campaignName} ${payload.campaignGoal}`),
     description: String(payload.campaignGoal).trim(),
     appealContent: `I support "${title}" and request the relevant authority, community leaders, and stakeholders to take timely action. ${String(payload.campaignGoal || "").trim()}`,
-    authorityTargetLevel: payload.trialState ? "state" : "country",
+    authorityTargetLevel: chosen.level,
     authoritySelectionMode: "admin_enforced",
-    selectedAuthorityId: office?.id ?? "",
-    geographyMode: "global",
-    campaignScope: payload.trialState ? "state_province" : country === "Other" ? "global" : "national",
+    selectedAuthorityId: chosen.main,
+    ...(chosen.also.length ? { secondaryAuthorityIds: chosen.also } : {}),
+    ...(chosen.cc.length ? { ccAuthorityIds: chosen.cc } : {}),
+    // A state of India uses the Indian places and offices everywhere else in CampaignOS. Other countries keep the worldwide form.
+    geographyMode: payload.trialState ? "india_detailed" : "global",
+    campaignScope: district ? "local" : payload.trialState ? "state_province" : country === "Other" ? "global" : "national",
     country,
     donationEnabled: false,
     donationLockedBySaas: false,
@@ -162,10 +178,10 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     donationAllowOneTime: true,
     donationAllowRecurring: false,
     state: payload.trialState,
-    district: "",
+    district,
     block: "",
     panchayat: "",
-    location: [payload.trialState, country].filter(Boolean).join(", "),
+    location: [district, payload.trialState, country].filter(Boolean).join(", "),
     postalCode: "",
     startDate: new Date().toISOString().slice(0, 10),
     endDate: addDaysIso(30),
@@ -238,7 +254,7 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     state: {
       campaigns: [campaign],
       signers: [],
-      authorities: office ? [office] : [],
+      authorities: chosen.authorities,
       organization,
       scanItems: [],
       locationOverrides: {},
@@ -380,9 +396,11 @@ Deno.serve(async (req) => {
         if(error || !available.has(await assetKey(folder,file))) return jsonResponse({error:"Missing attachment"},409);
       }
     }
-    const candidate = buildState(payload, bootstrapWorkspaceId, [], caller.id, resolvePublicOrigin());
+    const { data: researchIsPrivate, error: researchError } = await admin.rpc("voiceup_authority_research_writes_supported");
+    const chosen = chosenAuthorities(payload, !researchError && researchIsPrivate === true);
+    if (!chosen) return jsonResponse({error:"Office outside campaign scope."},400);
+    const candidate = buildState(payload, bootstrapWorkspaceId, [], caller.id, resolvePublicOrigin(), chosen);
     const { adminUrl: _admin, adminPasscode: _pass, adminEmail: _email, id: _id, slug: _slug, shareUrl: _url, ...content } = candidate.result.campaign;
-    if (payload.officeId && !content.selectedAuthorityId) return jsonResponse({error:"Office outside campaign scope."},400);
     const revision = { authorities: candidate.state.authorities, campaign: content, organization: { name: candidate.result.organization.name } };
     const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     if (reviewing) {
@@ -574,7 +592,8 @@ Deno.serve(async (req) => {
       workspaceId,
       (existingSlugRows.data ?? []).map((item: any) => item.normalized_slug),
       caller.id,
-      resolvePublicOrigin()
+      resolvePublicOrigin(),
+      chosen
     );
     // Keep dates identical to the authenticated review even across midnight.
     Object.assign(built.result.campaign, content);

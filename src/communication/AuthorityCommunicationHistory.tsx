@@ -1,9 +1,13 @@
 import "./authorityCommunication.css";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Campaign } from "../types";
+import type { AuthorityRule, Campaign } from "../types";
+import type { LetterStart } from "../authority/EngagementOverview";
+import { communicationStages, engagementEvents, engagementPhrase, outcomes, stageWords } from "../authority/engagementWords";
+import { LetterSteps } from "../authority/LetterSteps";
+import { printLetter } from "../authority/letter";
 import {
-  communicationsCsv, communicationStatuses, markDeviceRecordsTaken, readDeviceRecords, refusalWords,
-  type AuthorityCommunication, type AuthorityCommunicationAction, type AuthorityCommunicationEvent, type AuthorityCommunicationFilters, type AuthorityCommunicationPage
+  communicationsCsv, communicationStatuses, markDeviceRecordsTaken, readDeviceRecords, refusalWords, engagementRefusal,
+  type AuthorityCommunication, type AuthorityCommunicationAction, type AuthorityCommunicationEvent, type AuthorityCommunicationFilters, type AuthorityCommunicationPage, type EngagementOverview
 } from "../businessOs/authorityCommunications";
 import { StatusText } from "../design/kit";
 import { Empty, Problem, problemOf, problemSentence } from "../design/problem";
@@ -23,10 +27,13 @@ const steps: Record<Step, { title: string; button: string; date?: string; note: 
 };
 const indiaDay = (at: number) => new Date(at + 5.5 * 3600e3).toISOString().slice(0, 10);
 
-export function AuthorityCommunicationHistory({ campaign, onWrite }: { campaign: Campaign; onWrite: (draft?: AuthorityCommunication) => void }) {
+export function AuthorityCommunicationHistory({ campaign, authorities = [], organisation = "", startStage, startLetter, onWrite }: {
+  campaign: Campaign; authorities?: readonly AuthorityRule[]; organisation?: string; startStage?: string; startLetter?: string; onWrite: (draft?: AuthorityCommunication, start?: LetterStart) => void;
+}) {
   const { language } = useTranslation(), say = (english: string) => phrase(language, english), number = (value: number) => value.toLocaleString(`${language}-IN`);
+  const also = (english: string) => engagementPhrase(language, english), [team, setTeam] = useState<EngagementOverview["team"]>([]);
   const service = useAuthorityCommunications(campaign.id);
-  const [filters, setFilters] = useState<AuthorityCommunicationFilters>({}), [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<AuthorityCommunicationFilters>(startStage ? { stage: startStage } : {}), [search, setSearch] = useState("");
   const [page, setPage] = useState<AuthorityCommunicationPage>(), [failure, setFailure] = useState<unknown>(), [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<Full>(), [openFailure, setOpenFailure] = useState<unknown>(), [step, setStep] = useState<Step>();
   const [on, setOn] = useState(""), [note, setNote] = useState(""), [busy, setBusy] = useState(false), [message, setMessage] = useState<{ bad: boolean; text: string }>();
@@ -34,7 +41,7 @@ export function AuthorityCommunicationHistory({ campaign, onWrite }: { campaign:
   const asked = useRef(0), openId = useRef(""), attempt = useRef(""), detail = useRef<HTMLElement>(null);
   const today = indiaDay(Date.now()), [wide] = useState(() => window.innerWidth > 760);
   const date = (value: string | null, time = false) => value ? new Date(value.length === 10 ? `${value}T00:00:00+05:30` : value).toLocaleString(`${language}-IN`, { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", ...(time ? { hour: "numeric", minute: "2-digit" } : {}) }) : "";
-  const explain = (error: unknown) => say(refusalWords(error) ?? "") || problemSentence(problemOf(error), language);
+  const explain = (error: unknown) => also(engagementRefusal(error) ?? "") || problemSentence(problemOf(error), language);
 
   const load = useCallback(async (after?: string) => {
     const turn = ++asked.current; setLoading(true); setFailure(undefined);
@@ -44,6 +51,7 @@ export function AuthorityCommunicationHistory({ campaign, onWrite }: { campaign:
     } catch (error) { if (turn === asked.current) setFailure(error); } finally { if (turn === asked.current) setLoading(false); }
   }, [service, filters]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void service.overview().then((found) => setTeam(found.team), () => setTeam([])); if (startLetter) void show(startLetter); }, [service]);
   useEffect(() => { const wait = setTimeout(() => setFilters((old) => (old.search ?? "") === search.trim() ? old : { ...old, search: search.trim() || undefined }), 350); return () => clearTimeout(wait); }, [search]);
   const show = async (id: string) => {
     openId.current = id; setOpen((old) => old?.id === id ? old : undefined); setOpenFailure(undefined); setStep(undefined);
@@ -58,7 +66,7 @@ export function AuthorityCommunicationHistory({ campaign, onWrite }: { campaign:
       await service.act(action, open.id, open.revision, input, attempt.current);
       attempt.current = ""; setStep(undefined); await show(open.id); await load(); setMessage({ bad: false, text: say("Kept in the history.") });
     } catch (error) {
-      if (refusalWords(error)) attempt.current = "";
+      if (engagementRefusal(error)) attempt.current = "";
       if (/communication_changed/.test(error instanceof Error ? error.message : "")) await show(open.id);
       setMessage({ bad: true, text: explain(error) });
     } finally { setBusy(false); }
@@ -67,9 +75,10 @@ export function AuthorityCommunicationHistory({ campaign, onWrite }: { campaign:
     setBusy(true); setMessage(undefined);
     try {
       const all = await service.export(filters);
-      const rows = [["Date", "Authority name", "Department", "Copy to", "How it goes out", "Address", "Address check", "Language", "Status", "Subject", "Text of the letter", "Documents", "Approved on", "Sent on", "Reply received on", "Reason", "Follow up on"].map(say),
+      const rows = [["Date", "Authority name", "Department", "Copy to", "How it goes out", "Address", "Address check", "Language", "Status", "Subject", "Text of the letter", "Documents", "Approved on", "Sent on", "Reply received on", "Reason", "Follow up on"].map(say).concat(["Reference", "Receipt given on", "Higher office", "Result", "Looked after by"].map(also)),
         ...all.items.map((item) => [date(item.createdAt, true), item.authority.name, item.authority.department, item.copies.map((copy) => copy.name).join("; "), say(channelWords[item.channel]), item.contact ?? "", say(contactWords[item.contactState]), letterLanguages.find(([id]) => id === item.locale)![1],
-          say(statusWords[item.status][0]), item.subject, item.body ?? "", item.attachments.map((file) => file.name).join("; "), date(item.approvedAt, true), date(item.sentOn), date(item.repliedOn), item.failure ?? "", date(item.followUpOn)])];
+          also(item.stage ? stageWords[item.stage][0] : statusWords[item.status][0]), item.subject, item.body ?? "", item.attachments.map((file) => file.name).join("; "), date(item.approvedAt, true), date(item.sentOn), date(item.repliedOn), item.failure ?? "", date(item.followUpOn),
+          item.officeReference ?? "", date(item.acknowledgedOn ?? null), item.escalatedTo?.name ?? "", item.outcome ? also(outcomes.find(([id]) => id === item.outcome)![1]) : "", item.assignedName ?? ""])];
       const url = URL.createObjectURL(new Blob([communicationsCsv(rows)], { type: "text/csv;charset=utf-8" })), link = document.createElement("a");
       link.href = url; link.download = `authority-communication-${campaign.slug || "campaign"}-${today}.csv`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
       setMessage({ bad: false, text: say(all.more ? "The newest 2,000 records were saved. Narrow the dates to save the older ones." : "The list was saved on this device. The export is noted in the history.") });
@@ -84,8 +93,8 @@ export function AuthorityCommunicationHistory({ campaign, onWrite }: { campaign:
       setMessage(result.refused.length ? { bad: true, text: say("Some records on this device could not be taken over. They stay on this device.") } : { bad: false, text: say("The records of this device are now in the history.") });
     } catch (error) { setMessage({ bad: true, text: explain(error) }); } finally { setBusy(false); }
   }
-  const narrow = (key: keyof AuthorityCommunicationFilters, value: string) => setFilters((old) => ({ ...old, [key]: value || undefined, ...(key === "status" ? { due: undefined } : {}) }));
-  const filtered = Object.values(filters).some(Boolean), status = (item: AuthorityCommunication) => <StatusText tone={statusWords[item.status][1]}>{say(statusWords[item.status][0])}</StatusText>;
+  const narrow = (key: keyof AuthorityCommunicationFilters, value: string) => setFilters((old) => ({ ...old, [key]: value || undefined, ...(key === "status" || key === "stage" ? { due: undefined } : {}) }));
+  const filtered = Object.values(filters).some(Boolean), status = (item: AuthorityCommunication) => item.stage ? <StatusText tone={stageWords[item.stage][1]}>{also(stageWords[item.stage][0])}</StatusText> : <StatusText tone={statusWords[item.status][1]}>{say(statusWords[item.status][0])}</StatusText>;
   const notice = message && <p role={message.bad ? "alert" : "status"} className={message.bad ? "error-message" : "success-message"}>{message.text}</p>;
 
   if (failure && !page) return <section className="v-run-part"><Problem kind={/communication_denied/.test(String(failure)) ? "denied" : problemOf(failure)} title={say("The communication history could not be opened")} onRetry={() => load()}>
@@ -103,8 +112,11 @@ export function AuthorityCommunicationHistory({ campaign, onWrite }: { campaign:
         {(["record_sent", "record_reply", "record_failure", "follow_up", "withdraw"] as Step[]).filter((item) => ({
           record_sent: ["approved", "recorded_manually"], record_reply: ["approved", "recorded_manually", "submitted_to_provider", "delivered"], record_failure: ["approved", "recorded_manually"],
           follow_up: ["approved", "queued", "submitted_to_provider", "delivered", "failed", "recorded_manually"], withdraw: ["draft", "approved"]
-        } as Record<Step, string[]>)[item].includes(open.status)).map((item) => <button key={item} type="button" className="secondary-button" aria-expanded={step === item} onClick={() => step === item ? setStep(undefined) : begin(item)}>{say(steps[item].title)}</button>)}
+        } as Record<Step, string[]>)[item].includes(open.status) && !open.closedOn).map((item) => <button key={item} type="button" className="secondary-button" aria-expanded={step === item} onClick={() => step === item ? setStep(undefined) : begin(item)}>{say(steps[item].title)}</button>)}
         {open.status === "failed" && open.attempts < 5 && <button type="button" className="primary-button" disabled={busy} onClick={() => void act("retry")}>{say("Allow another attempt")}</button>}
+        {open.escalatedTo?.id && !open.closedOn && authorities.some((item) => item.id === open.escalatedTo!.id) && <button type="button" className="primary-button" onClick={() => onWrite(undefined, { authorityId: open.escalatedTo!.id })}>{also("Write to the higher office")}</button>}
+        <button type="button" className="secondary-button" onClick={() => printLetter({ locale: open.locale, date: new Date(open.approvedAt ?? open.createdAt).toLocaleDateString(`${open.locale}-IN`, { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }), subject: open.subject, body: open.body ?? "", organisation,
+          to: [open.authority.name, open.authority.position, open.authority.department, open.channel === "physical_submission" ? open.contact ?? "" : ""].filter((value, i, all) => value && all.indexOf(value) === i), copies: open.copies.map((copy) => copy.name), documents: open.attachments.map((file) => file.name), documentsTitle: say("Documents") })}>{also("Print or save as PDF")}</button>
       </div>
       {step && <form className="vu-history-step" onSubmit={(event) => { event.preventDefault(); void act(step, { ...(steps[step].date ? { on } : {}), note }); }}>
         <h3>{say(steps[step].title)}</h3>
@@ -112,20 +124,23 @@ export function AuthorityCommunicationHistory({ campaign, onWrite }: { campaign:
         <label className="field"><span>{say(steps[step].note)}</span><input value={note} maxLength={500} required={steps[step].noteNeeded} onChange={(event) => { attempt.current = ""; setNote(event.target.value); }} /></label>
         <div className="v-run-ways"><button className="primary-button" disabled={busy}>{say(steps[step].button)}</button><button type="button" className="v-quiet" onClick={() => setStep(undefined)}>{say("Cancel")}</button></div>
       </form>}
+      <LetterSteps key={`${open.id} ${open.revision}`} letter={open} campaign={campaign} authorities={authorities} team={team} service={service} language={language} today={today} onDone={async () => { await show(open.id); await load(); setMessage({ bad: false, text: say("Kept in the history.") }); }} />
       {open.followUpOn && <p className="vu-history-due" data-late={open.followUpOn <= today || undefined}><span><strong>{say("Follow up on")} {date(open.followUpOn)}</strong>{open.followUpNote && <> {open.followUpNote}</>}</span><button type="button" className="secondary-button" disabled={busy} onClick={() => void act("follow_up_done")}>{say("Mark as done")}</button></p>}
       <div className="vu-history-two">
         <section aria-labelledby="record-letter"><h3 id="record-letter">{say("The letter")}</h3>
           <dl className="vu-history-facts">{([
             ["Authority name", [open.authority.name, open.authority.position, open.authority.department].filter((v, i, all) => v && all.indexOf(v) === i).join(", ")], ["Copy to", open.copies.map((copy) => copy.name).join(", ")],
             ["How it goes out", say(channelWords[open.channel])], ["Address", open.contact ?? ""], ["Address check", `${say(contactWords[open.contactState])}${open.contactState === "verified" || open.contactState === "review_due" ? `, ${date(open.authority.reviewedOn ?? null)}` : ""}`],
-            ["Language", letterLanguages.find(([id]) => id === open.locale)![1]], ["Documents", open.attachments.map((file) => file.name).join(", ")], ["Sent on", date(open.sentOn)], ["Reply received on", date(open.repliedOn)], ["Message service", open.provider ? `${open.provider} ${open.providerReference ?? ""}` : ""]
-          ] as [string, string][]).filter(([, value]) => value).map(([name, value]) => <div key={name}><dt>{say(name)}</dt><dd>{value}</dd></div>)}
-          {open.authority.source && /^https:\/\//.test(open.authority.source) && <div><dt>{say("Official page")}</dt><dd><a href={open.authority.source} target="_blank" rel="noopener noreferrer">{new URL(open.authority.source).hostname}</a></dd></div>}</dl>
+            ["Language", letterLanguages.find(([id]) => id === open.locale)![1]], ["Documents", open.attachments.map((file) => file.name).join(", ")], ["Sent on", date(open.sentOn)], ["Reference", open.officeReference ?? ""], ["Receipt given on", date(open.acknowledgedOn ?? null)], ["Higher office", open.escalatedTo?.name ?? ""], ["Result", open.outcome ? also(outcomes.find(([id]) => id === open.outcome)![1]) : ""],
+            ["Looked after by", open.assignedName ?? ""], ["Reply received on", date(open.repliedOn)], ["Message service", open.provider ? `${open.provider} ${open.providerReference ?? ""}` : ""]
+          ] as [string, string][]).filter(([, value]) => value).map(([name, value]) => <div key={name}><dt>{also(name)}</dt><dd>{value}</dd></div>)}
+          {open.authority.source && /^https:\/\//.test(open.authority.source) && <div><dt>{say("Official page")}</dt><dd><a href={open.authority.source} target="_blank" rel="noopener noreferrer">{new URL(open.authority.source).hostname}</a></dd></div>}
+          {Boolean(open.evidence?.length) && <div><dt>{also("Evidence")}</dt><dd>{open.evidence!.map((item, i) => <span key={i} style={{ display: "block" }}>{item.link ? <a href={item.link} target="_blank" rel="noopener noreferrer">{item.name}</a> : item.name} ({date(item.addedOn)})</span>)}</dd></div>}</dl>
           <div className="vu-letter-page vu-letter-words" lang={open.locale}>{open.body}</div>
         </section>
         <section aria-labelledby="record-steps"><h3 id="record-steps">{say("What happened")}</h3>
-          <ol className="vu-history-line">{open.events.map((event) => <li key={event.id} data-kind={event.kind}><strong>{say(eventWords[event.kind] ?? event.kind)}{event.on && ` (${date(event.on)})`}</strong>
-            <small>{date(event.at, true)}, {event.role === "service" ? say("Message service") : event.you ? say("You") : event.by ?? say("A former member")}</small>{event.detail.note && <p>{event.detail.note}</p>}</li>)}</ol>
+          <ol className="vu-history-line">{open.events.map((event) => <li key={event.id} data-kind={event.kind}><strong>{also(eventWords[event.kind] ?? engagementEvents[event.kind] ?? event.kind)}{event.on && ` (${date(event.on)})`}</strong>
+            <small>{date(event.at, true)}, {event.role === "service" ? say("Message service") : event.you ? say("You") : event.by ?? say("A former member")}</small>{[event.detail.reference, event.detail.to, event.detail.evidence].filter(Boolean).map((value) => <p key={value}>{value}</p>)}{event.detail.note && <p>{event.detail.note}</p>}</li>)}</ol>
           {open.origin === "device" && <p className="v-run-note">{say("This record comes from a device, where it was written down by hand on")} {date(open.deviceRecordedAt, true)}. {say("It is no proof that the letter was sent or arrived.")}</p>}
         </section>
       </div>
@@ -140,9 +155,9 @@ export function AuthorityCommunicationHistory({ campaign, onWrite }: { campaign:
     {notice}
     {page && page.all > 0 && <>
       <div className="vu-history-counts" role="group" aria-label={say("Status")}>
-        <button type="button" aria-pressed={!filters.status && !filters.due} onClick={() => setFilters((old) => ({ ...old, status: undefined, due: undefined }))}>{say("All")} <b>{number(Object.values(page.counts).reduce((sum, value) => sum + (value ?? 0), 0))}</b></button>
-        {communicationStatuses.filter((item) => page.counts[item] || filters.status === item).map((item) => <button type="button" key={item} aria-pressed={filters.status === item} onClick={() => narrow("status", filters.status === item ? "" : item)}>{say(statusWords[item][0])} <b>{number(page.counts[item] ?? 0)}</b></button>)}
-        {(page.due > 0 || filters.due) && <button type="button" data-due="" aria-pressed={Boolean(filters.due)} onClick={() => setFilters((old) => ({ ...old, status: undefined, due: old.due ? undefined : true }))}>{say("Follow-up due")} <b>{number(page.due)}</b></button>}
+        <button type="button" aria-pressed={!filters.status && !filters.stage && !filters.due} onClick={() => setFilters((old) => ({ ...old, status: undefined, stage: undefined, due: undefined }))}>{say("All")} <b>{number(Object.values(page.counts).reduce((sum, value) => sum + (value ?? 0), 0))}</b></button>
+        {page.stages ? communicationStages.filter((item) => page.stages![item] || filters.stage === item).map((item) => <button type="button" key={item} aria-pressed={filters.stage === item} onClick={() => narrow("stage", filters.stage === item ? "" : item)}>{also(stageWords[item][0])} <b>{number(page.stages![item] ?? 0)}</b></button>) : communicationStatuses.filter((item) => page.counts[item] || filters.status === item).map((item) => <button type="button" key={item} aria-pressed={filters.status === item} onClick={() => narrow("status", filters.status === item ? "" : item)}>{say(statusWords[item][0])} <b>{number(page.counts[item] ?? 0)}</b></button>)}
+        {!page.stages && (page.due > 0 || filters.due) && <button type="button" data-due="" aria-pressed={Boolean(filters.due)} onClick={() => setFilters((old) => ({ ...old, status: undefined, due: old.due ? undefined : true }))}>{say("Follow-up due")} <b>{number(page.due)}</b></button>}
       </div>
       <details className="vu-history-more" open={wide || undefined}><summary>{say("Search and filter")}</summary><div className="vu-history-filters">
         <label className="v-find"><span>{say("Search in letters")}</span><input type="search" value={search} maxLength={200} onChange={(event) => setSearch(event.target.value)} /></label>
@@ -151,6 +166,7 @@ export function AuthorityCommunicationHistory({ campaign, onWrite }: { campaign:
         <label className="v-find"><span>{say("Language")}</span><select value={filters.locale ?? ""} onChange={(event) => narrow("locale", event.target.value)}><option value="">{say("All")}</option>{letterLanguages.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
         <label className="v-find"><span>{say("From")}</span><input type="date" max={today} value={filters.from ?? ""} onChange={(event) => narrow("from", event.target.value)} /></label>
         <label className="v-find"><span>{say("Until")}</span><input type="date" max={today} value={filters.to ?? ""} onChange={(event) => narrow("to", event.target.value)} /></label>
+        {page.stages && <label className="check-row"><input type="checkbox" checked={Boolean(filters.mine)} onChange={(event) => setFilters((old) => ({ ...old, mine: event.target.checked || undefined }))} />{also("Only letters I look after")}</label>}
       </div></details>
     </>}
     {failure !== undefined && <p role="alert" className="error-message">{explain(failure)} <button type="button" className="v-quiet" onClick={() => void load()}>{say("Try again")}</button></p>}

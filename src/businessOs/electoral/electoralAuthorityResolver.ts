@@ -1,4 +1,4 @@
-import type { AuthorityRule, CampaignCategory } from "../../types.ts";
+import type { AuthorityRule, CampaignCategory } from "../../contracts/authority.ts";
 import type { AuthorityDirectoryEntry } from "../../authorityDirectory.ts";
 import type {
   BlockConstituencyMapping,

@@ -1,4 +1,4 @@
-import type { AuthorityRule } from "../types.ts";
+import type { AuthorityRule } from "../contracts/authority.ts";
 import type { PublicOfficeholderProfile } from "../../supabase/functions/_shared/publicOfficeholderProfiles.ts";
 
 export const authorityIntelligenceFields = [

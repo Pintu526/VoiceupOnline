@@ -1,4 +1,6 @@
 import * as offices from '../src/campaignStudio/trialAuthorities.ts';
+import * as authorityCopy from '../src/authority/copy.ts';
+import * as authorityLetter from '../src/authority/letter.ts';
 import * as officialNames from '../src/i18n/officialNames.ts';
 import * as countries from '../src/onboarding/countries.ts';
 import assert from 'node:assert/strict';
@@ -23,12 +25,12 @@ const completion={userId:person.id,workspaceId:'fixture-w',tenantId:'fixture-t',
   organization:{id:'fixture-org'},campaign:{id:'fixture-c',title:'Fixture campaign',description:'Fixture description',slug:'fixture-c'},shareUrl:'',shortUrl:'',qrValue:''};
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 async function settle(){for(let i=0;i<12;i++)await Promise.resolve();}
-function wizard({initialUser=person,storedOwner='user:owner-1',confirmClear=true,auth:authOverrides={},backend:backendOverrides={},onComplete=async()=>structuredClone(completion),storageDenied=false,policy={...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['email'],operationalChannels:['email'],verificationRequired:true}}={}){
+function wizard({initialUser=person,storedOwner='user:owner-1',confirmClear=true,auth:authOverrides={},backend:backendOverrides={},onComplete=async()=>structuredClone(completion),storageDenied=false,keepLetter=async()=>{},kept={},policy={...otpPolicy.DEFAULT_ONBOARDING_OTP_POLICY,enabledChannels:['email'],operationalChannels:['email'],verificationRequired:true}}={}){
   const cells=[],effects=[],listeners=new Set(),timers=new Map(),calls=[];
   let cursor=0,open=true,timerId=0;
   const storage=new Map([['voiceup-onboarding-draft-v1',JSON.stringify(draft)]]);
   const key='voiceup-onboarding-tab-draft-v2';
-  const tab=new Map([[key,JSON.stringify({owner:storedOwner,draft})]]);
+  const tab=new Map([[key,JSON.stringify({owner:storedOwner,draft:{...draft,...kept}})]]);
   const authObservers=new Set();
   const browser={confirm:()=>confirmClear,
     sessionStorage:{getItem:k=>tab.get(k)??null,setItem(k,v){if(storageDenied)throw Error('storage denied');tab.set(k,v);},removeItem(k){if(storageDenied)throw Error('storage denied');tab.delete(k);}},
@@ -50,11 +52,13 @@ function wizard({initialUser=person,storedOwner='user:owner-1',confirmClear=true
     useMemo(fn,deps){const i=cursor++;if(!cells[i])cells[i]=fn();return cells[i];},
     useEffect(fn,deps){const i=cursor++,old=cells[i];if(!old||deps.some((v,n)=>!Object.is(v,old.deps[n]))){cells[i]={deps,cleanup:old?.cleanup};effects.push(()=>{cells[i].cleanup?.();cells[i].cleanup=fn();});}}
   };
-  react.useLayoutEffect=react.useEffect;
+  react.useLayoutEffect=react.useEffect;react.Suspense='suspense';react.lazy=()=>'lazy-part';
   const context=vm.createContext({exports:{},Error,HTMLElement:class {},window:browser,document:{referrer:''},navigator:{language:'en-IN',maxTouchPoints:0,userAgent:'fixture'},URLSearchParams,
     require(name){
       if(name.endsWith('/IndiaAdministrativeHierarchy'))return {INDIA_STATE_AND_UNION_TERRITORY_NAMES:['Odisha']};
       if(name.endsWith('/trialAuthorities'))return offices;
+      if(name.endsWith('/authority/copy'))return authorityCopy;if(name.endsWith('/authority/letter'))return authorityLetter;
+      if(name.endsWith('/authority/keepTrialLetter'))return {keepTrialLetter:async(...args)=>{calls.push('letter');return keepLetter(...args);}};
       if(name.endsWith('/CampaignMedia'))return {CampaignMedia:'media',CampaignDownloads:'downloads'};
       if(name.endsWith('/mediaClient'))return {};
       if(name.endsWith('/PreviewModes'))return {PreviewModes:'modes'};
@@ -275,4 +279,43 @@ test('verification alone cannot publish, editing discards approval and double co
   await Promise.all([publish(),publish()]);
   assert.equal(v.calls.filter(x=>x==='complete').length,1);
   assert.equal(v.success(),true);
+});
+
+const chosenOffices={main:'od-chief-minister',also:['od-law-secretary'],cc:['od-governor'],custom:[]};
+const keptLetter={id:'00000000-0000-4000-8000-000000000001',request:'00000000-0000-4000-8000-000000000002',locale:'or',subject:'ବିଷୟ',body:'ପତ୍ର'};
+const authorityPart=w=>w.nodes().find(n=>n.type==='lazy-part'&&n.props.onChange);
+test('chosen offices, place and letter return after a reload, and a tampered choice does not',async()=>{
+  const w=wizard({kept:{trialState:'Odisha',authorityChoice:chosenOffices,letter:keptLetter}});await w.ready();
+  assert.deepEqual(JSON.parse(JSON.stringify(authorityPart(w).props.choice)),chosenOffices);
+  assert.equal(authorityPart(w).props.letter.subject,'ବିଷୟ');
+  const bad=wizard({kept:{trialState:'Odisha',authorityChoice:{...chosenOffices,cc:['somebody-else']},letter:{...keptLetter,id:'x'}}});await bad.ready();
+  assert.equal(authorityPart(bad).props.choice,undefined);assert.equal(authorityPart(bad).props.letter,undefined);
+});
+test('another state clears the offices of the old one, and the browser sends ids only',async()=>{
+  let sent;const w=wizard({kept:{trialState:'Odisha',authorityChoice:chosenOffices,letter:keptLetter},backend:{reviewTrialCampaign:async d=>{sent=d;return{revision:completion,principal:person.id,expires:Date.now()+60000,signature:'s'};}}});
+  await w.ready();await w.brief();await w.send();w.code();await w.verify(false);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent.authorityChoice)),chosenOffices);assert.equal(sent.letter,undefined,'a letter is no part of what is published');
+  const v=wizard({kept:{trialState:'Odisha',authorityChoice:chosenOffices}});await v.ready();
+  authorityPart(v).props.onChange({trialState:'Bihar'});v.render();assert.equal(authorityPart(v).props.choice,undefined);
+});
+test('the letter is kept once after creation, never in a restored trial, and a failure can be repeated without undoing the campaign',async()=>{
+  const kept={trialState:'Odisha',authorityChoice:chosenOffices,letter:keptLetter};
+  const go=async options=>{const w=wizard({kept,...options});await w.ready();await w.brief();await w.send();w.code();await w.verify();await settle();return w;};
+  let seen;const a=await go({keepLetter:async(...args)=>{seen=args;}});assert.equal(a.success(),true);assert.equal(seen[0],'fixture-w');assert.equal(seen[2].request,keptLetter.request);
+  assert.equal(a.calls.filter(x=>x==='letter').length,1);
+  const b=await go({onComplete:async()=>({...structuredClone(completion),restored:true})});assert.equal(b.success(),true);assert.equal(b.calls.includes('letter'),false);
+  let fail=true;const c=await go({keepLetter:async()=>{if(fail)throw Error('offline');}});assert.equal(c.success(),true);
+  const alert=c.nodes().find(n=>n.props.className==='vu-trial-kept');assert.equal(alert.props.role,'alert');
+  fail=false;const again=c.nodes().filter(n=>n.type==='button'&&n.props.children==='Try again').at(-1);again.props.onClick();await settle();
+  assert.equal(c.nodes().find(n=>n.props.className==='vu-trial-kept').props.role,'status');
+});
+test('without an account service the brief is kept for this tab and comes back',async()=>{
+  const broken={getSupporterAuthClient:()=>{throw Error('not configured');}};
+  const w=wizard({auth:broken,storedOwner:'guest'});await w.ready();assert.equal(nameField(w),draft.campaignName);assert.equal(JSON.parse(w.tab.get(w.key)).owner,'guest');
+  const other=wizard({auth:broken,storedOwner:'user:somebody'});await other.ready();assert.equal(nameField(other),'','the brief of a signed-in person is not shown');
+});
+test('a goal outside its limits is named, and zero participants stays zero',async()=>{
+  const w=wizard();await w.ready();const goals=()=>w.nodes().filter(n=>n.type==='input'&&n.props.type==='number');
+  goals()[1].props.onChange({target:{value:'0'}});w.render();assert.equal(goals()[1].props.value,0);assert.equal(goals()[1].props['aria-invalid'],undefined);
+  goals()[0].props.onChange({target:{value:''}});w.render();assert.equal(goals()[0].props['aria-invalid'],true);assert.equal(goals()[0].props['aria-describedby'],'onboarding-error-goals');
 });

@@ -55,6 +55,8 @@ import type {
 import type { CampaignTemplate } from "../../campaignTemplates";
 import type { AuthorityDirectoryEntry } from "../../authorityDirectory";
 import { MoreAuthorities } from "./MoreAuthorities";
+import { LetterDrafts } from "../../authority/LetterDrafts";
+import { authorityWords } from "../../authority/copy";
 import { PortalSettings } from "../../movement/PortalSettings";
 import {
   getCurrentWorkspaceId,
@@ -1604,6 +1606,7 @@ export function CampaignsTab({
                     const values = { country: "India", state, district, block, panchayat: "", postalCode: "" };
                     setCampaignDraft({ ...campaignDraft, ...values, geographyMode: "india_detailed", location: block || district || state, locationReference: createUnverifiedLocationReference(values, "campaign_manual") });
                   }} />
+                <details className="wide authority-more-ways"><summary>{authorityWords(language)("moreWays")}</summary>
                 <div className="wide authority-intelligence-panel">
                   <div className="authority-intelligence-header">
                     <div>
@@ -1849,6 +1852,7 @@ export function CampaignsTab({
                       : tell(`Showing ${Math.min(filteredAuthorityDirectory.length, 12)} of ${filteredAuthorityDirectory.length} profiles. Local office details remain editable in uploaded authority rules.`)}
                   </p>
                 </div>
+                </details>
 
                 <Field label={t("campaignAdmin.fields.appealAuthority")}>
                   <select
@@ -1910,6 +1914,10 @@ export function CampaignsTab({
 
                 <MoreAuthorities campaign={campaignDraft} authorities={authorities} locked={authorityLocked}
                   primary={ownMlas ? say("The MLA of each signer’s constituency") : selectedAuthority || say("Default authority routing")} onChange={(next) => setCampaignDraft({ ...campaignDraft, ...next })} />
+                <LetterDrafts key={campaignDraft.id} campaign={activeCampaign?.id === campaignDraft.id ? activeCampaign : campaignDraft} organization={organization} authorities={authorities}
+                  saved={activeCampaign?.id === campaignDraft.id && activeCampaign.selectedAuthorityId === campaignDraft.selectedAuthorityId}
+                  canCommunicate={campaignEntitlements.features.communication_hub === true}
+                  onOpenCommunication={() => { const next = new URL(window.location.href); next.searchParams.set("tab", "engagement"); window.location.assign(next); }} />
 
                 <div className="wide upload-tools">
                   <div className="csv-upload-card">

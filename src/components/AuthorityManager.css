@@ -11,3 +11,14 @@
 .vu-office-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .25rem; }
 .vu-office-actions button, .vu-places button { min-height: 44px; }
 .vu-places { display: flex; flex-wrap: wrap; gap: .4rem; }
+.vu-recommended { display: grid; gap: .6rem; }
+.vu-recommended > button, .vu-own-open { justify-self: start; min-height: 44px; }
+.vu-recommended h6 { margin: .5rem 0 0; font-size: 1rem; font-weight: 700; }
+.vu-recommended section > .helper-text { margin: .1rem 0 .45rem; }
+.vu-office-contacts summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: .9rem; text-decoration: underline; text-underline-offset: .2em; }
+.vu-office small[data-stale] { color: #8a3f05; font-weight: 600; }
+.vu-own { display: grid; gap: .6rem; padding: .9rem; border: 1px solid var(--border, #dce3eb); border-radius: 10px; }
+.vu-own h5 { margin: 0; }
+.authority-more-ways > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.vu-office a { text-decoration: underline; text-underline-offset: .2em; }
+.vu-office-state { border-radius: 10px; }

@@ -18,6 +18,8 @@ import { phrase } from "../../i18n/phrases";
 import { canonicalFirstLocationLabel } from "../../businessOs/location/persistence/LocationReferenceGovernance.ts";
 import { CampaignCommunicationHub } from "../../communication/CampaignCommunicationHub";
 import { AuthorityCommunicationHistory } from "../../communication/AuthorityCommunicationHistory";
+import { EngagementOverview, type LetterStart } from "../../authority/EngagementOverview";
+import { engagementPhrase } from "../../authority/engagementWords";
 import type { AuthorityCommunication } from "../../businessOs/authorityCommunications";
 
 interface EngagementTabProps {
@@ -32,7 +34,7 @@ interface EngagementTabProps {
   copiedMessage: string;
   onCopyText: (text: string) => void;
 }
-type Part = "write" | "share" | "hub" | "history" | "services";
+type Part = "write" | "share" | "overview" | "hub" | "history" | "services";
 const agreed = (signer: Signer) => agreedChannels(signer).length > 0;
 
 export function EngagementTab(props: EngagementTabProps) {
@@ -48,6 +50,7 @@ function Messages({ authorities, activeCampaign, organization, integrations, cam
   const number = (value: number) => value.toLocaleString(`${language}-IN`);
   const [part, setPart] = useState<Part>("write");
   const [letter, setLetter] = useState<AuthorityCommunication>(); // a draft that is opened again from the history
+  const [start, setStart] = useState<LetterStart>(), [look, setLook] = useState<{ stage?: string; letter?: string }>({});
   const [group, setGroup] = useState("agreed");
   const publicUrl = getCampaignPublicUrl(organization, activeCampaign);
   const fill = (text: string) => say(text).split("{title}").join(activeCampaign.title).split("{link}").join(publicUrl);
@@ -97,8 +100,8 @@ function Messages({ authorities, activeCampaign, organization, integrations, cam
         <h1 id="messages-title">{say("Messages and sharing")}</h1>
         <p>{say("Write once, then send from your own phone or share the campaign page. VoiceUp does not send anything by itself yet.")}</p>
       </header>
-      <SectionTabs label={say("Parts of messages")} activeTab={part} onChange={(next) => { setLetter(undefined); setPart(next as Part); }} tabs={[
-        { id: "write", label: say("Write to supporters") }, { id: "share", label: say("Share the campaign page") }, { id: "hub", label: say("Authority communication") }, { id: "history", label: say("Communication history") }, { id: "services", label: say("Message services") }
+      <SectionTabs label={say("Parts of messages")} activeTab={part} onChange={(next) => { setLetter(undefined); setStart(undefined); setLook({}); setPart(next as Part); }} tabs={[
+        { id: "write", label: say("Write to supporters") }, { id: "share", label: say("Share the campaign page") }, { id: "overview", label: engagementPhrase(language, "Contact with authorities") }, { id: "hub", label: say("Authority communication") }, { id: "history", label: say("Communication history") }, { id: "services", label: say("Message services") }
       ]} />
       {copiedMessage && <p className="success-message" role="status">{copiedMessage}</p>}
 
@@ -150,8 +153,9 @@ function Messages({ authorities, activeCampaign, organization, integrations, cam
         </section>
       </div>}
 
-      {part === "hub" && <CampaignCommunicationHub key={`${activeCampaign.id} ${letter?.id ?? ""}`} campaign={activeCampaign} organization={organization} authorities={authorities} draft={letter} onOpenHistory={() => { setLetter(undefined); setPart("history"); }} />}
-      {part === "history" && <AuthorityCommunicationHistory key={activeCampaign.id} campaign={activeCampaign} onWrite={(draft) => { setLetter(draft); setPart("hub"); }} />}
+      {part === "overview" && <EngagementOverview key={activeCampaign.id} campaign={activeCampaign} authorities={authorities ?? []} onWrite={(next) => { setLetter(undefined); setStart(next); setPart("hub"); }} onOpenStage={(stage, id) => { setLook({ stage, letter: id }); setPart("history"); }} />}
+      {part === "hub" && <CampaignCommunicationHub key={`${activeCampaign.id} ${letter?.id ?? ""} ${start?.authorityId ?? ""} ${start?.summaryKey ?? ""}`} start={start} campaign={activeCampaign} organization={organization} authorities={authorities} draft={letter} onOpenHistory={() => { setLetter(undefined); setPart("history"); }} />}
+      {part === "history" && <AuthorityCommunicationHistory key={activeCampaign.id} campaign={activeCampaign} authorities={authorities} organisation={organization.name} startStage={look.stage} startLetter={look.letter} onWrite={(draft, next) => { setLetter(draft); setStart(next); setPart("hub"); }} />}
 
       {part === "services" && <div className="v-run-part">
         <p className="v-run-note">{say("With a message service connected, VoiceUp could send to many people at once and show what arrived. Until then nothing is sent, scheduled or counted here.")}</p>

@@ -61,6 +61,7 @@ test("only authorized Location closure consumers import the persistence contract
     "src/campaignStudio/editor.ts",
     "src/components/DependentCampaignParticipation.tsx",
     "src/constants/index.ts",
+    "src/contracts/authority.ts",
     "src/coordinators/types.ts",
     "src/dependentAccounts.ts",
     "src/fieldCollection/csvSupporterImport.ts",

@@ -1,7 +1,8 @@
 import type { CampaignGrowthConfiguration } from "./growth/configuration";
 import type { PersistedLocationReference } from "./businessOs/location/persistence/PersistedLocationReference.ts";
 import type { CampaignStudioPolicy } from "./campaignStudio/policy.ts";
-import type { AuthorityIntelligence } from "./businessOs/authorityIntelligence.ts";
+import type { AuthorityRule, AuthorityTargetLevel, CampaignCategory } from "./contracts/authority.ts";
+export type { AuthorityRule, AuthorityTargetLevel, CampaignCategory } from "./contracts/authority.ts";
 
 export type SignatureSource = "online" | "scan" | "field";
 
@@ -277,14 +278,6 @@ export type ConfirmationQueueStatus =
   | "suppressed"
   | "cancelled";
 
-export type CampaignCategory =
-  | "Civic"
-  | "Environment"
-  | "Education"
-  | "Health"
-  | "Transport"
-  | "Housing"
-  | "Other";
 
 export type BillingPlan =
   | "Free Trial"
@@ -360,7 +353,6 @@ export interface ScheduledPlanChange {
   requestedAt: string;
 }
 
-export type AuthorityTargetLevel = "district" | "state" | "country";
 export type AuthoritySelectionMode = "admin_enforced" | "public_choice";
 export type LocationGovernanceLevel = "none" | "state" | "district" | "block" | "panchayat";
 export type CampaignGeographyMode = "india_detailed" | "global";
@@ -668,39 +660,6 @@ export interface ScanCaptureMetadata {
   capturedByUserId?: string;
 }
 
-export interface AuthorityRule {
-  id: string;
-  name: string;
-  department: string;
-  position: string;
-  level: AuthorityTargetLevel | "any";
-  state: string;
-  district: string;
-  block?: string;
-  panchayat?: string;
-  address: string;
-  phone: string;
-  category: CampaignCategory | "Any";
-  locationKeyword: string;
-  postalPrefix: string;
-  email: string;
-  submissionMethod: "Email" | "Portal" | "Physical office";
-  confidence: number;
-  /** Additive jurisdiction identity; legacy labels remain available to older readers. */
-  jurisdictionLocationReference?: PersistedLocationReference | null;
-  /** Optional additive electoral constituency metadata for reusable MP/MLA routing. */
-  constituencyCode?: string;
-  constituencyName?: string;
-  constituencyReservation?: "GEN" | "SC" | "ST";
-  party?: string;
-  electoralVerification?: {
-    status: "verified" | "conflict" | "unverified";
-    sourceUrl: string;
-    jurisdictionSourceUrl: string;
-    retrievedOn: string;
-  };
-  intelligence?: AuthorityIntelligence;
-}
 
 export interface Organization {
   id: string;

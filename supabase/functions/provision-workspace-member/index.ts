@@ -18,6 +18,7 @@ import {
   authorizeProvisioningRoleTransition,
   decideAssignmentTransition,
   decideAuthUserProvisioning,
+  describeAtomicFailure,
   isCallerAuthorizedToProvision,
   validateProvisionRequest,
   type ExistingResourceAssignment
@@ -184,17 +185,10 @@ Deno.serve(async (req) => {
     });
 
     if (atomicError || !atomicResult) {
-      const errMsg = atomicError?.message ?? "Atomic provisioning transaction failed.";
-      const isConflict = errMsg.includes("assignment_version_conflict");
-      const isForbidden = errMsg.includes("platform_privilege_required") || errMsg.includes("forbidden") || errMsg.includes("required");
-      return jsonResponse(
-        {
-          error: errMsg,
-          code: isConflict ? "assignment_conflict" : isForbidden ? "forbidden" : "atomic_provisioning_failed",
-          userId
-        },
-        isConflict ? 409 : isForbidden ? 403 : 500
-      );
+      const failure = describeAtomicFailure(atomicError?.message);
+      // The database text stays in the function's own log. Nothing was stored: membership, assignment and audit line are one transaction.
+      console.error("provision-workspace-member", failure.code, atomicError?.code ?? "");
+      return jsonResponse({ error: failure.message, code: failure.code, userId, accountReady: true }, failure.status);
     }
 
     const membershipRole = String((atomicResult as Record<string, unknown>).membershipRole ?? preflightMembershipRole);

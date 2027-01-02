@@ -196,3 +196,36 @@ export function decideAssignmentTransition(
   if (existing.userId === resolvedUserId) return { action: "already_active" };
   return { action: "replace", previousAssignmentId: existing.id };
 }
+
+export interface ProvisioningFailure {
+  status: number;
+  code: string;
+  message: string;
+}
+
+const NOTHING_STORED = "Nothing was assigned.";
+
+/**
+ * Turns the reason of the database into an answer a person can act on. The membership, the assignment and the audit line are written
+ * together or not at all, so the same request can always be sent again. Raw database text is never handed on.
+ */
+export function describeAtomicFailure(reason: string | undefined): ProvisioningFailure {
+  const text = reason ?? "";
+  const is = (name: string) => text.includes(name);
+  if (is("assignment_version_conflict")) {
+    return { status: 409, code: "assignment_conflict", message: `Somebody else changed this assignment in the meantime. ${NOTHING_STORED} Reload the page and check who is assigned now.` };
+  }
+  if (is("member_email_required")) {
+    return { status: 422, code: "member_email_required", message: `This sign-in account has no email address, and this workspace needs one for every member. ${NOTHING_STORED} Ask the person to add an email address to the account, then try again.` };
+  }
+  if (is("member_account_unknown")) {
+    return { status: 409, code: "member_account_unknown", message: `The sign-in account of this person no longer exists. ${NOTHING_STORED} Try again to invite the person anew.` };
+  }
+  if (is("platform_privilege_required") || is("workspace_admin_required") || is("workspace_provisioning_forbidden")) {
+    return { status: 403, code: "forbidden", message: `You are not allowed to give this role. ${NOTHING_STORED}` };
+  }
+  if (is("invalid_provisioning_request") || is("cp2_jurisdiction_does_not_cover_campaign")) {
+    return { status: 400, code: "invalid_request", message: `The role or the area does not fit this campaign. ${NOTHING_STORED}` };
+  }
+  return { status: 500, code: "atomic_provisioning_failed", message: `The person could not be assigned because of a fault in the system. ${NOTHING_STORED} You can safely try again; nobody is added twice.` };
+}

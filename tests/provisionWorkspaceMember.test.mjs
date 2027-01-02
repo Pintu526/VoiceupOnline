@@ -220,3 +220,19 @@ test("the Edge Function preserves admin workspace roles while delegating Campaig
   assert.match(source, /: request\.role/);
   assert.match(source, /role: membershipRole/);
 });
+
+test("a failure is told in words a person can use, never in the words of the database", async () => {
+  const { describeAtomicFailure } = await import("../supabase/functions/provision-workspace-member/logic.ts");
+  for (const [reason, status, code] of [["voiceup:assignment_version_conflict", 409, "assignment_conflict"], ["voiceup:member_email_required", 422, "member_email_required"], ["voiceup:member_account_unknown", 409, "member_account_unknown"],
+    ["voiceup:workspace_provisioning_forbidden", 403, "forbidden"], ["voiceup:platform_privilege_required", 403, "forbidden"], ["voiceup:invalid_provisioning_request", 400, "invalid_request"],
+    ['null value in column "email" of relation "voiceup_workspace_members" violates not-null constraint', 500, "atomic_provisioning_failed"], [undefined, 500, "atomic_provisioning_failed"]]) {
+    const failure = describeAtomicFailure(reason); assert.equal(failure.status, status); assert.equal(failure.code, code); assert.match(failure.message, /Nothing was assigned/); assert.doesNotMatch(failure.message, /voiceup:|null value|relation|column/);
+  }
+  const source = readFileSync(new URL("../supabase/functions/provision-workspace-member/index.ts", import.meta.url), "utf8");
+  assert.match(source, /describeAtomicFailure\(atomicError\?\.message\)/); assert.doesNotMatch(source, /error: atomicError\??\.message|error: errMsg/);
+});
+
+test("the page reads the answer of a refused request", () => {
+  const source = readFileSync(new URL("../src/backend.ts", import.meta.url), "utf8"), at = source.indexOf("export async function provisionWorkspaceMember(");
+  assert.match(source.slice(at, at + 1500), /context\?\.json[\s\S]*new ProvisionWorkspaceMemberError\(answer\.error/);
+});

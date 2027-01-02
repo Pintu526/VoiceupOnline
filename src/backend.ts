@@ -1721,6 +1721,11 @@ export async function provisionWorkspaceMember(
   >("provision-workspace-member", { body: request });
 
   if (error) {
+    // A refusal arrives here with its answer still unread; without it a person would only see "non-2xx status code".
+    const answer = await (error as { context?: { json?: () => Promise<unknown> } }).context?.json?.().catch(() => null) as { error?: unknown; code?: unknown } | null | undefined;
+    if (typeof answer?.error === "string") {
+      throw new ProvisionWorkspaceMemberError(answer.error, typeof answer.code === "string" ? answer.code : undefined);
+    }
     throw new ProvisionWorkspaceMemberError(error.message || "Unable to provision the workspace member.");
   }
   if (!data) {

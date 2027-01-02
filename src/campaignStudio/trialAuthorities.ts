@@ -1,5 +1,5 @@
 import { authorityDirectory, getAuthorityRecommendations } from "../authorityDirectory.ts";
-import type { AuthorityRule } from "../types.ts";
+import type { AuthorityRule } from "../contracts/authority.ts";
 
 // These are office profiles, never verified people or dispatch destinations.
 export function trialOffices(country: string, state: string, template = "") {

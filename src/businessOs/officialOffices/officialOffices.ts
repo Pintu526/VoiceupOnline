@@ -1,7 +1,7 @@
 // Government offices with the page that publishes each detail. The office and the person who holds it are separate, and a saved
 // office keeps the earlier officeholder. Adding an office never makes its address usable: somebody compares it with the official
 // page first (approveOfficeContacts). Until then letters and messages find no e-mail, telephone or postal address in it.
-import type { AuthorityRule, Campaign } from "../../types.ts";
+import type { AuthorityRule, CampaignSubject } from "../../contracts/authority.ts";
 import {
   readAuthorityDetail, updateAuthorityIntelligence, type AuthorityIntelligenceField, type AuthorityPublicDetail
 } from "../authorityIntelligence.ts";
@@ -63,7 +63,7 @@ const words = (text: string) => new Set(text.normalize("NFKC").toLowerCase().spl
 const wholeGovernment = ["declare", "declaration", "legislation", "law", "act", "bill", "statewide", "ଘୋଷଣା", "घोषित", "घोषणा"];
 
 /** Suggestions with their reason. They are a place to start: the organiser decides, and nothing is chosen here. */
-export function suggestOffices(campaign: Pick<Campaign, "title" | "description" | "appealContent" | "state" | "district">): OfficeMatch[] {
+export function suggestOffices(campaign: CampaignSubject): OfficeMatch[] {
   const spoken = words([campaign.title, campaign.description, campaign.appealContent].filter(Boolean).join(" "));
   const hits = (list: string[]) => list.filter(word => spoken.has(word));
   const found: OfficeMatch[] = [];

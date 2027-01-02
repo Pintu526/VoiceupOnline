@@ -31,6 +31,12 @@ export interface EngagementOverview {
   next: { id: string; subject: string; office: string; on: string; note: string | null; late: boolean }[]; mine: number; policy: CommunicationPolicy;
   summariesDue: { key: string; milestone?: number; on?: string }[]; signatures: SignatureSummary; team: { id: string; name: string; you: boolean }[];
 }
+/** Counts only. A place with fewer than ten signatures is counted as a place and not named. */
+export interface SignaturePlaces {
+  seats: { authorityId: string; count: number }[]; seatsNotNamed: number; blocks: { district: string; block: string; count: number }[]; blocksNotNamed: number; withoutPlace: number;
+  /** Supporters hand in their own letters themselves; this only says how many there are. */
+  individual: { agreed: number; handedIn: number };
+}
 export interface AuthorityCommunicationEvent { id: string; kind: string; at: string; on: string | null; role: string; you: boolean; by: string | null; detail: { note?: string; attempt?: number; reference?: string; to?: string; evidence?: string; outcome?: CommunicationOutcome; summary?: string } }
 export interface AuthorityCommunicationFilters { authority?: string; locale?: string; channel?: string; status?: string; search?: string; from?: string; to?: string; due?: boolean; stage?: string; mine?: boolean; after?: string; limit?: number }
 export interface AuthorityCommunicationPage {
@@ -61,6 +67,7 @@ export function createAuthorityCommunications(rpc: Rpc, workspaceId: string, cam
     advance: (action: EngagementAction, id: string, revision: number, input: object = {}, request = newId()) =>
       call<AuthorityCommunication>("voiceup_advance_authority_communication", { p_action: action, p_id: id, p_expected_revision: revision, p_request_id: request, p_input: input }),
     overview: () => call<EngagementOverview>("voiceup_authority_engagement_overview", {}),
+    places: () => call<SignaturePlaces>("voiceup_authority_signature_places", {}),
     savePolicy: (revision: number, policy: Omit<CommunicationPolicy, "revision">) => call<CommunicationPolicy>("voiceup_save_authority_communication_policy", { p_expected_revision: revision, p_policy: policy }),
     bring: (records: DeviceRecord[]) => call<{ added: number; known: number; refused: string[] }>("voiceup_import_authority_communications", { p_records: records })
   };

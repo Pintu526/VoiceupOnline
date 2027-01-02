@@ -30,3 +30,4 @@
 .vu-steps { margin-block: .6rem; } .vu-policy { display: grid; gap: .8rem; max-inline-size: 34rem; } .vu-policy .check-row { display: flex; align-items: start; gap: .55rem; min-block-size: 2.75rem; } .vu-policy .check-row input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; } .vu-policy button { justify-self: start; }
 .vu-letter-drafts { display: grid; gap: .6rem; } .vu-letter-drafts > button { justify-self: start; min-block-size: 2.75rem; } .vu-letter-drafts .v-write { grid-template-columns: minmax(0, 1fr); }
 .vu-engagement .v-run-table small { display: block; }
+.vu-letter-made { margin: 0; padding-inline-start: 1.1rem; display: grid; gap: .3rem; }

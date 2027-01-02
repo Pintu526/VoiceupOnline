@@ -4,7 +4,7 @@ import type { AuthorityRule, Campaign } from "../types";
 import type { LetterStart } from "../authority/EngagementOverview";
 import { communicationStages, engagementEvents, engagementPhrase, outcomes, stageWords } from "../authority/engagementWords";
 import { LetterSteps } from "../authority/LetterSteps";
-import { printLetter } from "../authority/letter";
+import { listPage, printLetter, printPage } from "../authority/letter";
 import {
   communicationsCsv, communicationStatuses, markDeviceRecordsTaken, readDeviceRecords, refusalWords, engagementRefusal,
   type AuthorityCommunication, type AuthorityCommunicationAction, type AuthorityCommunicationEvent, type AuthorityCommunicationFilters, type AuthorityCommunicationPage, type EngagementOverview
@@ -71,6 +71,22 @@ export function AuthorityCommunicationHistory({ campaign, authorities = [], orga
       setMessage({ bad: true, text: explain(error) });
     } finally { setBusy(false); }
   }
+  function printRecord(steps: boolean) {
+    if (!open) return;
+    printLetter({ locale: open.locale, date: new Date(open.approvedAt ?? open.createdAt).toLocaleDateString(`${open.locale}-IN`, { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }), subject: open.subject, body: open.body ?? "", organisation,
+          to: [open.authority.name, open.authority.position, open.authority.department, open.channel === "physical_submission" ? open.contact ?? "" : ""].filter((value, i, all) => value && all.indexOf(value) === i), copies: open.copies.map((copy) => copy.name), documents: open.attachments.map((file) => file.name), documentsTitle: say("Documents"),
+      ...(steps ? { history: { title: say("What happened"), lines: open.events.map((event) => [`${also(eventWords[event.kind] ?? engagementEvents[event.kind] ?? event.kind)}${event.on ? ` (${date(event.on)})` : ""}`, date(event.at, true), event.role === "service" ? say("Message service") : event.you ? say("You") : event.by ?? say("A former member"), event.detail.reference, event.detail.to, event.detail.evidence, event.detail.note].filter(Boolean).join(" · ")) } } : {}) });
+  }
+  /** The same letters as the list shows with its filters, without their text. */
+  async function printAll() {
+    setBusy(true); setMessage(undefined);
+    try {
+      const all = await service.export(filters);
+      printPage(also("Communication with authorities"), listPage({ language, title: `${also("Communication with authorities")}: ${campaign.title}`, organisation, note: `${date(today)} · ${number(all.items.length)} ${also("letters")}. ${also("Recorded by the people who run this campaign. A day of sending is no proof of delivery.")}`,
+        head: ["Subject", "Authority name", "Status", "Sent on", "Reference", "Receipt given on", "Reply received on", "Follow up on", "Looked after by"].map(also),
+        rows: all.items.map((item) => [item.subject, [item.authority.name, item.authority.department].filter((v, i, list) => v && list.indexOf(v) === i).join(", "), item.stage ? also(stageWords[item.stage][0]) : say(statusWords[item.status][0]), date(item.sentOn), item.officeReference ?? "", date(item.acknowledgedOn ?? null), date(item.repliedOn), date(item.followUpOn), item.assignedName ?? ""]) }));
+    } catch (error) { setMessage({ bad: true, text: explain(error) }); } finally { setBusy(false); }
+  }
   async function exportAll() {
     setBusy(true); setMessage(undefined);
     try {
@@ -115,8 +131,8 @@ export function AuthorityCommunicationHistory({ campaign, authorities = [], orga
         } as Record<Step, string[]>)[item].includes(open.status) && !open.closedOn).map((item) => <button key={item} type="button" className="secondary-button" aria-expanded={step === item} onClick={() => step === item ? setStep(undefined) : begin(item)}>{say(steps[item].title)}</button>)}
         {open.status === "failed" && open.attempts < 5 && <button type="button" className="primary-button" disabled={busy} onClick={() => void act("retry")}>{say("Allow another attempt")}</button>}
         {open.escalatedTo?.id && !open.closedOn && authorities.some((item) => item.id === open.escalatedTo!.id) && <button type="button" className="primary-button" onClick={() => onWrite(undefined, { authorityId: open.escalatedTo!.id })}>{also("Write to the higher office")}</button>}
-        <button type="button" className="secondary-button" onClick={() => printLetter({ locale: open.locale, date: new Date(open.approvedAt ?? open.createdAt).toLocaleDateString(`${open.locale}-IN`, { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }), subject: open.subject, body: open.body ?? "", organisation,
-          to: [open.authority.name, open.authority.position, open.authority.department, open.channel === "physical_submission" ? open.contact ?? "" : ""].filter((value, i, all) => value && all.indexOf(value) === i), copies: open.copies.map((copy) => copy.name), documents: open.attachments.map((file) => file.name), documentsTitle: say("Documents") })}>{also("Print or save as PDF")}</button>
+        <button type="button" className="secondary-button" onClick={() => printRecord(false)}>{also("Print or save as PDF")}</button>
+        <button type="button" className="secondary-button" onClick={() => printRecord(true)}>{also("Print with what happened")}</button>
       </div>
       {step && <form className="vu-history-step" onSubmit={(event) => { event.preventDefault(); void act(step, { ...(steps[step].date ? { on } : {}), note }); }}>
         <h3>{say(steps[step].title)}</h3>
@@ -149,7 +165,7 @@ export function AuthorityCommunicationHistory({ campaign, authorities = [], orga
 
   return <section className="v-run-part vu-history" aria-labelledby="history-title" aria-busy={loading}>
     <header className="vu-history-head"><h2 id="history-title">{say("Communication history")}</h2>
-      <div className="v-run-ways"><button type="button" className="primary-button" onClick={() => onWrite()}>{say("Write a letter")}</button>{page && page.total > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => void exportAll()}>{say("Save list as CSV")}</button>}</div></header>
+      <div className="v-run-ways"><button type="button" className="primary-button" onClick={() => onWrite()}>{say("Write a letter")}</button>{page && page.total > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => void exportAll()}>{say("Save list as CSV")}</button>}{page && page.total > 0 && <button type="button" className="secondary-button" disabled={busy} onClick={() => void printAll()}>{also("Print the list")}</button>}</div></header>
     <p className="v-run-note">{say("Every letter to an authority, from the first draft to the reply. “Delivered” appears only when a message service has confirmed it.")}</p>
     {device.length > 0 && page && <div className="vu-letter-ask"><p>{say("This device holds older records that are not in the history yet:")} <strong>{number(device.length)}</strong>. {say("They are added as records written by hand, not as proof of delivery.")}</p><button type="button" className="secondary-button" disabled={busy} onClick={() => void bring()}>{say("Add them to the history")}</button></div>}
     {notice}

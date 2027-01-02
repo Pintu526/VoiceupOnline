@@ -1,5 +1,5 @@
 -- GENERATED. READ-ONLY. SQL Editor compatible (single statement, no psql meta-commands). DEVELOPMENT ONLY.
--- Local files: 202. Package migrations: 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
+-- Local files: 204. Package migrations: 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
 -- Row 'SUMMARY' first: expect name_drift = 0 and pending_other_authors = 0 (unless accepted). Then one row per pending / drifted / recent migration.
 WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20260716', 'campaign_admin_secure_storage_auth_pilot', false, false),
@@ -204,7 +204,8 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20261228143500', 'engine_plan_length', false, false),
   ('20261230220000', 'campaign_creation_assets', false, false),
   ('20270101010000', 'authority_communication_history', false, false),
-  ('20270102100000', 'authority_engagement', false, false)
+  ('20270102100000', 'authority_engagement', false, false),
+  ('20270102110000', 'authority_signature_places', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (

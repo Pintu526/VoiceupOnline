@@ -155,7 +155,7 @@ function Messages({ authorities, onOpenAuthorities, activeCampaign, organization
       </div>}
 
       {part === "overview" && <EngagementOverview key={activeCampaign.id} campaign={activeCampaign} authorities={authorities ?? []} onOpenAuthorities={onOpenAuthorities} onWrite={(next) => { setLetter(undefined); setStart(next); setPart("hub"); }} onOpenStage={(stage, id) => { setLook({ stage, letter: id }); setPart("history"); }} />}
-      {part === "hub" && <CampaignCommunicationHub key={`${activeCampaign.id} ${letter?.id ?? ""} ${start?.authorityId ?? ""} ${start?.summaryKey ?? ""}`} start={start} campaign={activeCampaign} organization={organization} authorities={authorities} draft={letter} onOpenHistory={() => { setLetter(undefined); setPart("history"); }} />}
+      {part === "hub" && <CampaignCommunicationHub key={`${activeCampaign.id} ${letter?.id ?? ""} ${start?.authorityId ?? ""} ${start?.summaryKey ?? ""} ${start?.seats?.map((item) => item.authorityId).join() ?? ""}`} start={start} campaign={activeCampaign} organization={organization} authorities={authorities} draft={letter} onOpenHistory={() => { setLetter(undefined); setPart("history"); }} />}
       {part === "history" && <AuthorityCommunicationHistory key={activeCampaign.id} campaign={activeCampaign} authorities={authorities} organisation={organization.name} startStage={look.stage} startLetter={look.letter} onWrite={(draft, next) => { setLetter(draft); setStart(next); setPart("hub"); }} />}
 
       {part === "services" && <div className="v-run-part">

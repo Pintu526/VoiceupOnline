@@ -2,6 +2,7 @@ import { CampaignAIUpload } from "../components/CampaignAIUpload";
 import { useEffect, useId, useRef, useState } from "react";
 import { describeFile, MAX_BYTES, validManifest, type LocalFile, type MediaScope } from "./media";
 import { bannerFirstLine, bannerLines } from "./bannerText";
+import { CREATIVE_FORMATS, CREATIVE_FORMAT_ORDER, coverTransform, type CreativeFormat } from "./creativeFormats";
 import { readMedia, uploadMedia, type UploadScope } from "./mediaClient";
 import type { Language } from "../i18n/provider";
 
@@ -50,6 +51,8 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
   const [bitmap,draw]=useState<ImageBitmap>();
   const [zoom,scale]=useState(100),[x,moveX]=useState(50),[y,moveY]=useState(50);
   const [alt,describe]=useState("");
+  const [format,setFormat]=useState<CreativeFormat>("hero");
+  const spec=CREATIVE_FORMATS[format];
   const [text,setText]=useState({
     title:"",subtitle:"",organizer:"",cta:"",language:"en",
     position:"bottom",alignment:"left",fontSize:72,color:"#ffffff",
@@ -85,21 +88,22 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
   useEffect(()=>{
     const ctx=canvas.current?.getContext("2d");
     if(!bitmap||!ctx)return;
-    const ratio=Math.max(1600/bitmap.width,900/bitmap.height)*zoom/100;
+    const transform=coverTransform(bitmap.width,bitmap.height,spec.width,spec.height,zoom/100);
+    const ratio=transform.ratio;
     const w=bitmap.width*ratio,h=bitmap.height*ratio;
-    ctx.fillStyle="#fff";ctx.fillRect(0,0,1600,900);
-    ctx.drawImage(bitmap,(1600-w)*x/100,(900-h)*y/100,w,h);
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,spec.width,spec.height);
+    ctx.drawImage(bitmap,(spec.width-w)*x/100,(spec.height-h)*y/100,w,h);
     const lines=bannerLines(text);
     if(!lines.length)return; // a banner without text stays as the picture is
     const overlay=text.contrast==="high"?Math.max(text.overlay,.55):text.overlay;
-    ctx.fillStyle=`rgba(0,0,0,${overlay})`;ctx.fillRect(0,0,1600,900);
+    ctx.fillStyle=`rgba(0,0,0,${overlay})`;ctx.fillRect(0,0,spec.width,spec.height);
     const align=text.alignment==="left"?"left":text.alignment==="right"?"right":"center";
-    const tx=text.alignment==="left"?text.safeMargin:text.alignment==="right"?1600-text.safeMargin:800;
-    const step=text.fontSize*1.12,base=bannerFirstLine(text,lines.length);
+    const tx=text.alignment==="left"?text.safeMargin:text.alignment==="right"?spec.width-text.safeMargin:spec.width/2;
+    const step=text.fontSize*1.12,base=bannerFirstLine(text,lines.length,spec.height);
     ctx.fillStyle=text.color;ctx.textAlign=align;ctx.textBaseline="alphabetic";
     ctx.font=`700 ${text.fontSize}px Anek, sans-serif`;
     lines.forEach((line,i)=>ctx.fillText(line,tx,base+i*step));
-  },[bitmap,zoom,x,y,text]);
+  },[bitmap,zoom,x,y,text,spec]);
   function edit(f?:File) {
     if(f)setExpanded(true);
     choose(f);scale(100);moveX(50);moveY(50);describe(f?.name==="banner.jpg"?banner?.alt??"":"");
@@ -137,7 +141,12 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
       }}/></label></CampaignAIUpload>
       {images.length>0 && <div className="vu-image-choices">{images.map((f,i)=><button type="button" className="secondary-button" key={i} aria-pressed={image===f} onClick={()=>edit(f)}>{f.name}</button>)}</div>}
       {image && <div className="vu-crop-editor">
-        <canvas ref={canvas} width={1600} height={900} role="img" aria-label={alt.trim()||t[5]} style={{width:"100%",maxWidth:640,aspectRatio:"16/9"}}/>
+        <label className="field">Creative format
+          <select value={format} onChange={e=>setFormat(e.target.value as CreativeFormat)}>
+            {CREATIVE_FORMAT_ORDER.map(id=><option value={id} key={id}>{CREATIVE_FORMATS[id].label} · {CREATIVE_FORMATS[id].ratio}</option>)}
+          </select>
+        </label>
+        <canvas ref={canvas} width={spec.width} height={spec.height} role="img" aria-label={alt.trim()||t[5]} style={{width:"100%",maxWidth:640,aspectRatio:`${spec.width}/${spec.height}`}}/>
         <div className="vu-crop-sliders">
           {[zoom,x,y].map((v,i)=>{
             const sid=`${uid}-slider-${i}`;
@@ -156,12 +165,18 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
         </label>
         {altMissing && <small id={altHintId} className="vu-crop-hint">{t[17]}</small>}
         <div className="vu-crop-actions">
-          <button type="button" className="primary-button" disabled={!bitmap || altMissing} aria-describedby={altMissing?altHintId:undefined} onClick={()=>void apply(async()=>{
+          <button type="button" className="primary-button" disabled={!bitmap || altMissing || format!=="hero"} aria-describedby={altMissing?altHintId:undefined} onClick={()=>void apply(async()=>{
             const blob=await new Promise<Blob>((resolve,reject)=>canvas.current!.toBlob(b=>b?resolve(b):reject(),"image/jpeg",0.9));
             const file=new File([blob],"banner.jpg",{type:"image/jpeg"});
             setPrevious(banner);
             return [{...await describeFile(file,alt),file},...files.filter(f=>f!==banner)];
           })}>{t[6]}</button>
+          {format!=="hero"&&<button type="button" className="secondary-button" disabled={!bitmap} onClick={()=>canvas.current?.toBlob(b=>{
+            if(!b)return;
+            const url=URL.createObjectURL(b),link=document.createElement("a");
+            link.href=url;link.download=`campaign-${format}.jpg`;link.click();
+            setTimeout(()=>URL.revokeObjectURL(url),30000);
+          },"image/jpeg",0.9)}>Download {spec.label}</button>}
           <button type="button" className="secondary-button" onClick={()=>edit()}>{t[7]}</button>
           <button type="button" className="secondary-button" onClick={()=>{scale(100);moveX(50);moveY(50);}}>{extra[language].reset}</button>
         </div>

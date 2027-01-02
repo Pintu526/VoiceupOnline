@@ -26,6 +26,8 @@ function setup(answer) {
     db, calls,
     env: {
       BANNER_AI_FREE_PLAN_CONFIRMED: "true",
+      BANNER_AI_ALLOWED_HOSTS: host,
+      BANNER_AI_AUTH_URL: "https://auth.example/auth/v1/user",
       CAMPAIGN_BANNER_AI: { run: async (model, options) => { calls.push({ model, options }); return typeof answer === "function" ? answer(model) : answer; } },
       CAMPAIGN_BANNER_QUOTA: { prepare: sql => ({ bind: (...args) => ({ run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }) }) }) }
     }
@@ -98,10 +100,12 @@ test("text and banner allowances do not consume each other", async () => {
   const { env, db } = setup(model => model.includes("flux") ? { image: "/9j/TEST" } : chat({ title: "T", goal: "G" }));
   for (let i = 0; i < 6; i += 1) await onRequest({ request: request(brief), env });
   const banner = () => onBannerRequest({ request: new Request(`https://${host}/api/voiceup-campaign-banner-ai`, {
-    method: "POST", headers: { Origin: `https://${host}`, "Content-Type": "application/json" }, body: JSON.stringify({ title: "T", goal: "G" })
+    method: "POST", headers: { Origin: `https://${host}`, "Content-Type": "application/json", Authorization: "Bearer session", apikey: "public-key" }, body: JSON.stringify({ title: "T", goal: "G" })
   }), env });
   const statuses = [];
-  for (let i = 0; i < 6; i += 1) statuses.push((await banner()).status);
+  await withAuth(200, async () => {
+    for (let i = 0; i < 6; i += 1) statuses.push((await banner()).status);
+  });
   assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429]);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM banner_ai_reservations").get().n, 10);
 });

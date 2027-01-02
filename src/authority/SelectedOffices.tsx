@@ -56,7 +56,7 @@ export function SelectionReview({ language, selection, authorities, campaign, co
   return <section className="vu-selection-review" aria-label={w("checkTitle")}>
     {!compact && <><h4>{w("selTitle")}</h4>
       {selectedIds(selection).length === 0 ? <p>{w("nothingYet")}</p> : <dl>{selectionRoles.map(role => { const ids = selectedIds(selection).filter(id => roleOf(selection, id) === role); return ids.length > 0 && <div key={role}><dt>{roleName(role, language)}</dt><dd>{ids.map(id => <span key={id}>{name(id)}</span>)}</dd></div>; })}</dl>}</>}
-    {concerns.length > 0 && <><h5>{w("checkTitle")}</h5><ul>{concerns.map(({ concern, ids }) => <li key={concern} data-concern={concern}>{w(concernWords[concern])}{ids.length > 0 && ` ${ids.map(name).join("; ")}`}</li>)}</ul></>}
+    {concerns.length > 0 && <><h5>{w("checkTitle")}</h5><ul>{concerns.map(({ concern, ids }) => <li key={concern} data-concern={concern}>{w(concernWords[concern])}{ids.length > 0 && ` ${ids.slice(0, 3).map(name).join("; ")}${ids.length > 3 ? ` (+${(ids.length - 3).toLocaleString(`${language}-IN`)})` : ""}`}</li>)}</ul></>}
     {onOpen && <button type="button" className="secondary-button" onClick={onOpen}>{w("chooseOffices")}</button>}
   </section>;
 }

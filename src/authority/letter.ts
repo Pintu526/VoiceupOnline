@@ -43,7 +43,7 @@ export function listPage(list: PrintedList): string {
   const cells = (items: string[], tag: "th" | "td") => `<tr>${items.map(item => `<${tag}>${escape(item)}</${tag}>`).join("")}</tr>`;
   return `<!doctype html><html lang="${escape(list.language)}"><head><meta charset="utf-8"><title>${escape(list.title)}</title><style>
 @page{size:A4 landscape;margin:14mm}body{font:10pt/1.45 "Noto Sans","Noto Sans Devanagari","Noto Sans Oriya",system-ui,sans-serif;color:#111;margin:0}
-h1{font-size:14pt;margin:0 0 .2em}p{margin:0 0 .8em}table{border-collapse:collapse;width:100%}thead{display:table-header-group}tr{break-inside:avoid}th,td{border:1px solid #999;padding:.35em .5em;text-align:start;vertical-align:top;overflow-wrap:anywhere}
+h1{font-size:14pt;margin:0 0 .2em}p{margin:0 0 .8em}table{border-collapse:collapse;width:100%}thead{display:table-header-group}tr{break-inside:avoid}th,td{border:1px solid #999;padding:.35em .5em;text-align:start;vertical-align:top;overflow-wrap:break-word}td:last-child{overflow-wrap:anywhere;max-width:38mm}
 </style></head><body><h1>${escape(list.title)}</h1><p>${escape(list.organisation)}<br>${escape(list.note)}</p><table><thead>${cells(list.head, "th")}</thead><tbody>${list.rows.map(row => cells(row, "td")).join("")}</tbody></table></body></html>`;
 }
 /** Opens the browser's own print window for the letter alone. */

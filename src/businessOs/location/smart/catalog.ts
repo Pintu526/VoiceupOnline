@@ -1,5 +1,5 @@
 import districts from "./districts.json";
-import { odishaLgdDataset } from "../../geography/OdishaLgdGenerated";
+import { odishaLgdDataset } from "../../geography/OdishaLgdBrowser";
 import { pinCodeDirectory } from "../../../geography";
 import { type Place } from "./model";
 

@@ -7,7 +7,7 @@ import {
   type GeographyLevel,
   type GeographyNode
 } from "./businessOs/geography/index.ts";
-import { odishaLgdDataset } from "./businessOs/geography/OdishaLgdGenerated.ts";
+import { odishaLgdDataset } from "./businessOs/geography/OdishaLgdBrowser.ts";
 import { createLegacyOdishaCompatibilityProjection } from "./businessOs/geography/LegacyOdishaCompatibilityProjection.ts";
 
 export interface LocationValues {

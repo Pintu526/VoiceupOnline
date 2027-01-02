@@ -10,6 +10,8 @@ test("Staging quota, disabled environments and provider call limits",async()=>{
  let calls=0;
 
  const env={
+   BANNER_AI_ALLOWED_HOSTS:"voiceup-staging.pages.dev",
+   BANNER_AI_AUTH_URL:"https://auth.example/auth/v1/user",
    BANNER_AI_FREE_PLAN_CONFIRMED:"true",
    CAMPAIGN_BANNER_AI:{run:async(model,options)=>{
      calls++;
@@ -29,7 +31,9 @@ test("Staging quota, disabled environments and provider call limits",async()=>{
      method:"POST",
      headers:{
        Origin:origin||"https://"+host,
-       "Content-Type":"application/json"
+       "Content-Type":"application/json",
+       Authorization:"Bearer session",
+       apikey:"public-key"
      },
      body:JSON.stringify({title:"Test campaign",goal:"Test brief"})
    });
@@ -42,8 +46,11 @@ test("Staging quota, disabled environments and provider call limits",async()=>{
  })).status,403);
  assert.equal(calls,0);
 
+ const original=globalThis.fetch;
+ globalThis.fetch=async()=>Response.json({id:"user-1"});
  const responses=await Promise.all(Array.from({length:6},()=>
    onRequest({request:request(),env})));
+ globalThis.fetch=original;
 
  assert.equal(responses.filter(r=>r.status===200).length,5);
  assert.equal(responses.filter(r=>r.status===429).length,1);

@@ -14,17 +14,30 @@ export interface GeneratedCampaignBanner {
 export function hasCloudflareBannerProvider(){
  if(typeof window==="undefined")return false;
  const h=window.location.hostname;
- return h==="voiceup-staging.pages.dev"||
-        h.endsWith(".voiceup-staging.pages.dev");
+ const allowed=(import.meta.env.VITE_BANNER_AI_ALLOWED_HOSTS as string|undefined||"").split(",").map(v=>v.trim()).filter(Boolean);
+ return allowed.some(v=>v==="*"||h===v||h.endsWith("."+v));
 }
 
 export async function generateCampaignBanners(
  brief:CampaignBannerBrief,signal:AbortSignal
 ):Promise<GeneratedCampaignBanner[]>{
  if(!hasCloudflareBannerProvider())throw Error("Disabled");
+ const url=import.meta.env.VITE_SUPABASE_URL as string|undefined;
+ const anon=import.meta.env.VITE_SUPABASE_ANON_KEY as string|undefined;
+ let authorization="";
+ if(url&&anon){
+   const {getVoiceupSupabaseClient}=await import("./../voiceupSupabaseClient");
+   const session=(await getVoiceupSupabaseClient(url,anon).auth.getSession()).data.session;
+   if(session?.access_token)authorization=`Bearer ${session.access_token}`;
+ }
+ if(!authorization)throw Error("SIGN_IN");
  const response=await fetch("/api/voiceup-campaign-banner-ai",{
    method:"POST",
-   headers:{"Content-Type":"application/json"},
+   headers:{
+    "Content-Type":"application/json",
+    Authorization:authorization,
+    apikey:anon??""
+   },
    body:JSON.stringify({
      title:brief.title.slice(0,160),
      goal:brief.goal.slice(0,400),

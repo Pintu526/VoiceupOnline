@@ -14,13 +14,13 @@ export async function onRequest({request,env}){
  const url=new URL(request.url);
  const h=url.hostname;
 
- if(h!=="voiceup-staging.pages.dev"&&
-    !h.endsWith(".voiceup-staging.pages.dev"))
-   return reply(404,{error:"Disabled"});
-
  if(env.BANNER_AI_FREE_PLAN_CONFIRMED!=="true"||
     !env.CAMPAIGN_BANNER_AI||!env.CAMPAIGN_BANNER_QUOTA)
    return reply(503,{error:"AI disabled"});
+
+ const allowed=(env.BANNER_AI_ALLOWED_HOSTS||"").split(",").map(v=>v.trim()).filter(Boolean);
+ if(!allowed.length||!allowed.some(v=>v==="*"||h===v||h.endsWith("."+v)))
+   return reply(404,{error:"Disabled"});
 
  if(request.method!=="POST")
    return reply(405,{error:"POST required"});
@@ -28,6 +28,21 @@ export async function onRequest({request,env}){
  if(request.headers.get("Origin")!==url.origin||
     !request.headers.get("Content-Type")?.startsWith("application/json"))
    return reply(403,{error:"Invalid origin or content type"});
+
+ const authorization=request.headers.get("Authorization");
+ const apikey=request.headers.get("apikey");
+ if(!env.BANNER_AI_AUTH_URL||!/^Bearer \S+$/.test(authorization||"")||!apikey)
+   return reply(401,{error:"Sign in required"});
+ let authenticatedUser="";
+ try{
+   const auth=await fetch(env.BANNER_AI_AUTH_URL,{
+    headers:{Authorization:authorization,apikey},
+    signal:AbortSignal.timeout(8000)
+   });
+   const user=auth.ok?await auth.json():null;
+   authenticatedUser=typeof user?.id==="string"&&user.is_anonymous!==true?user.id:"";
+ }catch{}
+ if(!authenticatedUser)return reply(401,{error:"Sign in required"});
 
  let brief;
 
@@ -57,7 +72,7 @@ export async function onRequest({request,env}){
     (brief.language!==undefined&&!["en","hi","or"].includes(brief.language)))
    return reply(400,{error:"Invalid campaign brief"});
 
- const day=new Date().toISOString().slice(0,10);
+ const day=`banner:${authenticatedUser}:${new Date().toISOString().slice(0,10)}`;
 
  try{
    const reservation=await env.CAMPAIGN_BANNER_QUOTA.prepare(

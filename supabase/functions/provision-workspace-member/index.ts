@@ -116,7 +116,8 @@ Deno.serve(async (req) => {
             }
           });
           if (createError || !created?.user) {
-            return jsonResponse({ error: createError?.message ?? "Unable to invite or create the Auth user." }, 500);
+            console.error("provision-workspace-member", "account_not_created", createError?.code ?? "");
+            return jsonResponse({ error: "The sign-in account could not be prepared. Nothing was assigned. Check the address and try again; if the person already has an account, ask them to sign in once first.", code: "account_not_created" }, 502);
           }
           userId = created.user.id;
         }
@@ -137,7 +138,7 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (existingMembershipError) {
       return jsonResponse(
-        { error: `Workspace membership could not be resolved: ${existingMembershipError.message}`, code: "membership_lookup_failed", userId },
+        { error: "The members of this workspace could not be read. Nothing was assigned. You can safely try again.", code: "membership_lookup_failed", userId },
         500
       );
     }
@@ -158,7 +159,7 @@ Deno.serve(async (req) => {
 
     if (existingAssignmentError) {
       return jsonResponse(
-        { error: `Unable to resolve existing assignment: ${existingAssignmentError.message}`, code: "assignment_lookup_failed", userId },
+        { error: "The present assignment could not be read. Nothing was assigned. You can safely try again.", code: "assignment_lookup_failed", userId },
         500
       );
     }
@@ -211,8 +212,9 @@ Deno.serve(async (req) => {
       }
     });
   } catch (error) {
+    console.error("provision-workspace-member", "unexpected_error", error instanceof Error ? error.name : "");
     return jsonResponse(
-      { error: error instanceof Error ? error.message : "Unable to provision workspace member.", code: "unexpected_error" },
+      { error: "The person could not be assigned because of a fault in the system. Nothing was assigned. You can safely try again.", code: "unexpected_error" },
       500
     );
   }

@@ -97,15 +97,15 @@ export function CampaignAIUpload({kind,children}:{
    input.dispatchEvent(new Event("change",{bubbles:true}));
  }
 
+ function cancel(){
+   request.current?.abort();
+   request.current=null;
+   setBusy(false);setError("");
+ }
+
  async function generate(){
    if(!brief.title.trim()||!brief.goal.trim()){
      setError(t[3]);return;
-   }
-
-   function cancel(){
-     request.current?.abort();
-     request.current=null;
-     setBusy(false);setError("");
    }
    if(request.current)return;
    const c=new AbortController();

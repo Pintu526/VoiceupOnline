@@ -175,12 +175,12 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
             </div>;
           })}
           <label className="field">{t[25]}<select value={text.language} onChange={e=>setText(v=>({...v,language:e.target.value}))}><option value="en">{t[41]}</option><option value="hi">{t[42]}</option><option value="or">{t[43]}</option></select></label>
-          <label className="field">{t[26]}<select value={text.position} onChange={e=>setText(v=>({...v,position:e.target.value}))}><option>{t[34]}</option><option>{t[35]}</option><option>{t[36]}</option></select></label>
-          <label className="field">{t[27]}<select value={text.alignment} onChange={e=>setText(v=>({...v,alignment:e.target.value}))}><option>{t[37]}</option><option>{t[35]}</option><option>{t[38]}</option></select></label>
+          <label className="field">{t[26]}<select value={text.position} onChange={e=>setText(v=>({...v,position:e.target.value}))}><option value="top">{t[34]}</option><option value="center">{t[35]}</option><option value="bottom">{t[36]}</option></select></label>
+          <label className="field">{t[27]}<select value={text.alignment} onChange={e=>setText(v=>({...v,alignment:e.target.value}))}><option value="left">{t[37]}</option><option value="center">{t[35]}</option><option value="right">{t[38]}</option></select></label>
           <label className="field">{t[28]}<input type="range" min="36" max="120" value={text.fontSize} onChange={e=>setText(v=>({...v,fontSize:Number(e.target.value)}))}/></label>
           <label className="field">{t[29]}<input type="color" value={text.color} onChange={e=>setText(v=>({...v,color:e.target.value}))}/></label>
           <label className="field">{t[30]}<input type="range" min="0" max="0.8" step="0.05" value={text.overlay} onChange={e=>setText(v=>({...v,overlay:Number(e.target.value)}))}/></label>
-          <label className="field">{t[31]}<select value={text.contrast} onChange={e=>setText(v=>({...v,contrast:e.target.value}))}><option>{t[39]}</option><option>{t[40]}</option></select></label>
+          <label className="field">{t[31]}<select value={text.contrast} onChange={e=>setText(v=>({...v,contrast:e.target.value}))}><option value="normal">{t[39]}</option><option value="high">{t[40]}</option></select></label>
           <label className="field">{t[32]}<input type="range" min="24" max="140" value={text.safeMargin} onChange={e=>setText(v=>({...v,safeMargin:Number(e.target.value)}))}/></label>
         </fieldset>
       </div>}

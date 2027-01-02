@@ -27,3 +27,6 @@
 @media (max-width: 860px) { .vu-letter.v-write { grid-template-columns: minmax(0, 1fr); } }
 .vu-history > .v-run-ways, .vu-history > .vu-history-due { margin-block: .8rem; } .vu-history h3 { margin-block: .4rem .5rem; } .vu-history .v-quiet { margin-block-start: .5rem; }
 .vu-history-head .v-run-ways { margin-block: .3rem; } .vu-history-more summary { padding-block: .6rem; font-weight: 600; cursor: pointer; } .vu-history-more[open] summary { margin-block-end: .3rem; }
+.vu-steps { margin-block: .6rem; } .vu-policy { display: grid; gap: .8rem; max-inline-size: 34rem; } .vu-policy .check-row { display: flex; align-items: start; gap: .55rem; min-block-size: 2.75rem; } .vu-policy .check-row input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; } .vu-policy button { justify-self: start; }
+.vu-letter-drafts { display: grid; gap: .6rem; } .vu-letter-drafts > button { justify-self: start; min-block-size: 2.75rem; } .vu-letter-drafts .v-write { grid-template-columns: minmax(0, 1fr); }
+.vu-engagement .v-run-table small { display: block; }

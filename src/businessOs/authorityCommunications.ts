@@ -1,5 +1,6 @@
 // Business OS: the lasting record of communication with authorities. The server keeps it (voiceup_authority_communications) and decides who
 // may see it and what may follow what. A browser records what a person did; only the server can say "queued", "handed over" or "delivered".
+import type { CommunicationStage, SignatureSummary } from "../authority/engagementWords.ts";
 import type { CampaignCommunicationChannel, CampaignCommunicationHistoryEntry } from "../communication/campaignCommunication.ts";
 
 export const communicationStatuses = ["draft", "approved", "queued", "submitted_to_provider", "delivered", "failed", "recorded_manually", "withdrawn"] as const;
@@ -15,12 +16,26 @@ export interface AuthorityCommunication {
   status: AuthorityCommunicationStatus; revision: number; attempts: number; provider: string | null; providerReference: string | null; failure: string | null;
   origin: "server" | "device"; deviceRecordedAt: string | null; createdAt: string; approvedAt: string | null; updatedAt: string;
   sentOn: string | null; repliedOn: string | null; followUpOn: string | null; followUpNote: string | null; participantConsent?: "agreed" | "withdrawn" | null;
+  /** Where the letter stands, read by the server from the facts. Absent while the engagement migration is not applied. */
+  stage?: CommunicationStage; officeReference?: string | null; acknowledgedOn?: string | null; escalatedOn?: string | null; escalatedTo?: RecordedOffice | null; closedOn?: string | null;
+  outcome?: CommunicationOutcome | null; reviewRequestedAt?: string | null; assignedTo?: string | null; assignedName?: string | null; evidence?: CommunicationEvidence[]; summaryKey?: string | null;
 }
-export interface AuthorityCommunicationEvent { id: string; kind: string; at: string; on: string | null; role: string; you: boolean; by: string | null; detail: { note?: string; attempt?: number; reference?: string } }
-export interface AuthorityCommunicationFilters { authority?: string; locale?: string; channel?: string; status?: string; search?: string; from?: string; to?: string; due?: boolean; after?: string; limit?: number }
+export type CommunicationOutcome = "accepted" | "partly_accepted" | "rejected" | "no_answer" | "other";
+export interface CommunicationEvidence { documentId?: string; name: string; link?: string; addedOn: string }
+export type EngagementAction = "request_approval" | "decline_approval" | "acknowledge" | "set_reference" | "escalate" | "close" | "reopen" | "assign" | "add_evidence" | "link_summary";
+export interface CommunicationPolicy {
+  mode: "manual" | "consolidated" | "milestone" | "scheduled"; milestones: number[]; everyDays: number | null; startsOn: string | null; byLocation: boolean; secondPerson: boolean; minimumDays: number; individualAllowed: boolean; revision: number;
+}
+export interface EngagementOverview {
+  stages: Partial<Record<CommunicationStage, number>>; offices: { id: string; name: string; letters: number; sent: number; acknowledged: number; answered: number; open: number; last: string | null }[];
+  next: { id: string; subject: string; office: string; on: string; note: string | null; late: boolean }[]; mine: number; policy: CommunicationPolicy;
+  summariesDue: { key: string; milestone?: number; on?: string }[]; signatures: SignatureSummary; team: { id: string; name: string; you: boolean }[];
+}
+export interface AuthorityCommunicationEvent { id: string; kind: string; at: string; on: string | null; role: string; you: boolean; by: string | null; detail: { note?: string; attempt?: number; reference?: string; to?: string; evidence?: string; outcome?: CommunicationOutcome; summary?: string } }
+export interface AuthorityCommunicationFilters { authority?: string; locale?: string; channel?: string; status?: string; search?: string; from?: string; to?: string; due?: boolean; stage?: string; mine?: boolean; after?: string; limit?: number }
 export interface AuthorityCommunicationPage {
   items: AuthorityCommunication[]; more: boolean; total: number; all: number; due: number;
-  counts: Partial<Record<AuthorityCommunicationStatus, number>>; authorities: { id: string; name: string }[];
+  counts: Partial<Record<AuthorityCommunicationStatus, number>>; authorities: { id: string; name: string }[]; stages?: Partial<Record<CommunicationStage, number>>;
 }
 export interface LetterInput {
   authorityId?: string; authority?: { name: string; department: string; position: string }; copyIds?: string[]; attachmentIds?: string[];
@@ -42,6 +57,11 @@ export function createAuthorityCommunications(rpc: Rpc, workspaceId: string, cam
     /** The same request id makes a second attempt after a lost connection harmless. */
     act: (action: AuthorityCommunicationAction, id: string, revision: number, input: object = {}, request = newId()) =>
       call<AuthorityCommunication>("voiceup_manage_authority_communication", { p_action: action, p_id: id, p_expected_revision: revision, p_request_id: request, p_input: input }),
+    /** Steps after the writing: approval, receipt, escalation, closing, responsibility, evidence. */
+    advance: (action: EngagementAction, id: string, revision: number, input: object = {}, request = newId()) =>
+      call<AuthorityCommunication>("voiceup_advance_authority_communication", { p_action: action, p_id: id, p_expected_revision: revision, p_request_id: request, p_input: input }),
+    overview: () => call<EngagementOverview>("voiceup_authority_engagement_overview", {}),
+    savePolicy: (revision: number, policy: Omit<CommunicationPolicy, "revision">) => call<CommunicationPolicy>("voiceup_save_authority_communication_policy", { p_expected_revision: revision, p_policy: policy }),
     bring: (records: DeviceRecord[]) => call<{ added: number; known: number; refused: string[] }>("voiceup_import_authority_communications", { p_records: records })
   };
 }
@@ -65,6 +85,26 @@ const refusals: [RegExp, string][] = [
   [/_step_not_possible|_not_a_draft/, "This step does not fit the record's present state."],
   [/_invalid|_replay_mismatch/, "Something in the letter is missing or too long. Check the office, the subject and the text."]
 ];
+const engagementRefusals: [RegExp, string][] = [
+  [/_communication_closed/, "This letter is closed. Open it again first."],
+  [/_second_person/, "In this campaign a second person approves each letter. Ask for approval."],
+  [/_too_soon/, "This office was written to recently. The campaign's rules ask for more days in between."],
+  [/_individual_not_allowed/, "This campaign does not allow letters of single supporters."],
+  [/_evidence_needed/, "Add the office's number, a document or a secure web address."],
+  [/_evidence_invalid/, "The web address must begin with https://."],
+  [/_evidence_full/, "Twenty pieces of evidence are kept already."],
+  [/_person_unknown/, "This person may not open the history of this campaign."],
+  [/_summary_not_due/, "This summary was begun already, or it is not due."],
+  [/_policy_changed/, "Somebody changed the rules in the meantime. They were opened again."],
+  [/_policy_locked/, "Your organisation has locked the authority settings."],
+  [/_policy_individual_denied/, "Only an administrator of the workspace can allow letters of single supporters."],
+  [/_policy_invalid/, "These rules do not fit together. Check the numbers and dates."]
+];
+/** As refusalWords, with the refusals of the steps after the writing. Their words are in engagementWords.ts. */
+export function engagementRefusal(error: unknown): string | undefined {
+  const text = error instanceof Error ? error.message : "";
+  return /^authority_(?:communication|policy)_/.test(text) ? engagementRefusals.find(([pattern]) => pattern.test(text))?.[1] ?? refusalWords(error) : undefined;
+}
 export function refusalWords(error: unknown): string | undefined {
   const text = error instanceof Error ? error.message : "";
   if (/authority_communication_contact_changed/.test(text)) return refusals[5][1];

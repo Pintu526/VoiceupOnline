@@ -56,6 +56,8 @@ import type { CampaignTemplate } from "../../campaignTemplates";
 import type { AuthorityDirectoryEntry } from "../../authorityDirectory";
 import { MoreAuthorities } from "./MoreAuthorities";
 import { LetterDrafts } from "../../authority/LetterDrafts";
+import { SelectionReview } from "../../authority/SelectedOffices";
+import { readSelection } from "../../authority/selection";
 import { authorityWords } from "../../authority/copy";
 import { PortalSettings } from "../../movement/PortalSettings";
 import {
@@ -156,6 +158,8 @@ interface CampaignsTabProps {
   onArchiveCampaign: () => void;
   onOpenAiCopilot: () => void;
   aiDraftAppliedFocusKey: number;
+  /** Grows each time somebody asks for the authority step from elsewhere. */
+  authorityFocusKey?: number;
   onAddAuthorityRule: () => void;
   onAddAdminLocationOption: (values: LocationWithPin) => boolean | Promise<boolean>;
   onRemoveAdminLocationOption: (values: LocationWithPin, level: LocationDeletionLevel) => void;
@@ -243,6 +247,7 @@ export function CampaignsTab({
   onArchiveCampaign,
   onOpenAiCopilot,
   aiDraftAppliedFocusKey,
+  authorityFocusKey = 0,
   onAddAuthorityRule,
   onAddAdminLocationOption,
   onRemoveAdminLocationOption,
@@ -373,6 +378,8 @@ export function CampaignsTab({
       setActiveStep(1);
     }
   }, [aiDraftAppliedFocusKey]);
+
+  useEffect(() => { if (authorityFocusKey > 0) setActiveStep(wizardSteps.indexOf("authorities")); }, [authorityFocusKey]);
 
   useEffect(() => {
     if (!copiedCampaignLink) return undefined;
@@ -1599,7 +1606,7 @@ export function CampaignsTab({
 
             {activeStep === 2 && effectiveCampaignDraft && (
               <div className="form-grid campaign-wizard-step">
-                <AuthorityManager campaign={effectiveCampaignDraft} authorities={authorities} locked={authorityLocked}
+                <AuthorityManager campaign={effectiveCampaignDraft} authorities={authorities} locked={authorityLocked} saved={campaignFormMode === "edit" ? activeCampaign ?? null : null}
                   canSave={async () => !isBackendConfigured || authorityResearchWritesSupported()}
                   onAuthorities={setAuthorities} onCampaign={(values) => setCampaignDraft({ ...campaignDraft, ...values })}
                   onPlace={configuredGovernanceLockLevel !== "none" ? undefined : ({ state, district = "", block = "" }) => {
@@ -2502,6 +2509,7 @@ export function CampaignsTab({
             {activeStep === 7 && (
               <div className="form-grid campaign-wizard-step">
                 <PublishList checks={publishing} blocked={publishBlocked && stopsPublishing.length > 0} onStep={goToStep} />
+                <div className="wide"><SelectionReview language={language} selection={readSelection(campaignDraft, authorities)} authorities={authorities} campaign={campaignDraft} onOpen={() => goToStep("authorities")} /></div>
                 <div className="wide v-page-ahead">
                   <div><h4>{say("The page as people will find it")}</h4>
                     <dl className="v-pairs">

@@ -1,29 +1,34 @@
 import "../communication/authorityCommunication.css";
-import { useCallback, useEffect, useState } from "react";
-import { engagementRefusal, type CommunicationPolicy, type EngagementOverview as Overview } from "../businessOs/authorityCommunications";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { engagementRefusal, type CommunicationPolicy, type EngagementOverview as Overview, type SignaturePlaces } from "../businessOs/authorityCommunications";
 import { officesOfState } from "../businessOs/officialOffices/officialOffices";
 import { useAuthorityCommunications } from "../communication/useAuthorityCommunications";
 import { Problem, problemOf, problemSentence } from "../design/problem";
 import { useTranslation } from "../i18n/useTranslation";
 import type { AuthorityRule, Campaign } from "../types";
+import { signaturesBySeat, type SeatSignatures } from "./constituencies";
+import { authorityWords } from "./copy";
+import { lettersAtOnce } from "./prepareLetters";
 import { communicationStages, engagementPhrase, stageWords } from "./engagementWords";
 
-export interface LetterStart { authorityId?: string; summaryKey?: string; withSummary?: boolean }
+export interface LetterStart { authorityId?: string; summaryKey?: string; withSummary?: boolean; /** Representatives with the signatures of their constituency: one letter each. */ seats?: SeatSignatures[]; seatsOn?: string }
 
 /** One campaign's dealings with its offices: what stands where, what is due, and the rules the campaign has given itself. */
-export function EngagementOverview({ campaign, authorities, onWrite, onOpenStage }: {
-  campaign: Campaign; authorities: readonly AuthorityRule[]; onWrite: (start: LetterStart) => void; onOpenStage: (stage?: string, letter?: string) => void;
+export function EngagementOverview({ campaign, authorities, onOpenAuthorities, onWrite, onOpenStage }: {
+  campaign: Campaign; authorities: readonly AuthorityRule[]; onWrite: (start: LetterStart) => void; onOpenStage: (stage?: string, letter?: string) => void; onOpenAuthorities?: () => void;
 }) {
   const { language } = useTranslation(), also = (english: string) => engagementPhrase(language, english), number = (value: number) => value.toLocaleString(`${language}-IN`);
   const date = (value: string | null | undefined) => value ? new Date(`${value}T00:00:00+05:30`).toLocaleDateString(`${language}-IN`, { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }) : "–";
-  const service = useAuthorityCommunications(campaign.id), [data, setData] = useState<Overview>(), [failure, setFailure] = useState<unknown>();
+  const service = useAuthorityCommunications(campaign.id), [data, setData] = useState<Overview>(), [failure, setFailure] = useState<unknown>(), [places, setPlaces] = useState<SignaturePlaces>();
   const load = useCallback(async () => { try { setData(await service.overview()); setFailure(undefined); } catch (error) { setFailure(error); } }, [service]);
   useEffect(() => { void load(); }, [load]);
+  // A server without this function answers with an error. The rest of the overview does not depend on it.
+  useEffect(() => { let current = true; service.places().then((found) => { if (current) setPlaces(found); }, () => undefined); return () => { current = false; }; }, [service]);
   if (failure && !data) return <section className="v-run-part"><Problem kind={/denied/.test(String(failure)) ? "denied" : problemOf(failure)} title={also("The overview could not be opened")} onRetry={() => void load()} /></section>;
   if (!data) return <p className="v-run-part" role="status">{also("Opening…")}</p>;
   const shown = communicationStages.filter((stage) => data.stages[stage]);
   return <section className="v-run-part vu-engagement" aria-labelledby="engagement-title">
-    <header className="vu-history-head"><h2 id="engagement-title">{also("Contact with authorities")}</h2><button type="button" className="primary-button" onClick={() => onWrite({})}>{also("Write a letter")}</button></header>
+    <header className="vu-history-head"><h2 id="engagement-title">{also("Contact with authorities")}</h2><span className="v-run-ways">{onOpenAuthorities && <button type="button" className="secondary-button" onClick={onOpenAuthorities}>{authorityWords(language)("chooseOffices")}</button>}<button type="button" className="primary-button" onClick={() => onWrite({})}>{also("Write a letter")}</button></span></header>
     <p className="v-run-note">{also("VoiceUp sends nothing to an authority by itself. Every number here comes from what people recorded.")}</p>
     {data.summariesDue.map((due) => <div key={due.key} className="vu-letter-ask" role="status"><p><strong>{also("A summary is due")}:</strong> {due.milestone ? `${number(due.milestone)} ${also("signatures reached")}` : `${also("Planned for")} ${date(due.on)}`}</p>
       <button type="button" className="secondary-button" onClick={() => onWrite({ summaryKey: due.key, withSummary: true })}>{also("Write the summary")}</button></div>)}
@@ -36,6 +41,8 @@ export function EngagementOverview({ campaign, authorities, onWrite, onOpenStage
         <p><strong>{number(data.signatures.verified)}</strong> {also("checked signatures")}, {number(data.signatures.waiting)} {also("waiting to be checked")}</p>
         <p className="v-run-note">{also("Names and contacts of supporters are never part of a summary. Districts with fewer than ten signatures are not named.")}</p>
         {data.policy.byLocation && data.signatures.districts.length > 0 && <ByDistrict campaign={campaign} authorities={authorities} districts={data.signatures.districts} also={also} number={number} onWrite={onWrite} />}
+        {data.policy.byLocation && places && <BySeat campaign={campaign} authorities={authorities} places={places} on={data.signatures.on} also={also} number={number} onWrite={onWrite} />}
+        {places && places.individual.agreed > 0 && <><h4>{also("Letters of single supporters")}</h4><p>{number(places.individual.agreed)} {also("prepared by supporters themselves")}, {number(places.individual.handedIn)} {also("handed in, as they reported")}</p><p className="v-run-note">{also("A supporter who prepares a letter of their own agreed to hand it in themselves. VoiceUp does not show their letters here.")}</p></>}
       </section>
       <section aria-labelledby="engagement-next"><h3 id="engagement-next">{also("What comes next")}</h3>
         {data.next.length === 0 ? <p>{also("No follow-up is planned.")}</p> : <ul className="v-rows">{data.next.map((item) => <li key={item.id}><div><button type="button" className="vu-history-open" onClick={() => onOpenStage(undefined, item.id)}>{item.subject}</button><p>{item.office}, {date(item.on)}{item.late && <strong> ({also("overdue")})</strong>}</p>{item.note && <p>{item.note}</p>}</div></li>)}</ul>}
@@ -50,6 +57,18 @@ function ByDistrict({ campaign, authorities, districts, also, number, onWrite }:
   return <><h4>{also("By district")}</h4><table className="v-run-table"><thead><tr>{["District", "Signatures", "District office"].map((name) => <th key={name}>{also(name)}</th>)}</tr></thead><tbody>{districts.map(({ name, count }) => {
     const office = officesOfState(campaign.state).find((item) => item.district?.toLowerCase() === name.toLowerCase()), listed = office && authorities.find((item) => item.id === office.id);
     return <tr key={name}><th scope="row">{name}</th><td className="num" data-label={also("Signatures")}>{number(count)}</td><td data-label={also("District office")}>{!office ? also("Not held") : listed ? <>{listed.name} <button type="button" className="v-quiet" onClick={() => onWrite({ authorityId: listed.id })}>{also("Write")}</button></> : <>{office.designation}, {office.district}<small>{also("Add it under Campaigns, Authorities first")}</small></>}</td></tr>; })}</tbody></table></>;
+}
+
+/** Signatures of a constituency beside its representative. What the official extents leave open is listed as open and belongs to nobody yet. */
+function BySeat({ campaign, authorities, places, on, also, number, onWrite }: { campaign: Campaign; authorities: readonly AuthorityRule[]; places: SignaturePlaces; on: string; also: (english: string) => string; number: (value: number) => string; onWrite: (start: LetterStart) => void }) {
+  const { seats, open } = useMemo(() => signaturesBySeat(places, campaign.state), [places, campaign.state]), listed = seats.filter((item) => authorities.some((rule) => rule.id === item.authorityId));
+  if (!seats.length && !open.length) return null;
+  return <><h4>{also("By Assembly constituency")}</h4>
+    {seats.length > 0 && <table className="v-run-table"><thead><tr>{["Constituency", "Signatures", "Representative"].map((name) => <th key={name}>{also(name)}</th>)}</tr></thead><tbody>{seats.map((item) => <tr key={item.authorityId}><th scope="row">{item.seat.constituencyName}</th><td className="num" data-label={also("Signatures")}>{number(item.count)}</td>
+      <td data-label={also("Representative")}>{item.seat.mlaName}{listed.includes(item) ? <> <button type="button" className="v-quiet" onClick={() => onWrite({ seats: [item], seatsOn: on })}>{also("Write")}</button></> : <small>{also("Add it under Campaigns, Authorities first")}</small>}</td></tr>)}</tbody></table>}
+    {listed.length > 1 && <button type="button" className="secondary-button" onClick={() => onWrite({ seats: listed.slice(0, lettersAtOnce), seatsOn: on })}>{also("Write to these representatives")} ({number(Math.min(listed.length, lettersAtOnce))})</button>}
+    {open.length > 0 && <><p>{also("The constituency of these signatures is not settled:")}</p><ul>{open.map((item) => <li key={item.place}>{item.place}: {number(item.count)}{item.possible.length > 0 && ` (${also("possible")}: ${item.possible.join(", ")})`}</li>)}</ul></>}
+  </>;
 }
 
 function PolicyForm({ policy, also, save, reload, language }: { policy: CommunicationPolicy; also: (english: string) => string; save: (policy: Omit<CommunicationPolicy, "revision">) => Promise<void>; reload: () => Promise<void>; language: string }) {

@@ -497,6 +497,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   }[language];
   const trialDistrict = draft.trialDistrict ?? "", w = authorityWords(language);
   const [letterState, setLetterState] = useState<"" | "keeping" | "kept" | "lost" | "earlier">("");
+  // An emptied field stays empty and a typed 0 stays a 0. Both are outside the limits and say so.
+  const [goalText, setGoalText] = useState<string>(), shownGoal = goalText !== undefined && Number(goalText) === supporterGoal ? goalText : supporterGoal;
   const validSupporterGoal = Number.isInteger(supporterGoal) && supporterGoal >= 25 && supporterGoal <= 1000000;
   const validActiveGoal = Number.isInteger(activeParticipantGoal) && activeParticipantGoal >= 0 && activeParticipantGoal <= 1000000;
   const validGoals = validSupporterGoal && validActiveGoal;
@@ -1274,8 +1276,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                 )}
                 <details data-goals="">
                   <summary>{labels[0]}</summary>
-                  <label className="field">{labels[1]}<input type="number" min={25} max={1000000} value={supporterGoal || ""} aria-invalid={!validSupporterGoal || undefined} aria-describedby={validGoals ? undefined : "onboarding-error-goals"} onChange={e => { updateDraft({ supporterGoal: Number(e.target.value) }); }} />
-<GoalNumberWords value={supporterGoal || ""} /></label>
+                  <label className="field">{labels[1]}<input type="number" min={25} max={1000000} value={shownGoal} aria-invalid={!validSupporterGoal || undefined} aria-describedby={validGoals ? undefined : "onboarding-error-goals"} onChange={e => { setGoalText(e.target.value); updateDraft({ supporterGoal: Number(e.target.value) }); }} />
+<GoalNumberWords value={shownGoal} /></label>
                   <label className="field">{labels[2]}<input type="number" min={0} max={1000000} value={draft.activeParticipantGoal ?? ""} placeholder="0" aria-invalid={!validActiveGoal || undefined} aria-describedby={validGoals ? undefined : "onboarding-error-goals"} onChange={e => { updateDraft({ activeParticipantGoal: e.target.value === "" ? undefined : Number(e.target.value) }); }} />
 <GoalNumberWords value={activeParticipantGoal || ""} /></label>
                 </details>

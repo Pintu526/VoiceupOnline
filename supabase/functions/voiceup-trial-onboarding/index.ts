@@ -1,6 +1,6 @@
 import {validManifest} from "../../../src/campaignStudio/media.ts";
 import {assetBucket,assetFolder,assetKey,trialAssetScope} from "../_shared/campaignAssetScope.ts";
-import { resolveTrialAuthorities, trialOfficeRule } from "../../../src/campaignStudio/trialAuthorities.ts";
+import { resolveTrialAuthorities, trialRulesFor, trialOfficeRule } from "../../../src/campaignStudio/trialAuthorities.ts";
 import { validTrialTargets, reviewSignature } from "../_shared/trialReview.ts";
 import {
   corsHeaders,
@@ -101,8 +101,8 @@ function chosenAuthorities(payload: any, researchIsPrivate: boolean) {
     const office = trialOfficeRule(country, state, payload.officeId);
     chosen = office && { ...chosen, authorities: [office], main: office.id };
   }
-  // Without the trigger that keeps research out of the public index, sources and published contacts are not stored.
-  return chosen && !researchIsPrivate ? { ...chosen, authorities: chosen.authorities.map(({ intelligence: _private, ...rule }) => rule) } : chosen;
+  // Without the trigger that keeps research out of the public index, sources, published contacts and the next office are not stored.
+  return chosen && !researchIsPrivate ? { ...chosen, later: [], parts: {}, authorities: chosen.authorities.map(({ intelligence: _private, ...rule }) => rule) } : chosen;
 }
 
 function buildState(payload: any, workspaceId: string, existingSlugs: string[], verifiedUserId: string, publicOrigin: string,
@@ -254,7 +254,7 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     state: {
       campaigns: [campaign],
       signers: [],
-      authorities: chosen.authorities,
+      authorities: trialRulesFor(campaignId, chosen),
       organization,
       scanItems: [],
       locationOverrides: {},
@@ -401,7 +401,8 @@ Deno.serve(async (req) => {
     if (!chosen) return jsonResponse({error:"Office outside campaign scope."},400);
     const candidate = buildState(payload, bootstrapWorkspaceId, [], caller.id, resolvePublicOrigin(), chosen);
     const { adminUrl: _admin, adminPasscode: _pass, adminEmail: _email, id: _id, slug: _slug, shareUrl: _url, ...content } = candidate.result.campaign;
-    const revision = { authorities: candidate.state.authorities, campaign: content, organization: { name: candidate.result.organization.name } };
+    // The campaign has a new id at every call. What is reviewed must not depend on it, so the offices' parts are signed under a fixed name.
+    const revision = { authorities: trialRulesFor("reviewed", chosen), campaign: content, organization: { name: candidate.result.organization.name } };
     const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     if (reviewing) {
       const expires = Date.now() + 10 * 60_000;

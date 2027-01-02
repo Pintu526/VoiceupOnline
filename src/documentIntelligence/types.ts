@@ -13,6 +13,10 @@ export interface DocumentFields {
   village: string;
   district: string;
   state: string;
+  /** Only where the sheet names them. A sheet without them is complete. */
+  block?: string;
+  panchayat?: string;
+  languagePreference?: "en" | "hi" | "or";
 }
 
 export interface DocumentFieldSource {

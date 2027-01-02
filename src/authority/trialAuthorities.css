@@ -11,3 +11,8 @@
 .vu-trial-letter { display: grid; gap: .8rem; } .vu-trial-letter > .secondary-button { justify-self: start; }
 .vu-trial-ways { display: flex; flex-wrap: wrap; gap: .5rem; } .vu-trial-note { color: var(--muted, #52606d); }
 @media (max-width: 560px) { .vu-trial-chosen dl > div { grid-template-columns: minmax(0, 1fr); } .vu-trial-chosen dt { padding-block: .3rem 0; } }
+.vu-selection-review { display: grid; gap: .6rem; justify-items: start; } .vu-selection-review :is(h4, h5, p, ul, dl, dd) { margin: 0; }
+.vu-selection-review dl { display: grid; gap: .5rem; width: 100%; } .vu-selection-review dl > div { display: grid; grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr); gap: .2rem .9rem; }
+.vu-selection-review dt { color: var(--muted, #52606d); } .vu-selection-review dd span { display: block; overflow-wrap: anywhere; }
+.vu-selection-review ul { padding-inline-start: 1.1rem; display: grid; gap: .35rem; } .vu-selection-review button { min-height: 44px; }
+@media (max-width: 560px) { .vu-selection-review dl > div { grid-template-columns: minmax(0, 1fr); } }

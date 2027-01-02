@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { AuthorityRule, Campaign, Organization } from "../types";
 import type { LetterStart } from "../authority/EngagementOverview";
 import { engagementPhrase, signatureSummaryText } from "../authority/engagementWords";
+import { seatSummaryText } from "../authority/constituencies";
 import { printLetter } from "../authority/letter";
+import { lettersAtOnce, prepareLetters, type KnownDrafts, type Prepared } from "../authority/prepareLetters";
 import { engagementRefusal, refusalWords, type AuthorityCommunication, type LetterLanguage } from "../businessOs/authorityCommunications";
 import { buildProfessionalAppealText } from "../businessOs/individualAppeal";
 import { contactState } from "../businessOs/officialOffices/officialOffices";
@@ -37,7 +39,7 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
   const documents = (campaign.campaignMedia ?? []).filter((file) => file.mime !== "image/jpeg");
   const byId = (id: string) => authorities.find((item) => item.id === id);
   const primary = getConfiguredAppealAuthority(campaign, [...authorities]);
-  const mains = useMemo(() => [...new Set([primary?.id, ...(campaign.secondaryAuthorityIds ?? []), start?.authorityId])].flatMap((id) => (id && byId(id)) || []), [authorities, campaign]);
+  const mains = useMemo(() => [...new Set([primary?.id, ...(campaign.secondaryAuthorityIds ?? []), start?.authorityId, ...(start?.seats ?? []).map((item) => item.authorityId)])].flatMap((id) => (id && byId(id)) || []), [authorities, campaign]);
   const copyOffices = useMemo(() => [...new Set([...(campaign.ccAuthorityIds ?? []), ...(campaign.secondaryAuthorityIds ?? [])])].flatMap((id) => byId(id) ?? []), [authorities, campaign]);
   const compared = (office?: AuthorityRule) => Boolean(office && ["approved", "reviewDue"].includes(contactState(office, new Date())));
   const letterFor = (locale: LetterLanguage) => {
@@ -62,6 +64,8 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
   const [record, setRecord] = useState<AuthorityCommunication | undefined>(draft);
   const [unrecorded, setUnrecorded] = useState(false); // approved on this screen only, because no history is available
   const [ask, setAsk] = useState<"repeat" | "names">();
+  // Further offices that get the same letter, each as a record of its own.
+  const [moreIds, setMoreIds] = useState<string[]>(start?.seats?.slice(1).flatMap((item) => byId(item.authorityId) ? item.authorityId : []) ?? []), [made, setMade] = useState<Prepared[]>(), known = useRef<KnownDrafts>(new Map());
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ bad: boolean; text: string }>();
   // The id of a letter and of one attempt stay the same until the server answered, so that a repeated click is the same click.
@@ -73,19 +77,19 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
   useEffect(() => { // once, for a new letter only: the office and the summary it was opened for
     if (begun.current || draft || !start) return;
     begun.current = true;
-    if (start.authorityId) choose(start.authorityId); else if (start.withSummary && primary) choose(primary.id);
+    if (start.seats?.[0]) choose(start.seats[0].authorityId); else if (start.authorityId) choose(start.authorityId); else if (start.withSummary && primary) choose(primary.id);
     if (start.withSummary) void addSummary();
   }, []);
   const approved = unrecorded || Boolean(record && record.status !== "draft");
 
   /** Every change to what is said or to whom needs a new review. */
-  function change(run: () => void) { run(); setReviewed(false); setAsk(undefined); setMessage(undefined); attempt.current = ""; agreed.current = { repeat: false, namesAgreed: false }; }
+  function change(run: () => void) { run(); setReviewed(false); setAsk(undefined); setMessage(undefined); setMade(undefined); attempt.current = ""; agreed.current = { repeat: false, namesAgreed: false }; }
   function choose(id: string, way = channel) {
     const found = byId(id);
     change(() => {
       setAuthorityId(found ? id : ""); if (found) setOffice({ name: found.name, department: found.department, position: found.position });
       setContact(!compared(found) ? "" : way === "official_email" ? found!.email : way === "physical_submission" ? found!.address : "");
-      setCopyIds((all) => all.filter((item) => item !== id));
+      setCopyIds((all) => all.filter((item) => item !== id)); setMoreIds((all) => all.filter((item) => item !== id));
     });
   }
   function changeLanguage(next: LetterLanguage) {
@@ -93,7 +97,7 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
     change(() => { setLocale(next); setTemplate(words); if (!own) { setSubject(words.subject); setBody(words.body); } });
   }
   function newLetter() {
-    letterId.current = crypto.randomUUID(); const words = letterFor(locale);
+    letterId.current = crypto.randomUUID(); known.current = new Map(); setMoreIds([]); const words = letterFor(locale);
     change(() => { setRecord(undefined); setUnrecorded(false); setSubject(words.subject); setBody(words.body); });
   }
   async function addSummary() {
@@ -143,6 +147,20 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
         setMessage({ bad: true, text: also(engagementRefusal(error) ?? "") || problemSentence(problemOf(error), language) }); }
     } finally { setBusy(false); }
   }
+  const seatLine = (id: string) => { const item = start?.seats?.find((found) => found.authorityId === id); return item && start?.seatsOn ? seatSummaryText(item, start.seatsOn, locale) : ""; };
+  const withSeat = (id: string, text: string) => { const line = seatLine(id); return line && !text.includes(line) ? `${text.trimEnd()}\n\n${line}`.slice(0, 12000) : text; };
+  /** The same letter for every ticked office, as drafts. Each representative gets the count of their own constituency. */
+  async function keepForEach() {
+    if (!subject.trim() || !body.trim()) { setMessage({ bad: true, text: say("Add the office, the subject and the text first. An official e-mail needs a complete address, and a government portal an address that begins with https://.") }); return; }
+    setBusy(true); setMessage(undefined);
+    const base = input(), ids = [...(authorityId ? [authorityId] : []), ...moreIds];
+    if (record) known.current.set(authorityId, { id: record.id, revision: record.revision });
+    const done = await prepareLetters(service, ids.map((id) => { const found = byId(id)!; return { officeId: id, input: { ...base, authority: undefined, authorityId: id, body: withSeat(id, base.body), copyIds: base.copyIds.filter((copy) => copy !== id),
+      contact: id === authorityId ? base.contact : !compared(found) ? "" : channel === "official_email" ? found.email : channel === "physical_submission" ? found.address : channel === "government_portal" ? base.contact : "" } }; }), known.current);
+    setMade(done); setBusy(false);
+    const failed = done.find((item) => item.result === "failed");
+    if (failed) setMessage({ bad: true, text: also(engagementRefusal(failed.error) ?? "") || problemSentence(problemOf(failed.error), language) });
+  }
   function agree() { agreed.current = ask === "repeat" ? { ...agreed.current, repeat: true } : { ...agreed.current, namesAgreed: true }; setAsk(undefined); void keep("approve"); }
 
   const preview = buildAuthorityCommunicationPreview({ channel, subject, body, approved,
@@ -183,6 +201,8 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
           <input value={contact} type={channel === "official_email" ? "email" : "text"} maxLength={500} onChange={(event) => change(() => setContact(event.target.value))} /></label>}
         {chosen && !compared(chosen) && ["official_email", "physical_submission"].includes(channel) && <p className="v-run-note">{say("Nobody has compared this office's address with the official page yet, so it is not filled in. You can approve it under Campaigns, Authorities.")}</p>}
         {copyOffices.length > 0 && <fieldset className="vu-letter-checks"><legend>{say("Copy to")}</legend>{copyOffices.filter((item) => item.id !== authorityId).map((item) => <label className="check-row" key={item.id}><input type="checkbox" checked={copyIds.includes(item.id)} onChange={() => change(() => setCopyIds(toggle(copyIds, item.id)))} />{item.name}</label>)}</fieldset>}
+        {!record && !draftOnly && authorityId && mains.length > 1 && <fieldset className="vu-letter-checks vu-letter-more"><legend>{also("Write the same letter to")}</legend>{mains.filter((item) => item.id !== authorityId).map((item) => <label className="check-row" key={item.id}><input type="checkbox" checked={moreIds.includes(item.id)} disabled={!moreIds.includes(item.id) && moreIds.length >= lettersAtOnce - 1} onChange={() => { setMade(undefined); setMoreIds(toggle(moreIds, item.id)); }} />{item.name}</label>)}
+          <p className="v-run-note">{also("Each office gets a letter of its own, with its own approval, reference and history.")}</p></fieldset>}
         <label className="v-find"><span>{say("Language of the letter")}</span><select value={locale} onChange={(event) => changeLanguage(event.target.value as LetterLanguage)}>{letterLanguages.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
         <label className="field"><span>{say("Subject")}</span><input value={subject} maxLength={500} lang={locale} onChange={(event) => change(() => setSubject(event.target.value))} /></label>
         <label className="field"><span>{say("Text of the letter")}</span><textarea rows={14} value={body} maxLength={12000} lang={locale} onChange={(event) => change(() => setBody(event.target.value))} /></label>
@@ -203,7 +223,10 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
       {ask && <div role="alert" className="vu-letter-ask"><p>{say(ask === "repeat" ? "The same letter was already approved within the last 24 hours." : "The text contains the name of a supporter.")} {say(ask === "repeat" ? "Approve it once more only if it really goes out a second time." : "Approve it only if this person agreed to be named to the authority. Your confirmation is kept in the history.")}</p>
         <div className="v-run-ways"><button type="button" className="secondary-button" onClick={agree}>{say(ask === "repeat" ? "Yes, approve it again" : "Yes, this person agreed")}</button><button type="button" className="v-quiet" onClick={() => setAsk(undefined)}>{say("Cancel")}</button></div></div>}
       <div className="v-run-ways"><button type="button" className="secondary-button" disabled={!office.name.trim() || !body.trim()} onClick={print}>{also("Print or save as PDF")}</button></div>
-      {draftOnly ? <div className="v-run-ways"><button type="button" className="primary-button" disabled={busy} onClick={() => void keep("save_draft")}>{say("Save draft")}</button></div> : !approved ? <>
+      {seatLine(authorityId) && <p className="v-run-note" lang={locale}>{seatLine(authorityId)}</p>}
+      {made && <ul className="vu-letter-made" role="status">{made.map((item) => <li key={item.officeId}><strong>{byId(item.officeId)?.name}</strong>: {also(item.result === "kept" ? "Draft kept" : item.result === "already" ? "A letter with this subject is there already" : "Not kept")}</li>)}</ul>}
+      {made?.some((item) => item.result === "kept") && onOpenHistory && <button type="button" className="secondary-button" onClick={onOpenHistory}>{also("Read and approve them in the history")}</button>}
+      {moreIds.length > 0 && !record ? <div className="v-run-ways"><button type="button" className="primary-button" disabled={busy} onClick={() => void keepForEach()}>{also("Save a draft for each office")} ({(moreIds.length + 1).toLocaleString(`${language}-IN`)})</button></div> : draftOnly ? <div className="v-run-ways"><button type="button" className="primary-button" disabled={busy} onClick={() => void keep("save_draft")}>{say("Save draft")}</button></div> : !approved ? <>
         <label className="check-row"><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} />{say("I have read this letter and approve its text and recipients")}</label>
         <div className="v-run-ways"><button type="button" className="primary-button" disabled={!reviewed || busy} onClick={() => void keep("approve")}>{say("Approve")}</button>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => void keep("save_draft")}>{say("Save draft")}</button>

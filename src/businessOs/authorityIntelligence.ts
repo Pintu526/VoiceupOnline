@@ -30,7 +30,11 @@ export interface AuthorityIntelligence {
   publicProfile?: PublicOfficeholderProfile;
   /** Who uses these contacts compared them with the official page on this day. A later change needs a new review. */
   review?: { reviewedOn: string; email: string; phone: string; address: string };
+  /** What this office is for in a campaign, by campaign id, where the campaign's own lists do not say it. Kept here because the public
+   *  page never receives this object: whom an organiser would turn to next is their own plan. */
+  parts?: Record<string, { part: AuthorityCampaignPart; rank?: number }>;
 }
+export type AuthorityCampaignPart = "implementing" | "information" | "escalation";
 
 const legacyFields = {
   designation: "position", department: "department", email: "email", phone: "phone", officeAddress: "address"
@@ -111,5 +115,5 @@ export function updateAuthorityIntelligence(
     }
   }
   const review = authority.intelligence?.review;
-  return { ...authority, intelligence: { details, officeholderHistory, ...(!holderChanged && publicProfile ? { publicProfile } : {}), ...(review ? { review } : {}) } };
+  return { ...authority, intelligence: { details, officeholderHistory, ...(!holderChanged && publicProfile ? { publicProfile } : {}), ...(review ? { review } : {}), ...(authority.intelligence?.parts ? { parts: authority.intelligence.parts } : {}) } };
 }

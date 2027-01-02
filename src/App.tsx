@@ -3582,7 +3582,8 @@ function App() {
           name: documentResult.fields.name,
           phone: documentResult.fields.mobile,
           address: documentResult.fields.village,
-          panchayat: documentResult.fields.village,
+          block: documentResult.fields.block ?? legacyParsedSigner.block,
+          panchayat: documentResult.fields.panchayat ?? documentResult.fields.village,
           district: documentResult.fields.district,
           state: documentResult.fields.state
         };

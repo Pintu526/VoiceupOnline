@@ -1,7 +1,7 @@
 import { campaignFigures } from "../../metrics/campaignFigures";
 import { HowCounted } from "../../metrics/HowCounted";
 import { CAMPAIGN_MODULE_READINESS } from "../../entitlements/campaignModuleReadiness";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import {
   Building2,
   CalendarDays,
@@ -31,12 +31,17 @@ import type { Organization, Signer } from "../../types";
 import { phrase } from "../../i18n/phrases";
 import { useTranslation } from "../../i18n";
 
+// The register of offices comes with it, so it is read only where a campaign is open.
+const DashboardAuthorities = lazy(() => import("../../authority/DashboardAuthorities"));
+
 interface DashboardTabProps {
   activeCampaign: Campaign | undefined;
   signers: Signer[];
   campaigns: Campaign[];
   metrics: ReturnType<typeof getCampaignMetrics>;
   authorityMatch: { authority: AuthorityRule; score: number } | undefined;
+  authorities?: readonly AuthorityRule[];
+  onOpenAuthorities?: () => void;
   dailyTotals: Record<string, number>;
   organization: Organization;
   onCreateCampaign: () => void;
@@ -122,6 +127,8 @@ export function DashboardTab({
   campaigns,
   metrics,
   authorityMatch,
+  authorities,
+  onOpenAuthorities,
   dailyTotals,
   organization,
   onCreateCampaign,
@@ -456,7 +463,9 @@ export function DashboardTab({
           <BarList data={Object.fromEntries(Object.entries(dailyTotals).sort((a, b) => a[0].localeCompare(b[0])).slice(-14))} emptyLabel={t("campaignAdmin.dashboard.noSignerActivity")} />
         </Panel>
         <Panel title={t("campaignAdmin.dashboard.authorityRouting")} icon={<Landmark />}>
-          {authorityMatch ? (
+          {activeCampaign && authorities && onOpenAuthorities ? (
+            <Suspense fallback={null}><DashboardAuthorities campaign={activeCampaign} authorities={authorities} onOpen={onOpenAuthorities} /></Suspense>
+          ) : authorityMatch ? (
             <div className="authority-card">
               <strong>{authorityMatch.authority.name}</strong>
               <span>{authorityMatch.authority.department}</span>

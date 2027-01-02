@@ -22,3 +22,20 @@
 .authority-more-ways > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .vu-office a { text-decoration: underline; text-underline-offset: .2em; }
 .vu-office-state { border-radius: 10px; }
+.vu-selected { display: grid; gap: .5rem; padding: .9rem; border: 1px solid var(--border, #dce3eb); border-radius: 10px; }
+.vu-selected :is(h5, p) { margin: 0; }
+.vu-offices .vu-selected ol { list-style: none; margin: 0; padding: 0; }
+.vu-selected li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 17rem) auto; align-items: center; gap: .3rem .9rem; padding-block: .5rem; border-block-start: 1px solid var(--border, #e6ebf1); overflow-wrap: anywhere; }
+.vu-selected li[data-replacing] { background: var(--v-tint, #eef3ff); }
+.vu-selected li label { display: grid; gap: .1rem; } .vu-selected li label > span { font-size: .8rem; color: var(--muted, #52606d); }
+.vu-selected select { min-height: 44px; width: 100%; }
+.vu-selected-ways { display: flex; flex-wrap: wrap; gap: .1rem .3rem; }
+.vu-selected .text-button, .vu-replacing .text-button { min-height: 44px; min-width: 44px; padding-inline: .45rem; background: transparent; border: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.vu-selected .text-button:disabled { opacity: .45; cursor: default; }
+.vu-selected-state { font-weight: 600; } .vu-selected-state[data-state="changed"] { color: #8a3f05; } .vu-selected-state[data-state="saved"] { color: #12522b; }
+.vu-lower { border: 1px solid var(--border, #dce3eb); border-radius: 10px; padding-inline: .9rem; } .vu-lower[open] { padding-block-end: .9rem; }
+.vu-lower > *, .vu-lower-own > * { margin-block-end: .6rem; }
+.vu-lower summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+@media (max-width: 760px) { .vu-selected li { grid-template-columns: minmax(0, 1fr); } }
+.vu-lower summary::before { content: "▸"; inline-size: 1.3rem; } .vu-lower details[open] > summary::before, .vu-lower[open] > summary::before { content: "▾"; } .vu-lower .vu-lower-own:not([open]) > summary::before { content: "▸"; }
+.vu-selected h5 { font-size: 1rem; font-weight: 700; }

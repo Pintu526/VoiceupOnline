@@ -482,6 +482,7 @@ export function AppShell({
   const say = (english: string) => phrase(language, english);
   const [aiCopilotOpen, setAiCopilotOpen] = useState(false);
   const [aiDraftAppliedFocusKey, setAiDraftAppliedFocusKey] = useState(0);
+  const [authorityFocusKey, setAuthorityFocusKey] = useState(0);
   const [aiUndoDraft, setAiUndoDraft] = useState<Campaign | null>(null);
   const [operationNotice, setOperationNotice] = useState<{
     title: string;
@@ -845,6 +846,12 @@ export function AppShell({
       setActiveTab("dashboard");
     }
   }, [activeTab, canAccessPlatformAdmin, organization.enabledFeatureKeys, organization.plan, setActiveTab]);
+
+  /** The authority step of the campaign form, from the menu, the dashboard, the command centre or the communication screens. */
+  function openAuthorities() {
+    setAuthorityFocusKey((current) => current + 1);
+    requestTabChange("campaigns");
+  }
 
   function requestUpgradePlan() {
     if (isCampaignAdminRoute) {
@@ -1407,6 +1414,7 @@ export function AppShell({
           <nav className="nav">
             <NavButton icon={<Crosshair />} label={t("framework.nav.commandCenter")} tab="command" activeTab={activeTab} onClick={requestTabChange} />
             <NavButton icon={<Megaphone />} label={t("campaignAdmin.nav.campaigns")} tab="campaigns" activeTab={activeTab} onClick={requestTabChange} />
+            {activeCampaign && <button type="button" onClick={openAuthorities}><Landmark />{shellWord(language, "authorities")}</button>}
             <span className="nav-section-label">{shellWord(language, "run")}</span>
             <NavButton icon={<Network />} label={t("framework.nav.organize")} tab="coordinators" activeTab={activeTab} onClick={requestTabChange} />
             <NavButton icon={<Megaphone />} label={t("framework.nav.plan")} tab="plan" activeTab={activeTab} onClick={requestTabChange} />
@@ -1694,6 +1702,8 @@ export function AppShell({
                 campaigns={campaigns}
                 metrics={metrics}
                 authorityMatch={authorityMatch}
+                authorities={authorities}
+                onOpenAuthorities={openAuthorities}
                 dailyTotals={dailyTotals}
                 organization={organization}
                 onCreateCampaign={requestCreateCampaign}
@@ -1743,7 +1753,7 @@ export function AppShell({
                 onOpenFieldCollection={openFieldCollectionPortal}
                 onOpenEngagement={() => requestTabChange("engagement")}
                 onOpenGrow={canAccessWorkspaceTab("growth") ? () => requestTabChange("growth") : undefined}
-                onOpenAuthorities={() => requestTabChange("campaigns")}
+                onOpenAuthorities={openAuthorities}
                 onOpenSaas={() => requestTabChange("saas")}
                 onOpenMovement={() => requestTabChange("movement")}
                 onOpenActivity={() => requestTabChange("activity")}
@@ -1848,6 +1858,7 @@ export function AppShell({
               onArchiveCampaign={onArchiveCampaign}
               onOpenAiCopilot={requestAiCampaignCreation}
               aiDraftAppliedFocusKey={aiDraftAppliedFocusKey}
+              authorityFocusKey={authorityFocusKey}
               onAddAuthorityRule={onAddAuthorityRule}
               onAddAdminLocationOption={onAddAdminLocationOption}
               onRemoveAdminLocationOption={onRemoveAdminLocationOption}
@@ -2017,6 +2028,7 @@ export function AppShell({
             <Suspense fallback={<ModuleSkeleton />}>
               <EngagementTab
                 authorities={authorities}
+                onOpenAuthorities={openAuthorities}
                 activeCampaign={activeCampaign}
                 organization={organization}
                 integrations={integrations}

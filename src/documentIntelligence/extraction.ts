@@ -1,4 +1,5 @@
 import { scoreDocumentFieldConfidence } from "./confidence.ts";
+import { readPaperPlace } from "./paperPlace.ts";
 import type {
   DocumentExtractionContext,
   DocumentFieldName,
@@ -285,7 +286,7 @@ export function extractStructuredDocumentFields(
   }
 
   return {
-    fields,
+    fields: { ...fields, ...readPaperPlace(normalizedText) },
     fieldConfidence,
     fieldSource,
     warnings: [...new Set(warnings)],

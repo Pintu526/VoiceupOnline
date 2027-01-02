@@ -60,6 +60,18 @@ const EDITABLE_FIELDS: Array<{ key: DocumentFieldName; label: string; type?: str
   { key: "state", label: "State" }
 ];
 
+const PLACE_FIELDS = ["block", "panchayat", "languagePreference"] as const;
+const placeLabels = {
+  block: ["Block (if written)", "ब्लॉक (यदि लिखा है)", "ବ୍ଲକ (ଯଦି ଲେଖାଅଛି)"], panchayat: ["Gram Panchayat (if written)", "ग्राम पंचायत (यदि लिखी है)", "ଗ୍ରାମ ପଞ୍ଚାୟତ (ଯଦି ଲେଖାଅଛି)"],
+  languagePreference: ["Language for messages (if written)", "संदेशों की भाषा (यदि लिखी है)", "ବାର୍ତ୍ତାର ଭାଷା (ଯଦି ଲେଖାଅଛି)"]
+} as const;
+const placeLabel = (field: keyof typeof placeLabels) => { const lang = typeof document === "undefined" ? "en" : document.documentElement.lang; return placeLabels[field][lang === "hi" ? 1 : lang === "or" ? 2 : 0]; };
+/** An empty value is no value: the field is left out, as on a sheet that never had it. */
+function withPlace(fields: DocumentFields, field: typeof PLACE_FIELDS[number], value: string): DocumentFields {
+  const { [field]: _old, ...rest } = fields;
+  return (value.trim() ? { ...rest, [field]: value } : rest) as DocumentFields;
+}
+
 function parkReasonText(r: ParkReason, copy: FcTranslationPack): string {
   switch (r) {
     case "missing_name": return copy.reasonMissingName;
@@ -546,6 +558,14 @@ export function MobileEvidenceReview({
                   </div>
                 );
               })}
+              {/* A sheet may leave these out. They place the signature with the right representative. */}
+              {PLACE_FIELDS.map((field) => <div key={field} style={{ padding: "0.5rem", borderRadius: "6px", border: "1px solid var(--vu-divider, #e2e8f0)" }}>
+                <label style={{ display: "block", fontWeight: 600 }}>{placeLabel(field)}
+                  {field === "languagePreference" ? <select value={current.extractedFields.languagePreference ?? ""} style={{ width: "100%", marginTop: "0.25rem", minHeight: "44px" }}
+                    onChange={(event) => onUpdateRowFields(current.rowId, withPlace(current.extractedFields, field, event.target.value))}>
+                    <option value="">–</option><option value="en">English</option><option value="hi" lang="hi">हिन्दी</option><option value="or" lang="or">ଓଡ଼ିଆ</option></select>
+                    : <input value={current.extractedFields[field] ?? ""} maxLength={160} style={{ width: "100%", marginTop: "0.25rem", minHeight: "44px" }}
+                      onChange={(event) => onUpdateRowFields(current.rowId, withPlace(current.extractedFields, field, event.target.value))} />}</label></div>)}
             </div>
 
             {canApprove && attestationsByRowId?.get(current.rowId) && (() => {

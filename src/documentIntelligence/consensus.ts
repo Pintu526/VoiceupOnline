@@ -1,3 +1,4 @@
+import { agreePaperPlace, paperPlaceFields, readPlaceValue, type PaperPlace } from "./paperPlace.ts";
 import type { DocumentFieldName, DocumentFields } from "./types.ts";
 import { normalizeIndianMobileCandidate, isSafeLocationValue, isSafePersonName, normalizeExtractedTextValue } from "./validation.ts";
 import { understandSignatureSheetLayout, type DetectedSheetLayout, type SheetColumnKind } from "./layoutUnderstanding.ts";
@@ -171,6 +172,22 @@ function parseTabularLineSegments(
     remaining.push(token);
   }
 
+  // A sheet with its own columns for block, Panchayat or language is read column by column, and only when every column has a value.
+  // With a gap nobody can tell which column is empty; then only the name is taken and the rest waits for the reviewer.
+  const place: PaperPlace = {}, columns = (layout?.columnOrder ?? []).filter((col) => col !== "serial" && col !== "mobile");
+  if (columns.some((col) => (paperPlaceFields as readonly string[]).includes(col))) {
+    if (remaining.length === columns.length) columns.forEach((col, i) => {
+      const value = remaining[i];
+      if (col === "name") name ||= isSafePersonName(value) ? value : "";
+      else if (col === "village") village ||= isSafeLocationValue(value) ? value : "";
+      else if (col === "district") district ||= isSafeLocationValue(value) ? value : "";
+      else if (col === "state") state ||= isSafeLocationValue(value) ? value : "";
+      else if (col !== "unknown") { const read = readPlaceValue(col, value); if (read) Object.assign(place, { [col]: read }); }
+    });
+    else if (columns[0] === "name" && !name && remaining[0] && isSafePersonName(remaining[0])) name = remaining[0];
+    remaining.length = 0;
+  }
+
   // Respect detected/approved column order when mapping positional tokens
   const positionalCols = (layout?.columnOrder ?? ["name", "village", "district", "state"])
     .filter((col): col is Exclude<DocumentFieldName, "mobile"> =>
@@ -199,6 +216,7 @@ function parseTabularLineSegments(
   const finalVillage = village || layout?.headerDefaults.village || "";
   const finalDistrict = district || layout?.headerDefaults.district || "";
   const finalState = state || layout?.headerDefaults.state || "";
+  for (const field of paperPlaceFields) if (!place[field] && layout?.headerDefaults[field]) Object.assign(place, { [field]: layout.headerDefaults[field] });
 
   return {
     serial,
@@ -207,7 +225,8 @@ function parseTabularLineSegments(
       mobile: mobile || "",
       village: finalVillage,
       district: finalDistrict,
-      state: finalState
+      state: finalState,
+      ...place
     },
     fieldConfidence: {
       name: name ? 0.78 : 0,
@@ -435,6 +454,9 @@ export function reconcileOcrRowCandidates(
       fieldConfidence[field] = Number((winnerShare * (sorted.length === 1 ? 0.96 : 0.72)).toFixed(4));
     }
 
+    const agreed = agreePaperPlace(aligned.map((entry) => entry.row.fields));
+    Object.assign(mergedFields, agreed.place);
+
     const missingFields = ALL_FIELDS.filter((field) => !mergedFields[field]);
     const invalidFields = Array.from(
       new Set(aligned.flatMap((entry) => entry.row.invalidFields))
@@ -454,6 +476,9 @@ export function reconcileOcrRowCandidates(
     }
     if (conflictingFields.length > 0) {
       reviewReasons.push(`Multi-pass OCR disagreed on: ${conflictingFields.join(", ")}.`);
+    }
+    if (agreed.open.length > 0) {
+      reviewReasons.push(`Multi-pass OCR disagreed on: ${agreed.open.join(", ")}. The value is left empty.`);
     }
     if (invalidFields.length > 0) {
       reviewReasons.push(`Invalid format detected for: ${invalidFields.join(", ")}.`);

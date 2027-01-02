@@ -3,8 +3,9 @@
  * activated for banners (CAMPAIGN_BANNER_AI, CAMPAIGN_BANNER_QUOTA, BANNER_AI_FREE_PLAN_CONFIRMED),
  * with its own daily keys, so banner allowance and text allowance never consume each other.
  */
+import { campaignAiHostAllowed, campaignAiUserUrl } from "./_campaignAiConfig.js";
+
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
-const DEVELOPMENT_AUTH = "https://ravweavcfrpiykfgtmbf.supabase.co/auth/v1/user";
 const LIMITS = { member: 20, guest: 5 };
 const MAX_BYTES = 32768;
 const LANGUAGES = ["English", "Hindi", "Odia"];
@@ -150,12 +151,12 @@ export function readModelJson(result) {
 }
 
 /** "member", "guest", or null when a sign-in was offered but is not valid. */
-async function caller(request) {
+async function caller(request, userUrl) {
   const authorization = request.headers.get("Authorization");
   if (!authorization) return "guest";
   const apikey = request.headers.get("apikey");
-  if (!/^Bearer \S+$/.test(authorization) || !apikey) return null;
-  const response = await fetch(DEVELOPMENT_AUTH, { headers: { Authorization: authorization, apikey }, signal: AbortSignal.timeout(8000) });
+  if (!/^Bearer \S+$/.test(authorization) || !apikey || !userUrl) return null;
+  const response = await fetch(userUrl, { headers: { Authorization: authorization, apikey }, signal: AbortSignal.timeout(8000) });
   if (!response.ok) return null;
   const user = await response.json();
   return typeof user?.id === "string" && user.is_anonymous !== true ? "member" : null;
@@ -163,7 +164,7 @@ async function caller(request) {
 
 export async function onRequest({ request, env }) {
   const url = new URL(request.url);
-  if (url.hostname !== "voiceup-staging.pages.dev" && !url.hostname.endsWith(".voiceup-staging.pages.dev")) return reply(404, { error: "Disabled" });
+  if (!campaignAiHostAllowed(url.hostname, env)) return reply(404, { error: "Disabled" });
   if (env.BANNER_AI_FREE_PLAN_CONFIRMED !== "true" || !env.CAMPAIGN_BANNER_AI || !env.CAMPAIGN_BANNER_QUOTA) return reply(503, { error: "AI disabled" });
   if (request.method !== "POST") return reply(405, { error: "POST required" });
   if (request.headers.get("Origin") !== url.origin || !request.headers.get("Content-Type")?.startsWith("application/json")) {
@@ -180,7 +181,7 @@ export async function onRequest({ request, env }) {
   if (!plan) return reply(400, { error: "Invalid request" });
 
   try {
-    const who = await caller(request);
+    const who = await caller(request, campaignAiUserUrl(url.hostname, env));
     // Before an account exists, a trial visitor may only improve the title and objective.
     if (!who || (who === "guest" && input.task !== "brief")) return reply(401, { error: "Sign in required" });
     const day = `text-${who}:${new Date().toISOString().slice(0, 10)}`;

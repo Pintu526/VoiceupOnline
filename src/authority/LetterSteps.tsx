@@ -3,6 +3,7 @@ import { engagementRefusal, type AuthorityCommunication, type AuthorityCommunica
 import { problemOf, problemSentence } from "../design/problem";
 import type { AuthorityRule, Campaign } from "../types";
 import { engagementPhrase, outcomes } from "./engagementWords";
+import { readSelection } from "./selection";
 
 const steps: { action: EngagementAction; title: string; when: (letter: AuthorityCommunication) => boolean }[] = [
   { action: "request_approval", title: "Ask for approval", when: (l) => l.stage === "draft" },
@@ -25,7 +26,9 @@ export function LetterSteps({ letter, campaign, authorities, team, service, lang
   const [form, setForm] = useState({ on: today, reference: "", documentId: "", link: "", note: "", authorityId: "", outcome: "accepted", person: "" }), request = useRef("");
   if (!letter.stage) return null; // the server does not know these steps yet
   const set = (values: Partial<typeof form>) => { request.current = ""; setForm({ ...form, ...values }); };
-  const begin = (action: EngagementAction) => { request.current = ""; setProblem(""); setOpen(open === action ? undefined : action); setForm({ on: today, reference: "", documentId: "", link: "", note: "", authorityId: "", outcome: "accepted", person: letter.assignedTo ?? "" }); };
+  // The office that the campaign planned as the next one is suggested, and can be changed.
+  const planned = readSelection(campaign, authorities).later.find((id) => id !== letter.authorityId && authorities.some((item) => item.id === id)) ?? "";
+  const begin = (action: EngagementAction) => { request.current = ""; setProblem(""); setOpen(open === action ? undefined : action); setForm({ on: today, reference: "", documentId: "", link: "", note: "", authorityId: action === "escalate" ? planned : "", outcome: "accepted", person: letter.assignedTo ?? "" }); };
   async function save() {
     if (!open) return;
     setBusy(true); setProblem(""); request.current ||= crypto.randomUUID();
@@ -52,7 +55,7 @@ export function LetterSteps({ letter, campaign, authorities, team, service, lang
         {text("link", "Or the web address where the original is kept")}
         <p className="v-run-note">{also("Documents of a campaign can be public. Do not add a page with somebody's private details there.")}</p></>}
       {has("escalate") && <label className="field"><span>{also("Higher office")}</span><select required value={form.authorityId} onChange={(event) => set({ authorityId: event.target.value })}><option value="">{also("Choose an office")}</option>
-        {authorities.filter((item) => item.name.trim() && item.name !== "New Authority" && item.id !== letter.authorityId).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
+        {authorities.filter((item) => item.name.trim() && item.name !== "New Authority" && item.id !== letter.authorityId).map((item) => <option key={item.id} value={item.id}>{item.name}{item.id === planned ? ` (${also("planned")})` : ""}</option>)}</select></label>}
       {has("close") && <label className="field"><span>{also("Result")}</span><select value={form.outcome} onChange={(event) => set({ outcome: event.target.value })}>{outcomes.map(([id, name]) => <option key={id} value={id}>{also(name)}</option>)}</select></label>}
       {has("assign") && <label className="field"><span>{also("Looked after by")}</span><select value={form.person} onChange={(event) => set({ person: event.target.value })}><option value="">{also("Nobody yet")}</option>{team.map((item) => <option key={item.id} value={item.id}>{item.you ? `${also("You")} (${item.name})` : item.name}</option>)}</select></label>}
       {!has("assign") && text("note", open === "decline_approval" ? "Reason or note" : "Note (optional)", open === "decline_approval")}

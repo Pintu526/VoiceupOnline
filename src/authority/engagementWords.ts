@@ -2,6 +2,18 @@
 import { phrase } from "../i18n/phrases.ts";
 
 export const engagementRows: Record<string, readonly [hi: string, or: string]> = {
+  // several offices, constituencies, printing
+  "planned": ["पहले से तय", "ପୂର୍ବରୁ ସ୍ଥିର"], "Write the same letter to": ["यही पत्र इन्हें भी लिखें", "ଏହି ପତ୍ର ଏମାନଙ୍କୁ ମଧ୍ୟ ଲେଖନ୍ତୁ"],
+  "Each office gets a letter of its own, with its own approval, reference and history.": ["हर कार्यालय का अपना पत्र होगा, अपनी स्वीकृति, संदर्भ संख्या और इतिहास के साथ।", "ପ୍ରତ୍ୟେକ କାର୍ଯ୍ୟାଳୟର ନିଜସ୍ୱ ପତ୍ର ରହିବ, ନିଜ ଅନୁମୋଦନ, ସନ୍ଦର୍ଭ ସଂଖ୍ୟା ଓ ଇତିହାସ ସହ।"],
+  "Save a draft for each office": ["हर कार्यालय के लिए मसौदा सहेजें", "ପ୍ରତ୍ୟେକ କାର୍ଯ୍ୟାଳୟ ପାଇଁ ଚିଠା ସଞ୍ଚୟ କରନ୍ତୁ"], "Draft kept": ["मसौदा रखा गया", "ଚିଠା ରଖାଯାଇଛି"],
+  "A letter with this subject is there already": ["इस विषय का पत्र पहले से है", "ଏହି ବିଷୟର ପତ୍ର ପୂର୍ବରୁ ଅଛି"], "Not kept": ["नहीं रखा गया", "ରଖାଯାଇନାହିଁ"],
+  "Read and approve them in the history": ["इन्हें इतिहास में पढ़ें और स्वीकृत करें", "ଏଗୁଡ଼ିକୁ ଇତିହାସରେ ପଢ଼ି ଅନୁମୋଦନ କରନ୍ତୁ"],
+  "By Assembly constituency": ["विधानसभा क्षेत्र के अनुसार", "ବିଧାନସଭା ନିର୍ବାଚନ ମଣ୍ଡଳୀ ଅନୁସାରେ"], "Constituency": ["निर्वाचन क्षेत्र", "ନିର୍ବାଚନ ମଣ୍ଡଳୀ"], "Representative": ["प्रतिनिधि", "ପ୍ରତିନିଧି"],
+  "Write to these representatives": ["इन प्रतिनिधियों को लिखें", "ଏହି ପ୍ରତିନିଧିମାନଙ୍କୁ ଲେଖନ୍ତୁ"], "The constituency of these signatures is not settled:": ["इन हस्ताक्षरों का निर्वाचन क्षेत्र तय नहीं है:", "ଏହି ଦସ୍ତଖତଗୁଡ଼ିକର ନିର୍ବାଚନ ମଣ୍ଡଳୀ ସ୍ଥିର ନୁହେଁ:"], "possible": ["संभव", "ସମ୍ଭାବ୍ୟ"],
+  "Letters of single supporters": ["अकेले समर्थकों के पत्र", "ଏକକ ସମର୍ଥକଙ୍କ ପତ୍ର"], "prepared by supporters themselves": ["समर्थकों ने स्वयं तैयार किए", "ସମର୍ଥକମାନେ ନିଜେ ପ୍ରସ୍ତୁତ କରିଛନ୍ତି"], "handed in, as they reported": ["उनके बताए अनुसार सौंपे गए", "ସେମାନଙ୍କ କହିବା ଅନୁସାରେ ଦିଆଯାଇଛି"],
+  "A supporter who prepares a letter of their own agreed to hand it in themselves. VoiceUp does not show their letters here.": ["जो समर्थक अपना पत्र तैयार करते हैं, उन्होंने उसे स्वयं सौंपने की सहमति दी है। VoiceUp उनके पत्र यहाँ नहीं दिखाता।", "ଯେଉଁ ସମର୍ଥକ ନିଜ ପତ୍ର ପ୍ରସ୍ତୁତ କରନ୍ତି, ସେ ତାହା ନିଜେ ଦେବାକୁ ସମ୍ମତି ଦେଇଛନ୍ତି। VoiceUp ସେମାନଙ୍କ ପତ୍ର ଏଠାରେ ଦେଖାଏ ନାହିଁ।"],
+  "Print the list": ["सूची प्रिंट करें", "ତାଲିକା ପ୍ରିଣ୍ଟ କରନ୍ତୁ"], "Print with what happened": ["घटनाक्रम के साथ प्रिंट करें", "ଘଟଣାକ୍ରମ ସହ ପ୍ରିଣ୍ଟ କରନ୍ତୁ"], "Communication with authorities": ["प्राधिकारियों से पत्राचार", "କର୍ତ୍ତୃପକ୍ଷଙ୍କ ସହ ପତ୍ରାଳାପ"], "letters": ["पत्र", "ପତ୍ର"],
+  "Recorded by the people who run this campaign. A day of sending is no proof of delivery.": ["यह अभियान चलाने वालों ने दर्ज किया है। भेजने की तिथि पहुँचने का प्रमाण नहीं है।", "ଏହା ଅଭିଯାନ ଚଳାଉଥିବା ଲୋକେ ଲେଖିଛନ୍ତି। ପଠାଇବା ତାରିଖ ପହଞ୍ଚିବାର ପ୍ରମାଣ ନୁହେଁ।"],
   // where a letter stands
   "Draft": ["मसौदा", "ଚିଠା"], "Waiting for approval": ["स्वीकृति की प्रतीक्षा", "ଅନୁମୋଦନ ଅପେକ୍ଷାରେ"], "Approved, not sent": ["स्वीकृत, भेजा नहीं गया", "ଅନୁମୋଦିତ, ପଠାଯାଇନାହିଁ"],
   "Waiting to be sent": ["भेजे जाने की प्रतीक्षा", "ପଠାଯିବା ଅପେକ୍ଷାରେ"], "Handed to the message service": ["संदेश सेवा को सौंपा गया", "ସନ୍ଦେଶ ସେବାକୁ ଦିଆଯାଇଛି"], "Delivered, confirmed": ["पहुँचा, पुष्टि हुई", "ପହଞ୍ଚିଛି, ନିଶ୍ଚିତ"],
@@ -24,7 +36,7 @@ export const engagementRows: Record<string, readonly [hi: string, or: string]> =
   "Approval asked for": ["स्वीकृति माँगी गई", "ଅନୁମୋଦନ ମଗାଯାଇଛି"], "Sent back to the writer": ["लिखने वाले को लौटाया गया", "ଲେଖକଙ୍କୁ ଫେରାଯାଇଛି"], "Reference number recorded": ["संदर्भ संख्या दर्ज हुई", "ସନ୍ଦର୍ଭ ସଂଖ୍ୟା ଲେଖାଯାଇଛି"],
   "Opened again": ["फिर खोला गया", "ପୁଣି ଖୋଲାଯାଇଛି"], "Responsibility given": ["ज़िम्मेदारी दी गई", "ଦାୟିତ୍ୱ ଦିଆଯାଇଛି"], "Evidence added": ["प्रमाण जोड़ा गया", "ପ୍ରମାଣ ଯୋଡ଼ାଯାଇଛି"], "Begun as a summary": ["सारांश के रूप में शुरू", "ସାରାଂଶ ଭାବେ ଆରମ୍ଭ"],
   // overview
-  "Overview": ["सारांश दृश्य", "ସାମଗ୍ରିକ ଦୃଶ୍ୟ"], "Contact with authorities": ["प्राधिकारियों से संपर्क", "କର୍ତ୍ତୃପକ୍ଷଙ୍କ ସହ ଯୋଗାଯୋଗ"], "The overview could not be opened": ["सारांश दृश्य नहीं खुल सका", "ସାମଗ୍ରିକ ଦୃଶ୍ୟ ଖୋଲିପାରିଲା ନାହିଁ"],
+  "Overview": ["सारांश दृश्य", "ସାମଗ୍ରିକ ଦୃଶ୍ୟ"], "Contact with authorities": ["प्राधिकारियों से संपर्क", "କର୍ତ୍ତୃପକ୍ଷଙ୍କ ସହ ସମ୍ପର୍କର ସ୍ଥିତି"], "The overview could not be opened": ["सारांश दृश्य नहीं खुल सका", "ସାମଗ୍ରିକ ଦୃଶ୍ୟ ଖୋଲିପାରିଲା ନାହିଁ"],
   "VoiceUp sends nothing to an authority by itself. Every number here comes from what people recorded.": ["VoiceUp किसी प्राधिकारी को अपने-आप कुछ नहीं भेजता। यहाँ हर संख्या लोगों द्वारा दर्ज की गई जानकारी से आती है।", "VoiceUp କୌଣସି କର୍ତ୍ତୃପକ୍ଷଙ୍କୁ ନିଜେ କିଛି ପଠାଏ ନାହିଁ। ଏଠାର ପ୍ରତ୍ୟେକ ସଂଖ୍ୟା ଲୋକମାନେ ଲେଖିଥିବା ସୂଚନାରୁ ଆସେ।"],
   "Offices": ["कार्यालय", "କାର୍ଯ୍ୟାଳୟ"], "Office": ["कार्यालय", "କାର୍ଯ୍ୟାଳୟ"], "Letters": ["पत्र", "ପତ୍ର"], "Handed in": ["सौंपे गए", "ଦାଖଲ"], "Receipts": ["प्राप्तियाँ", "ପ୍ରାପ୍ତି"], "Answers": ["उत्तर", "ଉତ୍ତର"], "Last contact": ["अंतिम संपर्क", "ଶେଷ ଯୋଗାଯୋଗ"],
   "What comes next": ["आगे क्या", "ପରବର୍ତ୍ତୀ କାର୍ଯ୍ୟ"], "No follow-up is planned.": ["आगे की कोई कार्रवाई तय नहीं है।", "କୌଣସି ପରବର୍ତ୍ତୀ କାର୍ଯ୍ୟ ସ୍ଥିର ହୋଇନାହିଁ।"], "overdue": ["समय बीत गया", "ସମୟ ଅତିକ୍ରାନ୍ତ"],

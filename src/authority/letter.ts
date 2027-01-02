@@ -1,5 +1,6 @@
 // A letter that is written before a workspace exists, and the printed page of any letter. Nothing here sends anything.
 import { buildProfessionalAppealText } from "../businessOs/individualAppeal.ts";
+export { letterFits } from "./letterLimits.ts";
 
 export type LetterLocale = "en" | "hi" | "or";
 /** `id` and `request` stay the same for one letter, so that keeping it twice keeps it once. */

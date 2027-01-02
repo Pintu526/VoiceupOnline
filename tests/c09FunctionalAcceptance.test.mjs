@@ -153,3 +153,10 @@ test("C09-PAPER-01: inline base64/blob/http scan evidence is stripped before per
 test("C09-LEGAL-01: unapproved legal pages remain honestly empty without fabricated text", () => {
   assert.equal(Object.keys(legalText).length, 0);
 });
+
+test("C09-P2-UI-01: Brief-scoped TrialAuthorities and AuthorityManager polish stays scoped without global leakage", () => {
+  assert.match(briefCss, /\.civic-ink-onboarding\s+\.brief-fields\s+>\s+\.onboarding-stop,\s*\.civic-ink-onboarding\s+\.brief-fields\s+>\s+\[role="status"\]\s*\{\s*order:\s*-1;/);
+  assert.match(briefCss, /\.civic-ink-onboarding\s+\.brief-fields\s+\.vu-trial-auth\s+\.secondary-button/);
+  assert.match(briefCss, /\.civic-ink-onboarding\s+\.brief-fields\s+\.vu-offices\s+\.form-grid\s*\{\s*align-items:\s*end;/);
+  assert.match(briefCss, /\.civic-ink-onboarding\s+\.brief-fields\s+\.vu-trial-auth\s+\.vu-trial-chosen\s+li\s*\{\s*flex-wrap:\s*wrap;/);
+});

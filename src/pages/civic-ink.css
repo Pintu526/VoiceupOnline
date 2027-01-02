@@ -75,7 +75,7 @@
 .civic-carousel-bar { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; justify-content: center; margin-block-start: .85rem; }
 .civic-carousel-toggle { display: inline-flex; align-items: center; gap: .45rem; min-block-size: 2.75rem; }
 .civic-carousel-progress { display: block; flex: 1 1 6rem; max-inline-size: 14rem; block-size: 4px; border-radius: 999px; background: var(--civic-line); overflow: hidden; }
-.civic-carousel-progress > span { display: block; block-size: 100%; background: var(--v-surface); transform-origin: left center; transform: scaleX(0); }
+.civic-carousel-progress > span { display: block; block-size: 100%; background: var(--v-brand, #1f47c7); transform-origin: left center; transform: scaleX(0); }
 .civic-ink-home .business-application-dots button {
   box-sizing: border-box; min-inline-size: 2.75rem; min-block-size: 2.75rem; padding: 1rem; background-clip: content-box;
 }
@@ -98,7 +98,7 @@
 .civic-ink-onboarding .onboarding-progress { position: relative; }
 .civic-ink-onboarding .onboarding-progress::after {
   content: ""; position: absolute; inset-inline: 0; inset-block-end: 0; block-size: 3px;
-  background: var(--v-surface);
+  background: var(--v-brand, #1f47c7);
   transform-origin: left center; transform: scaleX(var(--onboarding-progress, 0));
 }
 
@@ -347,9 +347,11 @@
 
   .civic-ink-onboarding .onboarding-progress span {
     min-width: 0;
-    min-height: 28px;
-    padding: 3px 4px;
+    min-height: 36px;
+    padding: 5px 6px;
     font-size: 0.84rem;
+    line-height: 1.4;
+    align-items: center;
   }
 
   .civic-ink-onboarding .onboarding-content {

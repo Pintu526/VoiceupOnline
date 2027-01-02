@@ -15,10 +15,10 @@
   align-content: start;
   overflow-y: auto;
   min-height: 0;
-  padding: .4rem .5rem .75rem;
-  scroll-padding-block: 1rem;
+  padding: .5rem .5rem 1.25rem;
+  scroll-padding-block: 1.25rem 2.25rem;
   grid-template-columns: minmax(0, 1fr);
-  gap: .5rem .875rem;
+  gap: .55rem .875rem;
 }
 .brief-fields > * { min-width: 0; grid-column: 1 / -1; }
 .brief-fields .brief-trial {
@@ -37,8 +37,8 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .civic-ink-onboarding .brief-fields :is(input,textarea)::placeholder {
-  color: currentColor;
-  opacity: .72;
+  color: var(--v-muted, #4b5a70);
+  opacity: 1;
 }
 .brief-fields .brief-privacy { line-height: 1.4; }
 .civic-ink-onboarding form[data-campaign-brief] .onboarding-actions {
@@ -52,10 +52,13 @@
   .civic-ink-onboarding .brief-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .brief-fields > .onboarding-two:has(> :only-child),
   .brief-fields > .onboarding-two + .field { grid-column: auto; align-self: start; }
-  .civic-ink-onboarding .brief-fields .field { gap: .2rem; }
+  .civic-ink-onboarding .brief-fields .onboarding-two {
+    align-items: end;
+  }
+  .civic-ink-onboarding .brief-fields .field { gap: .25rem; }
   .civic-ink-onboarding .brief-fields :is(input, select) {
-    min-height: 2.5rem;
-    padding-block: .4rem;
+    min-height: 2.75rem;
+    padding-block: .45rem;
   }
 }
 @media (max-width: 480px) {
@@ -163,8 +166,12 @@
   .civic-ink-onboarding:has([data-campaign-brief]) .onboarding-progress strong { display: none; }
   .civic-ink-onboarding:has([data-campaign-brief]) .onboarding-progress > span[aria-current] {
     display: flex;
+    align-items: center;
     flex-wrap: wrap;
     white-space: normal;
+    min-height: 36px;
+    padding: .4rem .65rem;
+    line-height: 1.45;
   }
   .brief-progress { display: inline; }
   .civic-ink-onboarding .onboarding-content:has([data-campaign-brief]) {
@@ -196,7 +203,15 @@
   .civic-ink-onboarding .brief-fields textarea { min-height: 6rem; }
   .civic-ink-onboarding:has([data-campaign-brief]) .onboarding-actions {
     grid-template-columns: minmax(0, 1fr);
-    gap: .75rem;
+    gap: .65rem;
+  }
+  .civic-ink-onboarding .brief-notice {
+    display: grid;
+    gap: .25rem;
+    justify-items: start;
+  }
+  .civic-ink-onboarding .brief-notice .brief-clear {
+    padding-inline: 0;
   }
   .civic-ink-onboarding form[data-campaign-brief] .primary-button { width: 100%; min-height: 50px; }
 }
@@ -224,11 +239,16 @@
     padding-block-end: 0;
   }
   .civic-ink-onboarding .brief-fields > .onboarding-stop {
+    order: -1;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: .125rem .625rem;
-    padding: .25rem .625rem;
-    line-height: 1.3;
+    align-items: center;
+    gap: .15rem .75rem;
+    padding: .45rem .75rem;
+    line-height: 1.35;
+  }
+  .civic-ink-onboarding .brief-fields > [role="status"] {
+    order: -1;
   }
   .civic-ink-onboarding .brief-fields > .onboarding-stop p {
     margin: 0;
@@ -550,11 +570,13 @@ label:has(> :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea
   }
   .civic-ink-onboarding
   .brief-fields:has(> .onboarding-stop, > [role="status"])
-  > details:not([open]),
+  > details:not([open]) {
+    grid-column: span 2;
+  }
   .civic-ink-onboarding
   .brief-fields:has(> details:not(:first-of-type):not(:last-of-type)[open])
   > details:not([open]) {
-    grid-column: 1 / -1;
+    grid-column: span 3;
   }
 
   /* Handle component wrappers containing multiple fields. */
@@ -672,3 +694,105 @@ label:has(> :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea
 /* The question stays beside the button that asked it. */
 .civic-ink-onboarding .brief-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; grid-column: 1 / -1; }
 .civic-ink-onboarding .brief-confirm .secondary-button { width: auto; min-width: 0; min-height: 44px; }
+
+/* C09-ANTIGRAVITY: Premium UX, visible progress, Indic script clearance, focus & error recovery */
+.civic-ink-onboarding:has([data-campaign-brief]) .onboarding-progress {
+  position: relative;
+}
+.civic-ink-onboarding:has([data-campaign-brief]) .onboarding-progress::after {
+  background: var(--v-brand, #1f47c7);
+}
+.civic-ink-onboarding:has([data-campaign-brief]) .onboarding-language-bar button[aria-pressed="true"] {
+  background: var(--v-brand-tint, #e8edfd);
+  border-color: var(--v-brand, #1f47c7);
+  color: var(--v-brand-deep, #17369a);
+  box-shadow: inset 0 -2px 0 var(--v-brand, #1f47c7);
+}
+.civic-ink-onboarding:has([data-campaign-brief]) .onboarding-topbar > button:disabled {
+  color: var(--v-muted, #4b5a70);
+  opacity: .78;
+  cursor: not-allowed;
+}
+.civic-ink-onboarding form[data-campaign-brief] .primary-button:disabled {
+  cursor: not-allowed;
+  opacity: .72;
+}
+.civic-ink-onboarding form[data-campaign-brief] .field-error {
+  color: var(--v-bad, #b42318);
+  font-size: .84rem;
+  font-weight: 600;
+  line-height: 1.4;
+  scroll-margin-block: 1rem 2.5rem;
+}
+.civic-ink-onboarding form[data-campaign-brief] [aria-invalid="true"] {
+  border-color: var(--v-bad, #b42318);
+  background: var(--v-bad-tint, #fdeceb);
+}
+.civic-ink-onboarding form[data-campaign-brief] :is(input, select, textarea, button, summary):focus-visible {
+  outline: 2px solid var(--v-brand, #1f47c7);
+  outline-offset: 2px;
+}
+.civic-ink-onboarding .brief-fields > details > summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  list-style: none;
+}
+.civic-ink-onboarding .brief-fields > details > summary::-webkit-details-marker {
+  display: none;
+}
+.civic-ink-onboarding .brief-fields > details > summary::before {
+  content: "";
+  width: .45rem;
+  height: .45rem;
+  flex: none;
+  border-inline-end: 2px solid var(--v-brand, #1f47c7);
+  border-block-end: 2px solid var(--v-brand, #1f47c7);
+  transform: rotate(-45deg);
+  margin-inline: .15rem .1rem;
+}
+.civic-ink-onboarding .brief-fields > details[open] > summary::before {
+  transform: rotate(45deg) translateY(-1px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .civic-ink-onboarding .brief-fields > details > summary::before {
+    transition: transform .16s ease;
+  }
+}
+.civic-ink-onboarding .brief-fields > details[open] {
+  border-color: var(--v-brand, #1f47c7);
+}
+.civic-ink-onboarding .brief-fields > .field > small {
+  color: var(--v-muted, #4b5a70);
+  line-height: 1.4;
+}
+.civic-ink-onboarding form[data-campaign-brief] .primary-button:not(:disabled) {
+  background: var(--v-brand, #1f47c7);
+  border-color: var(--v-brand, #1f47c7);
+  color: var(--v-on-brand, #ffffff);
+}
+.civic-ink-onboarding form[data-campaign-brief] .primary-button:not(:disabled):hover {
+  background: var(--v-brand-deep, #17369a);
+  border-color: var(--v-brand-deep, #17369a);
+}
+/* 200% zoom and ultra-short landscape viewports keep core controls reachable. */
+@media (max-height: 420px) {
+  .civic-ink-onboarding:has([data-campaign-brief]) .onboarding-topbar {
+    padding-block: .35rem;
+    gap: .25rem;
+  }
+  .civic-ink-onboarding:has([data-campaign-brief]) .onboarding-progress {
+    padding-block: .2rem;
+  }
+  .civic-ink-onboarding .brief-fields > .onboarding-stop {
+    padding: .45rem .65rem;
+    font-size: .88rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .civic-ink-onboarding .brief-fields > details,
+  .civic-ink-onboarding .brief-fields > details > summary,
+  .civic-ink-onboarding:has([data-campaign-brief]) .onboarding-language-bar button {
+    transition: border-color .16s ease, background-color .16s ease, color .16s ease;
+  }
+}

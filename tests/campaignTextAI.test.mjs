@@ -90,7 +90,7 @@ test("a rejected or anonymous session is refused; a valid one is checked against
     assert.equal(provider, "cloudflare-workers-ai");
     assert.equal(model, "@cf/google/gemma-4-26b-a4b-it");
     assert.deepEqual(result.offices, [{ id: "office-cm", reason: "Receives state requests" }]);
-    assert.equal(seen[0].url, "https://ravweavcfrpiykfgtmbf.supabase.co/auth/v1/user");
+    assert.equal(seen[0].url, "https://auth.example/auth/v1/user");
   });
   const prompt = JSON.stringify(calls[0].options.messages);
   assert.ok(prompt.includes("Odia") && !prompt.includes("session") && !prompt.includes("user-1"));

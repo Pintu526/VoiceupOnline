@@ -19,7 +19,7 @@ export async function onRequest({request,env}){
    return reply(503,{error:"AI disabled"});
 
  const allowed=(env.BANNER_AI_ALLOWED_HOSTS||"").split(",").map(v=>v.trim()).filter(Boolean);
- if(!allowed.length||!allowed.some(v=>v==="*"||h===v||h.endsWith("."+v)))
+ if(!allowed.length||!allowed.some(v=>h===v||h.endsWith("."+v)))
    return reply(404,{error:"Disabled"});
 
  if(request.method!=="POST")
@@ -60,7 +60,7 @@ export async function onRequest({request,env}){
     typeof brief.goal!=="string"||
     !brief.title.trim()||!brief.goal.trim()||
     brief.title.length>160||brief.goal.length>400||
-    Object.keys(brief).some(k=>!["title","goal","category","jurisdiction","tone","visualStyle","visualPrompt","creativeDirection","language"].includes(k))||
+    Object.keys(brief).some(k=>!["title","goal","category","jurisdiction","tone","visualStyle","visualPrompt","creativeDirection","language","mode","direction"].includes(k))||
     (brief.category!==undefined&&
       (typeof brief.category!=="string"||brief.category.length>80))||
     (brief.jurisdiction!==undefined&&
@@ -69,7 +69,10 @@ export async function onRequest({request,env}){
     (brief.visualStyle!==undefined&&(typeof brief.visualStyle!=="string"||brief.visualStyle.length>40))||
     (brief.visualPrompt!==undefined&&(typeof brief.visualPrompt!=="string"||brief.visualPrompt.length>600))||
     (brief.creativeDirection!==undefined&&!["emotional","documentary","poster"].includes(brief.creativeDirection))||
-    (brief.language!==undefined&&!["en","hi","or"].includes(brief.language)))
+    (brief.language!==undefined&&!["en","hi","or"].includes(brief.language))||
+    (brief.mode!==undefined&&brief.mode!=="single")||
+    (brief.mode==="single"&&brief.direction===undefined)||
+    (brief.direction!==undefined&&!["emotional","documentary","poster"].includes(brief.direction)))
    return reply(400,{error:"Invalid campaign brief"});
 
  const day=`banner:${authenticatedUser}:${new Date().toISOString().slice(0,10)}`;
@@ -84,12 +87,13 @@ export async function onRequest({request,env}){
 
    const images=[];
    const directions=[
-     {id:"emotional",style:"Emotional and human-centered documentary storytelling"},
-     {id:"documentary",style:"Realistic documentary photography with authentic local detail"},
-     {id:"poster",style:"Premium campaign poster with elegant illustrative composition"}
+     {id:"emotional",style:"Documentary or realistic photography, calm local detail and authentic human-centered storytelling"},
+     {id:"documentary",style:"Premium culturally appropriate illustration, dignified rural composition and respectful civic symbolism"},
+     {id:"poster",style:"Minimal editorial campaign design, strong negative space and restrained premium visual hierarchy"}
    ];
+   const selected=brief.mode==="single"&&brief.direction?directions.filter(v=>v.id===brief.direction):directions;
 
-   for(const direction of directions){
+   for(const direction of selected){
      const requested=brief.creativeDirection===direction.id;
      const prompt=(requested?direction.style+"; ":"")+
        direction.style+". Create a respectful campaign artwork. "+

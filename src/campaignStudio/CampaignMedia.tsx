@@ -3,6 +3,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { describeFile, MAX_BYTES, validManifest, type LocalFile, type MediaScope } from "./media";
 import { bannerFirstLine, bannerLines } from "./bannerText";
 import { CREATIVE_FORMATS, CREATIVE_FORMAT_ORDER, coverTransform, type CreativeFormat } from "./creativeFormats";
+import { createHistory, redo, undo, updateFormat, type FormatDesign, type FormatDesigns } from "./designHistory";
+import { draftScope, loadMediaDraft, saveMediaDraft, type DocumentMetadata } from "./mediaDraft";
+import { defaultDocumentMetadata, documentMetadataFor } from "./documentMetadata";
 import { readMedia, uploadMedia, type UploadScope } from "./mediaClient";
 import type { Language } from "../i18n/provider";
 
@@ -22,8 +25,24 @@ export function CampaignDownloads({files,scope,language}: {files?: LocalFile[] |
   const t=copy[language];
   return <section className="vu-doc-list" style={{overflowWrap:"anywhere",paddingBlock:8}}>
     <strong>{t[15]}</strong>
-    {docs.map(f=><div className="vu-doc-row" key={f.id}>
+    {docs.map((f,index)=><div className="vu-doc-row" key={f.id}>
       <span className="vu-doc-name">{f.name}</span>
+      <label className="field">Display title<input value={documentMetadataFor(f.id,metadata,index).displayTitle} onChange={e=>{
+        const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),displayTitle:e.target.value}};
+        setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
+      }}/></label>
+      <label className="field">Language<select value={documentMetadataFor(f.id,metadata,index).language} onChange={e=>{
+        const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),language:e.target.value as "en"|"hi"|"or"}};
+        setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
+      }}><option value="en">English</option><option value="hi">Hindi</option><option value="or">Odia</option></select></label>
+      <label className="field">Category<select value={documentMetadataFor(f.id,metadata,index).category} onChange={e=>{
+        const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),category:e.target.value as DocumentMetadata["category"]}};
+        setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
+      }}><option value="appeal">Campaign appeal</option><option value="bill">Proposed bill</option><option value="annexure">Legislation annexure</option><option value="memorandum">Supporting memorandum</option></select></label>
+      <label className="field">Description<textarea value={documentMetadataFor(f.id,metadata,index).description} onChange={e=>{
+        const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),description:e.target.value}};
+        setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
+      }}/></label>
       <button type="button" className="secondary-button" disabled={loading}
         onClick={async()=>{
           fail(false);load(true);
@@ -49,16 +68,19 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
   const [images,select]=useState<File[]>([]);
   const [image,choose]=useState<File>();
   const [bitmap,draw]=useState<ImageBitmap>();
-  const [zoom,scale]=useState(100),[x,moveX]=useState(50),[y,moveY]=useState(50);
+  const [history,setHistory]=useState(()=>createHistory());
+  const current=history.present[format];
+  const zoom=current.zoom,x=current.x,y=current.y,text=current.text;
+  function scale(value:number){setHistory(h=>updateFormat(h,format,v=>({...v,zoom:value})));}
+  function moveX(value:number){setHistory(h=>updateFormat(h,format,v=>({...v,x:value})));}
+  function moveY(value:number){setHistory(h=>updateFormat(h,format,v=>({...v,y:value})));}
+  function setText(updater:(value:FormatDesign["text"])=>FormatDesign["text"]){
+   setHistory(h=>updateFormat(h,format,v=>({...v,text:updater(v.text)})));
+  }
   const [alt,describe]=useState("");
   const [format,setFormat]=useState<CreativeFormat>("hero");
   const spec=CREATIVE_FORMATS[format];
-  const [text,setText]=useState({
-    title:"",subtitle:"",organizer:"",cta:"",language:"en",
-    position:"bottom",alignment:"left",fontSize:72,color:"#ffffff",
-    overlay:0.35,contrast:"high",safeMargin:48,
-    showTitle:true,showSubtitle:true,showOrganizer:true,showCta:true
-  });
+  const [metadata,setMetadata]=useState<Record<string,DocumentMetadata>>({});
   const [previous,setPrevious]=useState<LocalFile>();
   const [removed,setRemoved]=useState<LocalFile>();
   const [error,fail]=useState(false),[busy,working]=useState(false);
@@ -67,6 +89,18 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
   const docs=files.filter(f=>f!==banner);
   const [url,show]=useState("");
   const alive=useRef(false);
+  const scopeKey=draftScope(scope?.workspaceId,scope?.campaignId);
+  function persistDraft(sourceId:string,formats:FormatDesigns,documents=metadata){
+   saveMediaDraft(scopeKey,{sourceId,formats,documents});
+  }
+  useEffect(()=>{
+   const draft=loadMediaDraft(scopeKey);if(!draft)return;
+   if(draft.sourceId===banner?.id||!banner)setHistory(createHistory(draft.formats));
+   setMetadata(draft.documents);
+  },[scopeKey,banner?.id]);
+  useEffect(()=>{
+   saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:metadata});
+  },[scopeKey,banner?.id,history.present,metadata]);
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;pending(false);};},[]);
   useEffect(()=>{
     let current=true, value="";
@@ -116,7 +150,11 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
       const list=await next();
       if(!validManifest(list.map(({file:_file,...meta})=>meta)))throw Error();
       const saved=scope ? await uploadMedia(scope,list) : list;
-      if(alive.current){change(saved);edit();}
+      if(alive.current){
+       change(saved);edit();
+       const savedBanner=saved.find(f=>f.mime==="image/jpeg");
+       persistDraft(savedBanner?.id??"",history.present);
+      }
     } catch { if(alive.current){fail(true);pending(!!image);} }
     finally {if(alive.current)working(false);}
   }
@@ -179,6 +217,8 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
           },"image/jpeg",0.9)}>Download {spec.label}</button>}
           <button type="button" className="secondary-button" onClick={()=>edit()}>{t[7]}</button>
           <button type="button" className="secondary-button" onClick={()=>{scale(100);moveX(50);moveY(50);}}>{extra[language].reset}</button>
+          <button type="button" className="secondary-button" disabled={!history.past.length} onClick={()=>setHistory(h=>undo(h))}>Undo</button>
+          <button type="button" className="secondary-button" disabled={!history.future.length} onClick={()=>setHistory(h=>redo(h))}>Redo</button>
         </div>
         <fieldset className="vu-text-layer" style={{display:"grid",gap:8,border:0,padding:0}}>
           <legend>{t[18]}</legend>
@@ -192,13 +232,13 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
               <label><input type="checkbox" checked={text[showKey]} onChange={e=>setText(v=>({...v,[showKey]:e.target.checked}))}/> {t[24]} {t[20+(["title","subtitle","organizer","cta"] as const).indexOf(key)]}</label>
             </div>;
           })}
-          <label className="field">{t[25]}<select value={text.language} onChange={e=>setText(v=>({...v,language:e.target.value}))}><option value="en">{t[41]}</option><option value="hi">{t[42]}</option><option value="or">{t[43]}</option></select></label>
-          <label className="field">{t[26]}<select value={text.position} onChange={e=>setText(v=>({...v,position:e.target.value}))}><option value="top">{t[34]}</option><option value="center">{t[35]}</option><option value="bottom">{t[36]}</option></select></label>
-          <label className="field">{t[27]}<select value={text.alignment} onChange={e=>setText(v=>({...v,alignment:e.target.value}))}><option value="left">{t[37]}</option><option value="center">{t[35]}</option><option value="right">{t[38]}</option></select></label>
+          <label className="field">{t[25]}<select value={text.language} onChange={e=>setText(v=>({...v,language:e.target.value as "en"|"hi"|"or"}))}><option value="en">{t[41]}</option><option value="hi">{t[42]}</option><option value="or">{t[43]}</option></select></label>
+          <label className="field">{t[26]}<select value={text.position} onChange={e=>setText(v=>({...v,position:e.target.value as "top"|"center"|"bottom"}))}><option value="top">{t[34]}</option><option value="center">{t[35]}</option><option value="bottom">{t[36]}</option></select></label>
+          <label className="field">{t[27]}<select value={text.alignment} onChange={e=>setText(v=>({...v,alignment:e.target.value as "left"|"center"|"right"}))}><option value="left">{t[37]}</option><option value="center">{t[35]}</option><option value="right">{t[38]}</option></select></label>
           <label className="field">{t[28]}<input type="range" min="36" max="120" value={text.fontSize} onChange={e=>setText(v=>({...v,fontSize:Number(e.target.value)}))}/></label>
           <label className="field">{t[29]}<input type="color" value={text.color} onChange={e=>setText(v=>({...v,color:e.target.value}))}/></label>
           <label className="field">{t[30]}<input type="range" min="0" max="0.8" step="0.05" value={text.overlay} onChange={e=>setText(v=>({...v,overlay:Number(e.target.value)}))}/></label>
-          <label className="field">{t[31]}<select value={text.contrast} onChange={e=>setText(v=>({...v,contrast:e.target.value}))}><option value="normal">{t[39]}</option><option value="high">{t[40]}</option></select></label>
+          <label className="field">{t[31]}<select value={text.contrast} onChange={e=>setText(v=>({...v,contrast:e.target.value as "normal"|"high"}))}><option value="normal">{t[39]}</option><option value="high">{t[40]}</option></select></label>
           <label className="field">{t[32]}<input type="range" min="24" max="140" value={text.safeMargin} onChange={e=>setText(v=>({...v,safeMargin:Number(e.target.value)}))}/></label>
         </fieldset>
       </div>}
@@ -232,6 +272,22 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
               <button type="button" className="secondary-button vu-btn-remove" disabled={busy}
                 aria-label={`${t[9]} ${f.name}`}
                 onClick={()=>{setRemoved(f);void apply(async()=>files.filter(v=>v!==f));}}>{t[9]}</button>
+              <label className="secondary-button">Replace<input type="file" accept=".pdf,.docx" hidden onChange={e=>{
+               const file=e.target.files?.[0];e.target.value="";if(!file)return;
+               void apply(async()=>{
+                const described={...await describeFile(file),file};
+                const next=files.map(v=>v===f?described:v);
+                const nextMetadata={...metadata,[described.id]:metadata[f.id]??defaultDocumentMetadata(index)};
+                setMetadata(nextMetadata);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:nextMetadata});
+                return next;
+               });
+              }}/></label>
+              {index>0&&<button type="button" className="secondary-button" onClick={()=>void apply(async()=>{
+               const next=[...files];const a=next.indexOf(f),b=a-1;[next[a],next[b]]=[next[b],next[a]];return next;
+              })}>Move up</button>}
+              {index<docs.length-1&&<button type="button" className="secondary-button" onClick={()=>void apply(async()=>{
+               const next=[...files];const a=next.indexOf(f),b=a+1;[next[a],next[b]]=[next[b],next[a]];return next;
+              })}>Move down</button>}
             </div>
           </div>)}
         </section>}

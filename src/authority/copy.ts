@@ -60,6 +60,7 @@ const rows = {
   draftLost: ["The campaign was created, but your letter could not be kept. Try again, or print it now.", "अभियान बन गया, पर आपका पत्र रखा नहीं जा सका। फिर प्रयास करें या उसे अभी प्रिंट करें।", "ଅଭିଯାନ ସୃଷ୍ଟି ହେଲା, କିନ୍ତୁ ଆପଣଙ୍କ ପତ୍ର ରଖାଯାଇପାରିଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ କିମ୍ବା ଏବେ ପ୍ରିଣ୍ଟ କରନ୍ତୁ।"],
   draftEarlier: ["Your earlier trial was opened. This letter was not added to it. Print it if you need it.", "आपका पहले का परीक्षण खोला गया है। यह पत्र उसमें नहीं जोड़ा गया। ज़रूरत हो तो इसे प्रिंट करें।", "ଆପଣଙ୍କ ପୂର୍ବ ପରୀକ୍ଷଣ ଖୋଲାଯାଇଛି। ଏହି ପତ୍ର ସେଥିରେ ଯୋଡ଼ାଯାଇନାହିଁ। ଆବଶ୍ୟକ ହେଲେ ପ୍ରିଣ୍ଟ କରନ୍ତୁ।"],
   moreWays: ["More ways to choose: by kind of office, party or your own list", "चुनने के और तरीके: कार्यालय के प्रकार, दल या अपनी सूची से", "ବାଛିବାର ଅନ୍ୟ ଉପାୟ: କାର୍ଯ୍ୟାଳୟ ପ୍ରକାର, ଦଳ କିମ୍ବା ନିଜ ତାଲିକାରୁ"],
+  compareLater: ["Official contacts published. You compare them after the campaign is created.", "आधिकारिक संपर्क प्रकाशित हैं। अभियान बनने के बाद आप उन्हें मिलाएँगे।", "ସରକାରୀ ଯୋଗାଯୋଗ ପ୍ରକାଶିତ। ଅଭିଯାନ ସୃଷ୍ଟି ପରେ ଆପଣ ତାହା ମିଳାଇବେ।"],
   again: ["Try again", "फिर प्रयास करें", "ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ"]
 } as const satisfies Record<string, readonly [string, string, string]>;
 export type AuthorityWord = keyof typeof rows;

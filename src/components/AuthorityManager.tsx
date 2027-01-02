@@ -188,7 +188,7 @@ export function AuthorityManager({ campaign, authorities, locked, trial = false,
       <span lang="en">{[shown.id.startsWith("custom-") ? shown.position : "", shown.department].filter(Boolean).join(", ")}</span>
       {because.length > 0 && <small>{l.why}: {because.join(", ")}</small>}
       <small>{institutionLevelName(institutionLevelOf(shown), language)}{[shown.district, shown.state].filter(Boolean).length > 0 && `, ${[shown.district, shown.state ? stateName(language, shown.state) : ""].filter(Boolean).join(", ")}`}</small>
-      <span className="vu-office-state" data-state={status}>{l.states[status]}</span>
+      <span className="vu-office-state" data-state={status}>{trial && status === "toReview" ? w("compareLater") : l.states[status]}</span>
       {detail("officeholder").value && <span>{l.holder}: <bdi lang="en">{detail("officeholder").value}</bdi></span>}
       <details className="vu-office-contacts" open={!trial || undefined}><summary>{w("contacts")}</summary><dl>
         {([["officeholder", l.holder], ["email", l.email], ["phone", l.phone], ["officeAddress", l.address]] as const).map(([field, label]) =>

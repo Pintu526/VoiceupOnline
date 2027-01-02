@@ -113,7 +113,7 @@ const rows = {
   bodies: ["Local bodies", "स्थानीय निकाय", "ସ୍ଥାନୀୟ ସଂସ୍ଥା"],
   bodiesHelp: ["The directory names these institutions. VoiceUp holds no contacts for them. Add the official ones yourself after the campaign is created.", "निर्देशिका में इन संस्थाओं के नाम हैं। VoiceUp के पास इनके संपर्क नहीं हैं। अभियान बनने के बाद आधिकारिक संपर्क स्वयं जोड़ें।", "ନିର୍ଦ୍ଦେଶିକାରେ ଏହି ଅନୁଷ୍ଠାନଗୁଡ଼ିକର ନାମ ଅଛି। VoiceUp ପାଖରେ ଏମାନଙ୍କ ଯୋଗାଯୋଗ ନାହିଁ। ଅଭିଯାନ ତିଆରି ପରେ ସରକାରୀ ଯୋଗାଯୋଗ ନିଜେ ଯୋଡ଼ନ୍ତୁ।"],
   chooseOffices: ["Choose or change offices", "कार्यालय चुनें या बदलें", "କାର୍ଯ୍ୟାଳୟ ବାଛନ୍ତୁ କିମ୍ବା ବଦଳାନ୍ତୁ"],
-  authorities: ["Authorities", "प्राधिकारी", "ପ୍ରାଧିକାରୀ"],
+  authorities: ["Authorities", "प्राधिकारी", "କର୍ତ୍ତୃପକ୍ଷ"],
   again: ["Try again", "फिर प्रयास करें", "ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ"]
 } as const satisfies Record<string, readonly [string, string, string]>;
 export type AuthorityWord = keyof typeof rows;

@@ -19,6 +19,10 @@ test("the feature's words are complete and in the right script, and every word a
   for (const file of ["src/authority/LetterSteps.tsx", "src/authority/EngagementOverview.tsx", "src/authority/LetterDrafts.tsx", "src/communication/CampaignCommunicationHub.tsx", "src/communication/AuthorityCommunicationHistory.tsx"])
     for (const [, inside] of read(file).matchAll(/\balso\(\s*([^)]*?)\)/g)) for (const [, words] of inside.matchAll(/"([A-Z][^"]+|overdue|signatures reached|checked signatures|waiting to be checked)"/g)) assert.ok(known.has(words), `${file}: ${words}`);
 });
+test("no two parts of the messages screen have the same name in any language", async () => {
+  const { phrase } = await import("../src/i18n/phrases.ts");
+  for (const language of ["en", "hi", "or"]) { const names = [engagementPhrase(language, "Contact with authorities"), ...["Write to supporters", "Share the campaign page", "Authority communication", "Communication history", "Message services"].map((name) => phrase(language, name))]; assert.equal(new Set(names).size, names.length, language + ": " + names.join(", ")); }
+});
 test("a summary counts people in the letter's language and names nobody", () => {
   const summary = { verified: 1000104, waiting: 5, districts: [{ name: "Cuttack", count: 60 }], districtsNotNamed: 2, on: "2027-01-02" };
   assert.match(signatureSummaryText(summary, "en"), /^By 2 January 2027, 10,00,104 people .* By district: Cuttack 60\. Districts with fewer than ten signatures, not named here: 2\.$/);

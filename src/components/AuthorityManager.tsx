@@ -88,7 +88,9 @@ export function AuthorityManager({ campaign, authorities, locked, trial = false,
   const [finding, setFinding] = useState<"" | "finding" | "notFound">("");
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
-  const [place, setPlace] = useState<QuickPlace | null>(null);
+  const [place, setChosenPlace] = useState<QuickPlace | null>(null);
+  /** Another place starts without the village or ward of the earlier one. */
+  const setPlace = (next: QuickPlace | null) => { setChosenPlace(next); setLower(null); };
   const [failed, setFailed] = useState(false);
   const saving = useRef(false);
   const where = { state: place?.state ?? campaign.state, district: place ? place.district ?? "" : campaign.district };
@@ -253,7 +255,7 @@ export function AuthorityManager({ campaign, authorities, locked, trial = false,
       onClick={() => { setPlace(item); setTyped(""); }}>{placeText(item)} · {l.kinds[item.kind]}</button>)}</div>}
     {place && <div className="vu-places" role="status"><span>{l.now}: <strong>{placeText(place)}</strong> ({l.kinds[place.kind]})</span>
       {onPlace && !(place.state === campaign.state && (place.district ?? "") === campaign.district && (place.block ?? "") === (campaign.block ?? "")) &&
-        <button type="button" className="secondary-button" onClick={() => { onPlace(place); setPlace(null); setLower(null); }}>{l.usePlace}</button>}
+        <button type="button" className="secondary-button" onClick={() => { onPlace(place); setPlace(null); }}>{l.usePlace}</button>}
       <button type="button" className="secondary-button" onClick={() => setPlace(null)}>{l.clearPlace}</button></div>}
     {failed && <p role="alert">{l.failed}</p>}
     <div className="vu-places"><button type="button" className="secondary-button" disabled={finding === "finding"} onClick={() => void findDistrict()}>{finding === "finding" ? w("finding") : w("findMe")}</button>

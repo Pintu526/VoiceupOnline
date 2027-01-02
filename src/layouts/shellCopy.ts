@@ -7,7 +7,7 @@ const words = {
   more: ["More", "और", "ଅଧିକ"],
   change: ["Change campaign", "अभियान बदलें", "ଅଭିଯାନ ବଦଳାନ୍ତୁ"],
   publicPage: ["Public page", "सार्वजनिक पेज", "ସାର୍ବଜନୀନ ପୃଷ୍ଠା"],
-  authorities: ["Authorities", "प्राधिकारी", "ପ୍ରାଧିକାରୀ"],
+  authorities: ["Authorities", "प्राधिकारी", "କର୍ତ୍ତୃପକ୍ଷ"],
   close: ["Close", "बंद करें", "ବନ୍ଦ କରନ୍ତୁ"]
 } as const;
 export const shellWord = (language: Language, key: keyof typeof words) => words[key][language === "hi" ? 1 : language === "or" ? 2 : 0];

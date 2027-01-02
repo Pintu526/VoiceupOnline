@@ -798,7 +798,7 @@ export function CampaignsTab({
     setCampaignDraft({ ...campaignDraft, [kind]: ids.includes(rule.id) ? ids.filter((id) => id !== rule.id) : [...ids, rule.id], [other]: (campaignDraft[other] ?? []).filter((id) => id !== rule.id) });
   }
 
-  return <CampaignAIContext.Provider value={{title:String(campaignDraft?.title??""),goal:String(campaignDraft?.description??""),category:String(campaignDraft?.category??""),jurisdiction:String(campaignDraft?.country??"")}}>{(
+  return <CampaignAIContext.Provider value={{title:String(campaignDraft?.title??""),goal:String(campaignDraft?.description??""),category:String(campaignDraft?.category??""),jurisdiction:String(campaignDraft?.country??""),language}}>{(
     <section className="page-stack">
       <Panel
         title={t(campaignFormMode === "create" ? "campaignAdmin.studio.createNew" : "campaignAdmin.studio.configuration")}

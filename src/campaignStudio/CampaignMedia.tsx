@@ -1,6 +1,7 @@
 import { CampaignAIUpload } from "../components/CampaignAIUpload";
 import { useEffect, useId, useRef, useState } from "react";
 import { describeFile, MAX_BYTES, validManifest, type LocalFile, type MediaScope } from "./media";
+import { bannerFirstLine, bannerLines } from "./bannerText";
 import { readMedia, uploadMedia, type UploadScope } from "./mediaClient";
 import type { Language } from "../i18n/provider";
 
@@ -9,6 +10,8 @@ const copy={
   hi:["बैनर और दस्तावेज़","चित्र चुनें","ज़ूम","क्षैतिज स्थिति","लंबवत स्थिति","बैनर का विवरण","कटे चित्र का उपयोग करें","रद्द करें","दस्तावेज़ जोड़ें","हटाएँ","डाउनलोड करें","JPEG, PNG या WebP 8 MB तक। अधिकतम चार PDF या DOCX, प्रत्येक 2 MB तक।","फ़ाइल उपलब्ध नहीं या अमान्य है। जाँच कर फिर कोशिश करें।","अभियान के साथ फ़ाइलें सार्वजनिक होंगी। केवल अधिकृत सामग्री का उपयोग करें।","फ़ाइलें तैयार हो रही हैं…","दस्तावेज़","स्थिति बदलें","कटे चित्र का उपयोग करने के लिए संक्षिप्त विवरण लिखें।","नियत पाठ परतें","AI चित्र को अभियान पाठ नहीं मिलता। सटीक शब्द अलग से बनाए और निर्यात किए जाते हैं। स्वचालित पाठ पहचान पूर्ण नहीं है।","शीर्षक","उपशीर्षक","आयोजक","कार्रवाई का आह्वान","दिखाएँ","भाषा","स्थिति","संरेखण","फ़ॉन्ट आकार","पाठ रंग","आच्छादन","कंट्रास्ट","सुरक्षित हाशिया","पिछला डिज़ाइन बहाल करें","ऊपर","मध्य","नीचे","बाएँ","दाएँ","सामान्य","उच्च","अंग्रेज़ी","हिन्दी","ओड़िया"],
   or:["ବ୍ୟାନର ଓ ଦଲିଲ","ଛବି ବାଛନ୍ତୁ","ଜୁମ୍","ଅନୁଭୂମିକ ସ୍ଥିତି","ଭୂଲମ୍ବ ସ୍ଥିତି","ବ୍ୟାନର ବିବରଣୀ","କଟା ଛବି ରଖନ୍ତୁ","ବାତିଲ","ଦଲିଲ ଯୋଡ଼ନ୍ତୁ","ହଟାନ୍ତୁ","ଡାଉନଲୋଡ୍","JPEG, PNG କିମ୍ବା WebP 8 MB ପର୍ଯ୍ୟନ୍ତ। ସର୍ବାଧିକ ଚାରିଟି PDF କିମ୍ବା DOCX, ପ୍ରତିଟି 2 MB ପର୍ଯ୍ୟନ୍ତ।","ଫାଇଲ ଉପଲବ୍ଧ ନାହିଁ କିମ୍ବା ଅବୈଧ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।","ଅଭିଯାନ ସହ ଫାଇଲ ସାର୍ବଜନୀନ ହେବ। କେବଳ ଅନୁମୋଦିତ ବିଷୟ ବ୍ୟବହାର କରନ୍ତୁ।","ଫାଇଲ ପ୍ରସ୍ତୁତ ହେଉଛି…","ଦଲିଲ","ସ୍ଥିତି ବଦଳାନ୍ତୁ","କଟା ଛବି ରଖିବାକୁ ସଂକ୍ଷିପ୍ତ ବିବରଣୀ ଲେଖନ୍ତୁ।","ନିର୍ଦ୍ଧାରିତ ପାଠ୍ୟ ସ୍ତର","AI ଛବିକୁ ଅଭିଯାନ ପାଠ୍ୟ ମିଳେ ନାହିଁ। ସଠିକ ଶବ୍ଦ ପୃଥକ ଭାବେ ରେଣ୍ଡର ଓ ଏକ୍ସପୋର୍ଟ ହୁଏ। ସ୍ୱୟଂଚାଳିତ ପାଠ୍ୟ ଚିହ୍ନଟ ସମ୍ପୂର୍ଣ୍ଣ ନୁହେଁ।","ଶୀର୍ଷକ","ଉପଶୀର୍ଷକ","ଆୟୋଜକ","କାର୍ଯ୍ୟ ଆହ୍ୱାନ","ଦେଖାନ୍ତୁ","ଭାଷା","ସ୍ଥିତି","ସଜାଣି","ଫଣ୍ଟ ଆକାର","ପାଠ୍ୟ ରଙ୍ଗ","ଆବରଣ","କଣ୍ଟ୍ରାଷ୍ଟ","ସୁରକ୍ଷିତ ମାର୍ଜିନ","ପୂର୍ବ ଡିଜାଇନ ପୁନଃସ୍ଥାପନ","ଉପର","ମଧ୍ୟ","ତଳ","ବାମ","ଡାହାଣ","ସାଧାରଣ","ଉଚ୍ଚ","ଇଂରାଜୀ","ହିନ୍ଦୀ","ଓଡ଼ିଆ"]
 };
+
+const extra={en:{reset:"Reset crop",undo:"Undo removal"},hi:{reset:"काट को पहले जैसा करें",undo:"हटाना वापस लें"},or:{reset:"କଟା ପୂର୍ବବତ୍ କରନ୍ତୁ",undo:"ହଟାଇବା ଫେରାନ୍ତୁ"}};
 
 export function CampaignDownloads({files,scope,language}: {files?: LocalFile[] | null; scope?: MediaScope; language: Language}) {
   const [error,fail]=useState(false);
@@ -86,16 +89,16 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
     const w=bitmap.width*ratio,h=bitmap.height*ratio;
     ctx.fillStyle="#fff";ctx.fillRect(0,0,1600,900);
     ctx.drawImage(bitmap,(1600-w)*x/100,(900-h)*y/100,w,h);
+    const lines=bannerLines(text);
+    if(!lines.length)return; // a banner without text stays as the picture is
     const overlay=text.contrast==="high"?Math.max(text.overlay,.55):text.overlay;
     ctx.fillStyle=`rgba(0,0,0,${overlay})`;ctx.fillRect(0,0,1600,900);
     const align=text.alignment==="left"?"left":text.alignment==="right"?"right":"center";
     const tx=text.alignment==="left"?text.safeMargin:text.alignment==="right"?1600-text.safeMargin:800;
-    const base=text.position==="top"?text.safeMargin+text.fontSize:text.position==="center"?450:900-text.safeMargin;
+    const step=text.fontSize*1.12,base=bannerFirstLine(text,lines.length);
     ctx.fillStyle=text.color;ctx.textAlign=align;ctx.textBaseline="alphabetic";
     ctx.font=`700 ${text.fontSize}px Anek, sans-serif`;
-    const lines=[text.showTitle?text.title:"",text.showSubtitle?text.subtitle:"",text.showOrganizer?text.organizer:"",text.showCta?text.cta:""]
-      .flatMap(v=>v.split("\n")).filter(Boolean);
-    lines.forEach((line,i)=>ctx.fillText(line,tx,base+i*(text.fontSize*1.12)));
+    lines.forEach((line,i)=>ctx.fillText(line,tx,base+i*step));
   },[bitmap,zoom,x,y,text]);
   function edit(f?:File) {
     if(f)setExpanded(true);
@@ -115,7 +118,7 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
   }
   const altHintId=`${uid}-alt-hint`;
   const altMissing=!alt.trim();
-  return <details style={{gridColumn:"1 / -1",minWidth:0,overflowWrap:"anywhere"}} open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)}>
+  return <details className="wide" style={{minWidth:0,overflowWrap:"anywhere"}} open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)}>
     <summary>{t[0]}</summary>
     <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0,display:"grid",gap:12}}>
       <small>{t[11]} {t[13]}</small>
@@ -160,7 +163,7 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
             return [{...await describeFile(file,alt),file},...files.filter(f=>f!==banner)];
           })}>{t[6]}</button>
           <button type="button" className="secondary-button" onClick={()=>edit()}>{t[7]}</button>
-          <button type="button" className="secondary-button" onClick={()=>{scale(100);moveX(50);moveY(50);}}>Reset crop</button>
+          <button type="button" className="secondary-button" onClick={()=>{scale(100);moveX(50);moveY(50);}}>{extra[language].reset}</button>
         </div>
         <fieldset className="vu-text-layer" style={{display:"grid",gap:8,border:0,padding:0}}>
           <legend>{t[18]}</legend>
@@ -218,7 +221,7 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
           </div>)}
         </section>}
       </>}
-      {removed && !image && <button type="button" className="secondary-button" onClick={()=>void apply(async()=>[...files,removed])}>Undo removal: {removed.name}</button>}
+      {removed && !image && <button type="button" className="secondary-button" onClick={()=>void apply(async()=>[...files,removed])}>{extra[language].undo}: {removed.name}</button>}
     </fieldset>
     {busy && <p role="status">{t[14]}</p>}
     {error && <p role="alert">{t[12]}</p>}

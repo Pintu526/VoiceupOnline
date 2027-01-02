@@ -27,7 +27,7 @@ export function TrialTemplatePicker({ language, hasText, apply }: {
       setItems(library.campaignTemplates.filter(t => !t.productionBlueprint));
     } catch { setFailed(true); }
   }
-  return <details style={{ gridColumn: "1 / -1" }} onToggle={e => {
+  return <details onToggle={e => {
     if (e.currentTarget.open && !items.length) void load();
   }}>
     <summary style={{ cursor: "pointer" }}>{l[0]}</summary>

@@ -1144,7 +1144,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
   const encodedShareUrl = encodeURIComponent(canonicalShareUrl);
   const encodedShareText = encodeURIComponent(shareText);
 
-  return <CampaignAIContext.Provider value={{title:String(draft.campaignName??""),goal:String(draft.campaignGoal??""),category:String(draft.templateHint??""),jurisdiction:[draft.country,trialState].filter(Boolean).join(", ")}}>{(
+  return <CampaignAIContext.Provider value={{title:String(draft.campaignName??""),goal:String(draft.campaignGoal??""),category:String(draft.templateHint??""),jurisdiction:[draft.country,trialState].filter(Boolean).join(", "),language}}>{(
     <AnimatePresence>
       <motion.div
         className="onboarding-backdrop"

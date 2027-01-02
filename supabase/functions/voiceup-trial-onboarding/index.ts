@@ -401,7 +401,8 @@ Deno.serve(async (req) => {
     if (!chosen) return jsonResponse({error:"Office outside campaign scope."},400);
     const candidate = buildState(payload, bootstrapWorkspaceId, [], caller.id, resolvePublicOrigin(), chosen);
     const { adminUrl: _admin, adminPasscode: _pass, adminEmail: _email, id: _id, slug: _slug, shareUrl: _url, ...content } = candidate.result.campaign;
-    const revision = { authorities: candidate.state.authorities, campaign: content, organization: { name: candidate.result.organization.name } };
+    // The campaign has a new id at every call. What is reviewed must not depend on it, so the offices' parts are signed under a fixed name.
+    const revision = { authorities: trialRulesFor("reviewed", chosen), campaign: content, organization: { name: candidate.result.organization.name } };
     const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
     if (reviewing) {
       const expires = Date.now() + 10 * 60_000;

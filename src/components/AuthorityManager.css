@@ -37,3 +37,5 @@
 .vu-lower > *, .vu-lower-own > * { margin-block-end: .6rem; }
 .vu-lower summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 @media (max-width: 760px) { .vu-selected li { grid-template-columns: minmax(0, 1fr); } }
+.vu-lower summary::before { content: "▸"; inline-size: 1.3rem; } .vu-lower details[open] > summary::before, .vu-lower[open] > summary::before { content: "▾"; } .vu-lower .vu-lower-own:not([open]) > summary::before { content: "▸"; }
+.vu-selected h5 { font-size: 1rem; font-weight: 700; }

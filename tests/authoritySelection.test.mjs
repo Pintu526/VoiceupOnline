@@ -80,6 +80,12 @@ test("a trial sends the whole selection, and the server refuses a part that does
   for (const bad of [{ parts: { "od-governor": "implementing" } }, { parts: { "od-law-secretary": "king" } }, { parts: [] }, { later: "od-chief-secretary" }, { later: ["od-chief-minister"] }, { later: ["od-nobody"] }]) assert.equal(resolve({ ...choice, ...bad }), undefined, JSON.stringify(bad));
   assert.equal(resolve({ ...empty, custom: [], main: "parliament-od-pc-17" }).authorities[0].name, "Member of Parliament, Puri");
 });
+test("what a trial signs at the review is the same when it is created, although the campaign has a new id each time", () => {
+  const found = resolveTrialAuthorities("India", "Odisha", "", { ...full, custom: [] }, day), source = fs.readFileSync("supabase/functions/voiceup-trial-onboarding/index.ts", "utf8");
+  assert.equal(JSON.stringify(trialRulesFor("reviewed", found)), JSON.stringify(trialRulesFor("reviewed", resolveTrialAuthorities("India", "Odisha", "", { ...full, custom: [] }, day))));
+  assert.notEqual(JSON.stringify(trialRulesFor("cmp-a", found)), JSON.stringify(trialRulesFor("cmp-b", found)), "why the signed offices need a fixed name");
+  assert.match(source, /const revision = \{ authorities: trialRulesFor\("reviewed", chosen\)/);
+});
 test("saved and unsaved are told apart by what is sent, not by object", () => {
   const a = campaignLists(full); assert.ok(sameLists({ id: "1", ...a }, { id: "1", ...structuredClone(a) })); assert.ok(sameLists({ id: "1", selectedAuthorityId: "x" }, { id: "1", selectedAuthorityId: "x", secondaryAuthorityIds: [], ccAuthorityIds: [] }));
   assert.equal(sameLists({ id: "1", ...a }, { id: "1", ...campaignLists(moveOffice(roles([["a", "supporting"], ["b", "supporting"]]), "b", -1)) }), false);

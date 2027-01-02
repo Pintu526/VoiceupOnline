@@ -82,10 +82,10 @@ export function recommendAuthorities(campaign: CampaignSubject, limit = 12): Aut
 }
 
 /** What "take this selection" would choose: one main office, the responsible ones beside it, the rest as copies. */
-export function recommendedSelection(items: readonly AuthorityRecommendation[]): { main: string; also: string[]; cc: string[] } {
+export function recommendedSelection(items: readonly AuthorityRecommendation[]): { main: string; also: string[]; cc: string[]; implementing: string[]; later: string[] } {
   const of = (...parts: AuthorityPart[]) => items.filter(item => parts.includes(item.part)).map(item => item.office.id);
   const [main = "", ...rest] = of("decision");
-  return { main, also: [...rest, ...of("policy", "implementing")], cc: of("copy") };
+  return { main, also: [...rest, ...of("policy", "implementing")], cc: of("copy"), implementing: of("implementing").filter(id => id !== main), later: of("escalation") };
 }
 
 export const isRegisteredOffice = (id: string) => Boolean(findOffice(id));

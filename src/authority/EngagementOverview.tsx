@@ -6,13 +6,14 @@ import { useAuthorityCommunications } from "../communication/useAuthorityCommuni
 import { Problem, problemOf, problemSentence } from "../design/problem";
 import { useTranslation } from "../i18n/useTranslation";
 import type { AuthorityRule, Campaign } from "../types";
+import { authorityWords } from "./copy";
 import { communicationStages, engagementPhrase, stageWords } from "./engagementWords";
 
 export interface LetterStart { authorityId?: string; summaryKey?: string; withSummary?: boolean }
 
 /** One campaign's dealings with its offices: what stands where, what is due, and the rules the campaign has given itself. */
-export function EngagementOverview({ campaign, authorities, onWrite, onOpenStage }: {
-  campaign: Campaign; authorities: readonly AuthorityRule[]; onWrite: (start: LetterStart) => void; onOpenStage: (stage?: string, letter?: string) => void;
+export function EngagementOverview({ campaign, authorities, onOpenAuthorities, onWrite, onOpenStage }: {
+  campaign: Campaign; authorities: readonly AuthorityRule[]; onWrite: (start: LetterStart) => void; onOpenStage: (stage?: string, letter?: string) => void; onOpenAuthorities?: () => void;
 }) {
   const { language } = useTranslation(), also = (english: string) => engagementPhrase(language, english), number = (value: number) => value.toLocaleString(`${language}-IN`);
   const date = (value: string | null | undefined) => value ? new Date(`${value}T00:00:00+05:30`).toLocaleDateString(`${language}-IN`, { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" }) : "–";
@@ -23,7 +24,7 @@ export function EngagementOverview({ campaign, authorities, onWrite, onOpenStage
   if (!data) return <p className="v-run-part" role="status">{also("Opening…")}</p>;
   const shown = communicationStages.filter((stage) => data.stages[stage]);
   return <section className="v-run-part vu-engagement" aria-labelledby="engagement-title">
-    <header className="vu-history-head"><h2 id="engagement-title">{also("Contact with authorities")}</h2><button type="button" className="primary-button" onClick={() => onWrite({})}>{also("Write a letter")}</button></header>
+    <header className="vu-history-head"><h2 id="engagement-title">{also("Contact with authorities")}</h2><span className="v-run-ways">{onOpenAuthorities && <button type="button" className="secondary-button" onClick={onOpenAuthorities}>{authorityWords(language)("chooseOffices")}</button>}<button type="button" className="primary-button" onClick={() => onWrite({})}>{also("Write a letter")}</button></span></header>
     <p className="v-run-note">{also("VoiceUp sends nothing to an authority by itself. Every number here comes from what people recorded.")}</p>
     {data.summariesDue.map((due) => <div key={due.key} className="vu-letter-ask" role="status"><p><strong>{also("A summary is due")}:</strong> {due.milestone ? `${number(due.milestone)} ${also("signatures reached")}` : `${also("Planned for")} ${date(due.on)}`}</p>
       <button type="button" className="secondary-button" onClick={() => onWrite({ summaryKey: due.key, withSummary: true })}>{also("Write the summary")}</button></div>)}

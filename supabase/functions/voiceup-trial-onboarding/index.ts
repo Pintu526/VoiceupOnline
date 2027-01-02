@@ -1,6 +1,6 @@
 import {validManifest} from "../../../src/campaignStudio/media.ts";
 import {assetBucket,assetFolder,assetKey,trialAssetScope} from "../_shared/campaignAssetScope.ts";
-import { resolveTrialAuthorities, trialOfficeRule } from "../../../src/campaignStudio/trialAuthorities.ts";
+import { resolveTrialAuthorities, trialRulesFor, trialOfficeRule } from "../../../src/campaignStudio/trialAuthorities.ts";
 import { validTrialTargets, reviewSignature } from "../_shared/trialReview.ts";
 import {
   corsHeaders,
@@ -101,8 +101,8 @@ function chosenAuthorities(payload: any, researchIsPrivate: boolean) {
     const office = trialOfficeRule(country, state, payload.officeId);
     chosen = office && { ...chosen, authorities: [office], main: office.id };
   }
-  // Without the trigger that keeps research out of the public index, sources and published contacts are not stored.
-  return chosen && !researchIsPrivate ? { ...chosen, authorities: chosen.authorities.map(({ intelligence: _private, ...rule }) => rule) } : chosen;
+  // Without the trigger that keeps research out of the public index, sources, published contacts and the next office are not stored.
+  return chosen && !researchIsPrivate ? { ...chosen, later: [], parts: {}, authorities: chosen.authorities.map(({ intelligence: _private, ...rule }) => rule) } : chosen;
 }
 
 function buildState(payload: any, workspaceId: string, existingSlugs: string[], verifiedUserId: string, publicOrigin: string,
@@ -254,7 +254,7 @@ function buildState(payload: any, workspaceId: string, existingSlugs: string[], 
     state: {
       campaigns: [campaign],
       signers: [],
-      authorities: chosen.authorities,
+      authorities: trialRulesFor(campaignId, chosen),
       organization,
       scanItems: [],
       locationOverrides: {},

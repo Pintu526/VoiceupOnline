@@ -141,7 +141,8 @@ describe("authority engagement in the database", () => {
     const text = async () => (await c.all("select string_agg(pg_get_functiondef(p.oid), '' order by p.proname) t from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('voiceup_authority_communication_json', 'voiceup_list_authority_communications')"))[0].t;
     const columns = async () => (await c.all("select count(*)::int n from information_schema.columns where table_name = 'voiceup_authority_communications'"))[0].n;
     const before = await text(), wide = await columns(), { id, rev } = await sent(); await step("acknowledge", id, rev, { on: today, reference: "KEEP" });
-    const down = c.file("rollbacks/20270102100000_authority_engagement.rollback.sql"), up = c.file("migrations/20270102100000_authority_engagement.sql");
+    // the migration that corrects this one goes first on the way down and last on the way up
+    const down = ["rollbacks/20270102130000_authority_authorization_and_export.rollback.sql", "rollbacks/20270102100000_authority_engagement.rollback.sql"].map(c.file).join("\n"), up = ["migrations/20270102100000_authority_engagement.sql", "migrations/20270102130000_authority_authorization_and_export.sql"].map(c.file).join("\n");
     await c.db.exec(down); assert.equal(await columns(), wide, "records keep their columns"); assert.doesNotMatch(await text(), /stage/);
     await no(step("close", id, rev + 1, { on: today, outcome: "other" }), "does not exist"); assert.equal((await list({})).total, 1, "the earlier history goes on");
     await c.db.exec(up); assert.equal(await text(), before); assert.equal((await get(id)).officeReference, "KEEP"); await c.db.exec(up); // a second time changes nothing

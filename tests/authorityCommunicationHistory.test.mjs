@@ -177,7 +177,8 @@ describe("authority communication history in the database", () => {
 
   it("the rollback keeps records, and the migration takes them up again", async () => {
     const before = (await list()).all; await c.db.exec("reset role");
-    // Rollbacks run in the opposite order of the migrations: the one that builds on this history goes first.
+    // Rollbacks run in the opposite order of the migrations: the ones that build on this history go first.
+    await c.db.exec(c.file("rollbacks/20270102130000_authority_authorization_and_export.rollback.sql"));
     await c.db.exec(c.file("rollbacks/20270102100000_authority_engagement.rollback.sql"));
     await c.db.exec(c.file("rollbacks/20270101010000_authority_communication_history.rollback.sql"));
     await no(list(), "does not exist");

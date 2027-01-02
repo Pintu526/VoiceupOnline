@@ -1,5 +1,5 @@
 -- GENERATED. READ-ONLY. DEVELOPMENT ONLY. Exact reconciliation of local migration files against the target ledger.
--- Local files: 205. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
+-- Local files: 207. Package migrations (mine): 20261216090000, 20261216100000, 20261216110000, 20261217010000, 20261217020000.
 WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20260716', 'campaign_admin_secure_storage_auth_pilot', false, false),
   ('20260717', 'storage_policy_consolidation', false, false),
@@ -205,7 +205,9 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20270101010000', 'authority_communication_history', false, false),
   ('20270102100000', 'authority_engagement', false, false),
   ('20270102110000', 'authority_signature_places', false, false),
-  ('20270102120000', 'fc_paper_place_fields', false, false)
+  ('20270102120000', 'fc_paper_place_fields', false, false),
+  ('20270102130000', 'authority_authorization_and_export', false, false),
+  ('20270102140000', 'provision_member_email', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (
@@ -428,7 +430,9 @@ WITH local_files(version, name, in_package, is_baseline) AS (VALUES
   ('20270101010000', 'authority_communication_history', false, false),
   ('20270102100000', 'authority_engagement', false, false),
   ('20270102110000', 'authority_signature_places', false, false),
-  ('20270102120000', 'fc_paper_place_fields', false, false)
+  ('20270102120000', 'fc_paper_place_fields', false, false),
+  ('20270102130000', 'authority_authorization_and_export', false, false),
+  ('20270102140000', 'provision_member_email', false, false)
 ), remote AS (
   SELECT version::text AS version, name FROM supabase_migrations.schema_migrations
 ), joined AS (

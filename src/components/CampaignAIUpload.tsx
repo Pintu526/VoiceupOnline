@@ -122,19 +122,19 @@ export function CampaignAIUpload({kind,children}:{
    }finally{
      if(request.current===c){request.current=null;setBusy(false);}
    }
+ }
 
-   async function regenerateSelected(){
-    const item=images[selected];if(!item||request.current)return;
-    const c=new AbortController();request.current=c;setBusy(true);setError("");
-    try{
+ async function regenerateSelected(){
+   const item=images[selected];if(!item||request.current)return;
+   const c=new AbortController();request.current=c;setBusy(true);setError("");
+   try{
      const result=await generateCampaignBanner({...brief,tone,visualStyle,visualPrompt,
-      creativeDirection:item.direction??"emotional",language:brief.language??"en"},
-      item.direction??"emotional",c.signal);
+       creativeDirection:item.direction??"emotional",language:brief.language??"en"},
+       item.direction??"emotional",c.signal);
      if(request.current===c)setGallery(v=>v?{...v,items:v.items.map((row,i)=>i===selected?result:row)}:v);
-    }catch(e){
+   }catch(e){
      if(request.current===c)setError(e instanceof Error&&e.message==="QUOTA"?t[6]:t[5]);
-    }finally{if(request.current===c){request.current=null;setBusy(false);}}
-   }
+   }finally{if(request.current===c){request.current=null;setBusy(false);}}
  }
 
  function select(item:GeneratedCampaignBanner,i:number){

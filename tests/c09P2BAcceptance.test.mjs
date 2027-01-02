@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { CREATIVE_FORMATS, CREATIVE_FORMAT_ORDER, coverTransform } from "../src/campaignStudio/creativeFormats.ts";
 import { bannerFirstLine, bannerLines } from "../src/campaignStudio/bannerText.ts";
 import { formatGoalNumberWords } from "../src/utils/goalNumberWords.ts";
@@ -81,35 +82,35 @@ test("P2B-CLOSURE-03: C09-DEF-008 OnboardingWizard preserves explicit 0 supporte
   assert.match(wiz, /value=\{shownGoal\}/);
 });
 
-test("P2B-REPRO-002: document export cap remains 2000 rows without cursor pagination (open P1 finding)", () => {
-  const sql = read("supabase/migrations/20270102100000_authority_engagement.sql");
-  const hasHardCap = /if v_export then v_size := 2000; v_after_id := null; end if;/.test(sql);
-  assert.equal(hasHardCap, true, "Update this test once P2B-002 adds cursor/chunked export for 2001+ records");
+test("P2B-FIXED-002: paged communication export migration 20270102130000 exists with export RPC", () => {
+  const sql = read("supabase/migrations/20270102130000_authority_authorization_and_export.sql");
+  assert.match(sql, /create or replace function public\.voiceup_export_authority_communications/);
+  assert.match(sql, /voiceup_authority_policy_changes/);
 });
 
-test("P2B-REPRO-003: document silent 12000-char slice truncation on summary/seat append (open P1 finding)", () => {
+test("P2B-FIXED-003: CampaignCommunicationHub no longer silently truncates appended text via slice(0, 12000)", () => {
   const hub = read("src/communication/CampaignCommunicationHub.tsx");
-  assert.match(hub, /setBody\(\(old\) => `\$\{old\.trimEnd\(\)\}\\n\\n\$\{words\}`\.slice\(0, 12000\)\)/);
-  assert.match(hub, /`\$\{text\.trimEnd\(\)\}\\n\\n\$\{line\}`\.slice\(0, 12000\)/);
+  assert.doesNotMatch(hub, /\.slice\(0,\s*12000\)/);
 });
 
-test("P2B-REPRO-005: document government_portal URL copy across batch recipients (open P1 finding)", () => {
+test("P2B-FIXED-005: batch draft preparation no longer copies government_portal URL from base contact", () => {
   const hub = read("src/communication/CampaignCommunicationHub.tsx");
-  assert.match(hub, /channel === "government_portal" \? base\.contact : ""/);
+  assert.doesNotMatch(hub, /channel === "government_portal" \? base\.contact : ""/);
 });
 
-test("P2B-REPRO-006: document EngagementTab Messages missing campaign key prop (open P1 finding)", () => {
+test("P2B-FIXED-006: EngagementTab keys Messages by workspace and campaign scope", () => {
   const tab = read("src/pages/app/EngagementTab.tsx");
-  assert.doesNotMatch(tab, /return <Messages \{\.\.\.props\} key=\{props\.activeCampaign\.id\}/);
+  assert.match(tab, /return <Messages key=\{JSON\.stringify\(\[getCurrentWorkspaceId\(\), id,/);
 });
 
-test("P2B-REPRO-008: document engagement guard skipping individual_allowed when no policy row exists (open P0 finding)", () => {
-  const sql = read("supabase/migrations/20270102100000_authority_engagement.sql");
-  assert.match(sql, /select \* into rules[\s\S]{0,200}if found then[\s\S]{0,400}rules\.individual_allowed/);
+test("P2B-FIXED-008: migration 20270102130000 installs permanent policy audit and step guard", () => {
+  const sql = read("supabase/migrations/20270102130000_authority_authorization_and_export.sql");
+  assert.match(sql, /voiceup_authority_step_guard/);
+  assert.match(sql, /voiceup_authority_policy_change_guard/);
 });
 
 test("P2B-REPRO-009: document tracked tsconfig.tsbuildinfo artifact for central cleanup", () => {
-  const tracked = execFileSync("git", ["ls-files", "--", "tsconfig.tsbuildinfo"], { encoding: "utf8" }).trim();
+  const tracked = execFileSync("git", ["ls-files", "--", "tsconfig.tsbuildinfo"], { cwd: fileURLToPath(root), encoding: "utf8" }).trim();
   assert.equal(tracked, "tsconfig.tsbuildinfo");
 });
 

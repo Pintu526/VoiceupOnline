@@ -33,7 +33,7 @@ export function commit(history:DesignHistory,next:FormatDesigns):DesignHistory{
  return {past:[...history.past.slice(-49),history.present],present:next,future:[]};
 }
 export function undo(history:DesignHistory):DesignHistory{
- const previous=history.past.at(-1);if(!previous)return history;
+ const previous=history.past[history.past.length-1];if(!previous)return history;
  return {past:history.past.slice(0,-1),present:previous,future:[history.present,...history.future]};
 }
 export function redo(history:DesignHistory):DesignHistory{

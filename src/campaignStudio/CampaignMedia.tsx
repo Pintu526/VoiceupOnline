@@ -25,24 +25,8 @@ export function CampaignDownloads({files,scope,language}: {files?: LocalFile[] |
   const t=copy[language];
   return <section className="vu-doc-list" style={{overflowWrap:"anywhere",paddingBlock:8}}>
     <strong>{t[15]}</strong>
-    {docs.map((f,index)=><div className="vu-doc-row" key={f.id}>
+    {docs.map((f)=><div className="vu-doc-row" key={f.id}>
       <span className="vu-doc-name">{f.name}</span>
-      <label className="field">Display title<input value={documentMetadataFor(f.id,metadata,index).displayTitle} onChange={e=>{
-        const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),displayTitle:e.target.value}};
-        setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
-      }}/></label>
-      <label className="field">Language<select value={documentMetadataFor(f.id,metadata,index).language} onChange={e=>{
-        const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),language:e.target.value as "en"|"hi"|"or"}};
-        setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
-      }}><option value="en">English</option><option value="hi">Hindi</option><option value="or">Odia</option></select></label>
-      <label className="field">Category<select value={documentMetadataFor(f.id,metadata,index).category} onChange={e=>{
-        const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),category:e.target.value as DocumentMetadata["category"]}};
-        setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
-      }}><option value="appeal">Campaign appeal</option><option value="bill">Proposed bill</option><option value="annexure">Legislation annexure</option><option value="memorandum">Supporting memorandum</option></select></label>
-      <label className="field">Description<textarea value={documentMetadataFor(f.id,metadata,index).description} onChange={e=>{
-        const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),description:e.target.value}};
-        setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
-      }}/></label>
       <button type="button" className="secondary-button" disabled={loading}
         onClick={async()=>{
           fail(false);load(true);
@@ -68,6 +52,7 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
   const [images,select]=useState<File[]>([]);
   const [image,choose]=useState<File>();
   const [bitmap,draw]=useState<ImageBitmap>();
+  const [format,setFormat]=useState<CreativeFormat>("hero");
   const [history,setHistory]=useState(()=>createHistory());
   const current=history.present[format];
   const zoom=current.zoom,x=current.x,y=current.y,text=current.text;
@@ -78,7 +63,6 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
    setHistory(h=>updateFormat(h,format,v=>({...v,text:updater(v.text)})));
   }
   const [alt,describe]=useState("");
-  const [format,setFormat]=useState<CreativeFormat>("hero");
   const spec=CREATIVE_FORMATS[format];
   const [metadata,setMetadata]=useState<Record<string,DocumentMetadata>>({});
   const [previous,setPrevious]=useState<LocalFile>();
@@ -257,8 +241,24 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
         }}/></label></CampaignAIUpload>
         {docs.length>0 && <section className="vu-doc-list" aria-label={t[15]}>
           <strong>{t[15]}</strong>
-          {docs.map(f=><div className="vu-doc-row" key={f.id}>
+          {docs.map((f,index)=><div className="vu-doc-row" key={f.id}>
             <span className="vu-doc-name">{f.name}</span>
+            <label className="field">Display title<input value={documentMetadataFor(f.id,metadata,index).displayTitle} onChange={e=>{
+              const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),displayTitle:e.target.value}};
+              setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
+            }}/></label>
+            <label className="field">Language<select value={documentMetadataFor(f.id,metadata,index).language} onChange={e=>{
+              const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),language:e.target.value as "en"|"hi"|"or"}};
+              setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
+            }}><option value="en">English</option><option value="hi">Hindi</option><option value="or">Odia</option></select></label>
+            <label className="field">Category<select value={documentMetadataFor(f.id,metadata,index).category} onChange={e=>{
+              const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),category:e.target.value as DocumentMetadata["category"]}};
+              setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
+            }}><option value="appeal">Campaign appeal</option><option value="bill">Proposed bill</option><option value="annexure">Legislation annexure</option><option value="memorandum">Supporting memorandum</option></select></label>
+            <label className="field">Description<textarea value={documentMetadataFor(f.id,metadata,index).description} onChange={e=>{
+              const next={...metadata,[f.id]:{...documentMetadataFor(f.id,metadata,index),description:e.target.value}};
+              setMetadata(next);saveMediaDraft(scopeKey,{sourceId:banner?.id??"",formats:history.present,documents:next});
+            }}/></label>
             <div className="vu-doc-actions">
               <button type="button" className="secondary-button" disabled={busy} onClick={async()=>{
                 fail(false);working(true);

@@ -46,7 +46,7 @@ const releaseIdentity: Plugin = {
 
 export default defineConfig({
   // Only VoiceUp's own settings reach the browser. A host's own entries (VITE_VERCEL_*) stay out, so that every host builds the same files from the same commit.
-  envPrefix: ["VITE_SUPABASE_", "VITE_VOICEUP_", "VITE_GAUPOINTS_", "VITE_SENTRY_", "VITE_PUBLIC_", "VITE_SITE_"],
+  envPrefix: ["VITE_SUPABASE_", "VITE_VOICEUP_", "VITE_GAUPOINTS_", "VITE_SENTRY_", "VITE_PUBLIC_", "VITE_SITE_", "VITE_BANNER_AI_"],
   plugins: [hostingGuard, engineRoutes, react(), tailwindcss(), releaseIdentity],
   build: {
     outDir: "dist",

@@ -796,3 +796,61 @@ label:has(> :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea
     transition: border-color .16s ease, background-color .16s ease, color .16s ease;
   }
 }
+
+/* C09-P2-ANTIGRAVITY: Seamless visual rhythm for integrated TrialAuthorities and mobile alert grouping */
+.civic-ink-onboarding .brief-fields > .onboarding-stop,
+.civic-ink-onboarding .brief-fields > [role="status"] {
+  order: -1;
+}
+.civic-ink-onboarding .brief-fields .vu-trial-auth {
+  margin-block: .2rem;
+  padding-block: .9rem;
+  gap: .65rem;
+  border-color: var(--v-line, #d5dde7);
+}
+.civic-ink-onboarding .brief-fields .vu-trial-auth h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--v-text, #14233b);
+  line-height: 1.35;
+}
+.civic-ink-onboarding .brief-fields .vu-trial-auth :is(select, input, textarea) {
+  min-height: 44px;
+  box-sizing: border-box;
+}
+.civic-ink-onboarding .brief-fields .vu-trial-auth .secondary-button,
+.civic-ink-onboarding .brief-fields .vu-offices .secondary-button {
+  border: 1px solid var(--v-control, #7f8da1);
+  background: var(--v-surface, #ffffff);
+  color: var(--v-brand-deep, #17369a);
+  min-height: 44px;
+}
+.civic-ink-onboarding .brief-fields .vu-trial-auth .secondary-button:hover:not(:disabled),
+.civic-ink-onboarding .brief-fields .vu-offices .secondary-button:hover:not(:disabled) {
+  background: var(--v-brand-tint, #e8edfd);
+  border-color: var(--v-brand, #1f47c7);
+}
+.civic-ink-onboarding .brief-fields .vu-offices .form-grid {
+  align-items: end;
+  gap: .65rem .875rem;
+}
+.civic-ink-onboarding .brief-fields .vu-offices .vu-places {
+  align-items: center;
+  gap: .5rem .75rem;
+}
+.civic-ink-onboarding .brief-fields .vu-offices .vu-office {
+  border-color: var(--v-line, #d5dde7);
+}
+.civic-ink-onboarding .brief-fields .vu-offices .vu-office-state {
+  line-height: 1.35;
+  padding-block: .2rem;
+}
+.civic-ink-onboarding form[data-campaign-brief] .onboarding-actions {
+  gap: .5rem 1rem;
+}
+@media (max-width: 759px) {
+  .civic-ink-onboarding .brief-fields .vu-trial-auth .vu-trial-chosen li {
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+  }
+}

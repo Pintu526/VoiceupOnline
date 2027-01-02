@@ -6,7 +6,7 @@
 .vu-trial-chosen dt { color: var(--muted, #52606d); padding-block: .6rem; } .vu-trial-chosen dd { margin: 0; min-width: 0; }
 .vu-trial-chosen ul { list-style: none; padding: 0; }
 .vu-trial-chosen li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-height: 44px; border-block-end: 1px solid var(--border, #e6ebf1); overflow-wrap: anywhere; }
-.vu-trial-auth .text-button { min-height: 44px; padding-inline: .5rem; background: transparent; border: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.vu-trial-auth .text-button { flex: none; white-space: nowrap; min-height: 44px; padding-inline: .5rem; background: transparent; border: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
 .vu-trial-auth > .secondary-button { justify-self: start; min-height: 44px; }
 .vu-trial-letter { display: grid; gap: .8rem; } .vu-trial-letter > .secondary-button { justify-self: start; }
 .vu-trial-ways { display: flex; flex-wrap: wrap; gap: .5rem; } .vu-trial-note { color: var(--muted, #52606d); }

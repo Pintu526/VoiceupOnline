@@ -21,9 +21,9 @@ test("the feature's words are complete and in the right script, and every word a
 });
 test("a summary counts people in the letter's language and names nobody", () => {
   const summary = { verified: 1000104, waiting: 5, districts: [{ name: "Cuttack", count: 60 }], districtsNotNamed: 2, on: "2027-01-02" };
-  assert.match(signatureSummaryText(summary, "en"), /^By 2 January 2027, 10,00,104 people .* By district: Cuttack 60\. 2 more districts/);
+  assert.match(signatureSummaryText(summary, "en"), /^By 2 January 2027, 10,00,104 people .* By district: Cuttack 60\. Districts with fewer than ten signatures, not named here: 2\.$/);
   assert.match(signatureSummaryText(summary, "hi"), /हस्ताक्षर/); assert.match(signatureSummaryText(summary, "or"), /ଦସ୍ତଖତ/);
-  assert.doesNotMatch(signatureSummaryText({ ...summary, districts: [], districtsNotNamed: 3 }, "en"), /district/);
+  assert.doesNotMatch(signatureSummaryText({ ...summary, districts: [], districtsNotNamed: 3 }, "en"), /district/i);
 });
 test("the new calls carry workspace, campaign, revision and one request id", async () => {
   const calls = [], service = createAuthorityCommunications(async (name, args) => { calls.push([name, args]); return { data: {}, error: null }; }, "w", "c", () => "id");

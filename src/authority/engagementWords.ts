@@ -74,9 +74,9 @@ export function signatureSummaryText(summary: SignatureSummary, locale: "en" | "
   const n = (value: number) => value.toLocaleString(`${locale}-IN`), day = new Date(`${summary.on}T00:00:00+05:30`).toLocaleDateString(`${locale}-IN`, { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
   const places = summary.districts.map(({ name, count }) => `${name} ${n(count)}`).join(", ");
   const [first, by, rest] = {
-    en: [`By ${day}, ${n(summary.verified)} people had signed this petition and their signatures had been checked.`, "By district", `${n(summary.districtsNotNamed)} more districts have fewer than ten signatures each.`],
-    hi: [`${day} तक ${n(summary.verified)} लोगों ने इस याचिका पर हस्ताक्षर किए और उनकी जाँच हुई।`, "ज़िले के अनुसार", `${n(summary.districtsNotNamed)} और ज़िलों में दस से कम हस्ताक्षर हैं।`],
-    or: [`${day} ସୁଦ୍ଧା ${n(summary.verified)} ଜଣ ଏହି ଆବେଦନରେ ଦସ୍ତଖତ କରିଛନ୍ତି ଓ ତାହା ଯାଞ୍ଚ ହୋଇଛି।`, "ଜିଲ୍ଲା ଅନୁସାରେ", `ଆଉ ${n(summary.districtsNotNamed)}ଟି ଜିଲ୍ଲାରେ ଦଶରୁ କମ୍ ଦସ୍ତଖତ ଅଛି।`]
+    en: [`By ${day}, ${n(summary.verified)} people had signed this petition and their signatures had been checked.`, "By district", `Districts with fewer than ten signatures, not named here: ${n(summary.districtsNotNamed)}.`],
+    hi: [`${day} तक ${n(summary.verified)} लोगों ने इस याचिका पर हस्ताक्षर किए और उनकी जाँच हुई।`, "ज़िले के अनुसार", `दस से कम हस्ताक्षर वाले ज़िले, जिनके नाम यहाँ नहीं हैं: ${n(summary.districtsNotNamed)}।`],
+    or: [`${day} ସୁଦ୍ଧା ${n(summary.verified)} ଜଣ ଏହି ଆବେଦନରେ ଦସ୍ତଖତ କରିଛନ୍ତି ଓ ତାହା ଯାଞ୍ଚ ହୋଇଛି।`, "ଜିଲ୍ଲା ଅନୁସାରେ", `ଦଶରୁ କମ୍ ଦସ୍ତଖତ ଥିବା ଜିଲ୍ଲା, ଯାହାର ନାମ ଏଠାରେ ନାହିଁ: ${n(summary.districtsNotNamed)}।`]
   }[locale];
   return [first, places && `${by}: ${places}.`, places && summary.districtsNotNamed > 0 && rest].filter(Boolean).join(" ");
 }

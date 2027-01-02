@@ -5,10 +5,16 @@ import type { AuthorityRule, Campaign } from "../types";
 import { constituencyToAuthorityRule, resolveConstituenciesForLocation, findVerifiedOdishaConstituencyByAuthorityId } from "../businessOs/electoral/electoralAuthorityResolver";
 import { readAuthorityDetail, type AuthorityIntelligenceField } from "../businessOs/authorityIntelligence";
 import {
-  approveOfficeContacts, contactState, findOffice, officeHasNews, officesOfState, officeToAuthority, searchOffices, suggestOffices, takeOfficeNews,
+  approveOfficeContacts, contactState, findOffice, officeHasNews, officesOfState, officeToAuthority, searchOffices, takeOfficeNews,
   withdrawOfficeContacts
 } from "../businessOs/officialOffices/officialOffices";
 import { quickPlaces, type QuickPlace } from "../businessOs/officialOffices/quickPlaces";
+import { authorityWords } from "../authority/copy";
+import { institutionLevelName, institutionLevelOf, institutionLevels, type InstitutionLevel } from "../authority/levels";
+import { authorityParts, partWords, recommendAuthorities, recommendedSelection } from "../authority/recommend";
+import { customOfficeRule, readCustomOffice, trialCustomLimit, trialOfficeRule, trialOffices } from "../campaignStudio/trialAuthorities";
+import { BrowserGPSAdapter } from "../businessOs/geography/GPSAdapter";
+import { validFix } from "../businessOs/location/smart/model";
 import "./AuthorityManager.css";
 
 const copy = {
@@ -50,9 +56,13 @@ const copy = {
   }
 };
 type Role = "main" | "secondaryAuthorityIds" | "ccAuthorityIds";
+const oldAfter = 180 * 24 * 60 * 60 * 1000;
+const blankOffice = { id: "", name: "", department: "", position: "", kind: "department" as InstitutionLevel };
 
-export function AuthorityManager({ campaign, authorities, locked, canSave, onAuthorities, onCampaign, onPlace }: {
+export function AuthorityManager({ campaign, authorities, locked, trial = false, canSave, onAuthorities, onCampaign, onPlace }: {
   campaign: Campaign; authorities: AuthorityRule[]; locked: boolean;
+  /** Before a workspace exists: offices are chosen, and their contacts are compared and approved later. */
+  trial?: boolean;
   /** Research is saved only where the server keeps it out of the public page. */
   canSave: () => Promise<boolean>;
   onAuthorities: (update: (current: AuthorityRule[]) => AuthorityRule[]) => void;
@@ -61,7 +71,9 @@ export function AuthorityManager({ campaign, authorities, locked, canSave, onAut
   onPlace?: (place: QuickPlace) => void;
 }) {
   const { language } = useTranslation();
-  const l = copy[language === "hi" || language === "or" ? language : "en"];
+  const lang = language === "hi" || language === "or" ? language : "en", l = copy[lang], w = authorityWords(language);
+  const [own, setOwn] = useState<typeof blankOffice>(), [ownBad, setOwnBad] = useState(false);
+  const [finding, setFinding] = useState<"" | "finding" | "notFound">("");
   const [typed, setTyped] = useState("");
   const [query, setQuery] = useState("");
   const [place, setPlace] = useState<QuickPlace | null>(null);
@@ -71,8 +83,11 @@ export function AuthorityManager({ campaign, authorities, locked, canSave, onAut
   const now = new Date();
 
   const places = useMemo(() => typed.trim().length >= 2 ? quickPlaces(typed) : [], [typed]);
-  const suggested = useMemo(() => place?.district || query.trim() ? [] : suggestOffices({ ...campaign, state: where.state, district: "" }),
-    [campaign.title, campaign.description, campaign.appealContent, where.state, place, query]);
+  const suggested = useMemo(() => place?.district || query.trim() ? [] : recommendAuthorities({ ...campaign, state: where.state, district: place ? "" : campaign.district }),
+    [campaign.title, campaign.description, campaign.appealContent, campaign.district, where.state, place, query]);
+  const selection = useMemo(() => recommendedSelection(suggested), [suggested]);
+  const generic = useMemo(() => trial && !officesOfState(where.state).length
+    ? trialOffices("India", where.state).flatMap(office => trialOfficeRule("India", where.state, office.id) ?? []) : [], [trial, where.state]);
   const local = useMemo(() => {
     if (query.trim() || !where.district) return { offices: [] as AuthorityRule[], several: false };
     const collector = officesOfState(where.state).find(office => office.district === where.district);
@@ -89,7 +104,9 @@ export function AuthorityManager({ campaign, authorities, locked, canSave, onAut
     const near = searchOffices(where.state, query, place?.district);
     return (near.length ? near : searchOffices(where.state, query)).slice(0, 12).map(office => officeToAuthority(office.id, now)!);
   }, [query, where.state, place]);
-  const mine = authorities.filter(item => findOffice(item.id) || findVerifiedOdishaConstituencyByAuthorityId(item.id)).slice(0, 40);
+  const wanted = query.trim().toLowerCase();
+  const mine = authorities.filter(item => item.name.trim() && item.name !== "New Authority"
+    && (!wanted || [item.name, item.position, item.department, item.district].join(" ").toLowerCase().includes(wanted))).slice(0, 40);
   const secondary = campaign.secondaryAuthorityIds ?? [], copies = campaign.ccAuthorityIds ?? [];
 
   async function save(change: () => void) {
@@ -117,6 +134,48 @@ export function AuthorityManager({ campaign, authorities, locked, canSave, onAut
     });
   }
 
+  /** Takes what is recommended, in one step. Each office can still be given another part or be taken out. */
+  function takeSelection() {
+    void save(() => {
+      const ids = [selection.main, ...selection.also, ...selection.cc].filter(Boolean), at = new Date();
+      for (const id of ids) { const rule = officeToAuthority(id, at); if (rule) keep(rule); }
+      const main = officeToAuthority(selection.main, at);
+      onCampaign({
+        ...(main ? { selectedAuthorityId: main.id, authorityTargetLevel: main.level === "district" ? "district" as const : "state" as const, authoritySelectionMode: "admin_enforced" as const } : {}),
+        secondaryAuthorityIds: [...new Set([...secondary.filter(id => !ids.includes(id)), ...selection.also])],
+        ccAuthorityIds: [...new Set([...copies.filter(id => !ids.includes(id)), ...selection.cc])]
+      });
+    });
+  }
+  const selectionTaken = Boolean(selection.main) && campaign.selectedAuthorityId === selection.main && selection.also.every(id => secondary.includes(id)) && selection.cc.every(id => copies.includes(id));
+
+  function saveOwn() {
+    if (!own) return;
+    const office = readCustomOffice({ ...own, id: own.id || `custom-${crypto.randomUUID()}` });
+    if (!office) { setOwnBad(true); return; }
+    void save(() => {
+      const rule = customOfficeRule(office, campaign.state, campaign.district);
+      onAuthorities(current => current.some(item => item.id === rule.id)
+        ? current.map(item => item.id === rule.id ? { ...item, name: rule.name, department: rule.department, position: rule.position, institutionLevel: rule.institutionLevel, level: rule.level } : item)
+        : [...current, rule]);
+      setOwn(undefined); setOwnBad(false);
+    });
+  }
+
+  /** Only after a press, and only the district is taken from it. No constituency is ever derived from a position. */
+  async function findDistrict() {
+    setFinding("finding");
+    try {
+      const reading = await new BrowserGPSAdapter().requestPosition();
+      if (!validFix(reading) || reading.accuracyMeters > 1000) throw new Error("poor");
+      const { reverse } = await import("../businessOs/location/smart/map"), hit = await reverse(reading.latitude, reading.longitude);
+      const official = hit && (await import("../businessOs/location/smart/catalog")).districtAt(hit.state, hit.district);
+      const known = official && quickPlaces(official.district ?? "", 20).find(item => item.kind === "district" && item.name.toLowerCase() === official.district?.toLowerCase() && item.state === official.state);
+      if (!known) throw new Error("none");
+      setPlace(known); setFinding("");
+    } catch { setFinding("notFound"); }
+  }
+
   function card(rule: AuthorityRule, because: string[] = []) {
     const saved = authorities.find(item => item.id === rule.id);
     const shown = saved ?? rule, status = contactState(shown, now);
@@ -125,14 +184,18 @@ export function AuthorityManager({ campaign, authorities, locked, canSave, onAut
     const outside = shown.level === "district" && Boolean(shown.district) && shown.district !== campaign.district && !(shown.constituencyCode && !campaign.district);
     const isMain = campaign.selectedAuthorityId === shown.id, isAlso = secondary.includes(shown.id), isCopy = copies.includes(shown.id);
     return <li key={shown.id} className="vu-office" data-office={shown.id}>
-      <strong lang="en">{[shown.position, shown.constituencyCode ? "" : shown.district].filter(Boolean).join(", ")}</strong>
-      <span lang="en">{shown.department}</span>
+      <strong lang={shown.id.startsWith("custom-") ? undefined : "en"}>{shown.id.startsWith("custom-") ? shown.name : [shown.position || shown.name, shown.constituencyCode ? "" : shown.district].filter(Boolean).join(", ")}</strong>
+      <span lang="en">{[shown.id.startsWith("custom-") ? shown.position : "", shown.department].filter(Boolean).join(", ")}</span>
       {because.length > 0 && <small>{l.why}: {because.join(", ")}</small>}
+      <small>{institutionLevelName(institutionLevelOf(shown), language)}{[shown.district, shown.state].filter(Boolean).length > 0 && `, ${[shown.district, shown.state ? stateName(language, shown.state) : ""].filter(Boolean).join(", ")}`}</small>
       <span className="vu-office-state" data-state={status}>{l.states[status]}</span>
-      <dl>
+      {detail("officeholder").value && <span>{l.holder}: <bdi lang="en">{detail("officeholder").value}</bdi></span>}
+      <details className="vu-office-contacts" open={!trial || undefined}><summary>{w("contacts")}</summary><dl>
         {([["officeholder", l.holder], ["email", l.email], ["phone", l.phone], ["officeAddress", l.address]] as const).map(([field, label]) =>
           <div key={field} style={{ display: "contents" }}><dt>{label}</dt><dd><bdi>{detail(field).value || l.missing}</bdi></dd></div>)}
-      </dl>
+      </dl></details>
+      {evidence && now.getTime() - Date.parse(evidence.retrievedOn) > oldAfter && <small data-stale="">{w("stale")}</small>}
+      {!evidence && <small>{w("noSource")}</small>}
       {evidence && <small><a href={evidence.sourceUrl} target="_blank" rel="noopener noreferrer">{l.source}</a> · {l.read} <time dateTime={evidence.retrievedOn}>{evidence.retrievedOn}</time></small>}
       {shown.intelligence?.review && <small>{l.reviewed} <time dateTime={shown.intelligence.review.reviewedOn}>{shown.intelligence.review.reviewedOn}</time></small>}
       {Boolean(shown.intelligence?.officeholderHistory.length) && <small>{l.earlier}: <bdi>{shown.intelligence?.officeholderHistory.map(item => item.officeholder.value).join(", ")}</bdi></small>}
@@ -140,10 +203,11 @@ export function AuthorityManager({ campaign, authorities, locked, canSave, onAut
         <button type="button" className={isMain ? "primary-button" : "secondary-button"} aria-pressed={isMain} disabled={locked || (outside && !isMain)} onClick={() => give(shown, "main")}>{isMain ? l.isMain : l.main}</button>
         <button type="button" className="secondary-button" aria-pressed={isAlso} disabled={locked} onClick={() => give(shown, "secondaryAuthorityIds")}>{isAlso ? l.isAlso : l.also}</button>
         <button type="button" className="secondary-button" aria-pressed={isCopy} disabled={locked} onClick={() => give(shown, "ccAuthorityIds")}>{isCopy ? l.isCc : l.cc}</button>
-        {!saved && <button type="button" className="secondary-button" onClick={() => void save(() => keep(shown))}>{l.add}</button>}
+        {!saved && !trial && <button type="button" className="secondary-button" onClick={() => void save(() => keep(shown))}>{l.add}</button>}
+        {saved?.id.startsWith("custom-") && <button type="button" className="secondary-button" disabled={locked} onClick={() => { setOwnBad(false); setOwn({ id: saved.id, name: saved.name, department: saved.department, position: saved.position, kind: institutionLevelOf(saved) }); }}>{w("editOwn")}</button>}
       </div>
       {outside && !isMain && <small>{l.setPlace}</small>}
-      {saved && <div className="vu-office-actions">
+      {saved && !trial && <div className="vu-office-actions">
         {officeHasNews(saved) && <button type="button" className="secondary-button" onClick={() => void save(() => replace(saved, item => takeOfficeNews(item, new Date())))}>{l.news}</button>}
         {["toReview", "inUse", "changed", "reviewDue"].includes(status) && <button type="button" className="secondary-button" onClick={() => void save(() => replace(saved, item => approveOfficeContacts(item, new Date())))}>{l.approve}</button>}
         {["inUse", "approved", "reviewDue", "changed"].includes(status) && <button type="button" className="secondary-button" onClick={() => void save(() => replace(saved, withdrawOfficeContacts))}>{l.withdraw}</button>}
@@ -170,12 +234,37 @@ export function AuthorityManager({ campaign, authorities, locked, canSave, onAut
         <button type="button" className="secondary-button" onClick={() => { onPlace(place); setPlace(null); }}>{l.usePlace}</button>}
       <button type="button" className="secondary-button" onClick={() => setPlace(null)}>{l.clearPlace}</button></div>}
     {failed && <p role="alert">{l.failed}</p>}
-    {where.state && !officesOfState(where.state).length && <p role="status">{l.noRegister}</p>}
+    <div className="vu-places"><button type="button" className="secondary-button" disabled={finding === "finding"} onClick={() => void findDistrict()}>{finding === "finding" ? w("finding") : w("findMe")}</button>
+      <small>{w("findMeHelp")}</small></div>
+    {finding === "notFound" && <p role="alert">{w("notFound")}</p>}
+    {!trial && where.state && !officesOfState(where.state).length && <p role="status">{l.noRegister}</p>}
     {query.trim() && officesOfState(where.state).length > 0 && found.length === 0 && <p role="status">{l.none}</p>}
     {group(l.results, found.map(rule => card(rule)))}
     {group(`${l.forPlace} ${where.district}`, local.offices.map(rule => card(rule)))}
     {local.several && <small>{l.mlaMany}</small>}
-    {group(l.suggested, suggested.map(({ office, because }) => card(officeToAuthority(office.id, now)!, because)))}
-    {group(l.yours, mine.filter(item => !found.some(rule => rule.id === item.id) && !local.offices.some(rule => rule.id === item.id) && !suggested.some(({ office }) => office.id === item.id)).map(rule => card(rule)))}
+    {suggested.length > 0 && <section className="vu-recommended" aria-label={w("recommended")}>
+      <h5>{w("recommended")}</h5><p className="helper-text">{w("recommendedHelp")}</p>
+      {selection.main && <button type="button" className={selectionTaken ? "secondary-button" : "primary-button"} aria-pressed={selectionTaken} disabled={locked || selectionTaken} onClick={takeSelection}>{w(selectionTaken ? "taken" : "takeAll")}</button>}
+      {authorityParts.map(part => { const items = suggested.filter(item => item.part === part); return items.length > 0 && <section key={part} data-part={part}>
+        <h6>{partWords[part][lang].title}</h6><p className="helper-text">{partWords[part][lang].why}</p>
+        <ul className="vu-offices-grid">{items.map(({ office, because }) => card(officeToAuthority(office.id, now)!, because))}</ul></section>; })}
+    </section>}
+    {suggested.length === 0 && !query.trim() && !place && officesOfState(where.state).length > 0 && <p role="status">{w("noMatch")}</p>}
+    {generic.length > 0 && !query.trim() && <><p role="status">{w("genericHelp")}</p>{group(w("generic"), generic.map(rule => card(rule)))}</>}
+    {!own && !locked && (trial && authorities.filter(item => item.id.startsWith("custom-")).length >= trialCustomLimit ? <small>{w("ownFull")}</small>
+      : <button type="button" className="secondary-button vu-own-open" onClick={() => { setOwnBad(false); setOwn(blankOffice); }}>{w("addOwn")}</button>)}
+    {own && <div className="vu-own" role="group" aria-label={w(own.id ? "editOwn" : "addOwn")}>
+      <h5>{w(own.id ? "editOwn" : "addOwn")}</h5>
+      <div className="form-grid">
+        <label className="field"><span>{w("kind")}</span><select value={own.kind} onChange={event => setOwn({ ...own, kind: event.target.value as InstitutionLevel })}>
+          {institutionLevels.map(level => <option key={level} value={level}>{institutionLevelName(level, language)}</option>)}</select></label>
+        {([["name", "officeName"], ["position", "post"], ["department", "department"]] as const).map(([field, label]) => <label className="field" key={field}><span>{w(label)}</span>
+          <input value={own[field]} maxLength={200} aria-invalid={ownBad && field === "name" || undefined} onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
+            onChange={event => { setOwnBad(false); setOwn({ ...own, [field]: event.target.value }); }} /></label>)}
+      </div>
+      {ownBad && <p role="alert">{w("ownInvalid")}</p>}
+      <div className="vu-office-actions"><button type="button" className="primary-button" onClick={saveOwn}>{w("saveOffice")}</button><button type="button" className="secondary-button" onClick={() => setOwn(undefined)}>{w("cancel")}</button></div>
+    </div>}
+    {group(l.yours, mine.filter(item => !found.some(rule => rule.id === item.id) && !local.offices.some(rule => rule.id === item.id) && !suggested.some(({ office }) => office.id === item.id) && !generic.some(rule => rule.id === item.id)).map(rule => card(rule)))}
   </section>;
 }

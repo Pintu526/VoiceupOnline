@@ -1,5 +1,8 @@
 import { authorityDirectory, getAuthorityRecommendations } from "../authorityDirectory.ts";
-import type { AuthorityRule } from "../contracts/authority.ts";
+import { isInstitutionLevel, routingLevelOf, type InstitutionLevel } from "../authority/levels.ts";
+import { findOffice, officesOfState, officeToAuthority, withdrawOfficeContacts } from "../businessOs/officialOffices/officialOffices.ts";
+import { constituencyToAuthorityRule, findVerifiedOdishaConstituencyByAuthorityId } from "../businessOs/electoral/electoralAuthorityResolver.ts";
+import type { AuthorityRule, AuthorityTargetLevel } from "../contracts/authority.ts";
 
 // These are office profiles, never verified people or dispatch destinations.
 export function trialOffices(country: string, state: string, template = "") {
@@ -21,4 +24,64 @@ export function trialOfficeRule(country: string, state: string, officeId: string
     level: state ? "state" : "country", category: "Any", locationKeyword: "", postalPrefix: "",
     phone: "", email: "", address: "", submissionMethod: "Physical office", confidence: 0
   };
+}
+
+// The choice of a trial. A browser sends ids, and names of offices that the organiser typed. Everything else (officeholder, contacts,
+// sources, jurisdiction) is read here, on the server as well, so that no browser can put a contact or a "verified" into a campaign.
+export interface TrialCustomOffice { id: string; name: string; department: string; position: string; kind: InstitutionLevel }
+export interface TrialAuthorityChoice { main: string; also: string[]; cc: string[]; custom: TrialCustomOffice[] }
+export const emptyTrialChoice: TrialAuthorityChoice = { main: "", also: [], cc: [], custom: [] };
+export const trialChoiceLimit = 20, trialCustomLimit = 5;
+
+export const trialDistricts = (state: string) => officesOfState(state).flatMap(office => office.district ?? []).sort((a, b) => a.localeCompare(b));
+export const validTrialDistrict = (state: string, district: unknown) => district === undefined || district === "" || (typeof district === "string" && trialDistricts(state).includes(district));
+
+/** An address or a number belongs to the checked contact fields, not into a name that the public page shows. */
+const hasContact = (text: string) => /@|https?:|www\.|(?:\d[\s().-]?){6}/i.test(text);
+export function readCustomOffice(value: unknown): TrialCustomOffice | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { id, name, department = "", position = "", kind } = value as Record<string, unknown>;
+  if (typeof id !== "string" || !/^custom-[a-z0-9-]{4,60}$/.test(id) || !isInstitutionLevel(kind)) return undefined;
+  const texts = [name, department, position];
+  if (!texts.every((text): text is string => typeof text === "string" && text.length <= 200 && !hasContact(text))) return undefined;
+  const [named, dept, post] = texts.map(text => text.replace(/\s+/g, " ").trim());
+  return named && named !== "New Authority" ? { id, name: named, department: dept, position: post, kind } : undefined;
+}
+export function customOfficeRule(office: TrialCustomOffice, state: string, district: string): AuthorityRule {
+  return {
+    id: office.id, name: office.name, department: office.department, position: office.position, institutionLevel: office.kind,
+    level: routingLevelOf(office.kind, { state, district }), state, district, category: "Any", locationKeyword: district || state, postalPrefix: "",
+    phone: "", email: "", address: "", submissionMethod: "Physical office", confidence: 0
+  };
+}
+
+function ruleFor(id: string, country: string, state: string, district: string, custom: TrialCustomOffice[], now: Date): AuthorityRule | undefined {
+  const own = custom.find(office => office.id === id);
+  if (own) return customOfficeRule(own, state, district);
+  const official = findOffice(id);
+  // Another district's office does not belong to this campaign's own district; a statewide campaign may write to any of them.
+  if (official) return official.state === state && (!district || !official.office.district || official.office.district === district) ? officeToAuthority(id, now) : undefined;
+  const seat = findVerifiedOdishaConstituencyByAuthorityId(id);
+  if (seat) return state === "Odisha" && (!district || seat.lgdDistrictName === district) ? withdrawOfficeContacts(constituencyToAuthorityRule(seat, "Any")) : undefined;
+  return trialOfficeRule(country, state, id);
+}
+
+export interface ResolvedTrialAuthorities { authorities: AuthorityRule[]; main: string; also: string[]; cc: string[]; level: AuthorityTargetLevel }
+/** Undefined when anything in the choice does not fit. Nothing is dropped or replaced silently. */
+export function resolveTrialAuthorities(country: string, state: string, district: string, value: unknown, now: Date): ResolvedTrialAuthorities | undefined {
+  const fallback: AuthorityTargetLevel = district ? "district" : state ? "state" : "country";
+  if (value === undefined || value === null) return { authorities: [], main: "", also: [], cc: [], level: fallback };
+  if (typeof value !== "object" || !["India", "IN"].includes(country) || !validTrialDistrict(state, district)) return undefined;
+  const { main = "", also = [], cc = [], custom = [] } = value as Record<string, unknown>;
+  if (typeof main !== "string" || ![also, cc, custom].every(Array.isArray)) return undefined;
+  const ids = [main, ...also as unknown[], ...cc as unknown[]].filter(id => id !== "");
+  if (ids.length > trialChoiceLimit || (custom as unknown[]).length > trialCustomLimit || !ids.every((id): id is string => typeof id === "string") || new Set(ids).size !== ids.length) return undefined;
+  const offices = (custom as unknown[]).map(readCustomOffice);
+  if (offices.some(office => !office) || new Set(offices.map(office => office!.id)).size !== offices.length) return undefined;
+  const rules = ids.map(id => ruleFor(id, country, state, district, offices as TrialCustomOffice[], now));
+  if (rules.some(rule => !rule)) return undefined;
+  const authorities = rules as AuthorityRule[], first = authorities.find(rule => rule.id === main);
+  // A typed office without a part is kept as well: the organiser wrote it down for later.
+  for (const office of offices) if (!ids.includes(office!.id)) authorities.push(customOfficeRule(office!, state, district));
+  return { authorities, main, also: also as string[], cc: cc as string[], level: first && first.level !== "any" ? first.level : fallback };
 }

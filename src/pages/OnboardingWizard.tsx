@@ -3,15 +3,18 @@ import { GoalNumberWords } from "../components/GoalNumberWords";
 import {CampaignMedia,CampaignDownloads} from "../campaignStudio/CampaignMedia";
 import {uploadMedia,previewBanner} from "../campaignStudio/mediaClient";
 import { INDIA_STATE_AND_UNION_TERRITORY_NAMES } from "../businessOs/geography/IndiaAdministrativeHierarchy";
-import { trialOffices } from "../campaignStudio/trialAuthorities";
-import { officePlaceName, postName, stateName } from "../i18n/officialNames";
+import { resolveTrialAuthorities, type TrialAuthorityChoice } from "../campaignStudio/trialAuthorities";
+import { authorityWords } from "../authority/copy";
+import { readTrialLetter, type TrialLetter } from "../authority/letter";
+import { keepTrialLetter } from "../authority/keepTrialLetter";
+import { stateName } from "../i18n/officialNames";
 import { PreviewModes } from "../campaignStudio/PreviewModes";
 import { TrialTemplatePicker } from "../campaignStudio/TrialTemplatePicker";
 import { TrialAiBrief } from "../campaignStudio/TrialAiBrief";
 import "./campaignBrief.css";
 import { here, tell } from "../i18n/phrases";
 import { countryChoices, deviceCountry } from "../onboarding/countries";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "../i18n/useTranslation";
 import { civicInkText, onboardingMessage } from "./civicInkCopy";
 import { trapTabKey } from "./civicInkUtils";
@@ -91,7 +94,12 @@ export interface OnboardingDraft {
   supporterGoal?: number;
   activeParticipantGoal?: number;
   trialState?: string;
+  /** The older single choice. It is only cleared now; authorityChoice took its place. */
   officeId?: string;
+  trialDistrict?: string;
+  authorityChoice?: TrialAuthorityChoice;
+  /** Kept as a draft in the new workspace. It is no part of the campaign and is not published. */
+  letter?: TrialLetter;
   templateHint?: string;
 }
 
@@ -217,13 +225,15 @@ function loadDraft(owner: string): OnboardingDraft {
     if (Number.isSafeInteger(kept.activeParticipantGoal)) fresh.activeParticipantGoal = kept.activeParticipantGoal;
     if (["India","IN"].includes(fresh.country) && INDIA_STATE_AND_UNION_TERRITORY_NAMES.some(name => name === kept.trialState)) fresh.trialState = kept.trialState;
     if (typeof kept.templateHint === "string") fresh.templateHint = kept.templateHint;
-    if (kept.officeId && trialOffices(fresh.country, fresh.trialState || "").some(o => o.id === kept.officeId)) fresh.officeId = kept.officeId;
+    if (typeof kept.trialDistrict === "string" && resolveTrialAuthorities(fresh.country, fresh.trialState || "", kept.trialDistrict, {}, new Date())) fresh.trialDistrict = kept.trialDistrict;
+    if (kept.authorityChoice && resolveTrialAuthorities(fresh.country, fresh.trialState || "", fresh.trialDistrict || "", kept.authorityChoice, new Date())) fresh.authorityChoice = kept.authorityChoice;
+    fresh.letter = readTrialLetter(kept.letter);
   } catch { /* Continue with a blank form when storage is unavailable. */ }
   return fresh;
 }
 
 function hasBriefContent(d: OnboardingDraft) {
-  return Boolean(d.campaignName || d.campaignGoal || d.businessName || d.mobileNumber || d.email || d.countryChosen || d.officeId || d.trialState || d.supporterGoal !== undefined || d.activeParticipantGoal !== undefined);
+  return Boolean(d.campaignName || d.campaignGoal || d.businessName || d.mobileNumber || d.email || d.countryChosen || d.authorityChoice || d.letter || d.trialState || d.supporterGoal !== undefined || d.activeParticipantGoal !== undefined);
 }
 
 function captureTracking(): OnboardingTracking {
@@ -465,6 +475,9 @@ const campaignBriefCopy = {
   }
 };
 
+const TrialAuthorities = lazy(() => import("../authority/TrialAuthorities").then(module => ({ default: module.TrialAuthorities })));
+const TrialAuthorityReview = lazy(() => import("../authority/TrialAuthorityReview").then(module => ({ default: module.TrialAuthorityReview })));
+
 export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizardProps) {
   const { t } = useTranslation();
   const locale = useTranslation();
@@ -482,8 +495,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     hi: ["लक्ष्य और क्षेत्र", "समर्थक लक्ष्य", "सक्रिय प्रतिभागी लक्ष्य", "राज्य (वैकल्पिक)", "राष्ट्रीय", "अभियान की समीक्षा", "डेस्कटॉप", "मोबाइल", "सोशल पूर्वावलोकन", "संपादित करें", "स्वीकृत करें और प्रकाशित करें", "परीक्षण हस्ताक्षर सीमा", "पूर्ण संख्या लिखें। समर्थक 25–10,00,000। सक्रिय प्रतिभागी 0–10,00,000।"],
     or: ["ଲକ୍ଷ୍ୟ ଓ ଅଞ୍ଚଳ", "ସମର୍ଥକ ଲକ୍ଷ୍ୟ", "ସକ୍ରିୟ ଅଂଶଗ୍ରହଣକାରୀଙ୍କ ଲକ୍ଷ୍ୟ", "ରାଜ୍ୟ (ଇଚ୍ଛାଧୀନ)", "ଜାତୀୟ", "ଅଭିଯାନ ସମୀକ୍ଷା", "ଡେସ୍କଟପ୍", "ମୋବାଇଲ୍", "ସାମାଜିକ ପୂର୍ବାବଲୋକନ", "ସମ୍ପାଦନ କରନ୍ତୁ", "ଅନୁମୋଦନ ଓ ପ୍ରକାଶ କରନ୍ତୁ", "ପରୀକ୍ଷା ଦସ୍ତଖତ ସୀମା", "ପୂର୍ଣ୍ଣ ସଂଖ୍ୟା ଲେଖନ୍ତୁ। ସମର୍ଥକ 25–10,00,000। ସକ୍ରିୟ ଅଂଶଗ୍ରହଣକାରୀ 0–10,00,000।"]
   }[language];
-  const offices = trialOffices(draft.country, trialState, draft.templateHint);
-  const officeLabel = { en: "Petition office (optional, no message sent)", hi: "याचिका का कार्यालय (वैकल्पिक, संदेश नहीं भेजा जाएगा)", or: "ଆବେଦନ କାର୍ଯ୍ୟାଳୟ (ଇଚ୍ଛାଧୀନ, ସନ୍ଦେଶ ପଠାଯିବ ନାହିଁ)" }[language];
+  const trialDistrict = draft.trialDistrict ?? "", w = authorityWords(language);
+  const [letterState, setLetterState] = useState<"" | "keeping" | "kept" | "lost" | "earlier">("");
   const validGoals = Number.isInteger(supporterGoal) && supporterGoal >= 25 && supporterGoal <= 1000000 &&
     Number.isInteger(activeParticipantGoal) && activeParticipantGoal >= 0 && activeParticipantGoal <= 1000000;
   function clearReview() {
@@ -742,8 +755,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
   function updateDraft(values: Partial<OnboardingDraft>) {
     setReview(null);
-    if (values.country !== undefined && values.country !== draft.country) values = { ...values, trialState: "", officeId: "" };
-    if (values.trialState !== undefined) values = { ...values, officeId: "" };
+    if (values.country !== undefined && values.country !== draft.country) values = { ...values, trialState: "", trialDistrict: "", authorityChoice: undefined };
+    if (values.trialState !== undefined && values.trialDistrict === undefined) values = { ...values, trialDistrict: "", authorityChoice: undefined };
     operationsRef.current.invalidate();
     setIsVerifyingOtp(false);
     setIsSendingOtp(false);
@@ -982,7 +995,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     if (!operationsRef.current.isCurrent(operation)) return;
     const payload: OnboardingCompletionPayload = {
       ...(campaignMedia ? {campaignMedia} : {}),
-      ...draft, supporterGoal, activeParticipantGoal, trialState,
+      ...draft, supporterGoal, activeParticipantGoal, trialState, trialDistrict, letter: undefined,
       otpVerifiedAt: verificationToken ? new Date().toISOString() : "",
       otpVerificationToken: verificationToken, otpChannel, tracking, analyticsEvents: analyticsRef.current
     };
@@ -1055,6 +1068,7 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
       });
       setCreationLog([normalizedCompletion.restored ? "phase3.lifecycleRestored" : "phase3.lifecycleCreated"]);
       setStep(5);
+      if (draft.letter) void keepLetter(normalizedCompletion, draft.letter);
       try { window.sessionStorage.removeItem(DRAFT_KEY); } catch { /* Optional draft cache. */ }
     } catch (error) {
       if (!operationsRef.current.isCurrent(operation)) return;
@@ -1068,6 +1082,14 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
     } finally {
       if (operationsRef.current.finish(operation)) setIsProvisioning(false);
     }
+  }
+
+  /** The campaign exists already, so a letter that could not be kept never undoes it. The same letter twice is one letter. */
+  async function keepLetter(created: OnboardingCompletionResult, letter: TrialLetter) {
+    if (created.restored) { setLetterState("earlier"); return; }
+    setLetterState("keeping");
+    try { await keepTrialLetter(created.workspaceId, created.campaign, letter); setLetterState("kept"); }
+    catch { setLetterState("lost"); }
   }
 
   async function copyText(label: string, value: string) {
@@ -1246,16 +1268,6 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 <GoalNumberWords value={supporterGoal || ""} /></label>
                   <label className="field">{labels[2]}<input type="number" min={0} max={1000000} value={activeParticipantGoal || ""} placeholder="0" onChange={e => { updateDraft({ activeParticipantGoal: Number(e.target.value) }); }} />
 <GoalNumberWords value={activeParticipantGoal || ""} /></label>
-                  {["India","IN"].includes(draft.country) && <label className="field">{labels[3]}<select value={trialState} onChange={e => { updateDraft({ trialState: e.target.value }); }}>
-                    <option value="">{labels[4]}</option>
-                    {INDIA_STATE_AND_UNION_TERRITORY_NAMES.map(name => <option key={name} value={name}>{stateName(language, name)}</option>)}
-                  </select></label>}
-                  {!!offices.length && <label className="field">{officeLabel}
-                    <select value={draft.officeId || ""} onChange={e => updateDraft({ officeId: e.target.value })}>
-                      <option value="">—</option>
-                      {offices.map(o => <option key={o.id} value={o.id}>{o.suggested ? "★ " : ""}{postName(language, o.designation)} · {officePlaceName(language, o.department)}</option>)}
-                    </select>
-                  </label>}
                 </details>
                 {!validGoals && <p role="alert">{labels[12]}</p>}
                 <CampaignMedia files={media} language={language} pending={setMediaBusy} change={files=>{updateDraft({}); setMedia(files);}} />
@@ -1293,6 +1305,11 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
                 <TrialAiBrief language={language} title={draft.campaignName} goal={draft.campaignGoal}
                   location={[trialState, draft.country].filter(Boolean).join(", ")} apply={updateDraft} />
+
+                {["India","IN"].includes(draft.country) && <Suspense fallback={<p role="status">{w("trialTitle")}</p>}>
+                  <TrialAuthorities language={language} title={draft.campaignName} goal={draft.campaignGoal} organisation={draft.businessName}
+                    state={trialState} district={trialDistrict} choice={draft.authorityChoice} letter={draft.letter} onChange={updateDraft} />
+                </Suspense>}
 
                 <div className="onboarding-two">
                   <label className="field">
@@ -1490,8 +1507,8 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
 
             {step === 3 && review && <section className="onboarding-form">
               <h3>{labels[5]}</h3>
-              <p>{review.payload.businessName} · {trialState ? stateName(language, trialState) : draft.country}</p>
-              {draft.officeId && <p>{officeLabel} · {postName(language, offices.find(o => o.id === draft.officeId)?.designation ?? "")}</p>}
+              <p>{review.payload.businessName} · {[trialDistrict, trialState ? stateName(language, trialState) : draft.country].filter(Boolean).join(", ")}</p>
+              {draft.authorityChoice && <Suspense fallback={null}><TrialAuthorityReview language={language} state={trialState} district={trialDistrict} choice={draft.authorityChoice} /></Suspense>}
               <p>{labels[1]} {supporterGoal.toLocaleString("en-IN")} · {labels[2]} {activeParticipantGoal.toLocaleString("en-IN")} · {labels[11]} {Math.min(100,supporterGoal)}</p>
               <CampaignDownloads files={media} language={language} />
               <PreviewModes language={language} view={view} select={setView} title={draft.campaignName} description={draft.campaignGoal} />
@@ -1529,6 +1546,13 @@ export function OnboardingWizard({ open, onClose, onComplete }: OnboardingWizard
                     <p>{result.campaign.description}</p>
                   </div>
                 </div>
+
+                {draft.letter && letterState && <div className="vu-trial-kept" role={letterState === "lost" ? "alert" : "status"}>
+                  <p>{w(letterState === "kept" ? "draftKept" : letterState === "keeping" ? "draftKeeping" : letterState === "earlier" ? "draftEarlier" : "draftLost")}</p>
+                  {letterState !== "keeping" && <button type="button" className="secondary-button" onClick={() => { const letter = draft.letter!, choice = draft.authorityChoice ?? { main: "", also: [], cc: [], custom: [] };
+                    void import("../authority/TrialAuthorities").then(module => module.printTrialLetter(letter, draft.businessName, resolveTrialAuthorities(draft.country, trialState, trialDistrict, choice, new Date())?.authorities ?? [], choice)); }}>{w("print")}</button>}
+                  {letterState === "lost" && <button type="button" className="secondary-button" onClick={() => void keepLetter(result, draft.letter!)}>{w("again")}</button>}
+                </div>}
 
                 <div className="created-campaign-grid">
                   <div className="created-link-card">

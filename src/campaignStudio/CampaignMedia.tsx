@@ -54,6 +54,7 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
     showTitle:true,showSubtitle:true,showOrganizer:true,showCta:true
   });
   const [previous,setPrevious]=useState<LocalFile>();
+  const [removed,setRemoved]=useState<LocalFile>();
   const [error,fail]=useState(false),[busy,working]=useState(false);
   const canvas=useRef<HTMLCanvasElement>(null);
   const banner=files.find(f=>f.mime==="image/jpeg");
@@ -159,6 +160,7 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
             return [{...await describeFile(file,alt),file},...files.filter(f=>f!==banner)];
           })}>{t[6]}</button>
           <button type="button" className="secondary-button" onClick={()=>edit()}>{t[7]}</button>
+          <button type="button" className="secondary-button" onClick={()=>{scale(100);moveX(50);moveY(50);}}>Reset crop</button>
         </div>
         <fieldset className="vu-text-layer" style={{display:"grid",gap:8,border:0,padding:0}}>
           <legend>{t[18]}</legend>
@@ -188,8 +190,11 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
           const selected=Array.from(e.target.files??[]);e.target.value="";
           if(!selected.length)return;
           void apply(async()=>{
-            if(selected.length>4 || selected.some(f=>f.size>MAX_BYTES))throw Error();
-            return [...files,...await Promise.all(selected.map(async file=>({...await describeFile(file),file})))];
+            const docs=files.filter(f=>f.mime!== "image/jpeg");
+            if(docs.length+selected.length>4 || selected.some(f=>f.size>MAX_BYTES))throw Error();
+            const described=await Promise.all(selected.map(async file=>({...await describeFile(file),file})));
+            if(described.some(d=>files.some(v=>v.id===d.id)))throw Error();
+            return [...files,...described];
           });
         }}/></label></CampaignAIUpload>
         {docs.length>0 && <section className="vu-doc-list" aria-label={t[15]}>
@@ -208,11 +213,12 @@ export function CampaignMedia({files=[],language,scope,change,pending}:{
               }}>{t[10]}</button>
               <button type="button" className="secondary-button vu-btn-remove" disabled={busy}
                 aria-label={`${t[9]} ${f.name}`}
-                onClick={()=>void apply(async()=>files.filter(v=>v!==f))}>{t[9]}</button>
+                onClick={()=>{setRemoved(f);void apply(async()=>files.filter(v=>v!==f));}}>{t[9]}</button>
             </div>
           </div>)}
         </section>}
       </>}
+      {removed && !image && <button type="button" className="secondary-button" onClick={()=>void apply(async()=>[...files,removed])}>Undo removal: {removed.name}</button>}
     </fieldset>
     {busy && <p role="status">{t[14]}</p>}
     {error && <p role="alert">{t[12]}</p>}

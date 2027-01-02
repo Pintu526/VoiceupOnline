@@ -19,6 +19,11 @@ test("a configured site never asks the Development project, and a doubtful addre
   assert.equal(userUrl("app.example.in", { ...env, CAMPAIGN_AI_AUTH_URL: "https://project.example.in" }), "https://project.example.in/auth/v1/user");
   for (const bad of ["http://project.example.in", "https://u:p@project.example.in", "https://project.example.in/other", "https://project.example.in/?a=1", "project"]) assert.equal(userUrl("app.example.in", { ...env, CAMPAIGN_AI_AUTH_URL: bad }), null, bad);
 });
+test("one pair of settings is enough for the banner and the text function", () => {
+  const env = { BANNER_AI_ALLOWED_HOSTS: "site.example.in", BANNER_AI_AUTH_URL: "https://project.example.in/auth/v1/user" };
+  assert.ok(allowed("site.example.in", env)); assert.ok(allowed("pr-1.site.example.in", env)); assert.equal(allowed("voiceup-staging.pages.dev", env), false); assert.equal(userUrl("site.example.in", env), "https://project.example.in/auth/v1/user");
+  assert.equal(allowed("site.example.in", { ...env, CAMPAIGN_AI_HOSTNAMES: "other.example.in" }), false, "its own setting comes first"); assert.equal(allowed("any.example.in", { BANNER_AI_ALLOWED_HOSTS: "*" }), false, "everywhere is never meant");
+});
 test("the text function follows it from end to end, and a sign-in that cannot be checked is refused", async () => {
   const original = globalThis.fetch, asked = []; globalThis.fetch = async url => { asked.push(String(url)); return Response.json({ id: "user" }); };
   const env = { CAMPAIGN_AI_HOSTNAMES: "app.example.in", BANNER_AI_FREE_PLAN_CONFIRMED: "true", CAMPAIGN_BANNER_AI: { run: async () => ({ response: { title: "T", goal: "G" } }) }, CAMPAIGN_BANNER_QUOTA: { prepare: () => ({ bind: () => ({ run: async () => ({ meta: { changes: 1 } }) }) }) } };

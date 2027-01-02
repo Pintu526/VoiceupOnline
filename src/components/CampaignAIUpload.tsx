@@ -5,7 +5,8 @@ import {hasCloudflareBannerProvider,generateCampaignBanners,type CampaignBannerB
 import "./campaignAIUpload.css";
 
 export const CampaignAIContext=createContext<CampaignBannerBrief>({
- title:"",goal:"",category:"",jurisdiction:""
+ title:"",goal:"",category:"",jurisdiction:"",tone:"Professional",
+ visualStyle:"Minimal",creativeDirection:"emotional",language:"en"
 });
 
 const copy={
@@ -20,7 +21,8 @@ const copy={
  "Choose or drop files here",
  "AI banner previews",
  "Sent to image editor",
- "Campaign brief is processed by Cloudflare AI."
+ "Campaign brief is processed by Cloudflare AI.",
+ "Tone","Visual style","Visual prompt","Cancel generation"
  ],
  hi:[
  "3 AI बैनर बनाएं",
@@ -33,7 +35,8 @@ const copy={
  "फ़ाइलें चुनें या यहां छोड़ें",
  "AI बैनर पूर्वावलोकन",
  "चित्र संपादक को भेजा गया",
- "अभियान विवरण Cloudflare AI द्वारा संसाधित होता है।"
+ "अभियान विवरण Cloudflare AI द्वारा संसाधित होता है।",
+ "स्वभाव","दृश्य शैली","दृश्य संकेत","उत्पन्न करना रद्द करें"
  ],
  or:[
  "3ଟି AI ବ୍ୟାନର ତିଆରି କରନ୍ତୁ",
@@ -46,7 +49,8 @@ const copy={
  "ଫାଇଲ୍ ବାଛନ୍ତୁ କିମ୍ବା ଏଠାରେ ଛାଡ଼ନ୍ତୁ",
  "AI ବ୍ୟାନର ପ୍ରାକ୍ଦର୍ଶନ",
  "ଛବି ସମ୍ପାଦକକୁ ପଠାଗଲା",
- "ଅଭିଯାନ ବିବରଣୀ Cloudflare AI ଦ୍ୱାରା ପ୍ରକ୍ରିୟାକରଣ ହୁଏ।"
+ "ଅଭିଯାନ ବିବରଣୀ Cloudflare AI ଦ୍ୱାରା ପ୍ରକ୍ରିୟାକରଣ ହୁଏ।",
+ "ସ୍ୱଭାବ","ଦୃଶ୍ୟ ଶୈଳୀ","ଦୃଶ୍ୟ ସୂଚନା","ପ୍ରସ୍ତୁତି ବାତିଲ କରନ୍ତୁ"
  ]
 };
 
@@ -65,6 +69,9 @@ export function CampaignAIUpload({kind,children}:{
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [selected,setSelected]=useState(-1);
+ const [tone,setTone]=useState("Professional");
+ const [visualStyle,setVisualStyle]=useState("Minimal");
+ const [visualPrompt,setVisualPrompt]=useState("");
  const images=gallery?.key===key?gallery.items:[];
  const enabled=hasCloudflareBannerProvider();
 
@@ -90,6 +97,12 @@ export function CampaignAIUpload({kind,children}:{
    input.dispatchEvent(new Event("change",{bubbles:true}));
  }
 
+ function cancel(){
+   request.current?.abort();
+   request.current=null;
+   setBusy(false);setError("");
+ }
+
  async function generate(){
    if(!brief.title.trim()||!brief.goal.trim()){
      setError(t[3]);return;
@@ -100,7 +113,8 @@ export function CampaignAIUpload({kind,children}:{
    setBusy(true);setError("");setGallery(null);setSelected(-1);
 
    try{
-     const result=await generateCampaignBanners(brief,c.signal);
+     const result=await generateCampaignBanners({...brief,tone,visualStyle,visualPrompt,
+       creativeDirection:brief.creativeDirection??"emotional",language:brief.language??"en"},c.signal);
      if(request.current===c)setGallery({key,items:result});
    }catch(e){
      if(request.current===c)
@@ -138,10 +152,24 @@ export function CampaignAIUpload({kind,children}:{
      {!enabled?
        <small className="vu-ai-note">{t[4]}</small>:
        <>
+         <label className="field">{t[11]}
+           <select value={tone} onChange={e=>setTone(e.target.value)}>
+             {["Compassionate","Professional","Community","Documentary","Traditional","Minimal","Inspirational"].map(v=><option key={v}>{v}</option>)}
+           </select>
+         </label>
+         <label className="field">{t[12]}
+           <select value={visualStyle} onChange={e=>setVisualStyle(e.target.value)}>
+             {["Compassionate","Professional","Community","Documentary","Traditional","Minimal","Inspirational"].map(v=><option key={v}>{v}</option>)}
+           </select>
+         </label>
+         <label className="field">{t[13]}
+           <textarea value={visualPrompt} maxLength={600} onChange={e=>setVisualPrompt(e.target.value)} />
+         </label>
          <button type="button" className="vu-ai-generate"
            disabled={busy} onClick={()=>void generate()}>
            {busy?t[1]:t[0]}
          </button>
+         {busy&&<button type="button" className="secondary-button" onClick={cancel}>{t[14]}</button>}
          <small>{t[10]}</small>
          {images.length>0&&<>
            <strong>{t[8]}</strong>

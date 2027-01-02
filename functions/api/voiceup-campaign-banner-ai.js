@@ -45,11 +45,16 @@ export async function onRequest({request,env}){
     typeof brief.goal!=="string"||
     !brief.title.trim()||!brief.goal.trim()||
     brief.title.length>160||brief.goal.length>400||
-    Object.keys(brief).some(k=>!["title","goal","category","jurisdiction"].includes(k))||
+    Object.keys(brief).some(k=>!["title","goal","category","jurisdiction","tone","visualStyle","visualPrompt","creativeDirection","language"].includes(k))||
     (brief.category!==undefined&&
       (typeof brief.category!=="string"||brief.category.length>80))||
     (brief.jurisdiction!==undefined&&
-      (typeof brief.jurisdiction!=="string"||brief.jurisdiction.length>100)))
+      (typeof brief.jurisdiction!=="string"||brief.jurisdiction.length>100))||
+    (brief.tone!==undefined&&(typeof brief.tone!=="string"||brief.tone.length>40))||
+    (brief.visualStyle!==undefined&&(typeof brief.visualStyle!=="string"||brief.visualStyle.length>40))||
+    (brief.visualPrompt!==undefined&&(typeof brief.visualPrompt!=="string"||brief.visualPrompt.length>600))||
+    (brief.creativeDirection!==undefined&&!["emotional","documentary","poster"].includes(brief.creativeDirection))||
+    (brief.language!==undefined&&!["en","hi","or"].includes(brief.language)))
    return reply(400,{error:"Invalid campaign brief"});
 
  const day=new Date().toISOString().slice(0,10);
@@ -63,20 +68,26 @@ export async function onRequest({request,env}){
      return reply(429,{error:"Daily allowance exhausted"});
 
    const images=[];
-   const styles=[
-     "Professional editorial documentary photography",
-     "Premium cinematic photography, warm natural lighting",
-     "Elegant civic campaign visual, landscape composition"
+   const directions=[
+     {id:"emotional",style:"Emotional and human-centered documentary storytelling"},
+     {id:"documentary",style:"Realistic documentary photography with authentic local detail"},
+     {id:"poster",style:"Premium campaign poster with elegant illustrative composition"}
    ];
 
-   for(const style of styles){
-     const prompt=style+
-       ". Create a respectful, realistic campaign banner. "+
+   for(const direction of directions){
+     const requested=brief.creativeDirection===direction.id;
+     const prompt=(requested?direction.style+"; ":"")+
+       direction.style+". Create a respectful campaign artwork. "+
        "Campaign: "+brief.title+
        ". Goal: "+brief.goal+
        ". Category: "+(brief.category||"")+
        ". Region: "+(brief.jurisdiction||"")+
-       ". Wide composition suitable for cropping. No text, logos, watermarks or graphic violence.";
+       ". Tone: "+(brief.tone||"professional")+
+       ". Visual style: "+(brief.visualStyle||"")+
+       ". Additional visual direction: "+(brief.visualPrompt||"")+
+       ". Wide composition suitable for cropping. "+
+       "Never include typography, letters, numbers, slogans, logos, signatures, watermarks, badges or embedded campaign text. "+
+       "No graphic violence, threatening imagery, communal antagonism or fabricated government endorsements.";
 
      const result=await env.CAMPAIGN_BANNER_AI.run(MODEL,{prompt,steps:4});
      const base64=result?.image;
@@ -89,7 +100,7 @@ export async function onRequest({request,env}){
 
      if(!mime)throw Error("Unsupported image");
 
-     images.push({base64,mime});
+     images.push({base64,mime,direction:direction.id});
    }
 
    return reply(200,{images});

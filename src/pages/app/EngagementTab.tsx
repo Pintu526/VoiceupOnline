@@ -17,6 +17,7 @@ import { useTranslation } from "../../i18n/useTranslation";
 import { phrase } from "../../i18n/phrases";
 import { canonicalFirstLocationLabel } from "../../businessOs/location/persistence/LocationReferenceGovernance.ts";
 import { CampaignCommunicationHub } from "../../communication/CampaignCommunicationHub";
+import { getCurrentWorkspaceId } from "../../backend";
 import { AuthorityCommunicationHistory } from "../../communication/AuthorityCommunicationHistory";
 import { EngagementOverview, type LetterStart } from "../../authority/EngagementOverview";
 import { engagementPhrase } from "../../authority/engagementWords";
@@ -39,17 +40,19 @@ type Part = "write" | "share" | "overview" | "hub" | "history" | "services";
 const agreed = (signer: Signer) => agreedChannels(signer).length > 0;
 
 export function EngagementTab(props: EngagementTabProps) {
-  const { t } = useTranslation();
+  const { t } = useTranslation(), [part, setPart] = useState<Part>("write");
   if (!props.activeCampaign) return <NoCampaignPanel title={t("crm.engagement.noCampaign")} description={t("crm.engagement.noCampaignHelp")} />;
-  return <Messages {...props} activeCampaign={props.activeCampaign} />;
+  // Another campaign, another workspace or another place of the campaign starts afresh: no chosen office, draft, count, filter or answer on
+  // its way is carried over. Only the open part of the page stays.
+  const { id, state, district, block } = props.activeCampaign;
+  return <Messages key={JSON.stringify([getCurrentWorkspaceId(), id, state, district, block])} {...props} activeCampaign={props.activeCampaign} part={part} setPart={setPart} />;
 }
 
 /** Write a message and send it from your own phone, or share the campaign page. VoiceUp sends nothing by itself until a message service is connected. */
-function Messages({ authorities, onOpenAuthorities, activeCampaign, organization, integrations, campaignSigners, metrics, broadcastMessage, setBroadcastMessage, copiedMessage, onCopyText }: EngagementTabProps & { activeCampaign: Campaign }) {
+function Messages({ part, setPart, authorities, onOpenAuthorities, activeCampaign, organization, integrations, campaignSigners, metrics, broadcastMessage, setBroadcastMessage, copiedMessage, onCopyText }: EngagementTabProps & { activeCampaign: Campaign; part: Part; setPart: (part: Part) => void }) {
   const { language } = useTranslation();
   const say = (english: string) => phrase(language, english);
   const number = (value: number) => value.toLocaleString(`${language}-IN`);
-  const [part, setPart] = useState<Part>("write");
   const [letter, setLetter] = useState<AuthorityCommunication>(); // a draft that is opened again from the history
   const [start, setStart] = useState<LetterStart>(), [look, setLook] = useState<{ stage?: string; letter?: string }>({});
   const [group, setGroup] = useState("agreed");

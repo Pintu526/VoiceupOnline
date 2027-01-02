@@ -16,6 +16,8 @@ export interface AuthorityCommunication {
   status: AuthorityCommunicationStatus; revision: number; attempts: number; provider: string | null; providerReference: string | null; failure: string | null;
   origin: "server" | "device"; deviceRecordedAt: string | null; createdAt: string; approvedAt: string | null; updatedAt: string;
   sentOn: string | null; repliedOn: string | null; followUpOn: string | null; followUpNote: string | null; participantConsent?: "agreed" | "withdrawn" | null;
+  /** The letter of a single supporter. It is counted; its words are never handed out. */
+  individual?: boolean;
   /** Where the letter stands, read by the server from the facts. Absent while the engagement migration is not applied. */
   stage?: CommunicationStage; officeReference?: string | null; acknowledgedOn?: string | null; escalatedOn?: string | null; escalatedTo?: RecordedOffice | null; closedOn?: string | null;
   outcome?: CommunicationOutcome | null; reviewRequestedAt?: string | null; assignedTo?: string | null; assignedName?: string | null; evidence?: CommunicationEvidence[]; summaryKey?: string | null;
@@ -43,6 +45,8 @@ export interface AuthorityCommunicationPage {
   items: AuthorityCommunication[]; more: boolean; total: number; all: number; due: number;
   counts: Partial<Record<AuthorityCommunicationStatus, number>>; authorities: { id: string; name: string }[]; stages?: Partial<Record<CommunicationStage, number>>;
 }
+/** One part of the whole history. The same `marker` on every part says that nothing was changed in between. */
+export interface AuthorityCommunicationExportPage { items: AuthorityCommunication[]; more: boolean; total: number; marker: string }
 export interface LetterInput {
   authorityId?: string; authority?: { name: string; department: string; position: string }; copyIds?: string[]; attachmentIds?: string[];
   channel: CampaignCommunicationChannel; contact?: string; subject: string; body: string; locale: LetterLanguage; templateVersion: string; namesAgreed?: boolean; repeat?: boolean;
@@ -58,7 +62,9 @@ export function createAuthorityCommunications(rpc: Rpc, workspaceId: string, cam
   };
   return {
     list: (filters: AuthorityCommunicationFilters = {}) => call<AuthorityCommunicationPage>("voiceup_list_authority_communications", { p_filters: filters }),
+    /** For up to 2,000 letters in one answer; the server refuses more. The screens use exportPage, which has no such end. */
     export: (filters: AuthorityCommunicationFilters = {}) => call<AuthorityCommunicationPage>("voiceup_list_authority_communications", { p_filters: { ...filters, export: true } }),
+    exportPage: (exportId: string, filters: AuthorityCommunicationFilters, page: { size: number; text: boolean; marker?: string; after?: string }) => call<AuthorityCommunicationExportPage>("voiceup_export_authority_communications", { p_export_id: exportId, p_filters: filters, p_page: page }),
     get: (id: string) => call<AuthorityCommunication & { events: AuthorityCommunicationEvent[] }>("voiceup_get_authority_communication", { p_id: id }),
     /** The same request id makes a second attempt after a lost connection harmless. */
     act: (action: AuthorityCommunicationAction, id: string, revision: number, input: object = {}, request = newId()) =>
@@ -96,7 +102,11 @@ const engagementRefusals: [RegExp, string][] = [
   [/_communication_closed/, "This letter is closed. Open it again first."],
   [/_second_person/, "In this campaign a second person approves each letter. Ask for approval."],
   [/_too_soon/, "This office was written to recently. The campaign's rules ask for more days in between."],
-  [/_individual_not_allowed/, "This campaign does not allow letters of single supporters."],
+  [/_individual_not_allowed/, "Supporters hand in their own letters themselves. Nobody can approve, open or record one for them."],
+  [/_export_changed/, "The history was changed while it was being saved. Try again in a moment."],
+  [/_export_(?:incomplete|too_large)/, "The list could not be completed, so nothing was saved. Try again."],
+  [/_export_stopped/, "Stopped. Nothing was saved."],
+  [/_policy_loosening_denied/, "Only an administrator of the workspace can take away the second person or shorten the days in between."],
   [/_evidence_needed/, "Add the office's number, a document or a secure web address."],
   [/_evidence_invalid/, "The web address must begin with https://."],
   [/_evidence_full/, "Twenty pieces of evidence are kept already."],
@@ -143,7 +153,7 @@ export function markDeviceRecordsTaken(campaignId: string, ids: string[], store:
 }
 
 /** A table for a spreadsheet. A cell that a spreadsheet would run as a formula is written as text. */
-export function communicationsCsv(rows: string[][]): string {
+export function communicationsCsv(rows: string[][], first = true): string {
   const cell = (value: string) => { const safe = /^[\s]*[=+\-@\t\r]/.test(value) ? `'${value}` : value; return `"${safe.replace(/"/g, '""')}"`; };
-  return "\ufeff" + rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+  return (first ? "\ufeff" : "") + rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
 }

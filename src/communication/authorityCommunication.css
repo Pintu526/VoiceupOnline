@@ -31,3 +31,5 @@
 .vu-letter-drafts { display: grid; gap: .6rem; } .vu-letter-drafts > button { justify-self: start; min-block-size: 2.75rem; } .vu-letter-drafts .v-write { grid-template-columns: minmax(0, 1fr); }
 .vu-engagement .v-run-table small { display: block; }
 .vu-letter-made { margin: 0; padding-inline-start: 1.1rem; display: grid; gap: .3rem; }
+.vu-letter-room { display: block; margin-block: -.5rem .9rem; color: var(--muted, #52606d); } .vu-letter-room.field-error { color: #b42318; font-weight: 600; } .vu-letter-made small { display: block; }
+.vu-export { display: grid; gap: .5rem; justify-items: start; border: 1px solid var(--v-line, #dce3eb); border-radius: 8px; padding: .75rem .9rem; margin-block: .6rem; } .vu-export p { margin: 0; } .vu-export progress { inline-size: min(100%, 24rem); block-size: .8rem; }

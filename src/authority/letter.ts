@@ -7,15 +7,17 @@ export interface TrialLetter { id: string; request: string; locale: LetterLocale
 
 export function letterFromCampaign(input: { title: string; goal: string; organisation: string }, locale: LetterLocale): Pick<TrialLetter, "subject" | "body"> {
   const body = buildProfessionalAppealText({ language: locale, subject: input.title, background: input.goal, specificAppeal: "", signatureName: input.organisation });
-  return { subject: input.title.trim().slice(0, 500), body: body.replace(/^[^\n]*\n\n/, "").slice(0, 12000) }; // the subject has its own line
+  return { subject: input.title.trim(), body: body.replace(/^[^\n]*\n\n/, "") }; // the subject has its own line; what does not fit is said on the screen, never cut
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+/** A letter that is too long to send is still somebody's work and stays on the device. Only the absurd is left out. */
+const mostKept = 200000;
 export function readTrialLetter(value: unknown): TrialLetter | undefined {
   if (!value || typeof value !== "object") return undefined;
   const { id, request, locale, subject, body } = value as Record<string, unknown>;
   return typeof id === "string" && uuid.test(id) && typeof request === "string" && uuid.test(request) && (locale === "en" || locale === "hi" || locale === "or")
-    && typeof subject === "string" && subject.length <= 500 && typeof body === "string" && body.length <= 12000 ? { id, request, locale, subject, body } : undefined;
+    && typeof subject === "string" && subject.length <= mostKept && typeof body === "string" && body.length <= mostKept ? { id, request, locale, subject, body } : undefined;
 }
 
 const words = { en: ["To", "Copy to", "Subject", "Date"], hi: ["सेवा में", "प्रतिलिपि", "विषय", "दिनांक"], or: ["ପ୍ରାପକ", "ପ୍ରତିଲିପି", "ବିଷୟ", "ତାରିଖ"] } as const;

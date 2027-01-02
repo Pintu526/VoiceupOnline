@@ -5,6 +5,8 @@ import type { LetterStart } from "../authority/EngagementOverview";
 import { engagementPhrase, signatureSummaryText } from "../authority/engagementWords";
 import { seatSummaryText } from "../authority/constituencies";
 import { printLetter } from "../authority/letter";
+import { LetterRoom } from "../authority/LetterRoom";
+import { letterFits, roomIn, subjectLimit, withParagraph } from "../authority/letterLimits";
 import { lettersAtOnce, prepareLetters, type KnownDrafts, type Prepared } from "../authority/prepareLetters";
 import { engagementRefusal, refusalWords, type AuthorityCommunication, type LetterLanguage } from "../businessOs/authorityCommunications";
 import { buildProfessionalAppealText } from "../businessOs/individualAppeal";
@@ -46,7 +48,7 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
     const content = getLocalizedCampaignContent(campaign, locale);
     const words = { title: content.title ?? campaign.title, description: content.description ?? "", appealContent: content.appealContent ?? "" };
     return { subject: words.title, body: buildProfessionalAppealText({ language: locale, subject: words.title, background: words.description, specificAppeal: words.appealContent === words.description ? "" : words.appealContent,
-      originalDocuments: documents.map((file) => file.name).join("\n"), signatureName: organization.name }).replace(/^[^\n]*\n\n/, "").slice(0, 12000) }; // the subject has its own field
+      originalDocuments: documents.map((file) => file.name).join("\n"), signatureName: organization.name }).replace(/^[^\n]*\n\n/, "") }; // the subject has its own field
   };
 
   const firstLocale: LetterLanguage = draft?.locale ?? (language === "hi" || language === "or" ? language : "en");
@@ -80,6 +82,18 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
     if (start.seats?.[0]) choose(start.seats[0].authorityId); else if (start.authorityId) choose(start.authorityId); else if (start.withSummary && primary) choose(primary.id);
     if (start.withSummary) void addSummary();
   }, []);
+  /** What this office itself publishes for this way, and only that. A portal is never guessed and never taken from another office. */
+  const heldContact = (found: AuthorityRule | undefined, way: CampaignCommunicationChannel) => !found || !compared(found) ? "" : way === "official_email" ? found.email : way === "physical_submission" ? found.address : "";
+  const needsContact = ["official_email", "physical_submission", "government_portal"].includes(channel);
+  const seatLine = (id: string) => { const item = start?.seats?.find((found) => found.authorityId === id); return item && start?.seatsOn ? seatSummaryText(item, start.seatsOn, locale) : ""; };
+  /** The line of the constituency belongs to one representative. It joins the text when the letter is kept; afterwards it is a part of it. */
+  const withSeat = (id: string, text: string) => withParagraph(text, record ? "" : seatLine(id));
+  const ids = () => [...new Set([authorityId, ...(record ? [] : moreIds)])];
+  const own = withSeat(authorityId, body), letterText = own.text, latestBody = useRef(body); latestBody.current = body;
+  // What is shown as used room is the longest of the letters that would be kept.
+  const longestText = ids().map((id) => record || !seatLine(id) ? body : `${body.trimEnd()}\n\n${seatLine(id)}`).sort((a, b) => b.length - a.length)[0];
+  const foreign = (start?.seats ?? []).filter((item) => item.authorityId !== authorityId && body.includes(seatSummaryText(item, start?.seatsOn ?? "", locale))).map((item) => item.seat.constituencyName);
+  const tooLong = () => setMessage({ bad: true, text: also("The letter is longer than an office's record can hold. Nothing was changed or saved. Shorten it first.") });
   const approved = unrecorded || Boolean(record && record.status !== "draft");
 
   /** Every change to what is said or to whom needs a new review. */
@@ -88,7 +102,7 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
     const found = byId(id);
     change(() => {
       setAuthorityId(found ? id : ""); if (found) setOffice({ name: found.name, department: found.department, position: found.position });
-      setContact(!compared(found) ? "" : way === "official_email" ? found!.email : way === "physical_submission" ? found!.address : "");
+      setContact(heldContact(found, way));
       setCopyIds((all) => all.filter((item) => item !== id)); setMoreIds((all) => all.filter((item) => item !== id));
     });
   }
@@ -104,34 +118,40 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
     setBusy(true); setMessage(undefined);
     try {
       const { signatures } = await service.overview(), words = signatureSummaryText(signatures, locale);
-      change(() => setBody((old) => `${old.trimEnd()}\n\n${words}`.slice(0, 12000)));
+      const next = withParagraph(latestBody.current, words), room = next.fits && ids().every((id) => withSeat(id, next.text).fits);
+      if (!room) { setMessage({ bad: true, text: also("There is no room for this in the letter. Nothing was changed. Shorten the text first, then add it again.") }); return; }
+      change(() => setBody(next.text));
       setMessage({ bad: false, text: also("The summary was added at the end of the letter. Read it before you go on.") });
     } catch (error) { setMessage({ bad: true, text: problemSentence(problemOf(error), language) }); } finally { setBusy(false); }
   }
-  const print = () => printLetter({ locale, date: new Date().toLocaleDateString(`${locale}-IN`, { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }), subject, body, organisation: organization.name,
+  const print = () => printLetter({ locale, date: new Date().toLocaleDateString(`${locale}-IN`, { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" }), subject, body: letterText, organisation: organization.name,
     to: [office.name, office.position, office.department, channel === "physical_submission" ? contact : ""].filter((value, i, all) => value && all.indexOf(value) === i), copies: copyIds.flatMap((id) => byId(id)?.name ?? []), documents: documents.filter((file) => attachmentIds.includes(file.id)).map((file) => file.name), documentsTitle: say("Documents") });
   /** A letter begun as a summary says so on the server before it is approved, so that the same summary is not written twice. */
   async function asSummary(kept: AuthorityCommunication): Promise<AuthorityCommunication> {
     return start?.summaryKey && !kept.summaryKey && kept.status === "draft" ? service.advance("link_summary", kept.id, kept.revision, { key: start.summaryKey }) : kept;
   }
-  const input = () => ({
-    ...(authorityId ? { authorityId } : { authority: office }), channel, contact: contact.trim(), subject: subject.trim(), body: body.trim(), locale, copyIds, attachmentIds, ...agreed.current,
-    templateVersion: subject === template.subject && body === template.body ? "authority-letter@1" : "authority-letter@1.edited"
+  const input = (text = letterText) => ({
+    ...(authorityId ? { authorityId } : { authority: office }), channel, contact: contact.trim(), subject: subject.trim(), body: text.trim(), locale, copyIds, attachmentIds, ...agreed.current,
+    templateVersion: subject === template.subject && text === template.body ? "authority-letter@1" : "authority-letter@1.edited"
   });
-  const complete = office.name.trim() && subject.trim() && body.trim() && body.trim().length <= 12000 && subject.trim().length <= 500
+  const fits = letterFits({ subject, body: letterText }) && ids().every((id) => withSeat(id, body).fits);
+  const complete = office.name.trim() && subject.trim() && body.trim() && fits
     && (channel !== "official_email" || /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(contact.trim())) && (channel !== "government_portal" || /^https:\/\//.test(contact.trim()));
 
   async function keep(action: "save_draft" | "approve" | "ask") {
     if (!office.name.trim() || !subject.trim() || !body.trim() || (action === "approve" && !complete)) { setMessage({ bad: true, text: say("Add the office, the subject and the text first. An official e-mail needs a complete address, and a government portal an address that begins with https://.") }); return; }
+    if (!fits) { tooLong(); return; }
     setBusy(true); setMessage(undefined); setAsk(undefined); attempt.current ||= crypto.randomUUID();
+    const sending = input();
     try {
       let from = record;
       if (action !== "approve" || (start?.summaryKey && !record?.summaryKey)) {
-        from = await service.act("save_draft", letterId.current, record?.revision ?? 0, input(), attempt.current); setRecord(from); attempt.current = crypto.randomUUID();
+        from = await service.act("save_draft", letterId.current, record?.revision ?? 0, sending, attempt.current); setRecord(from); setBody(sending.body); attempt.current = crypto.randomUUID();
         from = await asSummary(from); setRecord(from);
       }
       if (action === "ask") setRecord(await service.advance("request_approval", letterId.current, from!.revision, {}, attempt.current));
-      if (action === "approve") setRecord(await service.act("approve", letterId.current, from?.revision ?? 0, input(), attempt.current));
+      if (action === "approve") setRecord(await service.act("approve", letterId.current, from?.revision ?? 0, sending, attempt.current));
+      setBody(sending.body); // the words that were kept, with the line of the constituency, are the words on the screen
       attempt.current = "";
       setMessage({ bad: false, text: action === "ask" ? also("Somebody else can approve it now from the history.") : say(action === "approve" ? "Approved and kept in the history. Nothing has been sent yet: open your app and send it yourself." : "The draft is kept on the server. You can go on with it from any device.") });
     } catch (error) {
@@ -147,23 +167,22 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
         setMessage({ bad: true, text: also(engagementRefusal(error) ?? "") || problemSentence(problemOf(error), language) }); }
     } finally { setBusy(false); }
   }
-  const seatLine = (id: string) => { const item = start?.seats?.find((found) => found.authorityId === id); return item && start?.seatsOn ? seatSummaryText(item, start.seatsOn, locale) : ""; };
-  const withSeat = (id: string, text: string) => { const line = seatLine(id); return line && !text.includes(line) ? `${text.trimEnd()}\n\n${line}`.slice(0, 12000) : text; };
   /** The same letter for every ticked office, as drafts. Each representative gets the count of their own constituency. */
   async function keepForEach() {
     if (!subject.trim() || !body.trim()) { setMessage({ bad: true, text: say("Add the office, the subject and the text first. An official e-mail needs a complete address, and a government portal an address that begins with https://.") }); return; }
+    if (!fits) { tooLong(); return; }
     setBusy(true); setMessage(undefined);
-    const base = input(), ids = [...(authorityId ? [authorityId] : []), ...moreIds];
+    const base = input(body), all = ids();
     if (record) known.current.set(authorityId, { id: record.id, revision: record.revision });
-    const done = await prepareLetters(service, ids.map((id) => { const found = byId(id)!; return { officeId: id, input: { ...base, authority: undefined, authorityId: id, body: withSeat(id, base.body), copyIds: base.copyIds.filter((copy) => copy !== id),
-      contact: id === authorityId ? base.contact : !compared(found) ? "" : channel === "official_email" ? found.email : channel === "physical_submission" ? found.address : channel === "government_portal" ? base.contact : "" } }; }), known.current);
+    const done = await prepareLetters(service, all.map((id) => { const found = byId(id)!; return { officeId: id, input: { ...base, authority: undefined, authorityId: id, body: withSeat(id, base.body).text, copyIds: base.copyIds.filter((copy) => copy !== id),
+      contact: id === authorityId ? base.contact : heldContact(found, channel) } }; }), known.current);
     setMade(done); setBusy(false);
-    const failed = done.find((item) => item.result === "failed");
-    if (failed) setMessage({ bad: true, text: also(engagementRefusal(failed.error) ?? "") || problemSentence(problemOf(failed.error), language) });
+    const failed = done.filter((item) => item.result === "failed");
+    if (failed.length) setMessage({ bad: true, text: [...failed.map((item) => `${byId(item.officeId)?.name}: ${also(engagementRefusal(item.error) ?? "") || problemSentence(problemOf(item.error), language)}`), also("Press the button again to go on. A draft that is kept is not written twice.")].join(" ") });
   }
   function agree() { agreed.current = ask === "repeat" ? { ...agreed.current, repeat: true } : { ...agreed.current, namesAgreed: true }; setAsk(undefined); void keep("approve"); }
 
-  const preview = buildAuthorityCommunicationPreview({ channel, subject, body, approved,
+  const preview = buildAuthorityCommunicationPreview({ channel, subject, body: letterText, approved,
     authority: { name: office.name, department: office.department, designation: office.position, email: channel === "official_email" ? contact : "", portalUrl: channel === "government_portal" ? contact : "" } });
   const links = buildManualCommunicationLinks(preview, publicUrl);
   const copyMails = copyIds.flatMap((id) => { const found = byId(id); return found && compared(found) && found.email ? found.email : []; });
@@ -204,8 +223,10 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
         {!record && !draftOnly && authorityId && mains.length > 1 && <fieldset className="vu-letter-checks vu-letter-more"><legend>{also("Write the same letter to")}</legend>{mains.filter((item) => item.id !== authorityId).map((item) => <label className="check-row" key={item.id}><input type="checkbox" checked={moreIds.includes(item.id)} disabled={!moreIds.includes(item.id) && moreIds.length >= lettersAtOnce - 1} onChange={() => { setMade(undefined); setMoreIds(toggle(moreIds, item.id)); }} />{item.name}</label>)}
           <p className="v-run-note">{also("Each office gets a letter of its own, with its own approval, reference and history.")}</p></fieldset>}
         <label className="v-find"><span>{say("Language of the letter")}</span><select value={locale} onChange={(event) => changeLanguage(event.target.value as LetterLanguage)}>{letterLanguages.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-        <label className="field"><span>{say("Subject")}</span><input value={subject} maxLength={500} lang={locale} onChange={(event) => change(() => setSubject(event.target.value))} /></label>
-        <label className="field"><span>{say("Text of the letter")}</span><textarea rows={14} value={body} maxLength={12000} lang={locale} onChange={(event) => change(() => setBody(event.target.value))} /></label>
+        <label className="field"><span>{say("Subject")}</span><input value={subject} lang={locale} aria-invalid={roomIn(subject, subjectLimit) < 0 || undefined} aria-describedby="letter-subject-room" onChange={(event) => change(() => setSubject(event.target.value))} /></label>
+        {roomIn(subject, subjectLimit) < 100 && <LetterRoom id="letter-subject-room" text={subject} limit={subjectLimit} language={language} />}
+        <label className="field"><span>{say("Text of the letter")}</span><textarea rows={14} value={body} lang={locale} aria-invalid={roomIn(longestText) < 0 || undefined} aria-describedby="letter-text-room" onChange={(event) => change(() => setBody(event.target.value))} /></label>
+        <LetterRoom id="letter-text-room" text={longestText} language={language} />
         {(!record || record.stage) && <button type="button" className="v-quiet" onClick={() => void addSummary()}>{also("Add the signature summary")}</button>}
         {documents.length > 0 && <fieldset className="vu-letter-checks"><legend>{say("Documents that go with it")}</legend>{documents.map((file) => <label className="check-row" key={file.id}><input type="checkbox" checked={attachmentIds.includes(file.id)} onChange={() => change(() => setAttachmentIds(toggle(attachmentIds, file.id)))} />{file.name}</label>)}</fieldset>}
       </fieldset>
@@ -215,7 +236,7 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
       <div className="vu-letter-page" lang={locale}>
         <p><strong>{office.name || say("No office chosen yet")}</strong>{[office.position, office.department, contact].filter((line) => line && line !== office.name).map((line) => <span key={line}>{line}</span>)}</p>
         {copyIds.length > 0 && <p><span>{say("Copy to")}:</span>{copyIds.map((id) => <span key={id}>{byId(id)?.name}</span>)}</p>}
-        <p><strong>{subject}</strong></p><p className="vu-letter-words">{body}</p>
+        <p><strong>{subject}</strong></p><p className="vu-letter-words">{letterText}</p>
       </div>
       {attachmentIds.length > 0 && <p className="v-run-note">{say("Your app cannot take the documents from here. Attach them yourself:")} {documents.filter((file) => attachmentIds.includes(file.id)).map((file) => file.name).join(", ")}</p>}
       {state && record?.status !== "draft" && state !== "not_needed" && <p className="v-run-note">{say({ verified: "The address was compared with the official page.", review_due: "The address was compared with the official page more than 180 days ago. Check it again.", in_use: "The address is an older entry that nobody has compared with the official page.", typed: "The address was typed by hand and is not verified." }[state])}</p>}
@@ -223,8 +244,11 @@ export function CampaignCommunicationHub({ campaign, organization, authorities =
       {ask && <div role="alert" className="vu-letter-ask"><p>{say(ask === "repeat" ? "The same letter was already approved within the last 24 hours." : "The text contains the name of a supporter.")} {say(ask === "repeat" ? "Approve it once more only if it really goes out a second time." : "Approve it only if this person agreed to be named to the authority. Your confirmation is kept in the history.")}</p>
         <div className="v-run-ways"><button type="button" className="secondary-button" onClick={agree}>{say(ask === "repeat" ? "Yes, approve it again" : "Yes, this person agreed")}</button><button type="button" className="v-quiet" onClick={() => setAsk(undefined)}>{say("Cancel")}</button></div></div>}
       <div className="v-run-ways"><button type="button" className="secondary-button" disabled={!office.name.trim() || !body.trim()} onClick={print}>{also("Print or save as PDF")}</button></div>
-      {seatLine(authorityId) && <p className="v-run-note" lang={locale}>{seatLine(authorityId)}</p>}
-      {made && <ul className="vu-letter-made" role="status">{made.map((item) => <li key={item.officeId}><strong>{byId(item.officeId)?.name}</strong>: {also(item.result === "kept" ? "Draft kept" : item.result === "already" ? "A letter with this subject is there already" : "Not kept")}</li>)}</ul>}
+      {!record && seatLine(authorityId) && <p className="v-run-note">{also("The line about the constituency is part of this letter and is kept with it.")}{moreIds.length > 0 && ` ${also("Every other representative gets only the line of their own constituency.")}`}</p>}
+      {foreign.length > 0 && <p role="alert" className="error-message">{also("The text names a constituency of another representative. Check it:")} {foreign.join(", ")}</p>}
+      {!approved && office.name && needsContact && !contact.trim() && <p className="v-run-note">{also("No address is held for this office and this way. Enter it from the official page, or keep the letter as a draft.")}</p>}
+      {made && <ul className="vu-letter-made" role="status">{made.map((item) => <li key={item.officeId}><strong>{byId(item.officeId)?.name}</strong>: {also(item.result === "kept" ? "Draft kept" : item.result === "already" ? "A letter with this subject is there already" : "Not kept")}{item.result === "kept" && needsContact && item.officeId !== authorityId && !heldContact(byId(item.officeId), channel) && <small>{also("The address is missing. Add it before this letter is approved.")}</small>}</li>)}
+        {ids().filter((id) => !made.some((item) => item.officeId === id)).map((id) => <li key={id}><strong>{byId(id)?.name}</strong>: {also("Not tried yet")}</li>)}</ul>}
       {made?.some((item) => item.result === "kept") && onOpenHistory && <button type="button" className="secondary-button" onClick={onOpenHistory}>{also("Read and approve them in the history")}</button>}
       {moreIds.length > 0 && !record ? <div className="v-run-ways"><button type="button" className="primary-button" disabled={busy} onClick={() => void keepForEach()}>{also("Save a draft for each office")} ({(moreIds.length + 1).toLocaleString(`${language}-IN`)})</button></div> : draftOnly ? <div className="v-run-ways"><button type="button" className="primary-button" disabled={busy} onClick={() => void keep("save_draft")}>{say("Save draft")}</button></div> : !approved ? <>
         <label className="check-row"><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} />{say("I have read this letter and approve its text and recipients")}</label>

@@ -6,6 +6,7 @@ import { INDIA_STATE_AND_UNION_TERRITORY_NAMES } from "../businessOs/geography/I
 import { resolveTrialAuthorities, type TrialAuthorityChoice } from "../campaignStudio/trialAuthorities";
 import { authorityWords } from "../authority/copy";
 import { readTrialLetter, type TrialLetter } from "../authority/letter";
+import { letterFits } from "../authority/letterLimits";
 import { keepTrialLetter } from "../authority/keepTrialLetter";
 import { stateName } from "../i18n/officialNames";
 import { PreviewModes } from "../campaignStudio/PreviewModes";
@@ -322,6 +323,7 @@ function validateDraft(draft: OnboardingDraft, channel: OnboardingOtpChannel): R
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) {
     errors.email = "A valid email is required for secure account creation.";
   }
+  if (draft.letter && !letterFits(draft.letter)) errors.letter = "The letter is too long."; // the field itself says by how much
   if (!draft.language) errors.language = "Choose a language.";
   if (!draft.country) errors.country = "Choose a country.";
   return errors;

@@ -8,6 +8,8 @@ import type { AuthorityRule, Campaign } from "../types";
 import { authorityWords } from "./copy";
 import { institutionLevelOf } from "./levels";
 import { selectedIds, type AuthoritySelection } from "./selection";
+import { LetterRoom } from "./LetterRoom";
+import { roomIn, subjectLimit } from "./letterLimits";
 import { officeLabel as officeLine } from "./SelectedOffices";
 import { letterFromCampaign, printLetter, type LetterLocale, type TrialLetter } from "./letter";
 
@@ -72,8 +74,10 @@ export function TrialAuthorities({ language, title, goal, organisation, state, d
         <label className="field"><span className="label">{w("letterLanguage")}</span><select value={letter.locale} onChange={event => write(event.target.value as LetterLocale, letter)}>
           <option value="en">English</option><option value="hi" lang="hi">हिन्दी</option><option value="or" lang="or">ଓଡ଼ିଆ</option></select></label>
         <p className="vu-trial-note">{w("letterOwnWords")}</p>
-        <label className="field"><span className="label">{w("subject")}</span><input value={letter.subject} maxLength={500} lang={letter.locale} onChange={event => edit({ subject: event.target.value })} /></label>
-        <label className="field"><span className="label">{w("text")}</span><textarea rows={12} value={letter.body} maxLength={12000} lang={letter.locale} onChange={event => edit({ body: event.target.value })} /></label>
+        <label className="field"><span className="label">{w("subject")}</span><input value={letter.subject} lang={letter.locale} aria-invalid={roomIn(letter.subject, subjectLimit) < 0 || undefined} aria-describedby="trial-subject-room" onChange={event => edit({ subject: event.target.value })} /></label>
+        {roomIn(letter.subject, subjectLimit) < 100 && <LetterRoom id="trial-subject-room" text={letter.subject} limit={subjectLimit} language={language} />}
+        <label className="field"><span className="label">{w("text")}</span><textarea rows={12} value={letter.body} lang={letter.locale} aria-invalid={roomIn(letter.body) < 0 || undefined} aria-describedby="trial-letter-room" onChange={event => edit({ body: event.target.value })} /></label>
+        <LetterRoom id="trial-letter-room" text={letter.body} language={language} />
         <div className="vu-trial-ways"><button type="button" className="secondary-button" onClick={() => printTrialLetter(letter, organisation, rules, choice)}>{w("print")}</button>
           <button type="button" className="text-button" onClick={() => write(letter.locale, letter)}>{w("letterFresh")}</button><button type="button" className="text-button" onClick={() => onChange({ letter: undefined })}>{w("letterRemove")}</button></div>
       </>}
